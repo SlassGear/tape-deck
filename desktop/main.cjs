@@ -19,6 +19,7 @@ const ALLOWED_OPS = new Set([
   'setup.logs',
   'library.refresh',
   'library.downloadAudio',
+  'musician.compile',
   'track.generate',
   'track.favorite',
   'track.rename',
@@ -203,7 +204,7 @@ function resolveAllowedAudioPath(candidate) {
   } catch {
     return null;
   }
-  const roots = [homeDir, showcaseDir]
+  const roots = [homeDir, showcaseDir, showcaseDir ? path.resolve(showcaseDir, '..') : null]
     .filter(Boolean)
     .map(r => {
       try {

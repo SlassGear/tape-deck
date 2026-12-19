@@ -8,6 +8,8 @@ bin/acemusic.exe
 models/
 outputs/
 review/
+worker.log
+docs/walkthrough/
 __pycache__/
 *.pyc
 .pytest_cache/

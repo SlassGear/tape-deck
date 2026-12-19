@@ -173,6 +173,88 @@ export interface JobRecord {
   finished_at?: number | null;
 }
 
+export interface MusicianPaletteOption {
+  en: string;
+  'zh-CN': string;
+}
+
+export interface MusicianSection {
+  tag: string;
+  cue: string;
+  lyrics: string;
+}
+
+export interface MusicianPreset {
+  id: string;
+  category: string;
+  name: LocalizedText;
+  summary: LocalizedText;
+  accent: string;
+  style: LocalizedText;
+  instruments: {
+    lead: string[];
+    harmony: string[];
+    bass: string[];
+    rhythm: string[];
+    texture: string[];
+  };
+  emotion: LocalizedText;
+  dynamic_arc: LocalizedText;
+  atmosphere: LocalizedText;
+  mixing_post: string[];
+  instrumental: boolean;
+  vocal_style: LocalizedText;
+  language: string;
+  bpm: number;
+  keyscale: string;
+  timesignature: number;
+  duration: number;
+  seed: number;
+  abc: boolean;
+  lock_plan_caption: boolean;
+  sections: MusicianSection[];
+  compiled?: {
+    prompt_en: string;
+    prompt_zh: string;
+    compiled_lyrics: string;
+  };
+  sample_audio_path?: string | null;
+  qa_score?: number | null;
+  qa_grade?: string | null;
+}
+
+export interface MusicianCatalog {
+  count: number;
+  categories: Array<{
+    key: string;
+    name: LocalizedText;
+    accent: string;
+  }>;
+  palettes: {
+    instruments: {
+      lead: MusicianPaletteOption[];
+      harmony: MusicianPaletteOption[];
+      bass: MusicianPaletteOption[];
+      rhythm: MusicianPaletteOption[];
+      texture: MusicianPaletteOption[];
+    };
+    emotions: MusicianPaletteOption[];
+    dynamic_arcs: MusicianPaletteOption[];
+    atmospheres: MusicianPaletteOption[];
+    mixing_post: MusicianPaletteOption[];
+  };
+  presets: MusicianPreset[];
+}
+
+export interface MusicianCompiledResult {
+  prompt_en: string;
+  prompt_zh: string;
+  active_prompt: string;
+  prompt_lang: 'en' | 'zh-CN';
+  compiled_lyrics: string;
+  engine_options: Record<string, unknown>;
+}
+
 export interface AppState {
   app_version: string;
   home_dir: string;
@@ -182,6 +264,7 @@ export interface AppState {
   jobs: JobRecord[];
   tracks: TrackRecord[];
   library: LibraryState;
+  musician?: MusicianCatalog;
   update?: {
     version: string;
     notes: string;

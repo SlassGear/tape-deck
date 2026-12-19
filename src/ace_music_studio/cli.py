@@ -12,7 +12,16 @@ from typing import Any
 
 from .client import AceMusicError, AceMusicManager, ProjectPaths
 from .constants import APP_VERSION
+from .musician import (
+    MUSICIAN_CATEGORIES,
+    MUSICIAN_PRESETS,
+    PRESET_BY_ID,
+    apply_recipe_overrides,
+    compile_musician_recipe,
+    get_musician_catalog,
+)
 from .presets import PRESET_BY_KEY, STYLE_PRESETS, build_showcase_manifest
+from .qa import run_musician_qa_suite
 from .review import build_review_page, serve_review
 
 
@@ -342,6 +351,171 @@ def _cmd_doctor(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     return 0
 
 
+def _build_musician_overrides(args: argparse.Namespace) -> dict[str, Any]:
+    ov: dict[str, Any] = {}
+    if getattr(args, "recipe_json", None):
+        raw = Path(args.recipe_json).read_text(encoding="utf-8") if Path(args.recipe_json).is_file() else args.recipe_json
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            ov.update(parsed)
+    for k in ("bpm", "key", "meter", "duration", "seed", "language"):
+        val = getattr(args, k, None)
+        if val is not None:
+            mapped = {"key": "keyscale", "meter": "timesignature"}.get(k, k)
+            ov[mapped] = val
+    if getattr(args, "emotion", None):
+        ov["emotion"] = {"en": args.emotion, "zh-CN": args.emotion}
+    if getattr(args, "atmosphere", None):
+        ov["atmosphere"] = {"en": args.atmosphere, "zh-CN": args.atmosphere}
+    if getattr(args, "style", None):
+        ov["style"] = {"en": args.style, "zh-CN": args.style}
+    if getattr(args, "lead", None):
+        ov.setdefault("instruments", {})["lead"] = [s.strip() for s in args.lead.split(",") if s.strip()]
+    if getattr(args, "harmony", None):
+        ov.setdefault("instruments", {})["harmony"] = [s.strip() for s in args.harmony.split(",") if s.strip()]
+    if getattr(args, "bass", None):
+        ov.setdefault("instruments", {})["bass"] = [s.strip() for s in args.bass.split(",") if s.strip()]
+    if getattr(args, "rhythm", None):
+        ov.setdefault("instruments", {})["rhythm"] = [s.strip() for s in args.rhythm.split(",") if s.strip()]
+    if getattr(args, "texture", None):
+        ov.setdefault("instruments", {})["texture"] = [s.strip() for s in args.texture.split(",") if s.strip()]
+    if getattr(args, "mixing", None):
+        ov["mixing_post"] = [s.strip() for s in args.mixing.split(",") if s.strip()]
+    if getattr(args, "lock_plan", False):
+        ov["lock_plan_caption"] = True
+    if getattr(args, "abc", False):
+        ov["abc"] = True
+    return ov
+
+
+def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    action = args.musician_action
+    samples_dir = mgr.paths.outputs_dir / "musician_samples"
+
+    if action == "presets":
+        catalog = get_musician_catalog(samples_dirs=[samples_dir])
+        presets = catalog["presets"]
+        if args.category:
+            presets = [p for p in presets if p["category"] == args.category]
+        if args.json:
+            print(json.dumps({"count": len(presets), "categories": MUSICIAN_CATEGORIES, "presets": presets}, ensure_ascii=False, indent=2))
+            return 0
+        print(f"ACE Music Studio Musician Mode Presets ({len(presets)}):\n")
+        for p in presets:
+            voc = f"Vocal({p['language']})" if not p["instrumental"] else "Inst"
+            qa = f" | QA {p['qa_score']}" if p.get("qa_score") is not None else ""
+            print(
+                f"  {p['id']:<30} [{p['category']:<24}] {p['name']['zh-CN']} ({p['name']['en']}) "
+                f"| {p['bpm']} BPM | {p['keyscale']} | {voc}{qa}"
+            )
+        return 0
+
+    if action == "show":
+        preset = PRESET_BY_ID.get(args.preset_id)
+        if not preset:
+            raise AceMusicError(f"Unknown musician preset '{args.preset_id}'. Run `acemusic-cli musician presets`.")
+        compiled = compile_musician_recipe(preset, prompt_lang=args.lang)
+        payload = {"preset": preset, "compiled": compiled}
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"{preset['name']['zh-CN']} ({preset['name']['en']}) [{preset['id']}]")
+            print(f"BPM: {preset['bpm']} | Key: {preset['keyscale']} | Meter: {preset['timesignature']}/4 | Duration: {preset['duration']}s")
+            print(f"\n[English Prompt]\n{compiled['prompt_en']}")
+            print(f"\n[简体中文提示词]\n{compiled['prompt_zh']}")
+            print(f"\n[Section Cues / Lyrics]\n{compiled['compiled_lyrics']}")
+        return 0
+
+    if action == "compile":
+        base = PRESET_BY_ID.get(args.preset) if args.preset else MUSICIAN_PRESETS[0]
+        if not base:
+            raise AceMusicError(f"Unknown musician preset '{args.preset}'")
+        recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
+        compiled = compile_musician_recipe(recipe, prompt_lang=args.lang)
+        if args.json:
+            print(json.dumps({"recipe": recipe, "compiled": compiled}, ensure_ascii=False, indent=2))
+        else:
+            print(compiled["active_prompt"])
+        return 0
+
+    if action == "gen":
+        base = PRESET_BY_ID.get(args.preset) if args.preset else MUSICIAN_PRESETS[0]
+        if not base:
+            raise AceMusicError(f"Unknown musician preset '{args.preset}'")
+        recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
+        compiled = compile_musician_recipe(recipe, prompt_lang=args.lang)
+        opts = compiled["engine_options"]
+        if args.lyrics:
+            opts["lyrics"] = args.lyrics
+            opts["language"] = args.language or recipe.get("language") or ("zh" if args.lang == "zh-CN" else "en")
+
+        fmt = args.format
+        if args.output:
+            output_path = Path(args.output)
+            if fmt is None and output_path.suffix:
+                fmt = output_path.suffix.lstrip(".").lower()
+        else:
+            fmt = fmt or "mp3"
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_path = mgr.paths.tracks_dir / f"{ts}_{recipe['id']}.{fmt}"
+
+        res = mgr.generate(
+            caption=opts["caption"],
+            output_path=output_path,
+            lyrics=opts["lyrics"],
+            duration=opts["duration"],
+            bpm=opts["bpm"],
+            keyscale=opts["keyscale"],
+            timesignature=opts["timesignature"],
+            seed=opts["seed"],
+            language=opts["language"],
+            abc=opts["abc"],
+            plan_caption=opts.get("plan_caption"),
+            plan_caption_prompt=bool(opts.get("plan_caption_prompt", False)),
+            sampler=args.sampler,
+            steps=args.steps,
+            audio_format=fmt or "mp3",
+            auto_start=not args.no_autostart,
+            save_metadata=True,
+            progress_cb=(None if args.quiet else lambda m: print(f"[musician] {m}", file=sys.stderr, flush=True)),
+        )
+        if args.json:
+            print(json.dumps({"compiled": compiled, "result": res.to_dict()}, ensure_ascii=False, indent=2))
+        else:
+            print(f"Saved: {res.output_path}")
+        return 0
+
+    if action == "qa":
+        out_dir = Path(args.out_dir).expanduser().resolve() if args.out_dir else samples_dir
+        preset_ids = [s.strip() for s in args.presets.split(",") if s.strip()] if args.presets and args.presets != "all" else None
+        report_path = Path(args.report).expanduser().resolve() if args.report else (mgr.paths.root / "docs" / "QA_REPORT.md")
+        html_path = Path(args.html).expanduser().resolve() if args.html else (mgr.paths.review_dir / "musician_qa.html")
+        summary = run_musician_qa_suite(
+            mgr,
+            out_dir,
+            preset_ids=preset_ids,
+            skip_existing=args.skip_existing,
+            include_ablations=not args.no_ablations,
+            report_path=report_path,
+            html_path=html_path,
+            progress_cb=lambda m: print(m, file=sys.stderr, flush=True),
+        )
+        if args.json:
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"\n[QA] Overall: {summary['overall_score']}/100 | "
+                f"Presets: {summary['preset_avg_score']}/100 (pass {summary['preset_pass_count']}/{summary['preset_count']}, min {summary['preset_min_score']}) | "
+                f"Ablations: {summary['ablation_pass_count']}/{summary['ablation_count']} | "
+                f"90+ Gate: {'PASS' if summary['passed_90_gate'] else 'FAIL'}"
+            )
+            print(f"[QA] Report: {report_path}")
+            print(f"[QA] Review HTML: {html_path}")
+        return 0 if summary["passed_90_gate"] else 2
+
+    return 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="acemusic-cli",
@@ -444,6 +618,65 @@ def build_parser() -> argparse.ArgumentParser:
     p_rev.add_argument("--bind", default="127.0.0.1", help="Bind address for review server")
     p_rev.add_argument("--port", type=int, default=8788, help="Port for review server (default: 8788)")
 
+    # musician (36 presets, structured compiler, AI-skill friendly JSON interface, QA suite)
+    p_mus = sub.add_parser("musician", help="Guided Musician Mode: 36 editable presets, bilingual compiler, generation & QA")
+    mus_sub = p_mus.add_subparsers(dest="musician_action", required=True)
+
+    p_mp = mus_sub.add_parser("presets", help="List all 36 Musician Mode presets")
+    p_mp.add_argument("--category", default=None, help="Filter by category key")
+    p_mp.add_argument("--json", action="store_true")
+
+    p_ms = mus_sub.add_parser("show", help="Show full editable recipe and compiled en/zh prompts for a preset")
+    p_ms.add_argument("preset_id", help="Preset ID (e.g. 01-8bit-virtuoso)")
+    p_ms.add_argument("--lang", choices=("en", "zh-CN"), default="en")
+    p_ms.add_argument("--json", action="store_true")
+
+    def _add_recipe_flags(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--preset", default="01-8bit-virtuoso", help="Base Musician preset ID")
+        sp.add_argument("--recipe-json", default=None, help="Inline JSON or path to JSON recipe overrides")
+        sp.add_argument("--lang", choices=("en", "zh-CN"), default="en", help="Compiled prompt language")
+        sp.add_argument("--bpm", type=int, default=None)
+        sp.add_argument("--key", default=None, help='Musical key, e.g. "D minor"')
+        sp.add_argument("--meter", type=int, default=None, help="Beats per bar (3, 4, 6)")
+        sp.add_argument("-d", "--duration", type=int, default=None)
+        sp.add_argument("--seed", type=int, default=None)
+        sp.add_argument("--language", default=None, help="Vocal language code (en, zh, ja)")
+        sp.add_argument("--style", default=None)
+        sp.add_argument("--lead", default=None, help="Comma-separated lead instruments")
+        sp.add_argument("--harmony", default=None, help="Comma-separated harmony instruments")
+        sp.add_argument("--bass", default=None, help="Comma-separated bass instruments")
+        sp.add_argument("--rhythm", default=None, help="Comma-separated rhythm instruments")
+        sp.add_argument("--texture", default=None, help="Comma-separated texture instruments")
+        sp.add_argument("--emotion", default=None)
+        sp.add_argument("--atmosphere", default=None)
+        sp.add_argument("--mixing", default=None, help="Comma-separated mixing/post-production tags")
+        sp.add_argument("--lock-plan", action="store_true", help="Lock compiled prompt via plan_caption")
+        sp.add_argument("--abc", action="store_true", help="Also generate ABC musical score")
+
+    p_mc = mus_sub.add_parser("compile", help="Compile a preset + structured overrides into bilingual prompt & options")
+    _add_recipe_flags(p_mc)
+    p_mc.add_argument("--json", action="store_true")
+
+    p_mg = mus_sub.add_parser("gen", help="Compile and generate audio from a Musician Mode preset + overrides")
+    _add_recipe_flags(p_mg)
+    p_mg.add_argument("--lyrics", default="", help="Override lyrics text")
+    p_mg.add_argument("--sampler", choices=("midpoint", "euler", "euler16", "euler50", "ab3"), default=None)
+    p_mg.add_argument("--steps", type=int, default=None)
+    p_mg.add_argument("-f", "--format", choices=("mp3", "flac", "wav"), default=None)
+    p_mg.add_argument("-o", "--output", default=None)
+    p_mg.add_argument("--no-autostart", action="store_true")
+    p_mg.add_argument("--quiet", action="store_true")
+    p_mg.add_argument("--json", action="store_true")
+
+    p_mq = mus_sub.add_parser("qa", help="Generate samples & run 100-point QA + control ablations")
+    p_mq.add_argument("--out-dir", default=None, help="Output directory (default: outputs/musician_samples)")
+    p_mq.add_argument("--presets", default="all", help="Comma-separated preset IDs or 'all'")
+    p_mq.add_argument("--skip-existing", action="store_true", help="Reuse existing generated MP3 + meta")
+    p_mq.add_argument("--no-ablations", action="store_true", help="Skip 5 control-ablation pairs")
+    p_mq.add_argument("--report", default=None, help="Markdown report path (default: docs/QA_REPORT.md)")
+    p_mq.add_argument("--html", default=None, help="Interactive QA review HTML path (default: review/musician_qa.html)")
+    p_mq.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -468,6 +701,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_batch(mgr, args)
         if args.command == "review":
             return _cmd_review(mgr, args)
+        if args.command == "musician":
+            return _cmd_musician(mgr, args)
         parser.print_help()
         return 2
     except AceMusicError as exc:

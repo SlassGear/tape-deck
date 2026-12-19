@@ -628,6 +628,11 @@ class AceMusicManager:
         seed: int | None = None,
         language: str | None = None,
         abc: bool = False,
+        plan_caption: str | None = None,
+        plan_caption_prompt: bool = False,
+        sampler: str | None = None,
+        steps: int | None = None,
+        sampling: dict[str, Any] | None = None,
         audio_format: str | None = None,
         auto_start: bool = True,
         save_metadata: bool = True,
@@ -664,6 +669,16 @@ class AceMusicManager:
             payload["language"] = language
         if abc:
             payload["abc"] = True
+        if plan_caption:
+            payload["plan_caption"] = plan_caption
+            if plan_caption_prompt:
+                payload["plan_caption_prompt"] = True
+        if sampler:
+            payload["sampler"] = sampler
+        if steps is not None:
+            payload["steps"] = int(steps)
+        if sampling:
+            payload["sampling"] = sampling
 
         t0 = time.monotonic()
         created = self._http_json("POST", "/api/sessions", payload, timeout=30.0)

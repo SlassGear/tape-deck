@@ -201,3 +201,68 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('US-5: Guided Musician Mode wizard with 36 presets, structured editing & live bilingual prompt compiler', async () => {
+  const { root, dir } = makeTempDir('ams-e2e-musician-');
+  mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+
+  try {
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1360, height: 860 });
+
+    // Ensure Simplified Chinese
+    const locBtnText = await page.getByTestId('btn-toggle-locale').innerText();
+    if (locBtnText.includes('中文')) {
+      await page.getByTestId('btn-toggle-locale').click();
+    }
+
+    // Open Musician Mode
+    await page.getByTestId('nav-musician').click();
+    await expect(page.getByTestId('musician-view')).toBeVisible();
+    await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
+    await expect(page.getByTestId('musician-preset-36-space-ambient-drift')).toBeVisible();
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-musician-presets-zh-dark.png') });
+    }
+
+    // Filter category -> Orchestral
+    await page.getByTestId('musician-cat-orchestral-cinema').click();
+    await expect(page.getByTestId('musician-preset-13-orchestra-epic-symphony')).toBeVisible();
+
+    // Load preset into wizard (moves to Step 2 Instruments)
+    await page.getByTestId('musician-preset-13-orchestra-epic-symphony').getByRole('button').last().click();
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-musician-instruments-zh-dark.png') });
+    }
+
+    // Toggle compiled prompt to Simplified Chinese & inspect Step 5 Mixing
+    await page.getByTestId('musician-lang-zh').click();
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText('主奏：', { timeout: 10_000 });
+    await page.getByTestId('musician-step-5').click();
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-musician-mixing-zh-dark.png') });
+    }
+
+    // Switch UI to English and capture Step 3 Theory & Sections
+    await page.getByTestId('btn-toggle-locale').click();
+    await page.getByTestId('musician-step-3').click();
+    await page.getByTestId('musician-lang-en').click();
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10-musician-theory-en-dark.png') });
+    }
+
+    // Direct generate from Musician Mode
+    await page.getByTestId('musician-generate-btn').click();
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+  } finally {
+    await app.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

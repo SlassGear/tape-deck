@@ -25,6 +25,7 @@
 
 ### 核心特性
 
+- **音乐家模式（36 种专业可编辑预设 + 向导式编曲 + AI Skill）**：内置涵盖游戏复古、Lofi、交响管弦、流行摇滚/中英人声、爵士民谣原声、国风与电子氛围共 **36 种**结构化预设，按「风格预设 → 5 声部乐器编配 → 硬约束乐理与段落 → 情感与氛围 → 后期混音工艺」向导式编辑，实时编译中英双语提示词，并附完整 [专业音乐人提示词教学手册](docs/MUSICIAN_HANDBOOK.md)、[36 预设实测质检报告](docs/QA_REPORT.md) 与标准 [AI Agent Skill](skills/ace-music-studio/SKILL.md)。
 - **开箱即用的 8 大风格 × 双提示词案例库（无需显卡可离线试听）**：内置 **8-bit 游戏 BGM、Lofi 音乐、赛博朋克合成器波、史诗电影管弦乐、爵士咖啡馆、国风古韵器乐、原声民谣指弹、深空电子氛围** 共 16 首真实 48 kHz 立体声实测曲目，支持**通用提示词 vs 定制氛围提示词 A/B 同时间点瞬切对比**，另附人声流行、古风抒情、Boss 战、波萨诺瓦、毛毡钢琴、Deep House 等精选模板，并支持从 `slassgear.com` 在线更新。
 - **零门槛音乐创作工坊**：支持纯音乐 / 带人声歌词（`[Intro]`、`[Verse]`、`[Chorus]` 等段落快捷插入）、自定义时长（15–180s）、BPM、调式、拍号、随机种子、MP3/FLAC/WAV 导出以及 ABC 乐谱同步生成。
 - **一键本地部署与离线包支持**：自动检测 NVIDIA 显卡并推荐精度（RTX 4070 SUPER 12GB 实测 INT8 流式模式生成 30 秒音乐仅需 17–27 秒），内置 Hugging Face / ModelScope 与清华 PyPI 镜像源切换，支持导入 Windows 离线包原地挂载权重。
@@ -57,7 +58,18 @@
 ./acemusic-cli gen --preset 8bit-bgm -d 30 -o outputs/tracks/game.mp3
 ./acemusic-cli gen --preset lofi-chill --ambient -d 45 --seed 42 -o outputs/tracks/lofi.flac
 ./acemusic-cli gen "Warm jazz piano trio, brushed drums, instrumental" --bpm 92 --key "B♭ major" --abc -o outputs/tracks/jazz.mp3
+
+# 音乐家模式（36 预设列表、双语编译、自定义编配生成、100 分制质检）
+./acemusic-cli musician presets
+./acemusic-cli musician show 01-8bit-virtuoso
+./acemusic-cli musician compile --preset 08-lofi-tokyo-rain --bpm 72 --key "D minor" --lang zh-CN --json
+./acemusic-cli musician gen --preset 13-orchestra-epic-symphony --lock-plan -o outputs/tracks/symphony.mp3
+./acemusic-cli musician qa --presets 01-8bit-virtuoso,07-lofi-study-classic --skip-existing
 ```
+
+### AI Agent Skill 集成
+
+本仓库在 `skills/ace-music-studio/` 提供了标准 Agent Skill（`SKILL.md` + `references/presets.md` + `references/musician-schema.md`），可直接复制到 `~/.agents/skills/ace-music-studio/` 或 `.claude/skills/ace-music-studio/`，让 AI 编程助手自动选择 36 种预设、编辑乐器/调式/混音参数、调用本地 GPU 生成并运行质检。
 
 ---
 
@@ -68,6 +80,7 @@
 
 ### Highlights
 
+- **Guided Musician Mode (36 Editable Presets + Handbook + AI Skill)**: Structured 5-step wizard covering 36 QA-verified presets across Game & Retro, Lo-fi & Chillhop, Orchestral & Cinematic, Pop/Rock/Vocals, Jazz/Folk/Acoustic, and World/Electronic/Ambient, with live bilingual (`en` & `zh-CN`) prompt compilation, [Musician Handbook](docs/MUSICIAN_HANDBOOK.md), [QA Report](docs/QA_REPORT.md), and an installable [AI Agent Skill](skills/ace-music-studio/SKILL.md).
 - **Zero-GPU Offline 8-Genre A/B Showcase & Online Library**: Ships with 16 real 48 kHz stereo audio benchmarks across 8 iconic genres (8-bit Game BGM, Lo-fi Chillhop, Cyberpunk Synthwave, Cinematic Orchestral, Cool Café Jazz, Chinese Traditional Guofeng, Acoustic Indie Folk, Deep Space Ambient) comparing Generic vs. Custom Ambient prompts with instant timestamp-synced A/B switching, plus 6 extra curated templates (including English & Mandarin vocal templates). Syncs updates from `https://slassgear.com/music/library/index.json` with SHA-256 verification.
 - **Intuitive Music Composer**: Supports Instrumental and Vocal Lyrics modes with section tag helpers, duration slider (15–180s), BPM, key signature, meter, deterministic seed, MP3/FLAC/WAV export, ABC musical score generation, track library search/favorites/remix/export.
 - **Automated Local Engine Management**: Detects GPU hardware and recommends precision, installs the official `acemusic` binary, Python/PyTorch/vLLM runtime, and model weights (Hugging Face / ModelScope + PyPI mirror options), or mounts a verified offline bundle in-place.

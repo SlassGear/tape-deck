@@ -10,9 +10,11 @@ import {
   Sparkles,
   Sun,
   TriangleAlert,
+  Wand2,
   X,
 } from 'lucide-react';
 import { LibraryView } from './LibraryView';
+import { MusicianModeView } from './MusicianModeView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
 import { StudioView } from './StudioView';
@@ -27,7 +29,7 @@ import type {
   TrackRecord,
 } from './types';
 
-type Tab = 'studio' | 'library' | 'settings';
+type Tab = 'studio' | 'musician' | 'library' | 'settings';
 
 const DEFAULT_DRAFT: ComposerDraft = {
   title: '',
@@ -315,6 +317,24 @@ export function App() {
     }
   }
 
+  async function handleGenerateFromMusician(payload: Record<string, unknown>, title: string) {
+    setError(null);
+    try {
+      const next = await window.aceStudio.call<AppState>('track.generate', payload);
+      applyState(next);
+      setTab('studio');
+      showNotice(t('musician.startedGenNotice', { title }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function handleSendMusicianToStudio(nextDraft: ComposerDraft, title: string) {
+    setDraft(nextDraft);
+    setTab('studio');
+    showNotice(t('musician.sentNotice', { title }));
+  }
+
   async function handleExport(track: TrackRecord) {
     const dest = await window.aceStudio.choose('saveAudio', { defaultName: track.filename });
     if (!dest) return;
@@ -386,6 +406,20 @@ export function App() {
             >
               <Sparkles className="h-3.5 w-3.5 text-sky-500" />
               <span>{t('nav.studio')}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="nav-musician"
+              onClick={() => setTab('musician')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                tab === 'musician'
+                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200 dark:bg-amber-500/15 dark:text-amber-200 dark:ring-amber-500/40'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              <Wand2 className="h-3.5 w-3.5 text-amber-500" />
+              <span>{t('nav.musician')}</span>
             </button>
 
             <button
@@ -536,6 +570,19 @@ export function App() {
             }
             onExport={handleExport}
             onRemix={handleRemix}
+          />
+        )}
+        {tab === 'musician' && (
+          <MusicianModeView
+            state={state}
+            locale={prefs.locale}
+            t={t}
+            currentPlayable={currentPlayable}
+            playing={playing}
+            onPlayItem={(item, queue) => playItem(item, queue)}
+            onGenerateRecipe={handleGenerateFromMusician}
+            onSendToStudio={handleSendMusicianToStudio}
+            onCopyNotice={showNotice}
           />
         )}
         {tab === 'library' && (

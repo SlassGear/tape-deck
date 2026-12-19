@@ -19,7 +19,16 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ace_music_studio.catalog import TemplateLibrary, parse_library_index, sha256_file
 from ace_music_studio.constants import APP_VERSION, LIBRARY_SCHEMA, LIBRARY_SCHEMA_VERSION
-from ace_music_studio.worker import StudioWorker
+from ace_music_studio.musician import (
+    MUSICIAN_CATEGORIES,
+    MUSICIAN_PRESETS,
+    PRESET_BY_ID,
+    apply_recipe_overrides,
+    compile_musician_recipe,
+    get_musician_catalog,
+)
+from ace_music_studio.qa import evaluate_track
+from ace_music_studio.worker import StudioWorker, _generate_fixture_wav
 
 
 class CatalogTests(unittest.TestCase):
@@ -176,6 +185,96 @@ class WorkerAndCliTests(unittest.TestCase):
             )
             doc = json.loads(doc_raw)
             self.assertEqual(doc["home_dir"], str(Path(tmp).resolve()))
+
+
+class MusicianModeTests(unittest.TestCase):
+    def test_36_presets_structure_and_bilingual_compilation(self) -> None:
+        self.assertEqual(len(MUSICIAN_CATEGORIES), 6)
+        self.assertEqual(len(MUSICIAN_PRESETS), 36)
+        self.assertEqual(len(PRESET_BY_ID), 36)
+
+        counts: dict[str, int] = {}
+        for p in MUSICIAN_PRESETS:
+            counts[p["category"]] = counts.get(p["category"], 0) + 1
+            c_en = compile_musician_recipe(p, prompt_lang="en")
+            c_zh = compile_musician_recipe(p, prompt_lang="zh-CN")
+            self.assertTrue(len(c_en["prompt_en"]) > 40, p["id"])
+            self.assertTrue(len(c_zh["prompt_zh"]) > 30, p["id"])
+            self.assertEqual(c_en["engine_options"]["bpm"], p["bpm"])
+            self.assertEqual(c_en["engine_options"]["keyscale"], p["keyscale"])
+            self.assertTrue(c_en["compiled_lyrics"].startswith("["), p["id"])
+        for cat in MUSICIAN_CATEGORIES:
+            self.assertEqual(counts.get(cat["key"]), 6, cat["key"])
+
+    def test_overrides_lock_plan_and_cli_musician(self) -> None:
+        base = PRESET_BY_ID["01-8bit-virtuoso"]
+        edited = apply_recipe_overrides(
+            base,
+            {
+                "bpm": 144,
+                "keyscale": "D minor",
+                "lock_plan_caption": True,
+                "instruments": {"lead": ["bamboo dizi flute"]},
+                "mixing_post": ["cavernous cathedral hall reverb"],
+            },
+        )
+        compiled = compile_musician_recipe(edited, prompt_lang="zh-CN")
+        self.assertEqual(compiled["engine_options"]["bpm"], 144)
+        self.assertEqual(compiled["engine_options"]["keyscale"], "D minor")
+        self.assertTrue(compiled["engine_options"]["plan_caption_prompt"])
+        self.assertIn("竹笛", compiled["prompt_zh"])
+        self.assertIn("宏大教堂长混响", compiled["prompt_zh"])
+
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(ROOT / "src")
+        out_raw = subprocess.check_output(
+            [
+                sys.executable, "-m", "ace_music_studio.cli",
+                "musician", "compile", "--preset", "07-lofi-study-classic",
+                "--lang", "zh-CN", "--bpm", "72", "--json",
+            ],
+            env=env,
+            text=True,
+        )
+        parsed = json.loads(out_raw)
+        self.assertEqual(parsed["compiled"]["engine_options"]["bpm"], 72)
+        self.assertIn("Lofi", parsed["compiled"]["prompt_zh"])
+
+    def test_worker_musician_rpc_and_qa_evaluator(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-musician-test-") as tmp:
+            tmp_path = Path(tmp)
+            worker = StudioWorker(
+                home_dir=tmp_path / "home",
+                bundled_showcase_dir=ROOT / "examples" / "showcase",
+                fixture_mode=True,
+            )
+            st = worker.handle("state", {})
+            self.assertEqual(st["musician"]["count"], 36)
+            res = worker.handle(
+                "musician.compile",
+                {"recipe": PRESET_BY_ID["13-orchestra-epic-symphony"], "prompt_lang": "en"},
+            )
+            self.assertIn("symphony orchestra", res["prompt_en"].lower())
+
+            wav_path = tmp_path / "sample.wav"
+            _generate_fixture_wav(wav_path, duration=6.0, bpm=132)
+            recipe = apply_recipe_overrides(PRESET_BY_ID["01-8bit-virtuoso"], {"duration": 6})
+            ev = evaluate_track(
+                recipe,
+                wav_path,
+                {
+                    "plan": {
+                        "bpm": 132,
+                        "keyscale": "C major",
+                        "timesignature": 4,
+                        "duration": 6,
+                        "language": "zxx",
+                        "caption": compile_musician_recipe(recipe)["prompt_en"],
+                    },
+                    "duration_seconds": 6.0,
+                },
+            )
+            self.assertGreaterEqual(ev["total_score"], 90.0)
 
 
 if __name__ == "__main__":

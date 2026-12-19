@@ -22,6 +22,7 @@ from typing import Any
 from .catalog import TemplateLibrary
 from .client import AceMusicError, AceMusicManager, ProjectPaths
 from .constants import APP_VERSION, UPDATE_SCHEMA, UPDATE_URL
+from .musician import compile_musician_recipe, get_musician_catalog
 
 
 def _slugify(text: str, max_len: int = 36) -> str:
@@ -215,6 +216,10 @@ class StudioWorker:
             tracks_copy = [dict(t) for t in self.tracks]
             upd = dict(self.update_info) if self.update_info else None
 
+        sample_dirs = [self.home_dir / "outputs" / "musician_samples"]
+        if self.bundled_showcase_dir:
+            sample_dirs.append(self.bundled_showcase_dir.parent / "musician_samples")
+
         return {
             "app_version": APP_VERSION,
             "home_dir": str(self.home_dir),
@@ -224,6 +229,7 @@ class StudioWorker:
             "jobs": jobs_copy,
             "tracks": tracks_copy,
             "library": self.library.snapshot(),
+            "musician": get_musician_catalog(samples_dirs=sample_dirs),
             "update": upd,
         }
 
@@ -409,6 +415,13 @@ class StudioWorker:
             path = self.library.ensure_audio(entry_id)
             return {"id": entry_id, "audio_path": str(path), "state": self.state()}
 
+        if method == "musician.compile":
+            recipe = params.get("recipe")
+            if not isinstance(recipe, dict):
+                raise AceMusicError("musician.compile requires a recipe object")
+            prompt_lang = str(params.get("prompt_lang") or "en")
+            return compile_musician_recipe(recipe, prompt_lang=prompt_lang)
+
         if method == "track.generate":
             prompt = str(params.get("prompt") or "").strip()
             if not prompt:
@@ -422,6 +435,11 @@ class StudioWorker:
             seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
             language = str(params.get("language") or "").strip() or None
             abc = bool(params.get("abc", False))
+            plan_caption = str(params.get("plan_caption") or "").strip() or None
+            plan_caption_prompt = bool(params.get("plan_caption_prompt", False))
+            sampler = str(params.get("sampler") or "").strip() or None
+            steps = int(params["steps"]) if params.get("steps") not in (None, "") else None
+            sampling = params.get("sampling") if isinstance(params.get("sampling"), dict) else None
             fmt = str(params.get("format") or "mp3").lower()
             if self.fixture_mode:
                 fmt = "wav"
@@ -506,6 +524,11 @@ class StudioWorker:
                             seed=seed,
                             language=language,
                             abc=abc,
+                            plan_caption=plan_caption,
+                            plan_caption_prompt=plan_caption_prompt,
+                            sampler=sampler,
+                            steps=steps,
+                            sampling=sampling,
                             audio_format=fmt,
                             auto_start=True,
                             save_metadata=True,
