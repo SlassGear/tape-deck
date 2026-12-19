@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install Linux desktop test dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb libasound2t64 libnss3 libgtk-3-0 libgbm1
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/0.9.28/install.sh | sh && echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - name: Run Python unit tests
+        run: PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v
+      - name: Build desktop UI & run source E2E
+        run: |
+          npm --prefix desktop ci
+          npm --prefix desktop run build
+          npm --prefix desktop test
+      - name: Package Linux AppImage + tar.gz & verify packaged binary E2E
+        run: |
+          python3 desktop/package.py desktop --uv uv
+          CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run pack
+          python3 desktop/package.py checksums --os linux
+          mkdir -p /tmp/ams-tar
+          tar -xzf desktop/release/ACE-Music-Studio-*-linux-x64.tar.gz -C /tmp/ams-tar
+          EXE=$(find /tmp/ams-tar -maxdepth 2 -type f -name ace-music-studio-desktop | head -n 1)
+          CLI=$(find /tmp/ams-tar -maxdepth 4 -type f -path '*/resources/studio/bin/ace-music-studio' | head -n 1)
+          test -x "$EXE"
+          test -x "$CLI"
+          "$CLI" --version
+          "$CLI" doctor --json
+          ACE_MUSIC_TEST_EXECUTABLE="$EXE" npm --prefix desktop test

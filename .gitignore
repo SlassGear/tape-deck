@@ -1,0 +1,24 @@
+# Local runtime, weights, and generated media
+.cache/
+.config/
+.runtime/
+.venv/
+bin/acemusic
+bin/acemusic.exe
+models/
+outputs/
+review/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Desktop build artifacts
+desktop/node_modules/
+desktop/dist/
+desktop/resources/
+desktop/release/
+desktop/test-results/
+desktop/playwright-report/

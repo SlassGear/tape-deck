@@ -1,0 +1,109 @@
+name: Release Desktop (Windows & Linux)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach artifacts to (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    name: ${{ matrix.os }} installer & E2E verification
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            os: linux
+          - runner: windows-2025
+            os: windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install Linux runtime libs
+        if: matrix.os == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb libasound2t64 libnss3 libgtk-3-0 libgbm1
+      - name: Install uv
+        run: python -m pip install uv==0.9.28
+      - name: Run Python unit tests
+        run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Build renderer & stage relocatable Python + bundled showcase
+        run: |
+          npm --prefix desktop ci
+          npm --prefix desktop run build
+          python desktop/package.py desktop --uv uv
+      - name: Pack native installer
+        run: npm --prefix desktop run pack
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Generate SHA-256 checksums
+        run: python desktop/package.py checksums --os ${{ matrix.os }}
+      - name: Verify packaged Linux binary E2E
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ams-linux"
+          tar -xzf desktop/release/ACE-Music-Studio-*-linux-x64.tar.gz -C "$RUNNER_TEMP/ams-linux"
+          export ACE_MUSIC_TEST_EXECUTABLE="$(find "$RUNNER_TEMP/ams-linux" -maxdepth 2 -type f -name ace-music-studio-desktop | head -n 1)"
+          test -x "$ACE_MUSIC_TEST_EXECUTABLE"
+          CLI="$(find "$RUNNER_TEMP/ams-linux" -maxdepth 4 -type f -path '*/resources/studio/bin/ace-music-studio' | head -n 1)"
+          test -x "$CLI"
+          "$CLI" --version
+          "$CLI" doctor --json
+          npm --prefix desktop test
+      - name: Verify packaged Windows NSIS installer E2E
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem -Path 'desktop/release' -Filter 'ACE-Music-Studio-*-win-x64.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Windows NSIS installer not found' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'ACEMusicStudioInstall'
+          $proc = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', ('/D=' + $installDir)) -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw ('NSIS install failed: ' + $proc.ExitCode) }
+          $env:ACE_MUSIC_TEST_EXECUTABLE = Join-Path $installDir 'ACE Music Studio.exe'
+          if (-not (Test-Path $env:ACE_MUSIC_TEST_EXECUTABLE)) { throw 'Installed EXE not found' }
+          $cli = Join-Path $installDir 'resources\studio\bin\ace-music-studio.cmd'
+          & $cli --version
+          npm --prefix desktop test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "ACE Music Studio $TAG" --notes "Local-first AI music generation desktop studio & CLI powered by ACE-Music-V1-Flash. Includes Windows x64 installer/portable zip, Linux x64 AppImage/tar.gz, and bundled 8-genre A/B audio showcase." || true
+          fi
+          if [ "${{ matrix.os }}" = "linux" ]; then
+            gh release upload "$TAG" \
+              desktop/release/ACE-Music-Studio-*-linux-x86_64.AppImage \
+              desktop/release/ACE-Music-Studio-*-linux-x64.tar.gz \
+              desktop/release/SHA256SUMS-linux.txt --clobber
+          else
+            gh release upload "$TAG" \
+              desktop/release/ACE-Music-Studio-*-win-x64.exe \
+              desktop/release/ACE-Music-Studio-*-win-x64.zip \
+              desktop/release/SHA256SUMS-windows.txt --clobber
+          fi

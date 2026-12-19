@@ -1,0 +1,93 @@
+{
+  "name": "ace-music-studio-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first AI music generation desktop studio powered by ACE-Music-V1-Flash",
+  "desktopName": "io.github.winkidney.ace-music-studio.desktop",
+  "author": "ACE Music Studio contributors",
+  "license": "MIT",
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "electron .",
+    "pack": "electron-builder --publish never",
+    "test": "node tests/headless.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.84.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "8.4.0"
+  },
+  "build": {
+    "appId": "io.github.winkidney.ace-music-studio",
+    "productName": "ACE Music Studio",
+    "artifactName": "ACE-Music-Studio-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "main.cjs",
+      "preload.cjs",
+      "preferences.cjs",
+      "locales/*.json",
+      "branding/icons/256x256.png",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": "studio"
+      }
+    ],
+    "win": {
+      "icon": "branding/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "installerIcon": "branding/icon.ico",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "icon": "branding/icons",
+      "syncDesktopName": true,
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        },
+        {
+          "target": "tar.gz",
+          "arch": ["x64"]
+        }
+      ],
+      "category": "AudioVideo;Audio",
+      "maintainer": "ACE Music Studio contributors"
+    }
+  }
+}

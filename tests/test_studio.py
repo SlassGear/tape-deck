@@ -1,0 +1,182 @@
+"""Unit tests for ACE Music Studio backend, catalog, worker, and CLI."""
+
+from __future__ import annotations
+
+import http.server
+import json
+import os
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ace_music_studio.catalog import TemplateLibrary, parse_library_index, sha256_file
+from ace_music_studio.constants import APP_VERSION, LIBRARY_SCHEMA, LIBRARY_SCHEMA_VERSION
+from ace_music_studio.worker import StudioWorker
+
+
+class CatalogTests(unittest.TestCase):
+    def test_bundled_showcase_catalog_valid_and_complete(self) -> None:
+        showcase_dir = ROOT / "examples" / "showcase"
+        cat_file = showcase_dir / "catalog.json"
+        self.assertTrue(cat_file.is_file())
+        data = json.loads(cat_file.read_text(encoding="utf-8"))
+        entries = parse_library_index(data)
+        showcases = [e for e in entries if e["kind"] == "showcase"]
+        templates = [e for e in entries if e["kind"] == "template"]
+        self.assertEqual(len(showcases), 16)
+        self.assertGreaterEqual(len(templates), 6)
+        for item in showcases:
+            audio = item["audio"]
+            audio_file = showcase_dir / "audio" / audio["filename"]
+            self.assertTrue(audio_file.is_file(), f"Missing bundled audio: {audio_file}")
+            self.assertEqual(audio_file.stat().st_size, audio["size"])
+            self.assertEqual(sha256_file(audio_file), audio["sha256"])
+
+    def test_online_library_refresh_and_sha256_audio_fetch(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-lib-test-") as tmp:
+            tmp_path = Path(tmp)
+            serve_dir = tmp_path / "site"
+            (serve_dir / "music" / "library").mkdir(parents=True)
+            (serve_dir / "assets" / "music").mkdir(parents=True)
+
+            sample_bytes = b"ID3fake-mp3-data-for-online-library-verification" * 8
+            digest = sha256_file_bytes = __import__("hashlib").sha256(sample_bytes).hexdigest()
+            (serve_dir / "assets" / "music" / f"{digest}.mp3").write_bytes(sample_bytes)
+
+            online_index = {
+                "schema": LIBRARY_SCHEMA,
+                "version": LIBRARY_SCHEMA_VERSION,
+                "entries": [
+                    {
+                        "id": "online-test-track",
+                        "revision": 2,
+                        "kind": "showcase",
+                        "genre_index": 1,
+                        "genre_key": "lofi-chill",
+                        "genre": {"zh-CN": "Lofi 测试", "en": "Lo-fi Test"},
+                        "title": {"zh-CN": "在线同步测试曲", "en": "Online Sync Test Track"},
+                        "summary": {"zh-CN": "来自 slassgear 在线库", "en": "From slassgear online library"},
+                        "prompt": "Warm lo-fi beats for online sync test, instrumental.",
+                        "duration": 30,
+                        "bpm": 80,
+                        "keyscale": "C major",
+                        "audio": {
+                            "sha256": digest,
+                            "size": len(sample_bytes),
+                            "format": "mp3",
+                            "path": f"/assets/music/{digest}.mp3",
+                            "filename": "online_test.mp3",
+                        },
+                    }
+                ],
+            }
+            (serve_dir / "music" / "library" / "index.json").write_text(
+                json.dumps(online_index), encoding="utf-8"
+            )
+
+            handler = lambda *a, **kw: http.server.SimpleHTTPRequestHandler(*a, directory=str(serve_dir), **kw)
+            with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
+                port = httpd.server_address[1]
+                t = threading.Thread(target=httpd.serve_forever, daemon=True)
+                t.start()
+                try:
+                    lib = TemplateLibrary(
+                        home_dir=tmp_path / "home",
+                        bundled_dir=ROOT / "examples" / "showcase",
+                        origin=f"http://127.0.0.1:{port}",
+                        enabled=True,
+                    )
+                    snap = lib.refresh(force=True)
+                    self.assertEqual(snap["status"], "ready")
+                    self.assertEqual(snap["online_count"], 1)
+                    online_item = next(e for e in snap["entries"] if e["id"] == "online-test-track")
+                    self.assertEqual(online_item["source"], "online")
+                    self.assertFalse(online_item["audio_ready"])
+                    fetched = lib.ensure_audio("online-test-track")
+                    self.assertTrue(fetched.is_file())
+                    self.assertEqual(fetched.read_bytes(), sample_bytes)
+                finally:
+                    httpd.shutdown()
+
+
+class WorkerAndCliTests(unittest.TestCase):
+    def test_fixture_worker_generate_favorite_rename_export_delete(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-worker-test-") as tmp:
+            tmp_path = Path(tmp)
+            worker = StudioWorker(
+                home_dir=tmp_path / "home",
+                bundled_showcase_dir=ROOT / "examples" / "showcase",
+                fixture_mode=True,
+            )
+            st = worker.handle("state", {})
+            self.assertEqual(st["app_version"], APP_VERSION)
+            self.assertTrue(st["setup"]["ready_to_generate"])
+            self.assertGreaterEqual(len(st["library"]["entries"]), 22)
+
+            worker.handle(
+                "track.generate",
+                {
+                    "title": "Unit Test 8-bit",
+                    "prompt": "Upbeat 8-bit chiptune melody, instrumental",
+                    "duration": 30,
+                    "bpm": 128,
+                    "keyscale": "C major",
+                    "abc": True,
+                },
+            )
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                st = worker.handle("state", {})
+                if st["tracks"]:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(len(st["tracks"]), 1)
+            tr = st["tracks"][0]
+            self.assertTrue(Path(tr["audio_path"]).is_file())
+            self.assertIn("X:1", tr["score_abc"])
+
+            # Favorite & rename
+            st = worker.handle("track.favorite", {"id": tr["id"]})
+            self.assertTrue(st["tracks"][0]["favorite"])
+            st = worker.handle("track.rename", {"id": tr["id"], "title": "Renamed Track"})
+            self.assertEqual(st["tracks"][0]["title"], "Renamed Track")
+
+            # Export
+            dest = tmp_path / "exported.wav"
+            exp = worker.handle("track.export", {"source_path": tr["audio_path"], "dest_path": str(dest)})
+            self.assertTrue(Path(exp["exported_path"]).is_file())
+
+            # Delete
+            st = worker.handle("track.delete", {"id": tr["id"]})
+            self.assertEqual(len(st["tracks"]), 0)
+
+    def test_cli_version_and_doctor(self) -> None:
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(ROOT / "src")
+        with tempfile.TemporaryDirectory(prefix="ace-cli-test-") as tmp:
+            env["ACE_MUSIC_STUDIO_HOME"] = tmp
+            ver = subprocess.check_output(
+                [sys.executable, "-m", "ace_music_studio.cli", "--version"],
+                env=env,
+                text=True,
+            )
+            self.assertIn(APP_VERSION, ver)
+            doc_raw = subprocess.check_output(
+                [sys.executable, "-m", "ace_music_studio.cli", "doctor", "--json"],
+                env=env,
+                text=True,
+            )
+            doc = json.loads(doc_raw)
+            self.assertEqual(doc["home_dir"], str(Path(tmp).resolve()))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,1099 @@
+{
+  "schema": "acemusic.template-library",
+  "version": 1,
+  "model": "ACE-Music/ACE-Music-V1-Flash",
+  "entries": [
+    {
+      "id": "01-8bit-bgm-generic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 1,
+      "genre_key": "8bit-bgm",
+      "genre": {
+        "zh-CN": "8-bit 游戏 BGM",
+        "en": "8-bit Chiptune Game BGM"
+      },
+      "title": {
+        "zh-CN": "8-bit 游戏 BGM · 通用提示词",
+        "en": "8-bit Chiptune Game BGM · Generic Prompt"
+      },
+      "summary": {
+        "zh-CN": "经典红白机 8-bit 冒险游戏 BGM，方波主旋律与轻快三角波低音。",
+        "en": "Classic NES-style upbeat 8-bit adventure BGM with square lead and bouncy triangle bass."
+      },
+      "accent": "#22c55e",
+      "variant": "generic",
+      "tags": [
+        "Chiptune",
+        "NES",
+        "Retro Game",
+        "Pixel RPG"
+      ],
+      "prompt": "Classic upbeat 8-bit chiptune video game background music with NES square wave lead melody, bouncy triangle wave bassline, fast arpeggiated chords, and crisp retro noise percussion, playful adventure energy, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 45,
+      "bpm": 128,
+      "keyscale": "C major",
+      "timesignature": 4,
+      "seed": 4211,
+      "elapsed_seconds": 19.5,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An energetic chiptune track driven by classic 8-bit sounds. The song kicks off with punchy square wave arpeggios and a driving pulse-wave bassline over a crisp noise channel drum pattern. Melodic lead lines, crafted from pulse wave synths, deliver catchy hooks throughout. The arrangement progresses through distinct sections, including an expressive melodic theme that functions like a vocal line, followed by a high-energy section featuring rapid-fire synth runs reminiscent of classic video game music. A brief atmospheric bridge provides contrast before launching into another powerful melodic statement and culminating in a dynamic build-up using layered synths and accelerating rhythms, ending abruptly after a final chordal flourish.",
+        "bpm": 128,
+        "keyscale": "C major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "8a42cfc93c8360293938f607789361f238894fc56293f6e4f482972245f6afbe",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/8a42cfc93c8360293938f607789361f238894fc56293f6e4f482972245f6afbe.mp3",
+        "filename": "01_8bit-bgm_generic.mp3"
+      }
+    },
+    {
+      "id": "01-8bit-bgm-ambient",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 1,
+      "genre_key": "8bit-bgm",
+      "genre": {
+        "zh-CN": "8-bit 游戏 BGM",
+        "en": "8-bit Chiptune Game BGM"
+      },
+      "title": {
+        "zh-CN": "8-bit 游戏 BGM · 定制氛围提示词",
+        "en": "8-bit Chiptune Game BGM · Custom Ambient Prompt"
+      },
+      "summary": {
+        "zh-CN": "黄昏像素 RPG 小镇氛围 8-bit，柔和脉冲波琶音与怀旧空间混响。",
+        "en": "Twilight pixel RPG town ambience with shimmering pulse arpeggios and gentle retro reverb."
+      },
+      "accent": "#22c55e",
+      "variant": "ambient",
+      "tags": [
+        "Chiptune",
+        "NES",
+        "Retro Game",
+        "Pixel RPG",
+        "Atmospheric"
+      ],
+      "prompt": "Nostalgic twilight 8-bit pixel RPG town theme, gentle shimmering pulse-wave arpeggios drifting over a warm triangle wave bass and soft filtered chiptune pads, delicate bell-like high chip plucks evoking lantern-lit cobblestone streets at dusk, spacious subtle retro reverb, calm wistful atmospheric game ambience, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 45,
+      "bpm": 114,
+      "keyscale": "C major",
+      "timesignature": 4,
+      "seed": 4212,
+      "elapsed_seconds": 26.79,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "A gentle, nostalgic instrumental track built on layers of clean, digital sounds reminiscent of classic video game music or chiptune. The song opens with shimmering synth bell arpeggios over soft pads before introducing a light electronic drum beat and a smooth, rounded synth bassline that provides a steady groove. The arrangement evolves through various sections featuring bright keyboard melodies, lush chord progressions played on an electric piano-style patch, and brief melodic solos from different synths. The production is spacious and polished, utilizing generous reverb to create a dreamy, atmospheric quality perfect for background listening. A notable shift occurs midway when new key changes introduces a slightly more triumphant feel before returning to its core relaxing theme.",
+        "bpm": 114,
+        "keyscale": "C major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "819f2fe6e839fd723c2762a5edb1dcda643fe8bffdc049668901b21765dc0683",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/819f2fe6e839fd723c2762a5edb1dcda643fe8bffdc049668901b21765dc0683.mp3",
+        "filename": "01_8bit-bgm_ambient.mp3"
+      }
+    },
+    {
+      "id": "02-lofi-chill-generic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 2,
+      "genre_key": "lofi-chill",
+      "genre": {
+        "zh-CN": "Lofi 音乐",
+        "en": "Lo-fi Chillhop & Study Beats"
+      },
+      "title": {
+        "zh-CN": "Lofi 音乐 · 通用提示词",
+        "en": "Lo-fi Chillhop & Study Beats · Generic Prompt"
+      },
+      "summary": {
+        "zh-CN": "经典复古 Lofi 节拍，温暖电钢琴爵士和弦配柔和黑胶底噪。",
+        "en": "Classic chillhop beat with dusty Rhodes chords, mellow boom-bap drums, and vinyl crackle."
+      },
+      "accent": "#f59e0b",
+      "variant": "generic",
+      "tags": [
+        "Lo-fi",
+        "Chillhop",
+        "Rhodes",
+        "Vinyl"
+      ],
+      "prompt": "Chill lo-fi hip hop instrumental beat with warm dusty Rhodes electric piano jazz chords, mellow boom-bap drums, soft vinyl crackle, and smooth rounded bass, relaxed study vibe, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 78,
+      "keyscale": "F major",
+      "timesignature": 4,
+      "seed": 4221,
+      "elapsed_seconds": 17.13,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "A chill, instrumental lo-fi hip-hop track with strong neo-soul influences. The arrangement is built around clean, jazzy electric guitar chords that provide both harmony and melodic fills. A warm Rhodes-style electric piano adds texture with gentle comping and brief melodic runs, all underpinned by a smooth, round bassline and a relaxed drum groove characterized by a soft kick and snappy snare. The production has an intimate quality, enhanced by subtle vinyl crackle textures throughout, creating a laid-back and introspective atmosphere perfect for studying or relaxing.",
+        "bpm": 78,
+        "keyscale": "F major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "13a947785ca63f91276af67563ffd33bce95c12221c6c78863cc5aceca28d62d",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/13a947785ca63f91276af67563ffd33bce95c12221c6c78863cc5aceca28d62d.mp3",
+        "filename": "02_lofi-chill_generic.mp3"
+      }
+    },
+    {
+      "id": "02-lofi-chill-ambient",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 2,
+      "genre_key": "lofi-chill",
+      "genre": {
+        "zh-CN": "Lofi 音乐",
+        "en": "Lo-fi Chillhop & Study Beats"
+      },
+      "title": {
+        "zh-CN": "Lofi 音乐 · 定制氛围提示词",
+        "en": "Lo-fi Chillhop & Study Beats · Custom Ambient Prompt"
+      },
+      "summary": {
+        "zh-CN": "深夜雨窗东京氛围 Lofi，磁带颤音电钢琴与沉浸式低频冥想律动。",
+        "en": "Late-night rain-drenched Tokyo lo-fi ambience with tape flutter Rhodes and warm spring reverb."
+      },
+      "accent": "#f59e0b",
+      "variant": "ambient",
+      "tags": [
+        "Lo-fi",
+        "Chillhop",
+        "Rhodes",
+        "Vinyl",
+        "Atmospheric"
+      ],
+      "prompt": "Late-night rain-drenched Tokyo window lo-fi ambient beat, distant muffled Rhodes maj7 voicings steeped in gentle tape wow-and-flutter and warm spring reverb, feather-light brushed dusty snare and hushed sub pulse, soft rain-like vinyl hiss and dreamy nocturnal haze, deeply meditative late-night atmosphere, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 64,
+      "keyscale": "F major",
+      "timesignature": 4,
+      "seed": 4222,
+      "elapsed_seconds": 18.59,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "A gentle lo-fi hip-hop instrumental featuring a soft, felt-like piano playing contemplative chords over a steady, brushed drum loop with subtle vinyl crackle. A warm sub-bass provides a deep foundation while atmospheric synth pads swell gently in the background. The arrangement evolves through delicate melodic phrases on an electric guitar or Rhodes-style keyboard that drifts between chordal textures and simple lead lines. The mood is calm, introspective, and slightly melancholic, perfect for studying or relaxation, culminating in a gradual slowdown before fading into silence.",
+        "bpm": 64,
+        "keyscale": "F major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "ca5959f43f21e3ebb4c950d1c274ca4d43a70099570f2419f8b9259a07ef7530",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/ca5959f43f21e3ebb4c950d1c274ca4d43a70099570f2419f8b9259a07ef7530.mp3",
+        "filename": "02_lofi-chill_ambient.mp3"
+      }
+    },
+    {
+      "id": "03-cyberpunk-synthwave-generic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 3,
+      "genre_key": "cyberpunk-synthwave",
+      "genre": {
+        "zh-CN": "赛博朋克合成器波",
+        "en": "Cyberpunk Synthwave"
+      },
+      "title": {
+        "zh-CN": "赛博朋克合成器波 · 通用提示词",
+        "en": "Cyberpunk Synthwave · Generic Prompt"
+      },
+      "summary": {
+        "zh-CN": "80 年代复古赛博合成器波，锯齿波琶音配门控混响重鼓点。",
+        "en": "Energetic 80s retrowave with analog sawtooth arpeggios, gated drums, and soaring synth leads."
+      },
+      "accent": "#ec4899",
+      "variant": "generic",
+      "tags": [
+        "Synthwave",
+        "Cyberpunk",
+        "Analog Synth",
+        "Dreamwave"
+      ],
+      "prompt": "Retro 1980s synthwave electronic instrumental with analog sawtooth arpeggios, punchy gated-reverb snare drums, driving pulsing synth bass, and soaring bright lead synthesizer, energetic neon night drive, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 108,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 4231,
+      "elapsed_seconds": 23.52,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An energetic synthwave track driven by powerful electronic drums featuring prominent gated reverb on the snare. The song opens with layered synthesizer arpeggios before launching into a driving four-on-the-floor beat anchored by an octave-jumping synth bassline. The arrangement is dense with multiple layers of bright, soaring lead synths carrying anthemic melodies, supported by lush atmospheric pads that fill out the harmony. The structure includes dynamic builds using filter sweeps and risers leading to high-energy melodic sections, followed by brief breakdowns where arpeggiated textures take focus before the main groove returns for a final climactic push.",
+        "bpm": 108,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "068b678daa467a520995044c1e3e82f83127bc30d6cd89eabffd911f027c82f8",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/068b678daa467a520995044c1e3e82f83127bc30d6cd89eabffd911f027c82f8.mp3",
+        "filename": "03_cyberpunk-synthwave_generic.mp3"
+      }
+    },
+    {
+      "id": "03-cyberpunk-synthwave-ambient",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 3,
+      "genre_key": "cyberpunk-synthwave",
+      "genre": {
+        "zh-CN": "赛博朋克合成器波",
+        "en": "Cyberpunk Synthwave"
+      },
+      "title": {
+        "zh-CN": "赛博朋克合成器波 · 定制氛围提示词",
+        "en": "Cyberpunk Synthwave · Custom Ambient Prompt"
+      },
+      "summary": {
+        "zh-CN": "霓虹雨夜赛博梦境波，缓慢呼吸的模拟 Juno 氛围铺底与电影感低音。",
+        "en": "Rain-slicked midnight cyberpunk dreamwave with cavernous Juno pads and noir sci-fi atmosphere."
+      },
+      "accent": "#ec4899",
+      "variant": "ambient",
+      "tags": [
+        "Synthwave",
+        "Cyberpunk",
+        "Analog Synth",
+        "Dreamwave",
+        "Atmospheric"
+      ],
+      "prompt": "Rain-slicked neon midnight cyberpunk dreamwave, lush slow-breathing analog Juno pads drifting through cavernous hall reverb, warm tape-saturated sub bass swells, distant hypnotic arpeggio pulses and restrained deep electronic kick, hazy noir sci-fi metropolis atmosphere, cinematic nocturnal ambience, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 94,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 4232,
+      "elapsed_seconds": 26.44,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An epic synthwave track that opens with an extended atmospheric intro built on evolving arpeggiated synths and cinematic pads, creating a sense of grand scale. At 0:45, a powerful four-on-the-floor drum machine beat kicks in, driving the piece forward alongside a pulsing saw-wave bassline. The arrangement features soaring lead synth melodies drenched in reverb and delay, building towards more intense sections where layered synthesizers create a rich wall of sound. A brief breakdown around two minutes strips back to ambient textures before rebuilding into a final climactic section featuring choir-like synth pads for added grandeur, eventually fading out on its core melodic motifs.",
+        "bpm": 94,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "cc1f4cb8754aa52d75a9e3ee0d2583792ccfacb8510a703cbc0479b7e93a28b3",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/cc1f4cb8754aa52d75a9e3ee0d2583792ccfacb8510a703cbc0479b7e93a28b3.mp3",
+        "filename": "03_cyberpunk-synthwave_ambient.mp3"
+      }
+    },
+    {
+      "id": "04-cinematic-orchestral-generic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 4,
+      "genre_key": "cinematic-orchestral",
+      "genre": {
+        "zh-CN": "史诗电影管弦乐",
+        "en": "Cinematic Orchestral Score"
+      },
+      "title": {
+        "zh-CN": "史诗电影管弦乐 · 通用提示词",
+        "en": "Cinematic Orchestral Score · Generic Prompt"
+      },
+      "summary": {
+        "zh-CN": "宏大史诗电影管弦乐，气势恢宏的弦乐群、铜管号角与定音鼓。",
+        "en": "Epic cinematic film score with sweeping strings, heroic brass fanfare, and booming timpani."
+      },
+      "accent": "#6366f1",
+      "variant": "generic",
+      "tags": [
+        "Orchestral",
+        "Film Score",
+        "Strings",
+        "Cinematic"
+      ],
+      "prompt": "Epic cinematic orchestral film soundtrack with sweeping string sections, heroic French horn and brass fanfare, resonant timpani drums, and grand dramatic crescendos, wide concert hall mix, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 84,
+      "keyscale": "A minor",
+      "timesignature": 4,
+      "seed": 4241,
+      "elapsed_seconds": 18.32,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An epic, cinematic orchestral piece that opens with an atmospheric string melody before erupting into a heroic fanfare led by powerful brass sections and thunderous percussion including timpani and snare drums. The arrangement is dense and dynamic, featuring soaring melodic lines traded between strings and horns over driving ostinatos. A brief, delicate interlude showcases woodwinds and harp-like arpeggios, offering a moment of contrast before the music builds again to a massive crescendo. The track concludes abruptly after a final, triumphant chordal statement followed by a short, reflective coda of fading strings and woodwinds.",
+        "bpm": 84,
+        "keyscale": "A minor",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "49738136c42129908067208e21da0d171ed7a1dfabde629551a0c01564b357d2",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/49738136c42129908067208e21da0d171ed7a1dfabde629551a0c01564b357d2.mp3",
+        "filename": "04_cinematic-orchestral_generic.mp3"
+      }
+    },
+    {
+      "id": "04-cinematic-orchestral-ambient",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 4,
+      "genre_key": "cinematic-orchestral",
+      "genre": {
+        "zh-CN": "史诗电影管弦乐",
+        "en": "Cinematic Orchestral Score"
+      },
+      "title": {
+        "zh-CN": "史诗电影管弦乐 · 定制氛围提示词",
+        "en": "Cinematic Orchestral Score · Custom Ambient Prompt"
+      },
+      "summary": {
+        "zh-CN": "北欧迷雾山谷空灵管弦氛围，绵长低音大提琴与远方圆号回响。",
+        "en": "Ethereal Nordic mist orchestral ambience with blooming cellos, sul-tasto violins, and distant horn."
+      },
+      "accent": "#6366f1",
+      "variant": "ambient",
+      "tags": [
+        "Orchestral",
+        "Film Score",
+        "Strings",
+        "Cinematic",
+        "Atmospheric"
+      ],
+      "prompt": "Vast ethereal Nordic mountain-mist orchestral ambience, slowly blooming low cellos and shimmering sul-tasto high violins, distant solitary French horn calls echoing across a snow-veiled valley, delicate celesta droplets and expansive warm hall resonance, serene awe-inspiring atmospheric cinema score, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 70,
+      "keyscale": "A minor",
+      "timesignature": 4,
+      "seed": 4242,
+      "elapsed_seconds": 19.09,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "A sweeping orchestral piece opens with delicate piano arpeggios dancing over lush string pads before swelling into an epic theme led by soaring French horns and full string sections. The arrangement builds through dynamic swells and heroic brass fanfares, creating a grand, cinematic soundscape reminiscent of a fantasy film score. A brief, contemplative interlude featuring pizzicato strings provides a momentary respite before launching into another powerful crescendo with dramatic cymbal crashes and timpani rolls. The track reaches several emotional peaks where triumphant melodies soar above the driving rhythm section, eventually resolving to a gentle outro that echoes the initial piano motif accompanied by twinkling chimes fading to silence.",
+        "bpm": 70,
+        "keyscale": "A minor",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "c279027b6af10241fd73ab3f5528748669408414e506f3bc9f5b4efcbd9f5848",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/c279027b6af10241fd73ab3f5528748669408414e506f3bc9f5b4efcbd9f5848.mp3",
+        "filename": "04_cinematic-orchestral_ambient.mp3"
+      }
+    },
+    {
+      "id": "05-cafe-jazz-generic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 5,
+      "genre_key": "cafe-jazz",
+      "genre": {
+        "zh-CN": "爵士咖啡馆",
+        "en": "Cool Café Jazz Trio"
+      },
+      "title": {
+        "zh-CN": "爵士咖啡馆 · 通用提示词",
+        "en": "Cool Café Jazz Trio · Generic Prompt"
+      },
+      "summary": {
+        "zh-CN": "温暖咖啡馆爵士三重奏，原声钢琴即兴、行走贝斯与刷鼓摇摆律动。",
+        "en": "Smooth café jazz trio featuring grand piano improvisation, walking upright bass, and brushed snare."
+      },
+      "accent": "#eab308",
+      "variant": "generic",
+      "tags": [
+        "Jazz Trio",
+        "Felt Piano",
+        "Upright Bass",
+        "Nocturnal"
+      ],
+      "prompt": "Smooth café jazz trio instrumental featuring warm acoustic grand piano chords and melodic improvisation, steady walking upright double bass, and soft brushed snare drums, cozy swing groove, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 92,
+      "keyscale": "B♭ major",
+      "timesignature": 4,
+      "seed": 4251,
+      "elapsed_seconds": 16.74,
+      "duration_seconds": 29.36,
+      "plan": {
+        "caption": "An upbeat instrumental jazz trio performance featuring an acoustic piano leading with melodic improvisations over sophisticated chord progressions. A warm upright bass provides a walking foundation while a drummer uses brushes to maintain a light swing rhythm on the cymbals and snare. The piece has a relaxed yet lively feel, characteristic of classic lounge or cool jazz, culminating in a final sustained chord that rings out before resolving into silence.",
+        "bpm": 92,
+        "keyscale": "B♭ major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "bd917e905f9fe0d7a26b0ea041bd4f86125682d5d01f7dc75064be0b41de4553",
+        "size": 706220,
+        "format": "mp3",
+        "path": "/assets/music/bd917e905f9fe0d7a26b0ea041bd4f86125682d5d01f7dc75064be0b41de4553.mp3",
+        "filename": "05_cafe-jazz_generic.mp3"
+      }
+    },
+    {
+      "id": "05-cafe-jazz-ambient",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 5,
+      "genre_key": "cafe-jazz",
+      "genre": {
+        "zh-CN": "爵士咖啡馆",
+        "en": "Cool Café Jazz Trio"
+      },
+      "title": {
+        "zh-CN": "爵士咖啡馆 · 定制氛围提示词",
+        "en": "Cool Café Jazz Trio · Custom Ambient Prompt"
+      },
+      "summary": {
+        "zh-CN": "午夜烛光雨夜酷爵士氛围，稀疏毛毡钢琴和弦与私密电子管空间感。",
+        "en": "Candlelit rainy bistro ambient cool jazz with sparse felt piano and intimate vintage room tone."
+      },
+      "accent": "#eab308",
+      "variant": "ambient",
+      "tags": [
+        "Jazz Trio",
+        "Felt Piano",
+        "Upright Bass",
+        "Nocturnal",
+        "Atmospheric"
+      ],
+      "prompt": "Midnight candlelit rainy bistro ambient cool jazz, sparse introspective felt-piano and warm Rhodes voicings floating over slow breathing upright bass harmonics, whisper-soft cymbal swells and gentle brushed ride shimmer, intimate vintage tube-mic room ambience, smoky tranquil late-night mood, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 78,
+      "keyscale": "B♭ major",
+      "timesignature": 4,
+      "seed": 4252,
+      "elapsed_seconds": 23.33,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An intimate and contemplative solo piano piece with a gentle, slightly melancholic character. The performance is expressive, utilizing delicate arpeggios, thoughtful chord progressions, and lyrical melodic lines that explore a range of musical ideas with a flexible tempo (rubato). A subtle room reverb adds warmth and space to the recording, highlighting its dynamic shifts from soft introspection to moments of greater emotional weight before resolving into a quiet conclusion.",
+        "bpm": 78,
+        "keyscale": "B♭ major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "d95ea8d6fdda7c5e03d83a0c3b4d5ef3b437b9df659fe0d7cd124d0b4a76501c",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/d95ea8d6fdda7c5e03d83a0c3b4d5ef3b437b9df659fe0d7cd124d0b4a76501c.mp3",
+        "filename": "05_cafe-jazz_ambient.mp3"
+      }
+    },
+    {
+      "id": "06-guofeng-traditional-generic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 6,
+      "genre_key": "guofeng-traditional",
+      "genre": {
+        "zh-CN": "国风古韵器乐",
+        "en": "Chinese Traditional Guofeng"
+      },
+      "title": {
+        "zh-CN": "国风古韵器乐 · 通用提示词",
+        "en": "Chinese Traditional Guofeng · Generic Prompt"
+      },
+      "summary": {
+        "zh-CN": "经典国风古韵器乐，清脆古筝琶音、竹笛主旋律与婉转二胡。",
+        "en": "Traditional Chinese guofeng instrumental with expressive guzheng, bamboo dizi flute, and erhu."
+      },
+      "accent": "#ef4444",
+      "variant": "generic",
+      "tags": [
+        "Guofeng",
+        "Guzheng",
+        "Xiao Flute",
+        "Zen"
+      ],
+      "prompt": "Traditional Chinese instrumental guofeng music with expressive plucked guzheng arpeggios, clear bamboo dizi flute melody, gentle lyrical erhu strings, and light wooden percussion, graceful classical eastern mood, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 76,
+      "keyscale": "D major",
+      "timesignature": 4,
+      "seed": 4261,
+      "elapsed_seconds": 18.13,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An evocative instrumental piece rooted in traditional Chinese music. It opens with an expressive solo guzheng performing melodic runs full of characteristic pitch bends and vibrato. A dizi bamboo flute soon joins, weaving counter-melodies around the zither's arpeggiated chords. The arrangement gradually builds into a grand, cinematic soundscape supported by lush string pads and orchestral percussion that adds weight and drama. The track moves through dynamic sections, from intimate duets between the flute and guzheng to powerful climaxes where all elements swell together before resolving back to a delicate, fading conclusion on the final notes of the zither.",
+        "bpm": 76,
+        "keyscale": "D major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "b679551a8b41b8f7411d562c5df6302b77562554cfb10d4885374573279a8a0e",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/b679551a8b41b8f7411d562c5df6302b77562554cfb10d4885374573279a8a0e.mp3",
+        "filename": "06_guofeng-traditional_generic.mp3"
+      }
+    },
+    {
+      "id": "06-guofeng-traditional-ambient",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 6,
+      "genre_key": "guofeng-traditional",
+      "genre": {
+        "zh-CN": "国风古韵器乐",
+        "en": "Chinese Traditional Guofeng"
+      },
+      "title": {
+        "zh-CN": "国风古韵器乐 · 定制氛围提示词",
+        "en": "Chinese Traditional Guofeng · Custom Ambient Prompt"
+      },
+      "summary": {
+        "zh-CN": "烟雨江南竹院禅意国风氛围，古筝余韵、空灵箫声与低沉大提琴长音。",
+        "en": "Misty Jiangnan courtyard ambient guofeng with resonant guzheng harmonics and breathy xiao flute."
+      },
+      "accent": "#ef4444",
+      "variant": "ambient",
+      "tags": [
+        "Guofeng",
+        "Guzheng",
+        "Xiao Flute",
+        "Zen",
+        "Atmospheric"
+      ],
+      "prompt": "Misty Jiangnan bamboo courtyard ambient guofeng, unhurried resonant guzheng harmonics decaying naturally into temple hall reverb, breathy airy xiao flute phrases weaving gently over a warm low cello drone and delicate wind-chime ripples, serene ink-wash painting atmosphere at dawn, contemplative ambience, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 62,
+      "keyscale": "D major",
+      "timesignature": 4,
+      "seed": 4262,
+      "elapsed_seconds": 19.2,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An evocative and cinematic instrumental piece rooted in traditional Chinese music. The arrangement opens with an atmospheric soundscape featuring a breathy dizi flute playing expressive melodies over shimmering guzheng arpeggios and spacious synth pads soaked in reverb. A soulful erhu enters, its voice-like timbre rich with vibrato and glissando, carrying poignant melodic lines that weave around the guzheng's intricate plucking patterns. The composition builds dynamically through layered instrumentation rather than percussion, creating swells of intensity where the erhu soars emotionally. A brief rhythmic interlude introduces what sounds like hand drums before transitioning into more complex sections showcasing virtuosic runs on both the guzheng and flute. The track concludes by gracefully returning to its serene opening theme, fading out with lingering notes from the instruments.",
+        "bpm": 62,
+        "keyscale": "D major",
+        "timesignature": "4",
+        "duration": 30
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "fa3f25ad2a31bf5e1cc5c167553b40078059af0568dbda77d89c7a32f0920a4c",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/fa3f25ad2a31bf5e1cc5c167553b40078059af0568dbda77d89c7a32f0920a4c.mp3",
+        "filename": "06_guofeng-traditional_ambient.mp3"
+      }
+    },
+    {
+      "id": "07-acoustic-folk-generic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 7,
+      "genre_key": "acoustic-folk",
+      "genre": {
+        "zh-CN": "原声民谣指弹",
+        "en": "Acoustic Indie Folk"
+      },
+      "title": {
+        "zh-CN": "原声民谣指弹 · 通用提示词",
+        "en": "Acoustic Indie Folk · Generic Prompt"
+      },
+      "summary": {
+        "zh-CN": "温暖原声独立民谣指弹，钢弦吉他、曼陀林对位与轻快沙锤。",
+        "en": "Warm acoustic indie folk with crisp fingerpicked steel guitar, mandolin, and soft shaker."
+      },
+      "accent": "#14b8a6",
+      "variant": "generic",
+      "tags": [
+        "Indie Folk",
+        "Fingerstyle Guitar",
+        "Organic",
+        "Warm"
+      ],
+      "prompt": "Warm acoustic indie folk instrumental with crisp fingerpicked steel-string guitar, gentle mandolin counterpoint, soft shaker rhythm, and warm acoustic bass, bright earthy organic studio mix, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 96,
+      "keyscale": "G major",
+      "timesignature": 4,
+      "seed": 4271,
+      "elapsed_seconds": 24.45,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "A bright and uplifting instrumental piece driven entirely by layered acoustic guitars with a clean, warm tone. The arrangement features intricate fingerpicking that weaves together melodic lines and chordal harmonies, creating an interlocking texture reminiscent of American folk or Americana styles. A subtle percussive element is created by tapping on the body of the guitar, providing a gentle rhythmic pulse. The song flows through distinct sections, starting with a catchy introductory riff, moving into fuller chorus-like passages where lead melodies soar over arpeggiated chords, before gracefully deconstructing back to its core motifs for a thoughtful conclusion ending on resonant final notes.",
+        "bpm": 96,
+        "keyscale": "G major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "39951ec7f66cb1d17862cd5d3f559d1000e8093a73e94b1daa1d2f72792df89f",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/39951ec7f66cb1d17862cd5d3f559d1000e8093a73e94b1daa1d2f72792df89f.mp3",
+        "filename": "07_acoustic-folk_generic.mp3"
+      }
+    },
+    {
+      "id": "07-acoustic-folk-ambient",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 7,
+      "genre_key": "acoustic-folk",
+      "genre": {
+        "zh-CN": "原声民谣指弹",
+        "en": "Acoustic Indie Folk"
+      },
+      "title": {
+        "zh-CN": "原声民谣指弹 · 定制氛围提示词",
+        "en": "Acoustic Indie Folk · Custom Ambient Prompt"
+      },
+      "summary": {
+        "zh-CN": "日落森林木屋氛围民谣，近场指弹吉他融合柔和自然混响与风琴长音。",
+        "en": "Golden-hour forest cabin ambient folk with close-miked fingerstyle guitar and subtle harmonium drone."
+      },
+      "accent": "#14b8a6",
+      "variant": "ambient",
+      "tags": [
+        "Indie Folk",
+        "Fingerstyle Guitar",
+        "Organic",
+        "Warm",
+        "Atmospheric"
+      ],
+      "prompt": "Golden-hour forest cabin atmospheric acoustic folk, intimate close-miked nylon and steel fingerstyle guitar bathed in sunlit natural wooden room bloom, soft swelling ambient pad undertones and distant airy harmonium drone, delicate fret warmth, peaceful restorative nature atmosphere, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 82,
+      "keyscale": "G major",
+      "timesignature": 4,
+      "seed": 4272,
+      "elapsed_seconds": 21.65,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "A solo acoustic guitar instrumental featuring an intricate fingerstyle performance on nylon strings. The piece unfolds with delicate arpeggios and melodic phrases played with a clean, warm tone and bathed in a gentle reverb that creates a sense of space. The arrangement builds through layered sections, incorporating percussive taps on the guitar body for rhythmic texture. A brief section introduces more complex harmonic voicings before returning to the main theme. Towards the end, subtle electronic elements emerge, including what sounds like synthesized pads or reversed textures, adding atmospheric depth beneath the continued guitar work. The track concludes with decelerating arpeggios fading into silence.",
+        "bpm": 82,
+        "keyscale": "G major",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "03337076aea29c4ad572fbe2aea56937c054645ff47a522924c58571926885dd",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/03337076aea29c4ad572fbe2aea56937c054645ff47a522924c58571926885dd.mp3",
+        "filename": "07_acoustic-folk_ambient.mp3"
+      }
+    },
+    {
+      "id": "08-space-ambient-generic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 8,
+      "genre_key": "space-ambient",
+      "genre": {
+        "zh-CN": "深空电子氛围",
+        "en": "Deep Space Electronic Ambient"
+      },
+      "title": {
+        "zh-CN": "深空电子氛围 · 通用提示词",
+        "en": "Deep Space Electronic Ambient · Generic Prompt"
+      },
+      "summary": {
+        "zh-CN": "舒缓空灵电子氛围音乐，渐变合成器铺底、清脆钟琴与宽阔立体声。",
+        "en": "Relaxing ambient electronic music with soft evolving synth pads and crystalline chimes."
+      },
+      "accent": "#38bdf8",
+      "variant": "generic",
+      "tags": [
+        "Space Ambient",
+        "Soundscape",
+        "Granular Pads",
+        "Cosmic"
+      ],
+      "prompt": "Relaxing ambient electronic instrumental music with soft evolving synthesizer pads, gentle crystalline melodic chimes, subtle warm bass pulse, and wide dreamy stereo reverb, calm floating mood, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 68,
+      "keyscale": "E minor",
+      "timesignature": 4,
+      "seed": 4281,
+      "elapsed_seconds": 25.42,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An atmospheric and meditative electronic track begins with shimmering synth pads and delicate arpeggiated melodies floating over subtle reversed textures. A gentle piano motif introduces a steady downtempo groove driven by soft kicks, snaps, and shaker-like hi-hats. The arrangement builds through layers of lush synths and evolving melodic motifs, creating an introspective soundscape rich with reverb and delay. The song progresses into more dynamic sections featuring prominent chord progressions and layered lead lines before gracefully deconstructing back to its ambient roots for a peaceful fade-out on lingering synth notes and chimes.",
+        "bpm": 68,
+        "keyscale": "E minor",
+        "timesignature": "4",
+        "duration": 30,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "1b9341727936abc8396c85ab9dbe2913755016f795352cfff6fab732d60bc24b",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/1b9341727936abc8396c85ab9dbe2913755016f795352cfff6fab732d60bc24b.mp3",
+        "filename": "08_space-ambient_generic.mp3"
+      }
+    },
+    {
+      "id": "08-space-ambient-ambient",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 8,
+      "genre_key": "space-ambient",
+      "genre": {
+        "zh-CN": "深空电子氛围",
+        "en": "Deep Space Electronic Ambient"
+      },
+      "title": {
+        "zh-CN": "深空电子氛围 · 定制氛围提示词",
+        "en": "Deep Space Electronic Ambient · Custom Ambient Prompt"
+      },
+      "summary": {
+        "zh-CN": "无重力深空轨道漂浮声景，冰晶颗粒玻璃铺底与无鼓宇宙静谧感。",
+        "en": "Weightless deep-space orbital drift soundscape with granular glass pads and zero percussion."
+      },
+      "accent": "#38bdf8",
+      "variant": "ambient",
+      "tags": [
+        "Space Ambient",
+        "Soundscape",
+        "Granular Pads",
+        "Cosmic",
+        "Atmospheric"
+      ],
+      "prompt": "Weightless deep-space orbital drift ambient soundscape, glacial granular glass-pad harmonies slowly morphing over warm analog sub-harmonic drones, crystalline micro-arpeggio starlight textures suspended in infinite cathedral-like stereo space, no percussion, pure immersive cosmic stillness, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 60,
+      "keyscale": "E minor",
+      "timesignature": 4,
+      "seed": 4282,
+      "elapsed_seconds": 25.6,
+      "duration_seconds": 30.0,
+      "plan": {
+        "caption": "An atmospheric electronic track opens with crystalline synth arpeggios echoing through a cavernous reverb over lush, evolving pads that create an underwater feeling. A deep sub-bass provides a gentle pulse before a downtempo drum machine beat enters around one minute, establishing a steady, introspective groove reminiscent of chillwave or lo-fi hip-hop. The arrangement builds progressively layering melodic synths until it transitions into a more intense section driven by faster hi-hats and a prominent bassline. The piece concludes with a gradual deconstruction, stripping back to its core ambient elements which then fade out completely.",
+        "bpm": 60,
+        "keyscale": "E minor",
+        "timesignature": "4",
+        "duration": 30
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "3d9b7653124afa2f0fe00dc13d55cc1d55849a1bd456e35db6bcb02b3c1ec39e",
+        "size": 721196,
+        "format": "mp3",
+        "path": "/assets/music/3d9b7653124afa2f0fe00dc13d55cc1d55849a1bd456e35db6bcb02b3c1ec39e.mp3",
+        "filename": "08_space-ambient_ambient.mp3"
+      }
+    },
+    {
+      "id": "tpl-vocal-synthpop-en",
+      "revision": 1,
+      "kind": "template",
+      "genre_index": 9,
+      "genre_key": "vocal-pop",
+      "genre": {
+        "zh-CN": "人声流行 / 合成器流行",
+        "en": "Vocal Synth-Pop"
+      },
+      "title": {
+        "zh-CN": "霓虹海岸 · 英文女声合成器流行",
+        "en": "Neon Coast · Female Vocal Synth-Pop"
+      },
+      "summary": {
+        "zh-CN": "带完整 [Verse]/[Chorus] 分段结构的英文人声流行模板，展示 ACE Music 的人声演唱能力。",
+        "en": "Structured English vocal pop template with [Verse] and [Chorus] arrangement tags."
+      },
+      "accent": "#f43f5e",
+      "variant": "vocal",
+      "tags": [
+        "Vocal",
+        "Synth-Pop",
+        "Female Voice",
+        "118 BPM"
+      ],
+      "prompt": "Modern sparkling synth-pop with bright expressive female lead vocals, lush stacked chorus harmonies, punchy sidechained kick and crisp snare, warm analog bassline, shimmering arpeggiated synths, polished radio mix.",
+      "lyrics": "[Intro - Shimmering Synth Arpeggio, Soft Kick]\n\n[Verse 1 - Bright Female Vocal, Warm Bass]\nCity lights are melting into silver rain\nEvery midnight echo calls your name\n\n[Chorus - Full Synth-Pop Arrangement, Stacked Harmonies]\nStay with me until the neon fades to gold\nDancing on the skyline, never growing old\n\n[Outro - Synth Tail Fades]",
+      "instrumental": false,
+      "duration": 45,
+      "bpm": 118,
+      "keyscale": "A major",
+      "timesignature": 4,
+      "seed": 5101,
+      "author": "ACE Music Studio",
+      "license": "MIT"
+    },
+    {
+      "id": "tpl-vocal-guofeng-zh",
+      "revision": 1,
+      "kind": "template",
+      "genre_index": 10,
+      "genre_key": "vocal-pop",
+      "genre": {
+        "zh-CN": "中文人声 · 国风抒情",
+        "en": "Mandarin Guofeng Ballad"
+      },
+      "title": {
+        "zh-CN": "青石小巷 · 中文温柔女声古风",
+        "en": "Rainy Alley · Mandarin Guofeng Vocal"
+      },
+      "summary": {
+        "zh-CN": "中式古风抒情流行模板，英文声音描述 + 中文歌词分段标签，清晰人声与古筝竹笛交织。",
+        "en": "Mandarin vocal guofeng ballad combining English production tags with Chinese lyrics."
+      },
+      "accent": "#fb7185",
+      "variant": "vocal",
+      "tags": [
+        "中文人声",
+        "古风",
+        "Guzheng",
+        "Ballad"
+      ],
+      "prompt": "Gentle Chinese guofeng pop ballad, clear tender Mandarin female vocal, delicate guzheng arpeggios, soft bamboo dizi flute fills, warm strings and subtle modern acoustic drums, cinematic emotional atmosphere.",
+      "lyrics": "[Intro - Guzheng and Bamboo Flute]\n\n[Verse 1 - Tender Female Vocal, Sparse Guzheng]\n青石小巷细雨轻落屋檐\n一盏灯火照亮旧日诗篇\n\n[Chorus - Full Strings, Emotional Female Vocal]\n风过竹林吹散几度流年\n清歌一曲留驻山水之间\n\n[Outro - Solo Flute Fades]",
+      "instrumental": false,
+      "duration": 45,
+      "bpm": 76,
+      "keyscale": "G major",
+      "timesignature": 4,
+      "seed": 5102,
+      "author": "ACE Music Studio",
+      "license": "MIT"
+    },
+    {
+      "id": "tpl-8bit-boss-battle",
+      "revision": 1,
+      "kind": "template",
+      "genre_index": 1,
+      "genre_key": "8bit-bgm",
+      "genre": {
+        "zh-CN": "8-bit 游戏 BGM",
+        "en": "8-bit Chiptune Game BGM"
+      },
+      "title": {
+        "zh-CN": "像素 Boss 战 · 高燃 8-bit 疾走曲",
+        "en": "Pixel Boss Battle · High-Energy 8-bit"
+      },
+      "summary": {
+        "zh-CN": "适合动作/RPG 像素游戏 Boss 战的快节奏 152 BPM Chiptune，双声部方波对位与紧张琶音。",
+        "en": "High-tempo 152 BPM chiptune boss battle theme with frantic square-wave countermelodies."
+      },
+      "accent": "#22c55e",
+      "variant": "custom",
+      "tags": [
+        "8-bit",
+        "Boss Theme",
+        "152 BPM",
+        "Action RPG"
+      ],
+      "prompt": "Intense high-energy 8-bit NES boss battle chiptune music, rapid dual square-wave lead harmonies, driving galloping triangle bass, frantic minor-key arpeggios, snappy noise channel snare and hi-hat rolls, heroic urgent video game tension, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 152,
+      "keyscale": "E minor",
+      "timesignature": 4,
+      "seed": 5103,
+      "author": "ACE Music Studio",
+      "license": "MIT"
+    },
+    {
+      "id": "tpl-bossa-nova-sunset",
+      "revision": 1,
+      "kind": "template",
+      "genre_index": 11,
+      "genre_key": "bossa-nova",
+      "genre": {
+        "zh-CN": "波萨诺瓦 / 轻爵士",
+        "en": "Bossa Nova Lounge"
+      },
+      "title": {
+        "zh-CN": "海风午后 · 尼龙吉他波萨诺瓦",
+        "en": "Coastal Breeze · Nylon Guitar Bossa Nova"
+      },
+      "summary": {
+        "zh-CN": "慵懒阳光的海边咖啡馆波萨诺瓦，尼龙弦吉他切分和弦、轻柔沙锤与温暖电钢琴。",
+        "en": "Sunlit coastal bossa nova with syncopated nylon guitar, soft shaker, and warm Rhodes."
+      },
+      "accent": "#06b6d4",
+      "variant": "custom",
+      "tags": [
+        "Bossa Nova",
+        "Nylon Guitar",
+        "Lounge",
+        "Sunny"
+      ],
+      "prompt": "Warm sunlit Brazilian bossa nova instrumental, syncopated nylon-string acoustic guitar chords, soft rim-click percussion and gentle shaker groove, smooth upright bass, mellow Rhodes electric piano melody, breezy seaside café mood, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 112,
+      "keyscale": "F major",
+      "timesignature": 4,
+      "seed": 5104,
+      "author": "ACE Music Studio",
+      "license": "MIT"
+    },
+    {
+      "id": "tpl-felt-piano-minimal",
+      "revision": 1,
+      "kind": "template",
+      "genre_index": 12,
+      "genre_key": "minimal-piano",
+      "genre": {
+        "zh-CN": "极简独奏钢琴",
+        "en": "Minimalist Felt Piano"
+      },
+      "title": {
+        "zh-CN": "晨光微尘 · 近场毛毡钢琴独奏",
+        "en": "Morning Dust · Intimate Felt Piano Solo"
+      },
+      "summary": {
+        "zh-CN": "治愈系近距离拾音毛毡钢琴独奏，带细腻的机械琴键呼吸感，适合视频配乐与冥想。",
+        "en": "Close-miked felt upright piano solo with tender harmonies and intimate room warmth."
+      },
+      "accent": "#a78bfa",
+      "variant": "ambient",
+      "tags": [
+        "Felt Piano",
+        "Minimalist",
+        "Cinematic",
+        "Calm"
+      ],
+      "prompt": "Intimate minimalist solo felt upright piano, close-miked soft hammer tone with gentle mechanical warmth, tender melancholic Neo-classical arpeggios and spacious sustained chords, warm natural wooden room resonance, peaceful cinematic mood, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 72,
+      "keyscale": "D major",
+      "timesignature": 3,
+      "seed": 5105,
+      "author": "ACE Music Studio",
+      "license": "MIT"
+    },
+    {
+      "id": "tpl-deep-house-groove",
+      "revision": 1,
+      "kind": "template",
+      "genre_index": 13,
+      "genre_key": "electronic-house",
+      "genre": {
+        "zh-CN": "电子舞曲 / Deep House",
+        "en": "Melodic Deep House"
+      },
+      "title": {
+        "zh-CN": "午夜律动 · 旋律 Deep House",
+        "en": "Midnight Pulse · Melodic Deep House"
+      },
+      "summary": {
+        "zh-CN": "122 BPM 现代旋律 Deep House，饱满四拍底鼓、温暖拨弦合成器与宽阔氛围铺底。",
+        "en": "122 BPM melodic deep house with warm four-on-the-floor kick, plucky synths, and wide pads."
+      },
+      "accent": "#3b82f6",
+      "variant": "custom",
+      "tags": [
+        "Deep House",
+        "Electronic",
+        "122 BPM",
+        "Club"
+      ],
+      "prompt": "Smooth melodic deep house electronic instrumental, warm punchy four-on-the-floor kick drum, crisp shuffled hi-hats, deep rolling sub bassline, filtered analog pluck chords with lush stereo delay and atmospheric pad swells, modern club mix, instrumental.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 30,
+      "bpm": 122,
+      "keyscale": "C minor",
+      "timesignature": 4,
+      "seed": 5106,
+      "author": "ACE Music Studio",
+      "license": "MIT"
+    }
+  ]
+}

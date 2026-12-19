@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ace-music-studio"
+version = "0.1.0"
+description = "Local deployment manager, CLI, and interactive review studio for ACE-Music-V1-Flash"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[project.scripts]
+acemusic-cli = "ace_music_studio.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,662 @@
+"""Persistent JSON-RPC worker for ACE Music Studio Electron desktop app."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import sys
+import threading
+import time
+import urllib.request
+import uuid
+import wave
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from .catalog import TemplateLibrary
+from .client import AceMusicError, AceMusicManager, ProjectPaths
+from .constants import APP_VERSION, UPDATE_SCHEMA, UPDATE_URL
+
+
+def _slugify(text: str, max_len: int = 36) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", text.lower()).strip("-")
+    return (slug[:max_len].strip("-") or "track")
+
+
+def _generate_fixture_wav(dest: Path, duration: float = 4.0, bpm: int = 100) -> float:
+    """Create a pleasant synthetic chord progression WAV for zero-GPU CI/E2E tests."""
+    sr = 44100
+    dur = max(1.5, min(float(duration), 6.0))
+    total_frames = int(sr * dur)
+    chords = [
+        (261.63, 329.63, 392.00),  # C major
+        (220.00, 261.63, 329.63),  # A minor
+        (174.61, 220.00, 261.63),  # F major
+        (196.00, 246.94, 293.66),  # G major
+    ]
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(dest), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        chord_len = max(1, total_frames // len(chords))
+        for i in range(total_frames):
+            t = i / sr
+            c_idx = min(len(chords) - 1, i // chord_len)
+            f1, f2, f3 = chords[c_idx]
+            env = min(1.0, (i % chord_len) / (sr * 0.04)) * min(1.0, (total_frames - i) / (sr * 0.08))
+            pulse = 0.7 + 0.3 * math.sin(2 * math.pi * (bpm / 60.0) * t)
+            sample = (
+                0.28 * math.sin(2 * math.pi * f1 * t)
+                + 0.22 * math.sin(2 * math.pi * f2 * t)
+                + 0.18 * math.sin(2 * math.pi * f3 * t)
+            ) * env * pulse
+            val = max(-32767, min(32767, int(sample * 24000)))
+            frames.extend(struct.pack("<hh", val, val))
+        wf.writeframes(bytes(frames))
+    return dur
+
+
+class StudioWorker:
+    """Stateful desktop backend speaking newline-delimited JSON-RPC on stdin/stdout."""
+
+    def __init__(
+        self,
+        home_dir: Path,
+        bundled_showcase_dir: Path | None = None,
+        *,
+        fixture_mode: bool = False,
+    ) -> None:
+        self.home_dir = home_dir.expanduser().resolve()
+        self.home_dir.mkdir(parents=True, exist_ok=True)
+        self.bundled_showcase_dir = bundled_showcase_dir
+        self.fixture_mode = fixture_mode
+
+        self.settings_file = self.home_dir / "studio_settings.json"
+        self.tracks_index_file = self.home_dir / "tracks_index.json"
+        self.settings = self._load_settings()
+        self.tracks: list[dict[str, Any]] = self._load_tracks()
+
+        self._lock = threading.RLock()
+        self.jobs: list[dict[str, Any]] = []
+        self._cancel_events: dict[str, threading.Event] = {}
+        self.update_info: dict[str, Any] | None = None
+
+        self.manager = self._build_manager()
+        online_enabled = self.settings.get("online_library_enabled", True) and not fixture_mode
+        custom_origin = os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN") or self.settings.get("library_origin")
+        self.library = TemplateLibrary(
+            home_dir=self.home_dir,
+            bundled_dir=self.bundled_showcase_dir,
+            origin=custom_origin or None,
+            enabled=bool(online_enabled or bool(os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN"))),
+        )
+        # Background non-blocking refresh of online library & update notice
+        if self.library.enabled:
+            self.library.refresh_async(force=False)
+        if not fixture_mode and self.settings.get("check_updates", True):
+            threading.Thread(target=self._check_updates, daemon=True).start()
+
+    def _load_settings(self) -> dict[str, Any]:
+        defaults: dict[str, Any] = {
+            "models_dir": "",
+            "model_source": "huggingface",
+            "pypi_mirror": "tsinghua",
+            "precision": "",
+            "staged": False,
+            "port": 23765,
+            "online_library_enabled": True,
+            "library_origin": "",
+            "check_updates": True,
+        }
+        if self.settings_file.is_file():
+            try:
+                saved = json.loads(self.settings_file.read_text(encoding="utf-8"))
+                if isinstance(saved, dict):
+                    defaults.update(saved)
+            except Exception:
+                pass
+        return defaults
+
+    def _save_settings(self) -> None:
+        tmp = self.settings_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(self.settings_file)
+
+    def _load_tracks(self) -> list[dict[str, Any]]:
+        if not self.tracks_index_file.is_file():
+            return []
+        try:
+            data = json.loads(self.tracks_index_file.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [t for t in data if isinstance(t, dict) and Path(t.get("audio_path", "")).is_file()]
+        except Exception:
+            pass
+        return []
+
+    def _save_tracks(self) -> None:
+        tmp = self.tracks_index_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.tracks, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(self.tracks_index_file)
+
+    def _build_manager(self) -> AceMusicManager:
+        custom_models = self.settings.get("models_dir") or ""
+        models_path = Path(custom_models).expanduser().resolve() if custom_models else None
+        paths = ProjectPaths.discover(root=self.home_dir, models_dir=models_path)
+        return AceMusicManager(paths=paths, port=int(self.settings.get("port") or 23765))
+
+    def _check_updates(self) -> None:
+        try:
+            req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": f"ACE-Music-Studio/{APP_VERSION}"})
+            with urllib.request.urlopen(req, timeout=8.0) as resp:
+                data = json.loads(resp.read(65536).decode("utf-8"))
+            if data.get("schema") == UPDATE_SCHEMA and isinstance(data.get("version"), str):
+                if data["version"] != APP_VERSION:
+                    with self._lock:
+                        self.update_info = {
+                            "version": data["version"],
+                            "notes": str(data.get("notes", "")),
+                            "url": f"{self.library.origin}/downloads/#ace-music-studio",
+                        }
+        except Exception:
+            pass
+
+    def _create_job(self, kind: str, label: str, extra: dict[str, Any] | None = None) -> tuple[dict[str, Any], threading.Event]:
+        jid = uuid.uuid4().hex[:12]
+        job: dict[str, Any] = {
+            "id": jid,
+            "kind": kind,
+            "label": label,
+            "status": "running",
+            "message": "",
+            "progress": {"rendered_seconds": 0.0, "target_seconds": 0.0, "stage": "starting"},
+            "plan": None,
+            "error": None,
+            "result": None,
+            "started_at": time.time(),
+            "finished_at": None,
+        }
+        if extra:
+            job.update(extra)
+        cancel = threading.Event()
+        with self._lock:
+            self.jobs.insert(0, job)
+            self.jobs = self.jobs[:30]
+            self._cancel_events[jid] = cancel
+        return job, cancel
+
+    def _update_job(self, jid: str, **fields: Any) -> None:
+        with self._lock:
+            for job in self.jobs:
+                if job["id"] == jid:
+                    job.update(fields)
+                    return
+
+    def state(self) -> dict[str, Any]:
+        doc = self.manager.doctor()
+        if self.fixture_mode:
+            doc["fixture_mode"] = True
+            doc["ready_to_generate"] = True
+            doc["service_readiness"] = "ready"
+            doc["service_running"] = True
+        else:
+            doc["fixture_mode"] = False
+
+        with self._lock:
+            busy = any(j["status"] in ("running", "queued") for j in self.jobs)
+            jobs_copy = [dict(j) for j in self.jobs]
+            tracks_copy = [dict(t) for t in self.tracks]
+            upd = dict(self.update_info) if self.update_info else None
+
+        return {
+            "app_version": APP_VERSION,
+            "home_dir": str(self.home_dir),
+            "busy": busy,
+            "setup": doc,
+            "settings": dict(self.settings),
+            "jobs": jobs_copy,
+            "tracks": tracks_copy,
+            "library": self.library.snapshot(),
+            "update": upd,
+        }
+
+    def handle(self, method: str, params: dict[str, Any]) -> Any:
+        if method == "state":
+            return self.state()
+
+        if method == "setup.check":
+            return self.state()
+
+        if method == "setup.set":
+            for key in ("models_dir", "model_source", "pypi_mirror", "precision", "staged", "port", "online_library_enabled", "library_origin", "check_updates"):
+                if key in params:
+                    self.settings[key] = params[key]
+            self._save_settings()
+            self.manager = self._build_manager()
+            if "library_origin" in params or "online_library_enabled" in params:
+                origin = params.get("library_origin") or os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN") or None
+                self.library.origin = (origin or self.library.origin).rstrip("/")
+                self.library.enabled = bool(self.settings.get("online_library_enabled", True))
+            return self.state()
+
+        if method == "setup.auto":
+            # Auto-detect existing local installation (e.g. developer checkout or ~/.ace-music-studio)
+            candidates = [
+                self.home_dir / "models",
+                Path.home() / ".local" / "share" / "acemusic" / "models",
+                Path.home() / ".ace-music-studio" / "models",
+            ]
+            for cand in candidates:
+                st = self.manager.detect_models_status(cand)
+                if st["ready"]:
+                    self.settings["models_dir"] = str(cand)
+                    self._save_settings()
+                    self.manager = self._build_manager()
+                    break
+            return self.state()
+
+        if method == "setup.importOfflineBundle":
+            manifest_path = Path(str(params.get("manifest_path") or "")).expanduser().resolve()
+            if not manifest_path.is_file():
+                raise AceMusicError(f"Offline bundle manifest not found: {manifest_path}")
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except Exception as exc:
+                raise AceMusicError(f"Invalid JSON manifest: {exc}") from exc
+            if manifest.get("schema") != "ace-offline-bundle" or manifest.get("schema_version") != 1:
+                raise AceMusicError(
+                    f"Unsupported bundle schema: {manifest.get('schema')!r}"
+                )
+
+            bundle_root = manifest_path.parent
+            # Verify listed model files & point models_dir in-place (zero copy)
+            models_rel = manifest.get("models_dir", "models")
+            models_dir = (bundle_root / models_rel).resolve()
+            if not models_dir.is_dir():
+                raise AceMusicError(f"Offline bundle missing models directory: {models_dir}")
+            for rec in manifest.get("models", []):
+                fpath = (bundle_root / rec["path"]).resolve()
+                if not fpath.is_file():
+                    raise AceMusicError(f"Offline bundle missing model file: {rec['path']}")
+                if rec.get("size") is not None and fpath.stat().st_size != rec["size"]:
+                    raise AceMusicError(f"Model file size mismatch: {rec['path']}")
+
+            # Install bundled native binary archive if matching current OS
+            bin_rec = manifest.get("binary")
+            if isinstance(bin_rec, dict) and bin_rec.get("path"):
+                archive_path = (bundle_root / bin_rec["path"]).resolve()
+                if archive_path.is_file():
+                    import platform as _plat
+                    import tarfile as _tarfile
+                    import zipfile as _zipfile
+
+                    is_win = _plat.system() == "Windows"
+                    if is_win and archive_path.suffix.lower() == ".zip":
+                        with _zipfile.ZipFile(archive_path, "r") as zf:
+                            member = next((n for n in zf.namelist() if Path(n).name.lower() == "acemusic.exe"), None)
+                            if member:
+                                dest_bin = self.manager.paths.acemusic_bin
+                                dest_bin.parent.mkdir(parents=True, exist_ok=True)
+                                dest_bin.write_bytes(zf.read(member))
+                    elif (not is_win) and archive_path.name.endswith(".tar.gz"):
+                        with _tarfile.open(archive_path, "r:gz") as tf:
+                            ext = tf.extractfile("acemusic")
+                            if ext:
+                                dest_bin = self.manager.paths.acemusic_bin
+                                dest_bin.parent.mkdir(parents=True, exist_ok=True)
+                                dest_bin.write_bytes(ext.read())
+                                dest_bin.chmod(0o755)
+
+            self.settings["models_dir"] = str(models_dir)
+            self._save_settings()
+            self.manager = self._build_manager()
+            return self.state()
+
+        if method == "setup.deploy":
+            source = str(params.get("source") or self.settings.get("model_source") or "huggingface")
+            pypi_mirror = str(params.get("pypi_mirror") or self.settings.get("pypi_mirror") or "tsinghua")
+            precision = params.get("precision") or self.settings.get("precision") or None
+            job, _cancel = self._create_job("deploy", f"Deploy ACE-Music-V1-Flash ({source})")
+
+            def _run_deploy() -> None:
+                try:
+                    self._update_job(job["id"], message="Installing official acemusic binary ...")
+                    self.manager.install_binary(
+                        progress_cb=lambda m: self._update_job(job["id"], message=m)
+                    )
+                    self._update_job(job["id"], message="Preparing Python & GPU inference runtime ...")
+                    self.manager.setup_runtime(
+                        pypi_mirror=pypi_mirror,
+                        progress_cb=lambda m: self._update_job(job["id"], message=m),
+                    )
+                    self._update_job(job["id"], message="Downloading ACE-Music-V1-Flash weights ...")
+                    self.manager.download_models(
+                        source=source,
+                        precision=precision,
+                        progress_cb=lambda m: self._update_job(job["id"], message=m),
+                    )
+                    self._update_job(
+                        job["id"],
+                        status="complete",
+                        message="Deployment complete",
+                        finished_at=time.time(),
+                    )
+                except Exception as exc:
+                    self._update_job(
+                        job["id"],
+                        status="failed",
+                        error=str(exc),
+                        finished_at=time.time(),
+                    )
+
+            threading.Thread(target=_run_deploy, daemon=True).start()
+            return self.state()
+
+        if method == "setup.serviceStart":
+            if self.fixture_mode:
+                return self.state()
+            precision = params.get("precision") or self.settings.get("precision") or None
+            staged = bool(params.get("staged", self.settings.get("staged", False)))
+            job, _cancel = self._create_job("service", "Starting local ACE Music GPU service")
+
+            def _run_start() -> None:
+                try:
+                    self._update_job(job["id"], message="Loading LM, DiT, and Audio Decoder onto GPU ...")
+                    self.manager.start_service(precision=precision, staged=staged)
+                    self._update_job(
+                        job["id"],
+                        status="complete",
+                        message="Service ready",
+                        finished_at=time.time(),
+                    )
+                except Exception as exc:
+                    self._update_job(
+                        job["id"],
+                        status="failed",
+                        error=str(exc),
+                        finished_at=time.time(),
+                    )
+
+            threading.Thread(target=_run_start, daemon=True).start()
+            return self.state()
+
+        if method == "setup.serviceStop":
+            if not self.fixture_mode:
+                self.manager.stop_service()
+            return self.state()
+
+        if method == "setup.logs":
+            log_path = self.manager.service_log_path()
+            tail = int(params.get("tail", 120))
+            if not log_path.is_file():
+                return {"path": str(log_path), "text": ""}
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            return {"path": str(log_path), "text": "\n".join(lines[-tail:])}
+
+        if method == "library.refresh":
+            self.library.refresh(force=True)
+            return self.state()
+
+        if method == "library.downloadAudio":
+            entry_id = str(params.get("id") or "")
+            path = self.library.ensure_audio(entry_id)
+            return {"id": entry_id, "audio_path": str(path), "state": self.state()}
+
+        if method == "track.generate":
+            prompt = str(params.get("prompt") or "").strip()
+            if not prompt:
+                raise AceMusicError("Prompt description cannot be empty")
+            title = str(params.get("title") or "").strip() or prompt[:48]
+            lyrics = str(params.get("lyrics") or "")
+            duration = int(params.get("duration") or 30)
+            bpm = int(params["bpm"]) if params.get("bpm") not in (None, "") else None
+            keyscale = str(params.get("keyscale") or "").strip() or None
+            timesignature = int(params.get("timesignature") or 4)
+            seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
+            language = str(params.get("language") or "").strip() or None
+            abc = bool(params.get("abc", False))
+            fmt = str(params.get("format") or "mp3").lower()
+            if self.fixture_mode:
+                fmt = "wav"
+            genre_key = str(params.get("genre_key") or "custom")
+            template_id = params.get("template_id")
+
+            track_id = uuid.uuid4().hex[:12]
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            filename = f"{ts}_{_slugify(title)}_{track_id[:6]}.{fmt}"
+            out_path = self.manager.paths.tracks_dir / filename
+            job, cancel = self._create_job("generate", title, {"track_id": track_id})
+
+            def _run_generate() -> None:
+                t0 = time.monotonic()
+                try:
+                    if self.fixture_mode:
+                        self._update_job(
+                            job["id"],
+                            message="Generating fixture preview ...",
+                            plan={
+                                "bpm": bpm or 108,
+                                "keyscale": keyscale or "C major",
+                                "timesignature": timesignature,
+                                "duration": duration,
+                                "caption": f"Fixture musical arrangement for: {prompt}",
+                            },
+                            progress={"rendered_seconds": 0.0, "target_seconds": float(duration), "stage": "audio"},
+                        )
+                        time.sleep(0.35)
+                        actual_dur = _generate_fixture_wav(out_path, duration=min(duration, 4), bpm=bpm or 108)
+                        elapsed = time.monotonic() - t0
+                        track_record = {
+                            "id": track_id,
+                            "title": title,
+                            "prompt": prompt,
+                            "lyrics": lyrics,
+                            "instrumental": not bool(lyrics.strip()),
+                            "genre_key": genre_key,
+                            "template_id": template_id,
+                            "audio_path": str(out_path),
+                            "filename": out_path.name,
+                            "format": "wav",
+                            "duration": duration,
+                            "duration_seconds": round(actual_dur, 2),
+                            "elapsed_seconds": round(elapsed, 2),
+                            "bpm": bpm or 108,
+                            "keyscale": keyscale or "C major",
+                            "timesignature": timesignature,
+                            "seed": seed if seed is not None else 4242,
+                            "plan": {
+                                "bpm": bpm or 108,
+                                "keyscale": keyscale or "C major",
+                                "timesignature": timesignature,
+                                "duration": duration,
+                                "caption": f"Fixture musical arrangement for: {prompt}",
+                            },
+                            "score_abc": "X:1\nT:Fixture\nM:4/4\nK:C\nCDEF GABC|" if abc else None,
+                            "score_path": None,
+                            "favorite": False,
+                            "created_at": datetime.now().isoformat(timespec="seconds"),
+                        }
+                    else:
+                        def on_event(ev: dict[str, Any]) -> None:
+                            stage = ev.get("stage")
+                            if stage == "plan":
+                                self._update_job(job["id"], plan=ev["plan"], message="Musical plan ready, rendering audio ...")
+                            elif stage == "audio":
+                                self._update_job(
+                                    job["id"],
+                                    progress=ev,
+                                    message=f"Rendering audio {ev['rendered_seconds']:.1f}s / {ev['target_seconds']:.0f}s ...",
+                                )
+
+                        res = self.manager.generate(
+                            caption=prompt,
+                            output_path=out_path,
+                            lyrics=lyrics,
+                            duration=duration,
+                            bpm=bpm,
+                            keyscale=keyscale,
+                            timesignature=timesignature,
+                            seed=seed,
+                            language=language,
+                            abc=abc,
+                            audio_format=fmt,
+                            auto_start=True,
+                            save_metadata=True,
+                            progress_cb=lambda m: self._update_job(job["id"], message=m),
+                            event_cb=on_event,
+                            cancel_event=cancel,
+                        )
+                        track_record = {
+                            "id": track_id,
+                            "session_id": res.session_id,
+                            "title": title,
+                            "prompt": prompt,
+                            "lyrics": lyrics,
+                            "instrumental": not bool(lyrics.strip()),
+                            "genre_key": genre_key,
+                            "template_id": template_id,
+                            "audio_path": str(res.output_path),
+                            "filename": res.output_path.name,
+                            "format": res.audio_format,
+                            "duration": duration,
+                            "duration_seconds": res.duration_seconds,
+                            "elapsed_seconds": round(res.elapsed_seconds, 2),
+                            "bpm": res.plan.get("bpm") or bpm,
+                            "keyscale": res.plan.get("keyscale") or keyscale,
+                            "timesignature": res.plan.get("timesignature") or timesignature,
+                            "seed": res.seed,
+                            "plan": res.plan,
+                            "score_abc": res.score_abc,
+                            "score_path": str(res.score_path) if res.score_path else None,
+                            "favorite": False,
+                            "created_at": datetime.now().isoformat(timespec="seconds"),
+                        }
+
+                    with self._lock:
+                        self.tracks.insert(0, track_record)
+                        self._save_tracks()
+                    self._update_job(
+                        job["id"],
+                        status="complete",
+                        message=f"Saved {track_record['filename']}",
+                        result=track_record,
+                        finished_at=time.time(),
+                    )
+                except Exception as exc:
+                    self._update_job(
+                        job["id"],
+                        status="failed",
+                        error=str(exc),
+                        finished_at=time.time(),
+                    )
+
+            threading.Thread(target=_run_generate, daemon=True).start()
+            return self.state()
+
+        if method == "track.favorite":
+            tid = str(params.get("id") or "")
+            with self._lock:
+                for tr in self.tracks:
+                    if tr["id"] == tid:
+                        tr["favorite"] = not bool(tr.get("favorite"))
+                        self._save_tracks()
+                        break
+            return self.state()
+
+        if method == "track.rename":
+            tid = str(params.get("id") or "")
+            new_title = str(params.get("title") or "").strip()[:120]
+            if new_title:
+                with self._lock:
+                    for tr in self.tracks:
+                        if tr["id"] == tid:
+                            tr["title"] = new_title
+                            self._save_tracks()
+                            break
+            return self.state()
+
+        if method == "track.delete":
+            tid = str(params.get("id") or "")
+            with self._lock:
+                kept = []
+                for tr in self.tracks:
+                    if tr["id"] == tid:
+                        for pkey in ("audio_path", "score_path"):
+                            p = tr.get(pkey)
+                            if p:
+                                Path(p).unlink(missing_ok=True)
+                        if tr.get("audio_path"):
+                            Path(tr["audio_path"]).with_suffix(".meta.json").unlink(missing_ok=True)
+                    else:
+                        kept.append(tr)
+                self.tracks = kept
+                self._save_tracks()
+            return self.state()
+
+        if method == "track.export":
+            source_path = Path(str(params.get("source_path") or "")).expanduser().resolve()
+            dest_path = Path(str(params.get("dest_path") or "")).expanduser().resolve()
+            if not source_path.is_file():
+                raise AceMusicError(f"Source audio not found: {source_path}")
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source_path, dest_path)
+            return {"exported_path": str(dest_path)}
+
+        if method == "job.cancel":
+            jid = str(params.get("job_id") or "")
+            with self._lock:
+                ev = self._cancel_events.get(jid)
+                if ev:
+                    ev.set()
+            return self.state()
+
+        raise AceMusicError(f"Unknown RPC method: {method}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="ACE Music Studio Desktop JSON-RPC Worker")
+    parser.add_argument("--home", type=Path, required=True)
+    parser.add_argument("--showcase", type=Path, default=None)
+    parser.add_argument("--owned-process-tree", action="store_true")
+    args = parser.parse_args(argv)
+
+    fixture_mode = os.environ.get("ACE_MUSIC_TEST_MODE", "").lower() == "fixture"
+    worker = StudioWorker(
+        home_dir=args.home,
+        bundled_showcase_dir=args.showcase,
+        fixture_mode=fixture_mode,
+    )
+
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        req_id = None
+        try:
+            msg = json.loads(line)
+            req_id = msg.get("id")
+            method = msg.get("method")
+            params = msg.get("params") or {}
+            if method == "shutdown":
+                sys.stdout.write(json.dumps({"id": req_id, "result": {"ok": True}}) + "\n")
+                sys.stdout.flush()
+                break
+            result = worker.handle(method, params)
+            sys.stdout.write(json.dumps({"id": req_id, "result": result}, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+        except Exception as exc:
+            err_payload = {"id": req_id, "error": str(exc)}
+            sys.stdout.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
