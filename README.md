@@ -35,6 +35,7 @@
 
 1. 前往 [Releases](https://github.com/winkidney/ace-music-studio/releases) 下载对应平台安装包：
    - **Windows x64**：`ACE-Music-Studio-0.1.0-win-x64.exe`（安装版）或 `.zip`（便携版）
+   - **Windows 离线包（夸克网盘 · 含安装包 + 原生 `acemusic.exe` + 8.6 GiB 模型权重）**：[ACE Music Studio ｜ 持续更新](https://pan.quark.cn/s/73ae2b7d467f)（永久有效、无提取码）
    - **Linux x64**：`ACE-Music-Studio-0.1.0-linux-x86_64.AppImage` 或 `.tar.gz`
 2. 启动后可直接进入「**模板与案例库**」试听全部 16 首实测音乐并一键套用模板。
 3. 需要本地 GPU 生成新音乐时，进入「**引擎与设置**」点击「**一键自动部署环境与模型**」（或点击「**导入离线包**」），部署完成后启动服务即可创作。
