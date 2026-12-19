@@ -84,7 +84,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     // Favorite & Export generated track
     await page.getByTestId('btn-fav-track-0').click();
     await page.getByTestId('btn-export-track-0').click();
-    await expect(page.getByTestId('banner-notice')).toBeVisible();
+    await expect(page.getByTestId('banner-notice')).toContainText(/exported|已导出/i, { timeout: 15_000 });
     expect(existsSync(exportPath)).toBeTruthy();
 
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {

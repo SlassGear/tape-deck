@@ -36,8 +36,8 @@ jobs:
           python3 desktop/package.py checksums --os linux
           mkdir -p /tmp/ams-tar
           tar -xzf desktop/release/ACE-Music-Studio-*-linux-x64.tar.gz -C /tmp/ams-tar
-          EXE=$(find /tmp/ams-tar -maxdepth 2 -type f -name ace-music-studio-desktop | head -n 1)
-          CLI=$(find /tmp/ams-tar -maxdepth 4 -type f -path '*/resources/studio/bin/ace-music-studio' | head -n 1)
+          EXE=$(find /tmp/ams-tar -maxdepth 3 -type f -name ace-music-studio-desktop | head -n 1)
+          CLI=$(find /tmp/ams-tar -maxdepth 6 -type f -path '*/resources/studio/bin/ace-music-studio' | head -n 1)
           test -x "$EXE"
           test -x "$CLI"
           "$CLI" --version
