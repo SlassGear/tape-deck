@@ -245,6 +245,8 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         if not fpath.is_file():
             continue
         rel = fpath.relative_to(models_src)
+        if any(part.startswith(".") for part in rel.parts):
+            continue
         dest = models_dest / rel
         _place_file(fpath, dest, args.copy_mode)
         rel_str = (Path("models") / rel).as_posix()
