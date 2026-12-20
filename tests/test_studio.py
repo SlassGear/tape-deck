@@ -88,7 +88,28 @@ class CatalogTests(unittest.TestCase):
                             "path": f"/assets/music/{digest}.mp3",
                             "filename": "online_test.mp3",
                         },
-                    }
+                    },
+                    {
+                        "id": "01-8bit-bgm-generic",
+                        "revision": 1,
+                        "kind": "showcase",
+                        "genre_index": 1,
+                        "genre_key": "8bit-bgm",
+                        "genre": {"zh-CN": "8-bit 游戏 BGM", "en": "8-Bit Game BGM"},
+                        "title": {"zh-CN": "旧版 30s 在线样例", "en": "Stale 30s Online Track"},
+                        "summary": {"zh-CN": "旧版不应覆盖内置新版", "en": "Stale rev 1 must not override bundled rev 2"},
+                        "prompt": "Stale 30s chiptune.",
+                        "duration": 30,
+                        "bpm": 140,
+                        "keyscale": "C major",
+                        "audio": {
+                            "sha256": digest,
+                            "size": len(sample_bytes),
+                            "format": "mp3",
+                            "path": f"/assets/music/{digest}.mp3",
+                            "filename": "stale_30s.mp3",
+                        },
+                    },
                 ],
             }
             (serve_dir / "music" / "library" / "index.json").write_text(
@@ -109,13 +130,20 @@ class CatalogTests(unittest.TestCase):
                     )
                     snap = lib.refresh(force=True)
                     self.assertEqual(snap["status"], "ready")
-                    self.assertEqual(snap["online_count"], 1)
+                    self.assertEqual(snap["online_count"], 2)
                     online_item = next(e for e in snap["entries"] if e["id"] == "online-test-track")
                     self.assertEqual(online_item["source"], "online")
                     self.assertFalse(online_item["audio_ready"])
                     fetched = lib.ensure_audio("online-test-track")
                     self.assertTrue(fetched.is_file())
                     self.assertEqual(fetched.read_bytes(), sample_bytes)
+                    # Stale online rev 1 must NEVER override bundled rev 2 in snapshot() or ensure_audio()
+                    bundled_item = next(e for e in snap["entries"] if e["id"] == "01-8bit-bgm-generic")
+                    self.assertEqual(bundled_item["revision"], 2)
+                    self.assertEqual(bundled_item["duration"], 60)
+                    bundled_audio = lib.ensure_audio("01-8bit-bgm-generic")
+                    self.assertEqual(bundled_audio.name, "01_8bit-bgm_generic.mp3")
+                    self.assertNotEqual(bundled_audio.read_bytes(), sample_bytes)
                 finally:
                     httpd.shutdown()
 

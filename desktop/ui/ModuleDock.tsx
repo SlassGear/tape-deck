@@ -94,7 +94,7 @@ export function ModuleDock({
       .map(p => ({
         id: `musician:${p.id}`,
         title: pickLocalized(p.name, locale),
-        subtitle: `${p.bpm} BPM · ${p.keyscale}`,
+        subtitle: p.creation_mode === 'sfx' ? `SFX · ${p.duration}s` : `${p.bpm} BPM · ${p.keyscale} · ${p.duration}s`,
         audioPath: p.sample_audio_path!,
         accent: p.accent,
       }));
@@ -431,7 +431,7 @@ export function ModuleDock({
                               {
                                 id: `musician:${p.id}`,
                                 title: pickLocalized(p.name, locale),
-                                subtitle: `${p.bpm} BPM · ${p.keyscale}`,
+                                subtitle: p.creation_mode === 'sfx' ? `SFX · ${p.duration}s` : `${p.bpm} BPM · ${p.keyscale} · ${p.duration}s`,
                                 audioPath: p.sample_audio_path!,
                                 accent: p.accent,
                               },

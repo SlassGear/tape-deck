@@ -541,14 +541,17 @@ def evaluate_track(
         s_meter = 0.0
         issues.append(f"Meter mismatch: requested {req_meter}, planned {plan_meter}")
 
-    target_dur = float(plan.get("duration") or recipe.get("duration") or 30)
+    target_dur = float(recipe.get("duration") or plan.get("duration") or 30)
     actual_dur = float(audio.get("duration_seconds") or meta.get("duration_seconds") or 0.0)
     dur_err = abs(actual_dur - target_dur)
-    if dur_err <= 2.5:
+    tol_full = max(2.5, target_dur * 0.04)
+    tol_good = max(4.5, target_dur * 0.08)
+    tol_warn = max(7.0, target_dur * 0.14)
+    if dur_err <= tol_full:
         s_dur = 8.0
-    elif dur_err <= 4.5:
+    elif dur_err <= tol_good:
         s_dur = 6.5
-    elif dur_err <= 7.0:
+    elif dur_err <= tol_warn:
         s_dur = 4.0
         issues.append(f"Duration drift: target {target_dur}s, actual {actual_dur:.1f}s")
     else:
@@ -1032,10 +1035,31 @@ def run_musician_qa_suite(
         audio_path = out_dir / f"{pid}.{audio_ext}"
         meta_path = audio_path.with_suffix(".meta.json")
 
+        can_reuse = False
+        meta: dict[str, Any] = {}
         if skip_existing and audio_path.is_file() and audio_path.stat().st_size > 1024 and meta_path.is_file():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                target_dur = float(opts.get("duration") or preset.get("duration") or 30.0)
+                existing_dur = float(
+                    meta.get("duration_seconds")
+                    or (meta.get("plan") or {}).get("duration")
+                    or 0.0
+                )
+                dur_tol = max(2.5, target_dur * 0.55) if is_sfx else max(8.0, target_dur * 0.20)
+                if existing_dur > 0 and abs(existing_dur - target_dur) <= dur_tol:
+                    can_reuse = True
+                elif progress_cb:
+                    progress_cb(
+                        f"[{idx}/{len(targets)}] STALE {audio_path.name} "
+                        f"(existing {existing_dur:.1f}s vs target {target_dur}s) — regenerating..."
+                    )
+            except Exception:
+                can_reuse = False
+
+        if can_reuse:
             if progress_cb:
                 progress_cb(f"[{idx}/{len(targets)}] RE-EVAL existing {audio_path.name}")
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
         else:
             if progress_cb:
                 progress_cb(f"[{idx}/{len(targets)}] Generating {pid} ({preset.get('bpm')} BPM, {preset.get('keyscale')}, {preset['duration']}s) ...")

@@ -309,10 +309,18 @@ class TemplateLibrary:
                     return candidate
         return None
 
+    def _effective_entry(self, entry_id: str) -> dict[str, Any] | None:
+        """Return the winning entry between bundled and online caches by revision."""
+        with self._lock:
+            bundled = self._bundled_entries.get(entry_id)
+            online = self._online_entries.get(entry_id)
+            if online is not None and (bundled is None or online["revision"] >= bundled["revision"]):
+                return online
+            return bundled
+
     def ensure_audio(self, entry_id: str) -> Path:
         """Return verified local path for a showcase audio entry, downloading if needed."""
-        with self._lock:
-            entry = self._online_entries.get(entry_id) or self._bundled_entries.get(entry_id)
+        entry = self._effective_entry(entry_id)
         if not entry:
             raise ValueError(f"Unknown template/showcase id: {entry_id}")
         audio = entry.get("audio")
