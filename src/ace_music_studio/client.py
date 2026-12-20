@@ -37,6 +37,24 @@ def binary_name() -> str:
     return "acemusic.exe" if is_windows() else "acemusic"
 
 
+def _is_gui_worker_env() -> bool:
+    return os.environ.get("ACE_MUSIC_GUI_WORKER", "").lower() in ("1", "true", "yes")
+
+
+def windows_no_window_kwargs(*, force: bool = False) -> dict[str, Any]:
+    """Return subprocess kwargs that suppress console window popups on Windows."""
+    if not is_windows():
+        return {}
+    try:
+        stderr_tty = bool(sys.stderr and sys.stderr.isatty())
+    except Exception:
+        stderr_tty = False
+    gui_mode = _is_gui_worker_env() or not stderr_tty
+    if force or gui_mode:
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    return {}
+
+
 @dataclass(frozen=True)
 class ProjectPaths:
     root: Path
@@ -375,12 +393,19 @@ class AceMusicManager:
     ) -> subprocess.CompletedProcess[str]:
         binary = self._ensure_binary()
         cmd = [str(binary), *args]
+        kwargs: dict[str, Any] = windows_no_window_kwargs(force=capture)
+        if _is_gui_worker_env():
+            kwargs["stdin"] = subprocess.DEVNULL
+        if capture:
+            kwargs["encoding"] = "utf-8"
+            kwargs["errors"] = "replace"
         return subprocess.run(
             cmd,
             env=self.build_env(extra_env),
             text=True,
             capture_output=capture,
             check=check,
+            **kwargs,
         )
 
     def setup_runtime(
@@ -416,6 +441,9 @@ class AceMusicManager:
                 extras = "[vllm]" if is_windows() else "[pytorch,vllm]"
                 if progress_cb:
                     progress_cb(f"Retrying dependency install via mirror {mirror_url} ...")
+                uv_kwargs: dict[str, Any] = windows_no_window_kwargs(force=False)
+                if _is_gui_worker_env():
+                    uv_kwargs["stdin"] = subprocess.DEVNULL
                 subprocess.run(
                     [
                         str(uv_bin),
@@ -429,6 +457,7 @@ class AceMusicManager:
                     ],
                     env=self.build_env(extra_env),
                     check=True,
+                    **uv_kwargs,
                 )
             else:
                 raise
@@ -491,7 +520,10 @@ class AceMusicManager:
                 raw = resp.read().decode("utf-8")
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")
+            finally:
+                exc.close()
             raise AceMusicError(f"HTTP {exc.code} on {method} {path}: {detail}") from exc
         except urllib.error.URLError as exc:
             raise AceMusicError(f"Cannot reach ACE Music service at {url}: {exc}") from exc
@@ -504,7 +536,10 @@ class AceMusicManager:
             with opener.open(req, timeout=timeout) as resp:
                 return resp.read()
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")
+            finally:
+                exc.close()
             raise AceMusicError(f"HTTP {exc.code} on GET {path}: {detail}") from exc
         except urllib.error.URLError as exc:
             raise AceMusicError(f"Cannot reach ACE Music service at {url}: {exc}") from exc
@@ -659,7 +694,10 @@ class AceMusicManager:
 
             env = self.build_env(extra_env)
             cmd = [str(bin_path), *args]
-            proc = subprocess.Popen(cmd, cwd=str(self.paths.root), env=env)
+            popen_kwargs: dict[str, Any] = windows_no_window_kwargs(force=False)
+            if _is_gui_worker_env():
+                popen_kwargs["stdin"] = subprocess.DEVNULL
+            proc = subprocess.Popen(cmd, cwd=str(self.paths.root), env=env, **popen_kwargs)
             with self._service_lock:
                 self._start_proc = proc
             try:

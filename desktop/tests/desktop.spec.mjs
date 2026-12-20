@@ -101,7 +101,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     }
   } finally {
     await app.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -211,7 +211,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
   } finally {
     await app.close();
     server.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -360,6 +360,6 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     }
   } finally {
     await app.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });

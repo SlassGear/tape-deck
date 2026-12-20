@@ -260,6 +260,7 @@ class MusicianModeTests(unittest.TestCase):
 
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT / "src")
+        env["PYTHONUTF8"] = "1"
         out_raw = subprocess.check_output(
             [
                 sys.executable, "-m", "ace_music_studio.cli",
@@ -268,6 +269,7 @@ class MusicianModeTests(unittest.TestCase):
             ],
             env=env,
             text=True,
+            encoding="utf-8",
         )
         parsed = json.loads(out_raw)
         self.assertEqual(parsed["compiled"]["engine_options"]["bpm"], 72)
@@ -931,6 +933,105 @@ class ServiceLifecycleTests(unittest.TestCase):
                 time.sleep(0.2)
                 w2.shutdown()
                 self.assertEqual(ext_w_events, [])
+
+    def test_windows_no_window_sigbreak_and_electron_hardening(self) -> None:
+        from unittest import mock
+        import subprocess
+        from ace_music_studio import cli as cli_mod
+        from ace_music_studio import client as client_mod
+        from ace_music_studio.client import AceMusicManager, ProjectPaths, windows_no_window_kwargs
+
+        # 1. windows_no_window_kwargs behavior on mocked Windows (GUI vs interactive CLI vs force)
+        fake_flag = 0x08000000
+        with mock.patch.object(client_mod, "is_windows", return_value=True), \
+             mock.patch.object(subprocess, "CREATE_NO_WINDOW", fake_flag, create=True):
+            # force=True always returns CREATE_NO_WINDOW (even in interactive terminal)
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("ACE_MUSIC_GUI_WORKER", None)
+                with mock.patch.object(sys.stderr, "isatty", return_value=True):
+                    self.assertEqual(windows_no_window_kwargs(force=True), {"creationflags": fake_flag})
+                    # Interactive Windows terminal CLI does NOT suppress parent console
+                    self.assertEqual(windows_no_window_kwargs(force=False), {})
+                # Non-TTY stderr (redirected/GUI) suppresses popup window
+                with mock.patch.object(sys.stderr, "isatty", return_value=False):
+                    self.assertEqual(windows_no_window_kwargs(force=False), {"creationflags": fake_flag})
+            # Explicit GUI worker env always suppresses popup window
+            with mock.patch.dict(os.environ, {"ACE_MUSIC_GUI_WORKER": "1"}, clear=False), \
+                 mock.patch.object(sys.stderr, "isatty", return_value=True):
+                self.assertEqual(windows_no_window_kwargs(force=False), {"creationflags": fake_flag})
+
+        # Non-Windows never adds creationflags
+        with mock.patch.object(client_mod, "is_windows", return_value=False):
+            self.assertEqual(windows_no_window_kwargs(force=True), {})
+            self.assertEqual(windows_no_window_kwargs(force=False), {})
+
+        # 2. run_native & start_service forward CREATE_NO_WINDOW + DEVNULL stdin in Windows GUI mode
+        with tempfile.TemporaryDirectory(prefix="ace-win-hardening-") as tmp:
+            paths = ProjectPaths.discover(Path(tmp) / "proj")
+            paths.ensure_dirs()
+            fake_bin = paths.acemusic_bin
+            fake_bin.parent.mkdir(parents=True, exist_ok=True)
+            fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            fake_bin.chmod(0o755)
+            mgr = AceMusicManager(paths=paths)
+
+            class FakeProc:
+                def wait(self, timeout=None):
+                    return 0
+                def poll(self):
+                    return 0
+                def terminate(self):
+                    pass
+
+            with mock.patch.object(client_mod, "is_windows", return_value=True), \
+                 mock.patch.object(subprocess, "CREATE_NO_WINDOW", fake_flag, create=True), \
+                 mock.patch.dict(os.environ, {"ACE_MUSIC_GUI_WORKER": "1"}, clear=False), \
+                 mock.patch.object(mgr, "detect_binary", return_value=fake_bin), \
+                 mock.patch.object(mgr, "service_status", return_value={"running": False, "host": "http://127.0.0.1:23765"}), \
+                 mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run_mock, \
+                 mock.patch("subprocess.Popen", return_value=FakeProc()) as popen_mock:
+                mgr.run_native(["hardware", "--json"], capture=True, check=False)
+                self.assertEqual(run_mock.call_args.kwargs.get("creationflags"), fake_flag)
+                self.assertEqual(run_mock.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+                self.assertEqual(run_mock.call_args.kwargs.get("encoding"), "utf-8")
+                mgr.run_native(["setup"], capture=False, check=False)
+                self.assertEqual(run_mock.call_args.kwargs.get("creationflags"), fake_flag)
+                self.assertEqual(run_mock.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+                mgr.start_service(managed=True)
+                self.assertEqual(popen_mock.call_args.kwargs.get("creationflags"), fake_flag)
+                self.assertEqual(popen_mock.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+
+        # 3. CLI registers and restores SIGBREAK when available (Windows console close)
+        import contextlib
+        import io
+        import shutil
+        sig_calls: list[tuple[int, object]] = []
+        fake_sigbreak = 21
+
+        def fake_signal(sig_num, handler):
+            sig_calls.append((sig_num, handler))
+            return "PREV_HANDLER"
+
+        with mock.patch.object(cli_mod.signal, "SIGBREAK", fake_sigbreak, create=True), \
+             mock.patch.object(cli_mod.signal, "signal", side_effect=fake_signal), \
+             contextlib.redirect_stdout(io.StringIO()):
+            rc = cli_mod.main(["presets", "--json"])
+            self.assertEqual(rc, 0)
+        sigbreak_events = [c for c in sig_calls if c[0] == fake_sigbreak]
+        self.assertEqual(len(sigbreak_events), 2)
+        self.assertEqual(sigbreak_events[1][1], "PREV_HANDLER")
+
+        # 4. Electron main.cjs Windows hardening + JS syntax checks
+        main_cjs_path = ROOT / "desktop" / "main.cjs"
+        main_cjs = main_cjs_path.read_text(encoding="utf-8")
+        self.assertIn("windowsHide: true", main_cjs)
+        self.assertIn("taskkill", main_cjs)
+        self.assertIn("ACE_MUSIC_GUI_WORKER", main_cjs)
+        self.assertIn("SIGBREAK", main_cjs)
+        node_bin = shutil.which("node")
+        if node_bin:
+            chk = subprocess.run([node_bin, "--check", str(main_cjs_path)], capture_output=True, text=True)
+            self.assertEqual(chk.returncode, 0, chk.stderr)
 
 
 if __name__ == "__main__":

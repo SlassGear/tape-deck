@@ -11,6 +11,8 @@ import wave
 from pathlib import Path
 from typing import Any
 
+from .client import windows_no_window_kwargs
+
 
 def _read_pcm_stereo_i16(audio_path: Path) -> tuple[int, int, array.array] | None:
     """Decode WAV or MP3/FLAC into interleaved int16 PCM (sample_rate, channels, samples)."""
@@ -41,8 +43,10 @@ def _read_pcm_stereo_i16(audio_path: Path) -> tuple[int, int, array.array] | Non
                 "-f", "s16le", "-acodec", "pcm_s16le",
                 "-ac", str(ch), "-ar", str(sr), "pipe:1",
             ],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=30,
+            **windows_no_window_kwargs(force=True),
         )
         if proc.returncode == 0 and len(proc.stdout) >= 4:
             arr = array.array("h")
@@ -86,7 +90,7 @@ def _write_pcm_output(
         elif ext == "flac":
             cmd.extend(["-codec:a", "flac"])
         cmd.append(str(tmp_out))
-        proc = subprocess.run(cmd, capture_output=True, timeout=30)
+        proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, **windows_no_window_kwargs(force=True))
         if proc.returncode == 0 and tmp_out.is_file():
             shutil.move(str(tmp_out), str(dest_path))
         else:

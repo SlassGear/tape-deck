@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .client import AceMusicManager
+from .client import AceMusicManager, windows_no_window_kwargs
 from .musician import (
     ENSEMBLE_BY_ID,
     ENSEMBLE_KITS,
@@ -224,9 +224,13 @@ def _extract_audio_metrics(audio_path: Path) -> dict[str, Any]:
                     "-show_entries", "stream=sample_rate,channels,duration:format=duration",
                     "-of", "json", str(audio_path),
                 ],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=15,
+                **windows_no_window_kwargs(force=True),
             )
             if proc.returncode == 0:
                 info = json.loads(proc.stdout)
@@ -250,8 +254,10 @@ def _extract_audio_metrics(audio_path: Path) -> dict[str, Any]:
                     "-f", "s16le", "-acodec", "pcm_s16le",
                     "-ac", str(channels), "-ar", str(sr), "pipe:1",
                 ],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 timeout=30,
+                **windows_no_window_kwargs(force=True),
             )
             if proc.returncode == 0 and len(proc.stdout) >= 4:
                 arr = array.array("h")

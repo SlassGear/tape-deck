@@ -1,5 +1,5 @@
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, shell } = require('electron');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { createReadStream, createWriteStream, existsSync, mkdirSync, realpathSync, statSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -61,7 +61,25 @@ class StudioError extends Error {
 }
 
 function forceTree() {
-  if (process.platform === 'win32' || !worker?.pid) return;
+  if (!worker?.pid) return;
+  if (process.platform === 'win32') {
+    if (!alive()) return;
+    try {
+      const res = spawnSync('taskkill', ['/PID', String(worker.pid), '/T', '/F'], {
+        windowsHide: true,
+        timeout: 4000,
+      });
+      if (!res.error && res.status === 0) return;
+    } catch {
+      // Fall through to worker.kill()
+    }
+    try {
+      worker.kill();
+    } catch {
+      // Already exited
+    }
+    return;
+  }
   try {
     process.kill(-worker.pid, 'SIGKILL');
   } catch {
@@ -129,6 +147,7 @@ function launchWorker() {
     PYTHONUTF8: '1',
     PYTHONNOUSERSITE: '1',
     PYTHONIOENCODING: 'utf-8',
+    ACE_MUSIC_GUI_WORKER: '1',
   };
   for (const key of ['PYTHONHOME', 'PYTHONSTARTUP', 'VIRTUAL_ENV', 'CONDA_PREFIX']) delete env[key];
 
@@ -137,6 +156,7 @@ function launchWorker() {
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
     detached: !isWin,
+    windowsHide: true,
   });
 
   const log = createWriteStream(path.join(homeDir, 'worker.log'), { flags: 'a' });
@@ -321,6 +341,13 @@ async function shutdownWorker() {
         // Allow up to 25s for worker.shutdown() to stop a managed GPU service (acemusic/vLLM).
         // When no service is owned (e.g., external service or fixture mode), this returns in <5ms.
         await callWorker('shutdown', {}, 25000).catch(() => {});
+        if (alive()) {
+          try {
+            worker.stdin.end();
+          } catch {
+            // Stdin already closed
+          }
+        }
         await waitWorkerExit(5000);
       }
     } finally {
@@ -444,8 +471,15 @@ app.on('before-quit', event => {
   shutdownWorker().finally(() => app.quit());
 });
 
-for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => {
-    shutdownWorker().finally(() => app.exit(0));
-  });
+let signalExiting = false;
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
+  try {
+    process.on(sig, () => {
+      if (signalExiting) return;
+      signalExiting = true;
+      shutdownWorker().finally(() => app.exit(0));
+    });
+  } catch {
+    // Signal unsupported on this platform
+  }
 }

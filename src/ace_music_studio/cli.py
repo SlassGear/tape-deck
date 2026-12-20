@@ -824,19 +824,38 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Ensure UTF-8 stdio on Windows pipes/shells (prevents cp1252 UnicodeEncodeError on ZH/♭ output)
+    for stream in (sys.stdout, sys.stderr):
+        reconf = getattr(stream, "reconfigure", None)
+        if callable(reconf):
+            try:
+                reconf(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     parser = build_parser()
     args = parser.parse_args(argv)
     paths = ProjectPaths.discover()
     mgr = AceMusicManager(paths=paths, host=args.host, port=args.port)
 
-    prev_sigterm = None
-    if hasattr(signal, "SIGTERM"):
-        def _on_sigterm(_signum: int, _frame: Any) -> None:
-            raise KeyboardInterrupt("SIGTERM")
+    prev_handlers: list[tuple[Any, Any]] = []
+    cleaning_up = False
+    for sig_name in ("SIGTERM", "SIGBREAK"):
+        sig = getattr(signal, sig_name, None)
+        if sig is None:
+            continue
+
+        def _on_signal(_signum: int, _frame: Any, _name: str = sig_name) -> None:
+            if cleaning_up:
+                return
+            raise KeyboardInterrupt(_name)
+
         try:
-            prev_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
+            prev = signal.signal(sig, _on_signal)
+            if prev is not None:
+                prev_handlers.append((sig, prev))
         except Exception:
-            prev_sigterm = None
+            pass
 
     try:
         if args.command == "doctor":
@@ -868,12 +887,15 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         # Auto-stop service if this CLI invocation auto-started it; leave standalone
         # (`service start`) or externally running services untouched.
-        mgr.cleanup_owned_service()
-        if prev_sigterm is not None and hasattr(signal, "SIGTERM"):
-            try:
-                signal.signal(signal.SIGTERM, prev_sigterm)
-            except Exception:
-                pass
+        cleaning_up = True
+        try:
+            mgr.cleanup_owned_service()
+        finally:
+            for sig, prev in prev_handlers:
+                try:
+                    signal.signal(sig, prev)
+                except Exception:
+                    pass
 
 
 if __name__ == "__main__":

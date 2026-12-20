@@ -939,6 +939,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--owned-process-tree", action="store_true")
     args = parser.parse_args(argv)
 
+    # Suppress Windows console popups for child subprocesses (acemusic.exe, uv.exe, ffmpeg.exe)
+    # spawned by the Electron desktop worker.
+    os.environ.setdefault("ACE_MUSIC_GUI_WORKER", "1")
+
     # Dedicate original FD 1 exclusively to JSON-RPC responses and redirect FD 1 -> stderr
     # so child subprocesses (acemusic, uv, etc.) can never corrupt the Electron JSON-RPC stream.
     rpc_fd = os.dup(1)
@@ -953,11 +957,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     atexit.register(worker.shutdown)
 
+    signal_received = False
+
     def _on_signal(_signum: int, _frame: Any) -> None:
-        worker.shutdown()
+        nonlocal signal_received
+        if signal_received:
+            return
+        signal_received = True
+        # Unwind cleanly into `finally: worker.shutdown()` in normal frame context
+        # instead of doing blocking I/O or subprocess calls inside a signal handler.
         raise SystemExit(0)
 
-    for sig_name in ("SIGTERM", "SIGINT"):
+    for sig_name in ("SIGTERM", "SIGINT", "SIGBREAK"):
         sig = getattr(signal, sig_name, None)
         if sig is not None:
             try:
@@ -989,7 +1000,13 @@ def main(argv: list[str] | None = None) -> int:
                 rpc_out.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
                 rpc_out.flush()
     finally:
-        worker.shutdown()
+        try:
+            worker.shutdown()
+        finally:
+            try:
+                rpc_out.close()
+            except Exception:
+                pass
     return 0
 
 
