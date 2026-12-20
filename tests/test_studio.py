@@ -523,6 +523,107 @@ class MusicianModeTests(unittest.TestCase):
             st3 = worker2.handle("state", {})
             self.assertEqual(len(st3["musician"]["custom_presets"]), 0)
 
+    def test_client_retries_transient_events_enoent_and_drains_paginated_abc(self) -> None:
+        from ace_music_studio.client import AceMusicManager, ProjectPaths
+
+        with tempfile.TemporaryDirectory(prefix="ace-client-enoent-") as tmp:
+            tmp_path = Path(tmp)
+            fixture_wav = tmp_path / "source.wav"
+            _generate_fixture_wav(fixture_wav, duration=2.0, bpm=120)
+            wav_bytes = fixture_wav.read_bytes()
+
+            state = {"events_calls": 0}
+
+            class MockAceHandler(http.server.BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: object) -> None:
+                    pass
+
+                def do_GET(self) -> None:
+                    if self.path == "/api/identity":
+                        self._send_json(200, {"service": "acemusic", "version": "0.3.2"})
+                    elif self.path == "/api/info":
+                        self._send_json(200, {"readiness": "ready"})
+                    elif self.path.startswith("/api/sessions/sess-race-01/events"):
+                        state["events_calls"] += 1
+                        if state["events_calls"] <= 3:
+                            self._send_json(400, {"error": "No such file or directory (os error 2)"})
+                            return
+                        if "since=0&" in self.path:
+                            # Full 256-event page simulating ABC streaming before completion
+                            evs = [
+                                {"event": "status", "status": "running", "seed": 42, "seq": 1},
+                                {
+                                    "event": "metadata",
+                                    "metadata": {"bpm": 120, "keyscale": "C major", "duration": 2},
+                                    "seq": 2,
+                                },
+                            ] + [
+                                {"event": "abc", "text": f"X:1\nK:C\n|C{i}|", "seq": i}
+                                for i in range(3, 257)
+                            ]
+                            self._send_json(200, {"events": evs, "status": "complete", "progress": None})
+                        else:
+                            # Page 2 after seq 256 containing final abc + audio end
+                            evs = [
+                                {"event": "abc", "text": "X:1\nK:C\n|CDEF GABc|", "seq": 257},
+                                {"event": "audio", "end": 96000, "sample_rate": 48000, "seq": 258},
+                            ]
+                            self._send_json(200, {"events": evs, "status": "complete", "progress": None})
+                    elif self.path == "/api/sessions/sess-race-01/wav":
+                        self.send_response(200)
+                        self.send_header("Content-Type", "audio/wav")
+                        self.send_header("Content-Length", str(len(wav_bytes)))
+                        self.end_headers()
+                        self.wfile.write(wav_bytes)
+                    else:
+                        self.send_response(404)
+                        self.end_headers()
+
+                def do_POST(self) -> None:
+                    length = int(self.headers.get("Content-Length") or 0)
+                    if length:
+                        self.rfile.read(length)
+                    if self.path == "/api/sessions":
+                        self._send_json(200, {"id": "sess-race-01", "status": "running", "options": {"seed": 42}})
+                    else:
+                        self.send_response(404)
+                        self.end_headers()
+
+                def _send_json(self, code: int, obj: dict) -> None:
+                    raw = json.dumps(obj).encode("utf-8")
+                    self.send_response(code)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+
+            with socketserver.TCPServer(("127.0.0.1", 0), MockAceHandler) as httpd:
+                port = httpd.server_address[1]
+                t = threading.Thread(target=httpd.serve_forever, daemon=True)
+                t.start()
+                try:
+                    mgr = AceMusicManager(
+                        paths=ProjectPaths.discover(tmp_path / "proj"),
+                        host=f"http://127.0.0.1:{port}",
+                        port=port,
+                    )
+                    out_wav = tmp_path / "out.wav"
+                    res = mgr.generate(
+                        caption="8-bit test track",
+                        output_path=out_wav,
+                        duration=2,
+                        abc=True,
+                        audio_format="wav",
+                        auto_start=False,
+                    )
+                    self.assertTrue(out_wav.is_file())
+                    self.assertEqual(res.seed, 42)
+                    self.assertEqual(res.score_abc, "X:1\nK:C\n|CDEF GABc|")
+                    self.assertAlmostEqual(res.duration_seconds or 0.0, 2.0, places=1)
+                    self.assertGreaterEqual(state["events_calls"], 5)
+                finally:
+                    httpd.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()

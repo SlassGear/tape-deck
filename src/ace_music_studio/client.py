@@ -712,6 +712,7 @@ class AceMusicManager:
         sample_rate = 48000
         status = created.get("status", "running")
         last_reported_sec = -1.0
+        enoent_retries = 0
 
         while True:
             if cancel_event is not None and cancel_event.is_set():
@@ -721,12 +722,29 @@ class AceMusicManager:
                     pass
                 raise AceMusicError("Generation cancelled by user")
 
-            page = self._http_json(
-                "GET",
-                f"/api/sessions/{session_id}/events?since={seen_seq}&progress=1",
-                timeout=30.0,
-            )
-            for ev in page.get("events", []):
+            try:
+                page = self._http_json(
+                    "GET",
+                    f"/api/sessions/{session_id}/events?since={seen_seq}&progress=1",
+                    timeout=30.0,
+                )
+            except AceMusicError as exc:
+                msg_low = str(exc).lower()
+                is_transient_missing = (
+                    "os error 2" in msg_low
+                    or "no such file or directory" in msg_low
+                    or "cannot find the file" in msg_low
+                    or (seen_seq == 0 and "http 404" in msg_low)
+                )
+                if is_transient_missing and enoent_retries < 120:
+                    enoent_retries += 1
+                    time.sleep(0.25)
+                    continue
+                raise
+
+            enoent_retries = 0
+            events = page.get("events", [])
+            for ev in events:
                 seen_seq = max(seen_seq, int(ev.get("seq", seen_seq)))
                 etype = ev.get("event")
                 if etype == "status" and "seed" in ev and actual_seed is None:
@@ -740,7 +758,7 @@ class AceMusicManager:
                         )
                     if event_cb:
                         event_cb({"stage": "plan", "plan": plan})
-                elif etype == "abc_final":
+                elif etype in ("abc", "abc_final") and ev.get("text"):
                     score_abc = ev.get("text")
                 elif etype == "audio":
                     last_audio_end = max(last_audio_end, int(ev.get("end", 0)))
@@ -765,6 +783,8 @@ class AceMusicManager:
 
             status = page.get("status", status)
             if status == "complete":
+                if len(events) >= 256:
+                    continue
                 break
             if status in ("failed", "stopped", "paused"):
                 raise AceMusicError(
@@ -772,7 +792,18 @@ class AceMusicManager:
                 )
             time.sleep(0.6)
 
-        audio_bytes = self._http_bytes(f"/api/sessions/{session_id}/{fmt}", timeout=180.0)
+        audio_bytes: bytes | None = None
+        for attempt in range(4):
+            try:
+                audio_bytes = self._http_bytes(f"/api/sessions/{session_id}/{fmt}", timeout=180.0)
+                break
+            except AceMusicError as exc:
+                msg_low = str(exc).lower()
+                if attempt < 3 and ("os error 2" in msg_low or "no such file or directory" in msg_low):
+                    time.sleep(0.3)
+                    continue
+                raise
+        assert audio_bytes is not None
         output_path.write_bytes(audio_bytes)
         elapsed = time.monotonic() - t0
         actual_duration = (last_audio_end / sample_rate) if last_audio_end > 0 else None
