@@ -100,6 +100,7 @@ export function LibraryView({
       entries.filter(
         e =>
           (e.kind === 'template' || (e.kind === 'showcase' && e.variant === 'vocal')) &&
+          e.genre_key !== 'sfx-cinema-film' &&
           e.genre_key !== 'sfx-game-film' &&
           (selectedGenre === 'all' || e.genre_key === selectedGenre)
       ),
@@ -107,7 +108,7 @@ export function LibraryView({
   );
 
   const sfxEntries = useMemo(
-    () => entries.filter(e => e.genre_key === 'sfx-game-film' || e.variant === 'sfx'),
+    () => entries.filter(e => e.genre_key === 'sfx-cinema-film' || e.genre_key === 'sfx-game-film' || e.variant === 'sfx'),
     [entries]
   );
 

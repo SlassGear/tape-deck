@@ -581,7 +581,7 @@ def _cmd_sfx(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     slug = "sfx"
     if args.preset:
         if args.preset not in PRESET_BY_ID:
-            raise AceMusicError(f"Unknown SFX preset '{args.preset}'. Run `acemusic-cli musician presets --category sfx-game-film`.")
+            raise AceMusicError(f"Unknown SFX preset '{args.preset}'. Run `acemusic-cli musician presets --category sfx-cinema-film`.")
         preset = PRESET_BY_ID[args.preset]
         compiled = compile_musician_recipe(preset, prompt_lang="en")
         if not caption:
@@ -803,10 +803,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_mq.add_argument("--html", default=None, help="Interactive QA review HTML path (default: review/musician_qa.html)")
     p_mq.add_argument("--json", action="store_true")
 
-    # Quick Game & Film SFX generator subcommand
-    p_sfx = sub.add_parser("sfx", help="Generate short Game & Film Sound Effects (1.0s-10.0s) with DSP trim & normalize")
+    # Quick Film & Cinema SFX generator subcommand
+    p_sfx = sub.add_parser("sfx", help="Generate short Film & Cinema Sound Effects (1.0s-10.0s) with DSP trim & normalize")
     p_sfx.add_argument("prompt", nargs="?", default=None, help="SFX description (or omit when using --preset)")
-    p_sfx.add_argument("--preset", default=None, help="SFX preset ID (e.g. 37-sfx-8bit-coin-levelup, 46-sfx-cinema-boom-braam)")
+    p_sfx.add_argument("--preset", default=None, help="SFX preset ID (e.g. 37-sfx-cinema-boom-braam, 38-sfx-horror-tension-riser)")
     p_sfx.add_argument("-d", "--duration", type=float, default=None, help="Duration in seconds (1.0-10.0)")
     p_sfx.add_argument("--takes", type=int, choices=(1, 2, 4), default=1, help="Number of SFX variations to generate")
     p_sfx.add_argument("--seed", type=int, default=None)

@@ -1598,7 +1598,7 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     if mixing:
         zh_parts.append(f"后期混音质感：{'、'.join(_to_zh_term(x) for x in mixing)}")
     if is_sfx:
-        zh_parts.append("纯游戏/影视音效设计（无背景旋律与循环鼓点）")
+        zh_parts.append("纯影视音效设计（无背景旋律与循环鼓点）")
     elif instrumental:
         zh_parts.append("纯音乐（无人声）")
     prompt_zh = "；".join(p.rstrip("；。 ") for p in zh_parts if p) + "。"
@@ -1966,7 +1966,7 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
 
         recipe_bridge: dict[str, Any] = {
             "creation_mode": creation_mode,
-            "style": {"en": style_en or ("Custom game/film sound effect" if is_sfx else "Custom modular studio arrangement"), "zh-CN": style_zh or ("自定义游戏/影视音效" if is_sfx else "自定义模块化编曲")},
+            "style": {"en": style_en or ("Custom film sound effect" if is_sfx else "Custom modular studio arrangement"), "zh-CN": style_zh or ("自定义影视音效" if is_sfx else "自定义模块化编曲")},
             "user_direction": free_prompt,
             "mode_flavor": modes[0] if modes else "",
             "motif": {"en": ", ".join(motifs_en), "zh-CN": "、".join(motifs_zh)} if motifs_en else {},

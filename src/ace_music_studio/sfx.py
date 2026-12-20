@@ -1,4 +1,4 @@
-"""SFX (Game & Film Sound Effects) DSP post-processing and objective QA evaluation."""
+"""SFX (Film & Cinema Sound Effects) DSP post-processing and objective QA evaluation."""
 
 from __future__ import annotations
 
@@ -204,7 +204,7 @@ def evaluate_sfx_track(
     audio_path: Path,
     meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Objective 100-point QA evaluator tailored for short Game & Film SFX assets."""
+    """Objective 100-point QA evaluator tailored for short Film & Cinema SFX assets."""
     decoded = _read_pcm_stereo_i16(audio_path)
     if decoded is None:
         return {
@@ -314,7 +314,7 @@ def evaluate_sfx_track(
     return {
         "id": preset.get("id"),
         "name": preset.get("name") or {"zh-CN": preset.get("id"), "en": preset.get("id")},
-        "category": preset.get("category", "sfx-game-film"),
+        "category": preset.get("category", "sfx-cinema-film"),
         "ensemble_id": preset.get("ensemble_id", "sfx-foley-rack"),
         "sfx_profile": sfx_profile,
         "audio_path": str(audio_path),

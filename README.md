@@ -13,10 +13,10 @@
 
 <p align="center">
   <img src="docs/screenshots/07-modular-studio-zh-dark.png" alt="Unified Modular Drag-and-Drop Studio" width="49%" />
-  <img src="docs/screenshots/12-modular-sfx-mode-zh-dark.png" alt="Game & Film SFX Fast Mode" width="49%" />
+  <img src="docs/screenshots/12-modular-sfx-mode-zh-dark.png" alt="Film & Cinema SFX Fast Mode" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/13-library-sfx-zh-dark.png" alt="Game & Film SFX Showcase Library" width="49%" />
+  <img src="docs/screenshots/13-library-sfx-zh-dark.png" alt="Film & Cinema SFX Showcase Library" width="49%" />
   <img src="docs/screenshots/11-studio-dual-take-zh.png" alt="Suno-style Dual-Take A/B Compare & Custom Presets" width="49%" />
 </p>
 
@@ -29,9 +29,9 @@
 
 ### 核心特性
 
-- **一体化模块化拖拽「音乐工坊」（V4 DAW 架构）**：将自由工坊、音乐家编曲与游戏/影视音效制作深度融合为统一的三栏工作台——左侧可折叠**模块积木抽屉 V4**（**48 套专业预设** + 我的自定义预设 + **8 组一键跨界组合配方**、**7 大音色家族 × 9 大机架 × 82+ 乐器与音效积木**、**8 套专业曲式蓝图**含现代流行双副歌+Bridge / 动漫摇滚 / 游戏循环 / 史诗交响 / 电子双 Drop / SFX、变体宏与 22 种混音/SFX 工艺）；中间为**纯音乐 / 人声歌词 / 游戏影视音效 SFX 三态切换** + 自由提示词 + **时长↔段落智能预警修复条** + 全局/分阶段拖拽拼装画布；右侧集成实时双语编译与 **Suno 式 ×2/×4 多候选 A/B 瞬切**。
-- **游戏与影视音效（SFX & Foley）极速工作流**：修复底层 `abc: false` 显式透传并锁定提示词，实测 `1.5s–5.5s` 短音效在 RTX 4070 SUPER 仅需 **3.4–5.0 秒**出声；内置 **12 套专业 SFX 预设**（8-Bit 升级、科幻 UI、RPG 成就、剑刃格挡、重击、爆炸、奇幻魔法、激光、传送门、好莱坞预告片 Braam、悬疑 Riser、高速 Whoosh），支持 `1.0–10.0s` 精细滑块、默认 `×4` 变体连抽、**自动静音裁切 + 零点防爆音淡入淡出 + `-1 dBFS` 峰值归一化**与 WAV 直出，并提供独立 CLI 命令 `./acemusic-cli sfx`。
-- **48 套预设 + 6 轴实测质检（98.62/100）+ 30 首真实离线案例库**：所有 36 套音乐预设已按类型升级至合理时长（60s–135s）与完整 6–10 段曲式结构（含完整双副歌 + Bridge 中英歌词）；内置 **30 首真实 48 kHz 立体声可离线试听案例**（8 大风格 60s–90s A/B 对比 + 2 首 120s 双副歌+Bridge 中英人声示范 + 12 首游戏/影视 SFX），另附完整 [专业音乐人提示词教学手册](docs/MUSICIAN_HANDBOOK.md)、[48 预设实测质检报告](docs/QA_REPORT.md) 与 [AI Agent Skill](skills/ace-music-studio/SKILL.md)。
+- **一体化模块化拖拽「音乐工坊」（V4 DAW 架构）**：将自由工坊、音乐家编曲与影视音效制作深度融合为统一的三栏工作台——左侧可折叠**模块积木抽屉 V4**（**42 套专业预设** + 我的自定义预设 + **7 组一键跨界组合配方**、**7 大音色家族 × 9 大机架 × 79 个乐器与影视音效积木**、**8 套专业曲式蓝图**含现代流行双副歌+Bridge / 动漫摇滚 / 游戏循环 / 史诗交响 / 电子双 Drop / SFX、变体宏与 22 种混音/SFX 工艺）；中间为**纯音乐 / 人声歌词 / 影视音效 SFX 三态切换** + 自由提示词 + **时长↔段落智能预警修复条** + 全局/分阶段拖拽拼装画布；右侧集成实时双语编译与 **Suno 式 ×2/×4 多候选 A/B 瞬切**。
+- **影视音效（Film & Cinema SFX）极速工作流**：修复底层 `abc: false` 显式透传并锁定提示词，实测 `2.5s–5.5s` 短音效在 RTX 4070 SUPER 仅需 **3.7–4.5 秒**出声；内置 **6 套纯影视级 SFX 预设**（好莱坞预告片低音重击 Braam、悬疑恐怖推进 Riser、高速镜头切换风声 Whoosh、影视爆破冲击波、电影重击撞击声、科幻时空门开启能量涌动），支持 `1.0–10.0s` 精细滑块、默认 `×4` 变体连抽、**自动静音裁切 + 零点防爆音淡入淡出 + `-1 dBFS` 峰值归一化**与 WAV 直出，并提供独立 CLI 命令 `./acemusic-cli sfx`。
+- **42 套预设 + 6 轴实测质检（98.44/100）+ 24 首真实离线案例库**：所有 36 套音乐预设已按类型升级至合理时长（60s–135s）与完整 6–10 段曲式结构（含完整双副歌 + Bridge 中英歌词）；内置 **24 首真实 48 kHz 立体声可离线试听案例**（8 大风格 60s–90s A/B 对比 + 2 首 120s 双副歌+Bridge 中英人声示范 + 6 首纯影视音效 SFX），另附完整 [专业音乐人提示词教学手册](docs/MUSICIAN_HANDBOOK.md)、[42 预设实测质检报告](docs/QA_REPORT.md) 与 [AI Agent Skill](skills/ace-music-studio/SKILL.md)。
 - **一键本地部署与离线包支持**：自动检测 NVIDIA 显卡并推荐精度，内置 Hugging Face / ModelScope 与清华 PyPI 镜像源切换，支持导入 Windows 离线包原地挂载权重。
 - **完整双语与明暗主题**：原生支持简体中文与英语即时切换，提供深色工作室 / 浅色明亮 / 跟随系统三种主题。
 - **桌面端与 CLI 共用引擎**：安装包内置独立免安装命令行入口 `ace-music-studio`（源码目录内可直接运行 `./acemusic-cli`），方便脚本与批处理调用。
@@ -63,15 +63,15 @@
 ./acemusic-cli gen --preset lofi-chill --ambient -d 45 --seed 42 -o outputs/tracks/lofi.flac
 ./acemusic-cli gen "Warm jazz piano trio, brushed drums, instrumental" --bpm 92 --key "B♭ major" --abc -o outputs/tracks/jazz.mp3
 
-# 音乐家模式（48 预设列表、双语编译、自定义编配生成、100 分制质检）
+# 音乐家模式（42 预设列表、双语编译、自定义编配生成、100 分制质检）
 ./acemusic-cli musician presets
 ./acemusic-cli musician show 01-8bit-virtuoso
 ./acemusic-cli musician compile --preset 08-lofi-tokyo-rain --bpm 72 --key "D minor" --lang zh-CN --json
 ./acemusic-cli musician gen --preset 13-orchestra-epic-symphony --lock-plan -o outputs/tracks/symphony.mp3
-./acemusic-cli musician qa --presets 01-8bit-virtuoso,46-sfx-cinema-boom-braam --skip-existing
+./acemusic-cli musician qa --presets 01-8bit-virtuoso,37-sfx-cinema-boom-braam --skip-existing
 
-# 游戏与影视音效 SFX 极速生成（自动裁静音 + 防爆音淡入淡出 + -1 dBFS 峰值归一化）
-./acemusic-cli sfx --preset 40-sfx-sword-blade-clash --takes 4 -f wav
+# 影视音效 SFX 极速生成（自动裁静音 + 防爆音淡入淡出 + -1 dBFS 峰值归一化）
+./acemusic-cli sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav
 ./acemusic-cli sfx "Massive Hollywood trailer sub-bass impact boom, no melody" -d 4.0 -o outputs/sfx/boom.wav
 ```
 
@@ -88,9 +88,9 @@
 
 ### Highlights
 
-- **Unified Modular Drag-and-Drop Studio (V3 DAW)**: Merges free-form composing and structured musician controls into a single collapsible 3-column DAW — drag or click-insert any of 36 presets, 8 ensembles, 57 instruments, 8 modes, 10 motifs, 16 mixing FX, or variation macros into **Global** or **Per-Stage** (`Intro` / `Theme A` / `Chorus` / `Outro`) slots, toggle single-block **Bypass**, mash up ensembles across genres, reorder stages, save **My Custom Presets**, or collapse the dock for a minimalist free-form studio, paired with Suno-style **×2 Dual-Take** A/B auditioning & Lock Seed (see [Modular Studio Design](docs/MODULAR_STUDIO_DESIGN.md)).
-- **36 QA-Verified Presets (98.4/100) + Vocal Lyrics + AI Skill**: Full instrumental & vocal modes with explicit language selector (`zh` / `en` / `ja` / `ko`) and ZH/EN/JA lyrics skeletons, live bilingual (`en` & `zh-CN`) prompt compilation, [Musician Handbook](docs/MUSICIAN_HANDBOOK.md), [QA Report](docs/QA_REPORT.md), and an installable [AI Agent Skill](skills/ace-music-studio/SKILL.md).
-- **Zero-GPU Offline 8-Genre A/B Showcase & Online Library**: Ships with 16 real 48 kHz stereo audio benchmarks across 8 iconic genres comparing Generic vs. Custom Ambient prompts with instant timestamp-synced A/B switching, plus curated templates synced from `https://slassgear.com/music/library/index.json` with SHA-256 verification.
+- **Unified Modular Drag-and-Drop Studio (V4 DAW + Film SFX)**: Merges free-form composing, structured musician controls, and Film & Cinema SFX into a single collapsible 3-column DAW — drag or click-insert any of **42 presets** (36 full-form music + 6 pure Film & Cinema SFX), 7 starter combos, 7 timbre families × 9 ensembles × 79 blocks, 8 structure blueprints (including full Pop Dual-Chorus + Bridge), 8 modes, 10 motifs, and 22 mixing/SFX chains into **Global** or **Per-Stage** slots, with live duration-vs-structure health warnings, single-block **Bypass**, Suno-style **×2/×4** auditioning, and fast 1.0–10.0s Film SFX DSP workflow (trim silence + fade + -1 dBFS normalize).
+- **42 QA-Verified Presets (98.44/100) + Vocal Lyrics + AI Skill**: Full instrumental, vocal (explicit `zh` / `en` / `ja` / `ko` language selector + dual-chorus/bridge skeletons), and Film SFX modes, live bilingual (`en` & `zh-CN`) prompt compilation, [Musician Handbook](docs/MUSICIAN_HANDBOOK.md), [QA Report](docs/QA_REPORT.md), and an installable [AI Agent Skill](skills/ace-music-studio/SKILL.md).
+- **Zero-GPU Offline 24-Track Showcase & Online Library**: Ships with 24 real 48 kHz stereo offline showcases (16 upgraded 60s–90s 8-genre A/B benchmarks + 2 full 120s Dual-Chorus/Bridge ZH & EN vocals + 6 Film & Cinema SFX cues), plus curated templates synced from `https://slassgear.com/music/library/index.json` with SHA-256 verification.
 - **Automated Local Engine Management**: Detects GPU hardware and recommends precision, installs the official `acemusic` binary, Python/PyTorch/vLLM runtime, and model weights (Hugging Face / ModelScope + PyPI mirror options), or mounts a verified offline bundle in-place.
 - **Bilingual & Themed**: Instant Simplified Chinese (`zh-CN`) / English (`en`) switching and Dark / Light / System themes.
 

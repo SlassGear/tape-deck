@@ -44,7 +44,7 @@ class CatalogTests(unittest.TestCase):
         entries = parse_library_index(data)
         showcases = [e for e in entries if e["kind"] == "showcase"]
         templates = [e for e in entries if e["kind"] == "template"]
-        self.assertGreaterEqual(len(showcases), 30)
+        self.assertGreaterEqual(len(showcases), 24)
         self.assertGreaterEqual(len(templates), 6)
         for item in showcases:
             audio = item["audio"]
@@ -195,8 +195,8 @@ class WorkerAndCliTests(unittest.TestCase):
 class MusicianModeTests(unittest.TestCase):
     def test_36_presets_structure_and_bilingual_compilation(self) -> None:
         self.assertEqual(len(MUSICIAN_CATEGORIES), 7)
-        self.assertEqual(len(MUSICIAN_PRESETS), 48)
-        self.assertEqual(len(PRESET_BY_ID), 48)
+        self.assertEqual(len(MUSICIAN_PRESETS), 42)
+        self.assertEqual(len(PRESET_BY_ID), 42)
 
         counts: dict[str, int] = {}
         for p in MUSICIAN_PRESETS:
@@ -209,8 +209,7 @@ class MusicianModeTests(unittest.TestCase):
             self.assertEqual(c_en["engine_options"]["keyscale"], p["keyscale"] or None)
             self.assertTrue(c_en["compiled_lyrics"].startswith("["), p["id"])
         for cat in MUSICIAN_CATEGORIES:
-            expected_n = 12 if cat["key"] == "sfx-game-film" else 6
-            self.assertEqual(counts.get(cat["key"]), expected_n, cat["key"])
+            self.assertEqual(counts.get(cat["key"]), 6, cat["key"])
 
     def test_overrides_lock_plan_and_cli_musician(self) -> None:
         base = PRESET_BY_ID["01-8bit-virtuoso"]
@@ -255,10 +254,10 @@ class MusicianModeTests(unittest.TestCase):
                 fixture_mode=True,
             )
             st = worker.handle("state", {})
-            self.assertEqual(st["musician"]["count"], 48)
+            self.assertEqual(st["musician"]["count"], 42)
             self.assertEqual(len(st["musician"]["blueprints"]), 8)
             self.assertEqual(len(st["musician"]["families"]), 7)
-            self.assertEqual(len(st["musician"]["starter_combos"]), 8)
+            self.assertEqual(len(st["musician"]["starter_combos"]), 7)
             res = worker.handle(
                 "musician.compile",
                 {"recipe": PRESET_BY_ID["13-orchestra-epic-symphony"], "prompt_lang": "en"},
@@ -289,8 +288,8 @@ class MusicianModeTests(unittest.TestCase):
         audit = audit_music_options_catalog()
         self.assertTrue(audit["passed"], f"Catalog audit failed: {audit['errors']} | {audit['warnings']}")
         self.assertEqual(audit["ensemble_count"], 9)
-        self.assertEqual(audit["preset_count"], 48)
-        self.assertGreaterEqual(audit["instrument_option_count"], 80)
+        self.assertEqual(audit["preset_count"], 42)
+        self.assertGreaterEqual(audit["instrument_option_count"], 75)
         self.assertGreaterEqual(audit["score"], 95.0)
 
         # Verify real conflict detection works (dry 8-bit + cathedral reverb + drumless + rock drums)
@@ -683,8 +682,8 @@ class MusicianModeTests(unittest.TestCase):
         self.assertEqual(mismatch["suggested_blueprint_id"], "modern-pop-full")
         self.assertEqual(len(STRUCTURE_BLUEPRINTS), 8)
 
-        # 3. SFX preset compilation forces abc=False & lock_plan_caption=True
-        sfx_p = PRESET_BY_ID["46-sfx-cinema-boom-braam"]
+        # 3. Film SFX preset compilation forces abc=False & lock_plan_caption=True
+        sfx_p = PRESET_BY_ID["37-sfx-cinema-boom-braam"]
         sfx_mod = preset_to_modular(sfx_p)
         sfx_c = compile_modular_composition(sfx_mod, prompt_lang="en")
         self.assertFalse(sfx_c["engine_options"]["abc"])

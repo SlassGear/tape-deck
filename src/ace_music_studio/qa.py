@@ -88,7 +88,7 @@ def audit_music_options_catalog() -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
 
-    # 1. Categories & Icons (7 categories including Game & Film SFX)
+    # 1. Categories & Icons (7 categories including Film & Cinema SFX)
     cat_ok = len(MUSICIAN_CATEGORIES) == 7
     for c in MUSICIAN_CATEGORIES:
         if not c.get("name", {}).get("zh-CN") or not c.get("name", {}).get("en"):
@@ -1132,7 +1132,7 @@ def write_qa_markdown_report(summary: dict[str, Any], dest: Path) -> None:
         f"- **项目综合验收得分**：**{summary['overall_score']} / 100**（门槛 ≥ 90 分：**{'通过 PASS' if summary['passed_90_gate'] else '需优化 FAIL'}**）",
         f"- **Tier 1 · 乐器/乐团/选项库静态质检**：**{ca.get('score', 100)} / 100**（{ca.get('instrument_option_count', 82)} 乐器与音效积木 · {ca.get('ensemble_count', 9)} 乐团机架 · {ca.get('blueprint_count', 8)} 曲式蓝图 · {ca.get('family_count', 7)} 音色家族 · {ca.get('mixing_count', 22)} 混音工艺 · 0 冲突）",
         f"- **Tier 2 · 6 维提示词控制力专项打分**：**{summary.get('ablation_avg_score', '-')} / 100**（通过率 **{summary.get('ablation_pass_count', 0)}/{summary.get('ablation_count', 0)}**）",
-        f"- **Tier 3 · {summary['preset_count']} 预设实测音频均分（36 音乐 + 12 SFX）**：**{summary['preset_avg_score']} / 100**（最低分 {summary['preset_min_score']}，通过率 **{summary['preset_pass_count']}/{summary['preset_count']}**）",
+        f"- **Tier 3 · {summary['preset_count']} 预设实测音频均分（36 音乐 + 6 影视 SFX）**：**{summary['preset_avg_score']} / 100**（最低分 {summary['preset_min_score']}，通过率 **{summary['preset_pass_count']}/{summary['preset_count']}**）",
         "",
         "## 一、Tier 1：乐器、乐团关联与音乐选项静态质检",
         "",
@@ -1156,7 +1156,7 @@ def write_qa_markdown_report(summary: dict[str, Any], dest: Path) -> None:
 
     lines += [
         "",
-        f"## 三、Tier 3：{summary['preset_count']} 种预设实测质检明细（36 音乐 + 12 游戏/影视 SFX）",
+        f"## 三、Tier 3：{summary['preset_count']} 种预设实测质检明细（36 音乐 + 6 影视 SFX）",
         "",
         "| # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/时长 | 工程/声能 | 语义/频谱 | 声学/包络 | 实测特征 (RMS / 质心 / 宽场 / Onset) |",
         "| --- | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |",

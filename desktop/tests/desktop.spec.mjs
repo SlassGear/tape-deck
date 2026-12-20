@@ -60,10 +60,10 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     await expect(page.getByTestId('library-card-01-8bit-bgm-generic')).toBeVisible();
     await expect(page.getByTestId('library-card-01-8bit-bgm-ambient')).toBeVisible();
 
-    // Verify new Game & Film SFX Showcase tab (12 real SFX samples) & screenshot
+    // Verify Film & Cinema SFX Showcase tab (6 pure film SFX samples) & screenshot
     await page.getByTestId('btn-view-sfx').click();
     await expect(page.getByTestId('library-sfx-grid')).toBeVisible();
-    await expect(page.getByTestId('library-card-46-sfx-cinema-boom-braam')).toBeVisible();
+    await expect(page.getByTestId('library-card-37-sfx-cinema-boom-braam')).toBeVisible();
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '13-library-sfx-zh-dark.png') });
     }
@@ -235,7 +235,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('module-dock')).toBeVisible();
     await expect(page.getByTestId('lcd-duration')).toHaveText('75s');
     await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
-    await expect(page.getByTestId('musician-preset-46-sfx-cinema-boom-braam')).toBeVisible();
+    await expect(page.getByTestId('musician-preset-37-sfx-cinema-boom-braam')).toBeVisible();
 
     // Test quick duration pills (120s, Auto, 90s) & lock-duration preservation across music preset switch
     await page.getByTestId('btn-dur-120').click();
@@ -312,10 +312,10 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
       timeout: 10_000,
     });
 
-    // Test Game & Film SFX Mode: load Hollywood Trailer Boom SFX preset (auto switches to SFX mode, 4s, x4 takes!)
-    await page.getByTestId('musician-cat-sfx-game-film').click();
-    await expect(page.getByTestId('musician-preset-46-sfx-cinema-boom-braam')).toBeVisible();
-    await page.getByTestId('btn-load-preset-46-sfx-cinema-boom-braam').click();
+    // Test Film & Cinema SFX Mode: load Hollywood Trailer Boom SFX preset (auto switches to SFX mode, 4s, x4 takes!)
+    await page.getByTestId('musician-cat-sfx-cinema-film').click();
+    await expect(page.getByTestId('musician-preset-37-sfx-cinema-boom-braam')).toBeVisible();
+    await page.getByTestId('btn-load-preset-37-sfx-cinema-boom-braam').click();
     await expect(page.getByTestId('sfx-mode-banner')).toBeVisible();
     await expect(page.getByTestId('lcd-duration')).toHaveText('4s');
     await page.getByTestId('btn-sfx-dur-2').click();

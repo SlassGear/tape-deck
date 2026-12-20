@@ -629,7 +629,7 @@ export function ModularStudioView({
         user_direction: composition.freePrompt.trim(),
         take_count: composition.takeCount,
         take_strategy: isSfx ? 'twin-seeds' : composition.takeStrategy,
-        genre_key: isSfx ? 'sfx-game-film' : composition.basePresetId || 'modular',
+        genre_key: isSfx ? 'sfx-cinema-film' : composition.basePresetId || 'modular',
         template_id: composition.basePresetId || null,
       };
       if ((isSfx || composition.lockPlanCaption) && prompt) {

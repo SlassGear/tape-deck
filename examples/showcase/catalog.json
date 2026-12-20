@@ -984,507 +984,21 @@
       }
     },
     {
-      "id": "37-sfx-8bit-coin-levelup",
-      "revision": 1,
+      "id": "37-sfx-cinema-boom-braam",
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 11,
-      "genre_key": "sfx-game-film",
+      "genre_key": "sfx-cinema-film",
       "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "8-Bit 金币拾取 / 升级提示音",
-        "en": "8-Bit Coin Pickup & Level-Up SFX"
-      },
-      "summary": {
-        "zh-CN": "2 秒经典红白机风格升级/吃金币清脆方波琶音提示音，适合像素与独立游戏 UI。",
-        "en": "2s crisp NES retro square-wave coin & level-up arpeggio stinger for pixel and indie games."
-      },
-      "accent": "#22c55e",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "UI-CHIME",
-        "2.0s",
-        "Game/Film"
-      ],
-      "prompt": "Retro 8-bit NES video game coin pickup and level-up chime sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by retro 8-bit coin & level-up arpeggio stinger, layered with sparkling high chiptune chimes, with single isolated one-shot SFX trigger, no rhythm loop. bright, rewarding, and crisp mood. instant ascending arpeggio burst resolving cleanly. evoking classic pixel game item pickup and level-up UI cue. production featuring dry close-mic game-ready foley recording, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 2.0,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9101,
-      "elapsed_seconds": 3.75,
-      "duration_seconds": 1.81,
-      "plan": {
-        "caption": "Retro 8-bit NES video game coin pickup and level-up chime sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by retro 8-bit coin & level-up arpeggio stinger, layered with sparkling high chiptune chimes, with single isolated one-shot SFX trigger, no rhythm loop. bright, rewarding, and crisp mood. instant ascending arpeggio burst resolving cleanly. evoking classic pixel game item pickup and level-up UI cue. production featuring dry close-mic game-ready foley recording, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 167,
-        "keyscale": "A♭ major",
-        "timesignature": "4",
-        "duration": 2,
-        "language": "unknown"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "cf0a461c45f591986583977e088410e6de675e0bc0ba179fa757f6bc99f47326",
-        "size": 37484,
-        "format": "mp3",
-        "path": "/assets/music/cf0a461c45f591986583977e088410e6de675e0bc0ba179fa757f6bc99f47326.mp3",
-        "filename": "37-sfx-8bit-coin-levelup.mp3"
-      }
-    },
-    {
-      "id": "38-sfx-scifi-ui-confirm",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "科幻全息 UI 确认提示音",
-        "en": "Sci-Fi Holographic UI Confirm Ping"
-      },
-      "summary": {
-        "zh-CN": "1.5 秒极简玻璃质感科幻界面点击确认音，干爽零拖尾，可直接导入 Unity/Unreal。",
-        "en": "1.5s minimalist futuristic glass holographic UI confirm ping, dry and game-engine ready."
-      },
-      "accent": "#38bdf8",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "UI-CHIME",
-        "1.5s",
-        "Game/Film"
-      ],
-      "prompt": "Futuristic sci-fi holographic UI button confirm chime sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crisp glassy holographic UI ping chime, with single isolated one-shot SFX trigger, no rhythm loop. clean, sleek, high-tech minimalist mood. ultra-short crisp glassy ping transient with clean decay. evoking sci-fi HUD menu click and confirmation interface. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 1.5,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9102,
-      "elapsed_seconds": 3.7,
-      "duration_seconds": 1.48,
-      "plan": {
-        "caption": "Futuristic sci-fi holographic UI button confirm chime sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crisp glassy holographic UI ping chime, with single isolated one-shot SFX trigger, no rhythm loop. clean, sleek, high-tech minimalist mood. ultra-short crisp glassy ping transient with clean decay. evoking sci-fi HUD menu click and confirmation interface. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 125,
-        "keyscale": "G# minor",
-        "timesignature": "4",
-        "duration": 1.5,
-        "language": "zxx"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "e89bf1f53c06410ec92850fc0e8b04ec4c783cb3cd482498c7b92e42a2a68755",
-        "size": 30764,
-        "format": "mp3",
-        "path": "/assets/music/e89bf1f53c06410ec92850fc0e8b04ec4c783cb3cd482498c7b92e42a2a68755.mp3",
-        "filename": "38-sfx-scifi-ui-confirm.mp3"
-      }
-    },
-    {
-      "id": "39-sfx-rpg-achievement",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "RPG 成就解锁 / 任务完成短号角",
-        "en": "RPG Achievement & Quest Complete Fanfare"
-      },
-      "summary": {
-        "zh-CN": "3.5 秒奇幻 RPG 任务达成/稀有宝箱开启的华丽短号角与竖琴闪耀提示音。",
-        "en": "3.5s fantasy RPG quest-complete & treasure-unlock brass and crystalline chime fanfare."
-      },
-      "accent": "#eab308",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "UI-CHIME",
-        "3.5s",
-        "Game/Film"
-      ],
-      "prompt": "Fantasy RPG achievement unlocked and treasure fanfare sound cue. in bright Ionian major tonality. built around a single isolated sound design cue. led by heroic French horn fanfare, layered with sparkling crystalline arcane chime burst, with single isolated one-shot SFX trigger, no rhythm loop, textured with delicate celesta bell droplets. triumphant, sparkling, and rewarding mood. bright heroic flourish blooming into shimmering bell tail. evoking RPG rare loot unlock and quest complete stinger. production featuring ultra-fast sharp attack transient with clean tail decay, lush studio plate reverb. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 3.5,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9103,
-      "elapsed_seconds": 3.79,
-      "duration_seconds": 2.43,
-      "plan": {
-        "caption": "Fantasy RPG achievement unlocked and treasure fanfare sound cue. in bright Ionian major tonality. built around a single isolated sound design cue. led by heroic French horn fanfare, layered with sparkling crystalline arcane chime burst, with single isolated one-shot SFX trigger, no rhythm loop, textured with delicate celesta bell droplets. triumphant, sparkling, and rewarding mood. bright heroic flourish blooming into shimmering bell tail. evoking RPG rare loot unlock and quest complete stinger. production featuring ultra-fast sharp attack transient with clean tail decay, lush studio plate reverb. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 176,
-        "keyscale": "B♭ major",
-        "timesignature": "4",
-        "duration": 3.5,
-        "language": "zxx"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "df852552b9724cc348b06e3cabc0d0291d549e4a0bb370f1a1fd4f9018bd270c",
-        "size": 49964,
-        "format": "mp3",
-        "path": "/assets/music/df852552b9724cc348b06e3cabc0d0291d549e4a0bb370f1a1fd4f9018bd270c.mp3",
-        "filename": "39-sfx-rpg-achievement.mp3"
-      }
-    },
-    {
-      "id": "40-sfx-sword-blade-clash",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "冷兵器剑刃交锋 / 格挡音效",
-        "en": "Steel Sword Blade Clash & Parry SFX"
-      },
-      "summary": {
-        "zh-CN": "2 秒锐利金属钢剑碰撞格挡拟音，包含瞬间破风起音与高频钢刃振鸣衰减。",
-        "en": "2s sharp metallic steel sword blade clash and parry foley impact with bright ringing decay."
-      },
-      "accent": "#f97316",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "BLADE",
-        "2.0s",
-        "Game/Film"
-      ],
-      "prompt": "Sharp metallic steel sword blade clash and parry impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sharp metallic steel blade impact transient, layered with metallic ringing sword overtone sustain, with single isolated one-shot SFX trigger, no rhythm loop. sharp, metallic, intense combat strike mood. instant fierce steel clash transient decaying smoothly into silence. evoking close-range melee combat sword parry foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, high-definition metallic upper-harmonic clarity. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 2.0,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9104,
-      "elapsed_seconds": 3.73,
-      "duration_seconds": 1.02,
-      "plan": {
-        "caption": "Sharp metallic steel sword blade clash and parry impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sharp metallic steel blade impact transient, layered with metallic ringing sword overtone sustain, with single isolated one-shot SFX trigger, no rhythm loop. sharp, metallic, intense combat strike mood. instant fierce steel clash transient decaying smoothly into silence. evoking close-range melee combat sword parry foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, high-definition metallic upper-harmonic clarity. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 111,
-        "keyscale": "A♭ major",
-        "timesignature": "4",
-        "duration": 2,
-        "language": "zxx"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "af8da9d30195edca8de43a7efcb867464a68c17256933cf86e420dc8bce15977",
-        "size": 21644,
-        "format": "mp3",
-        "path": "/assets/music/af8da9d30195edca8de43a7efcb867464a68c17256933cf86e420dc8bce15977.mp3",
-        "filename": "40-sfx-sword-blade-clash.mp3"
-      }
-    },
-    {
-      "id": "41-sfx-heavy-combat-hit",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "重拳击打 / 钝器命中重音",
-        "en": "Heavy Melee Punch & Body Hit SFX"
-      },
-      "summary": {
-        "zh-CN": "2 秒拳拳到肉的电影级重击闷响，扎实超低频冲击与皮革破风质感。",
-        "en": "2s visceral cinematic body punch and heavy melee hit thud with tight low-end sub punch."
-      },
-      "accent": "#ef4444",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "IMPACT",
-        "2.0s",
-        "Game/Film"
-      ],
-      "prompt": "Heavy visceral cinematic melee punch and blunt impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by deep visceral body punch low-end thud, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. heavy, visceral, impactful force mood. instant punchy low-end hit transient with tight short decay. evoking fighting game heavy hit and action film combat foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 2.0,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9105,
-      "elapsed_seconds": 3.71,
-      "duration_seconds": 2.0,
-      "plan": {
-        "caption": "Heavy visceral cinematic melee punch and blunt impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by deep visceral body punch low-end thud, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. heavy, visceral, impactful force mood. instant punchy low-end hit transient with tight short decay. evoking fighting game heavy hit and action film combat foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 94,
-        "keyscale": "E♭ major",
-        "timesignature": "4",
-        "duration": 2,
-        "language": "unknown"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392",
-        "size": 41324,
-        "format": "mp3",
-        "path": "/assets/music/8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392.mp3",
-        "filename": "41-sfx-heavy-combat-hit.mp3"
-      }
-    },
-    {
-      "id": "42-sfx-explosion-blast",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "剧烈爆炸冲击波与碎屑飞溅",
-        "en": "Cinematic Explosion Blast & Debris SFX"
-      },
-      "summary": {
-        "zh-CN": "4 秒震撼影视与战争游戏爆炸冲击波，包含瞬间爆燃超低音与随后散落的碎屑轰鸣。",
-        "en": "4s thunderous cinematic explosion shockwave blast with deep sub punch and scattering debris tail."
-      },
-      "accent": "#dc2626",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "SUB-BOOM",
-        "4.0s",
-        "Game/Film"
-      ],
-      "prompt": "Massive cinematic explosion shockwave blast and debris sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by explosive shockwave blast burst with debris scatter, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with distant thunder rumble & heavy raindrop ambience. explosive, earth-shaking, powerful mood. massive initial blast transient roaring into dark debris rumble tail. evoking action film blast and game artillery explosion foley. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 4.0,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9106,
-      "elapsed_seconds": 4.38,
-      "duration_seconds": 4.0,
-      "plan": {
-        "caption": "Massive cinematic explosion shockwave blast and debris sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by explosive shockwave blast burst with debris scatter, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with distant thunder rumble & heavy raindrop ambience. explosive, earth-shaking, powerful mood. massive initial blast transient roaring into dark debris rumble tail. evoking action film blast and game artillery explosion foley. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 103,
-        "keyscale": "A♭ major",
-        "timesignature": "4",
-        "duration": 4,
-        "language": "unknown"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e",
-        "size": 81164,
-        "format": "mp3",
-        "path": "/assets/music/fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e.mp3",
-        "filename": "42-sfx-explosion-blast.mp3"
-      }
-    },
-    {
-      "id": "43-sfx-magic-spell-cast",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "奇幻 RPG 奥术施法与水晶闪耀",
-        "en": "Fantasy Arcane Magic Spell Cast SFX"
-      },
-      "summary": {
-        "zh-CN": "3.5 秒奇幻 RPG 魔法释放音效，璀璨水晶风铃能量汇集并空灵绽放。",
-        "en": "3.5s fantasy RPG arcane magic spell cast with sparkling crystal shimmer and airy burst."
-      },
-      "accent": "#a855f7",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "MAGIC",
-        "3.5s",
-        "Game/Film"
-      ],
-      "prompt": "Fantasy RPG arcane magic spell cast and crystalline shimmer sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sparkling crystalline arcane chime burst, layered with delicate celesta bell droplets, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. mystical, sparkling, ethereal, magical mood. airy swirl gathering into sparkling arcane chime burst and shimmer decay. evoking fantasy game spell casting and enchantment audio cue. production featuring zero music melody, pure sound effect design, lush studio plate reverb, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 3.5,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9107,
-      "elapsed_seconds": 4.4,
-      "duration_seconds": 3.48,
-      "plan": {
-        "caption": "Fantasy RPG arcane magic spell cast and crystalline shimmer sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sparkling crystalline arcane chime burst, layered with delicate celesta bell droplets, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. mystical, sparkling, ethereal, magical mood. airy swirl gathering into sparkling arcane chime burst and shimmer decay. evoking fantasy game spell casting and enchantment audio cue. production featuring zero music melody, pure sound effect design, lush studio plate reverb, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 150,
-        "keyscale": "G# minor",
-        "timesignature": "4",
-        "duration": 3.5,
-        "language": "zxx"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "bd28b2e943977ab93b3fe88dbc6a917db837fbec6022aa44c71a9f4088c76804",
-        "size": 70604,
-        "format": "mp3",
-        "path": "/assets/music/bd28b2e943977ab93b3fe88dbc6a917db837fbec6022aa44c71a9f4088c76804.mp3",
-        "filename": "43-sfx-magic-spell-cast.mp3"
-      }
-    },
-    {
-      "id": "44-sfx-laser-plasma-shot",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "科幻激光 / 等离子武器发射",
-        "en": "Sci-Fi Laser & Plasma Shot SFX"
-      },
-      "summary": {
-        "zh-CN": "2 秒高能科幻激光与等离子脉冲射击音效，锐利高频下行扫频加电弧尾韵。",
-        "en": "2s high-energy sci-fi laser plasma blaster shot with sharp pitch sweep and electric zing."
-      },
-      "accent": "#06b6d4",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "BLADE",
-        "2.0s",
-        "Game/Film"
-      ],
-      "prompt": "High-energy sci-fi laser plasma blaster weapon shot sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by high-energy sci-fi laser plasma zap burst, anchored by reese distorted cyber sub-bass growl, with single isolated one-shot SFX trigger, no rhythm loop, textured with crackling electric plasma arc & portal hum. energetic, electric, razor-sharp sci-fi mood. instant laser discharge zip with crisp electric plasma tail. evoking sci-fi shooter plasma rifle and laser fire SFX. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 2.0,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9108,
-      "elapsed_seconds": 3.76,
-      "duration_seconds": 2.0,
-      "plan": {
-        "caption": "High-energy sci-fi laser plasma blaster weapon shot sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by high-energy sci-fi laser plasma zap burst, anchored by reese distorted cyber sub-bass growl, with single isolated one-shot SFX trigger, no rhythm loop, textured with crackling electric plasma arc & portal hum. energetic, electric, razor-sharp sci-fi mood. instant laser discharge zip with crisp electric plasma tail. evoking sci-fi shooter plasma rifle and laser fire SFX. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 188,
-        "keyscale": "A♭ major",
-        "timesignature": "4",
-        "duration": 2,
-        "language": "unknown"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "901011e34d719d980e757504889320eab57fd00e87bcda8b4fcd23bda6f7a2b4",
-        "size": 41324,
-        "format": "mp3",
-        "path": "/assets/music/901011e34d719d980e757504889320eab57fd00e87bcda8b4fcd23bda6f7a2b4.mp3",
-        "filename": "44-sfx-laser-plasma-shot.mp3"
-      }
-    },
-    {
-      "id": "45-sfx-portal-powerup",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
-      },
-      "title": {
-        "zh-CN": "时空传送门开启 / 能量充能",
-        "en": "Sci-Fi Portal Open & Energy Charge SFX"
-      },
-      "summary": {
-        "zh-CN": "4.5 秒由低频嗡鸣逐步充能攀升至能量爆发的传送门/机甲启动音效。",
-        "en": "4.5s energy power-up and dimensional portal ignition swelling from low hum to glowing surge."
-      },
-      "accent": "#6366f1",
-      "variant": "sfx",
-      "tags": [
-        "SFX",
-        "RISER",
-        "4.5s",
-        "Game/Film"
-      ],
-      "prompt": "Dimensional sci-fi portal ignition and energy reactor power-up sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crackling electric plasma arc & portal hum, layered with sparkling crystalline arcane chime burst, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. charging, futuristic, awe-inspiring mood. swelling low energy hum rising steadily into resonant portal opening burst. evoking dimensional portal opening and sci-fi power charge cue. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
-      "lyrics": "",
-      "instrumental": true,
-      "duration": 4.5,
-      "bpm": null,
-      "keyscale": "",
-      "timesignature": 4,
-      "seed": 9109,
-      "elapsed_seconds": 5.0,
-      "duration_seconds": 4.48,
-      "plan": {
-        "caption": "Dimensional sci-fi portal ignition and energy reactor power-up sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crackling electric plasma arc & portal hum, layered with sparkling crystalline arcane chime burst, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. charging, futuristic, awe-inspiring mood. swelling low energy hum rising steadily into resonant portal opening burst. evoking dimensional portal opening and sci-fi power charge cue. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
-        "bpm": 94,
-        "keyscale": "E major",
-        "timesignature": "4",
-        "duration": 4.5,
-        "language": "zxx"
-      },
-      "author": "ACE Music Studio",
-      "license": "MIT / ACE Music Community License",
-      "audio": {
-        "sha256": "1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1",
-        "size": 90764,
-        "format": "mp3",
-        "path": "/assets/music/1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1.mp3",
-        "filename": "45-sfx-portal-powerup.mp3"
-      }
-    },
-    {
-      "id": "46-sfx-cinema-boom-braam",
-      "revision": 1,
-      "kind": "showcase",
-      "genre_index": 11,
-      "genre_key": "sfx-game-film",
-      "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
+        "zh-CN": "影视音效 SFX",
+        "en": "Film & Cinema SFX"
       },
       "title": {
         "zh-CN": "好莱坞预告片低音重击 Braam",
         "en": "Hollywood Trailer Sub-Bass Boom & Braam"
       },
       "summary": {
-        "zh-CN": "4 秒震撼大银幕预告片重击与低音铜管 Braam，实测频谱低频饱满、电影感拉满。",
+        "zh-CN": "4 秒震撼大银幕预告片重击与低音铜管 Braam，低频饱满、电影压迫感拉满。",
         "en": "4s massive Hollywood movie trailer sub-bass impact boom and dark brass braam hit."
       },
       "accent": "#f43f5e",
@@ -1493,9 +1007,9 @@
         "SFX",
         "SUB-BOOM",
         "4.0s",
-        "Game/Film"
+        "Film"
       ],
-      "prompt": "Cinematic Hollywood movie trailer sub-bass impact boom and dark brass braam sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by massive cinematic sub-bass impact boom, layered with dark cinematic brass braam resonance body, anchored by deep orchestral contrabass & tuba, with single isolated one-shot SFX trigger, no rhythm loop. colossal, dramatic, dark epic trailer weight mood. colossal low-end impact hit igniting dark brass braam decaying in vast hall. evoking movie trailer title drop and colossal boss reveal hit. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+      "prompt": "Cinematic Hollywood movie trailer sub-bass impact boom and dark brass braam sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by dramatic cinematic sub-bass boom transient, layered with dark cinematic brass braam resonance body, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. colossal, dramatic, dark epic trailer weight mood. colossal low-end impact hit igniting dark brass braam decaying in vast hall. evoking movie trailer title drop and colossal cinematic reveal hit. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
       "lyrics": "",
       "instrumental": true,
       "duration": 4.0,
@@ -1520,18 +1034,18 @@
         "size": 81164,
         "format": "mp3",
         "path": "/assets/music/0201fa143ffa37af27f8192639f09f777c7fec0fe523f363554258a96058c9fd.mp3",
-        "filename": "46-sfx-cinema-boom-braam.mp3"
+        "filename": "37-sfx-cinema-boom-braam.mp3"
       }
     },
     {
-      "id": "47-sfx-horror-tension-riser",
-      "revision": 1,
+      "id": "38-sfx-horror-tension-riser",
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 11,
-      "genre_key": "sfx-game-film",
+      "genre_key": "sfx-cinema-film",
       "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
+        "zh-CN": "影视音效 SFX",
+        "en": "Film & Cinema SFX"
       },
       "title": {
         "zh-CN": "悬疑恐怖推进 Riser + 骤停",
@@ -1547,9 +1061,9 @@
         "SFX",
         "RISER",
         "5.5s",
-        "Game/Film"
+        "Film"
       ],
-      "prompt": "Cinematic horror thriller tension riser swelling smoothly into sharp cutoff transition sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by ascending filtered noise tension riser whoosh, layered with dark cinematic brass braam resonance body, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. chilling, suspenseful, mounting dread mood. quiet eerie sub rumble ascending relentlessly to tense wind sweep cutoff. evoking horror jump-scare build-up and thriller scene cut riser. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+      "prompt": "Cinematic horror thriller tension riser swelling smoothly into sharp cutoff transition sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by ascending filtered noise tension riser whoosh, layered with eerie tense cinematic metallic drone, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. chilling, suspenseful, mounting dread mood. quiet eerie sub rumble ascending relentlessly to tense wind sweep cutoff. evoking horror jump-scare build-up and thriller scene cut riser. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
       "lyrics": "",
       "instrumental": true,
       "duration": 5.5,
@@ -1574,26 +1088,26 @@
         "size": 88844,
         "format": "mp3",
         "path": "/assets/music/5e02cf142dd618b7dd66357972926d0d0cc048568970faa6352329732145d653.mp3",
-        "filename": "47-sfx-horror-tension-riser.mp3"
+        "filename": "38-sfx-horror-tension-riser.mp3"
       }
     },
     {
-      "id": "48-sfx-whoosh-transition",
-      "revision": 1,
+      "id": "39-sfx-whoosh-transition",
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 11,
-      "genre_key": "sfx-game-film",
+      "genre_key": "sfx-cinema-film",
       "genre": {
-        "zh-CN": "游戏与影视音效 SFX",
-        "en": "Game & Film SFX"
+        "zh-CN": "影视音效 SFX",
+        "en": "Film & Cinema SFX"
       },
       "title": {
         "zh-CN": "高速镜头切换风声 Whoosh",
         "en": "Fast Cinematic Whoosh Scene Transition"
       },
       "summary": {
-        "zh-CN": "2.5 秒利落高速破风转场 Whoosh，适合短视频剪辑、UI 飞入动效与电影快切。",
-        "en": "2.5s sleek aerodynamic fast whoosh sweep for video edits, motion graphics, and cinematic cuts."
+        "zh-CN": "2.5 秒利落高速破风转场 Whoosh，适合影视快切、镜头横移与动态字幕风声。",
+        "en": "2.5s sleek aerodynamic fast whoosh sweep for film edits, motion graphics, and cinematic cuts."
       },
       "accent": "#14b8a6",
       "variant": "sfx",
@@ -1601,9 +1115,9 @@
         "SFX",
         "IMPACT",
         "2.5s",
-        "Game/Film"
+        "Film"
       ],
-      "prompt": "Fast sleek cinematic aerodynamic wind whoosh scene transition sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sharp aerodynamic whoosh sweep transient, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. fast, sleek, kinetic, clean motion mood. swift accelerating air sweep peaking sharply at center and vanishing cleanly. evoking video editing wipe transition and motion graphics whoosh. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+      "prompt": "Fast sleek cinematic aerodynamic wind whoosh scene transition sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sharp cinematic whip-pan whoosh transient, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. fast, sleek, kinetic, clean motion mood. swift accelerating air sweep peaking sharply at center and vanishing cleanly. evoking cinematic wipe transition, whip-pan cut, and motion graphics whoosh. production featuring dry close-mic cinema foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
       "lyrics": "",
       "instrumental": true,
       "duration": 2.5,
@@ -1628,7 +1142,169 @@
         "size": 50924,
         "format": "mp3",
         "path": "/assets/music/37547aa513cec79d7b472421a8d4f42eb4318ba76fe687fd950eaadc11e6e33b.mp3",
-        "filename": "48-sfx-whoosh-transition.mp3"
+        "filename": "39-sfx-whoosh-transition.mp3"
+      }
+    },
+    {
+      "id": "40-sfx-explosion-blast",
+      "revision": 2,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-cinema-film",
+      "genre": {
+        "zh-CN": "影视音效 SFX",
+        "en": "Film & Cinema SFX"
+      },
+      "title": {
+        "zh-CN": "影视爆破冲击波与碎屑轰鸣",
+        "en": "Cinematic Explosion Blast & Debris SFX"
+      },
+      "summary": {
+        "zh-CN": "4 秒震撼动作/战争大片爆炸冲击波，包含瞬间爆燃超低音与随后散落的碎屑轰鸣。",
+        "en": "4s thunderous cinematic explosion shockwave blast with deep sub punch and scattering debris tail."
+      },
+      "accent": "#dc2626",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "SUB-BOOM",
+        "4.0s",
+        "Film"
+      ],
+      "prompt": "Massive cinematic explosion shockwave blast and debris sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by explosive shockwave blast burst with debris scatter, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with distant thunder rumble & heavy raindrop ambience. explosive, earth-shaking, powerful mood. massive initial blast transient roaring into dark debris rumble tail. evoking action film explosion blast and cinematic debris foley. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 4.0,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9106,
+      "elapsed_seconds": 4.38,
+      "duration_seconds": 4.0,
+      "plan": {
+        "caption": "Massive cinematic explosion shockwave blast and debris sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by explosive shockwave blast burst with debris scatter, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with distant thunder rumble & heavy raindrop ambience. explosive, earth-shaking, powerful mood. massive initial blast transient roaring into dark debris rumble tail. evoking action film blast and game artillery explosion foley. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 103,
+        "keyscale": "A♭ major",
+        "timesignature": "4",
+        "duration": 4,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e",
+        "size": 81164,
+        "format": "mp3",
+        "path": "/assets/music/fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e.mp3",
+        "filename": "40-sfx-explosion-blast.mp3"
+      }
+    },
+    {
+      "id": "41-sfx-cinematic-impact-hit",
+      "revision": 2,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-cinema-film",
+      "genre": {
+        "zh-CN": "影视音效 SFX",
+        "en": "Film & Cinema SFX"
+      },
+      "title": {
+        "zh-CN": "动作大片重击 / 撞击拟音",
+        "en": "Cinematic Action Heavy Impact & Hit Foley"
+      },
+      "summary": {
+        "zh-CN": "2 秒拳拳到肉的动作片重击与硬物撞击闷响，扎实超低频冲击与干爽近场拟音质感。",
+        "en": "2s visceral action-film heavy body punch and blunt impact thud with tight low-end sub punch."
+      },
+      "accent": "#ef4444",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "IMPACT",
+        "2.0s",
+        "Film"
+      ],
+      "prompt": "Heavy visceral cinematic action film punch and blunt impact foley sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by deep visceral body punch low-end thud, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. heavy, visceral, impactful force mood. instant punchy low-end hit transient with tight short decay. evoking action movie close-combat punch and heavy collision foley. production featuring dry close-mic cinema foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 2.0,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9105,
+      "elapsed_seconds": 3.71,
+      "duration_seconds": 2.0,
+      "plan": {
+        "caption": "Heavy visceral cinematic melee punch and blunt impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by deep visceral body punch low-end thud, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. heavy, visceral, impactful force mood. instant punchy low-end hit transient with tight short decay. evoking fighting game heavy hit and action film combat foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 94,
+        "keyscale": "E♭ major",
+        "timesignature": "4",
+        "duration": 2,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392",
+        "size": 41324,
+        "format": "mp3",
+        "path": "/assets/music/8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392.mp3",
+        "filename": "41-sfx-cinematic-impact-hit.mp3"
+      }
+    },
+    {
+      "id": "42-sfx-scifi-portal-surge",
+      "revision": 2,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-cinema-film",
+      "genre": {
+        "zh-CN": "影视音效 SFX",
+        "en": "Film & Cinema SFX"
+      },
+      "title": {
+        "zh-CN": "科幻大片能量场 / 飞船引擎启动",
+        "en": "Sci-Fi Film Energy Surge & Reactor Ignition"
+      },
+      "summary": {
+        "zh-CN": "4.5 秒由低频嗡鸣逐步充能攀升至空间爆发的科幻电影时空裂缝/星舰引擎启动音效。",
+        "en": "4.5s sci-fi film dimensional rift and starship reactor ignition swelling from low hum to glowing surge."
+      },
+      "accent": "#6366f1",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "RISER",
+        "4.5s",
+        "Film"
+      ],
+      "prompt": "Sci-fi cinema dimensional rift ignition and starship reactor surge sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crackling electric plasma arc & portal hum, layered with eerie tense cinematic metallic drone, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. charging, futuristic, awe-inspiring cinema scale mood. swelling low energy hum rising steadily into resonant cinema rift surge. evoking sci-fi movie starship warp ignition and dimensional rift sequence. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 4.5,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9109,
+      "elapsed_seconds": 5.0,
+      "duration_seconds": 4.48,
+      "plan": {
+        "caption": "Dimensional sci-fi portal ignition and energy reactor power-up sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crackling electric plasma arc & portal hum, layered with sparkling crystalline arcane chime burst, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. charging, futuristic, awe-inspiring mood. swelling low energy hum rising steadily into resonant portal opening burst. evoking dimensional portal opening and sci-fi power charge cue. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 94,
+        "keyscale": "E major",
+        "timesignature": "4",
+        "duration": 4.5,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1",
+        "size": 90764,
+        "format": "mp3",
+        "path": "/assets/music/1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1.mp3",
+        "filename": "42-sfx-scifi-portal-surge.mp3"
       }
     },
     {

@@ -427,7 +427,11 @@ export function parseLyricsIntoStages(rawLyrics: string): ModularStage[] {
 
 export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): ModularComposition {
   const base = createEmptyComposition();
-  const isSfx = entry.genre_key === 'sfx-game-film' || (entry.duration != null && entry.duration <= 10);
+  const isSfx =
+    entry.genre_key === 'sfx-cinema-film' ||
+    entry.genre_key === 'sfx-game-film' ||
+    entry.variant === 'sfx' ||
+    (entry.duration != null && entry.duration <= 10);
   const isZh = /[\u4e00-\u9fff]/.test(entry.lyrics || '');
   return {
     ...base,
