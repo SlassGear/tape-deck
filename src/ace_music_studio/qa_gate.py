@@ -29,6 +29,7 @@ REQUIRED_KNOWLEDGE_FILES: tuple[str, ...] = (
     "docs/knowledge/02_MUSIC_THEORY_AND_ARRANGEMENT.md",
     "docs/knowledge/03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md",
     "docs/knowledge/04_SOURCES_AND_CITATIONS.md",
+    "docs/knowledge/05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md",
 )
 
 _SECTION_HEADER_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")

@@ -23,7 +23,11 @@ const ALLOWED_OPS = new Set([
   'musician.compileModular',
   'musician.savePreset',
   'musician.deletePreset',
+  'style.reverse',
+  'cover.status',
+  'cover.transcribe',
   'track.generate',
+  'track.retake',
   'track.favorite',
   'track.rename',
   'track.delete',
@@ -31,7 +35,7 @@ const ALLOWED_OPS = new Set([
   'job.cancel',
 ]);
 
-const ALLOWED_AUDIO_EXTS = new Set(['.wav', '.mp3', '.flac', '.ogg', '.m4a']);
+const ALLOWED_AUDIO_EXTS = new Set(['.wav', '.mp3', '.flac', '.ogg', '.m4a', '.aac']);
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -248,6 +252,7 @@ function mimeFor(filePath) {
   if (ext === '.ogg') return 'audio/ogg';
   if (ext === '.flac') return 'audio/flac';
   if (ext === '.m4a') return 'audio/mp4';
+  if (ext === '.aac') return 'audio/aac';
   return 'application/octet-stream';
 }
 
@@ -431,6 +436,19 @@ app.whenReady().then(() => {
       const res = await dialog.showOpenDialog(win, {
         properties: ['openFile'],
         filters: [{ name: 'Offline Bundle Manifest (JSON)', extensions: ['json'] }],
+      });
+      return res.canceled ? null : res.filePaths[0] || null;
+    }
+    if (kind === 'audioFile') {
+      const res = await dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: [{ name: 'Audio Files', extensions: ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'] }],
+      });
+      return res.canceled ? null : res.filePaths[0] || null;
+    }
+    if (kind === 'sheetsage2Dir') {
+      const res = await dialog.showOpenDialog(win, {
+        properties: ['openDirectory'],
       });
       return res.canceled ? null : res.filePaths[0] || null;
     }

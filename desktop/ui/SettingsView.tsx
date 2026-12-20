@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AudioLines,
   CheckCircle2,
   Cpu,
   Download,
+  FileMusic,
   FolderOpen,
   HardDrive,
   Loader2,
@@ -23,10 +25,19 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  CollapsibleSection,
+  SegmentedTabs,
   Separator,
   cn,
 } from './components/ui';
-import type { AppState, Locale, Preferences, StudioSettings, ThemeMode } from './types';
+import type {
+  AppState,
+  CoverStatus,
+  Locale,
+  Preferences,
+  StudioSettings,
+  ThemeMode,
+} from './types';
 
 interface SettingsViewProps {
   state: AppState;
@@ -54,11 +65,20 @@ export function SettingsView({
   onStopService,
 }: SettingsViewProps) {
   const [form, setForm] = useState<StudioSettings>(state.settings);
+  const lastSyncedSettingsRef = useRef<string>(JSON.stringify(state.settings));
   const [logs, setLogs] = useState<string>('');
   const [loadingLogs, setLoadingLogs] = useState(false);
+  const [extensionsOpen, setExtensionsOpen] = useState(false);
+  const [coverStatus, setCoverStatus] = useState<CoverStatus | null>(null);
+  const [checkingCover, setCheckingCover] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
 
   useEffect(() => {
-    setForm(state.settings);
+    const serialized = JSON.stringify(state.settings);
+    if (serialized !== lastSyncedSettingsRef.current) {
+      lastSyncedSettingsRef.current = serialized;
+      setForm(state.settings);
+    }
   }, [state.settings]);
 
   const gpu = state.setup.hardware?.hardware?.gpus?.[0];
@@ -83,6 +103,33 @@ export function SettingsView({
       setForm(prev => ({ ...prev, models_dir: picked }));
     }
   }
+
+  async function browseSheetSageDir() {
+    const picked = await window.aceStudio?.choose('sheetsage2Dir');
+    if (picked) {
+      setForm(prev => ({ ...prev, sheetsage2_dir: picked }));
+    }
+  }
+
+  async function checkSheetSageStatus() {
+    setCheckingCover(true);
+    setCoverError(null);
+    try {
+      const folder = (form.sheetsage2_dir || '').trim();
+      const status = await window.aceStudio.call<CoverStatus>('cover.status', {
+        folder: folder || undefined,
+      });
+      setCoverStatus(status);
+    } catch (err) {
+      setCoverStatus(null);
+      setCoverError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCheckingCover(false);
+    }
+  }
+
+  const reverseProvider: 'local-mir' | 'openai-compatible' =
+    form.style_reverse_provider === 'openai-compatible' ? 'openai-compatible' : 'local-mir';
 
   const checklist = [
     {
@@ -455,6 +502,224 @@ export function SettingsView({
             </CardContent>
           </Card>
         </div>
+      </div>
+
+      {/* Optional Style Reverse & Audio Cover Extensions (Default Collapsed) */}
+      <div className="mt-5">
+        <CollapsibleSection
+          title={t('cover.settingsTitle')}
+          subtitle={t('cover.settingsSubtitle')}
+          open={extensionsOpen}
+          onOpenChange={setExtensionsOpen}
+          testId="settings-extensions-toggle"
+          badge={
+            <Badge variant={reverseProvider === 'openai-compatible' ? 'success' : 'secondary'}>
+              {reverseProvider === 'openai-compatible'
+                ? t('reverse.badgeMultimodal')
+                : t('reverse.badgeLocal')}
+            </Badge>
+          }
+        >
+          <div data-testid="settings-extensions-panel" className="space-y-5 text-xs">
+            {/* Style Reverse Engine */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <AudioLines className="h-4 w-4 text-muted-foreground" />
+                  <span>{t('cover.providerLabel')}</span>
+                </div>
+                <SegmentedTabs<'local-mir' | 'openai-compatible'>
+                  value={reverseProvider}
+                  onValueChange={val =>
+                    setForm(prev => ({ ...prev, style_reverse_provider: val }))
+                  }
+                  items={[
+                    {
+                      value: 'local-mir',
+                      label: t('cover.providerLocal'),
+                      testId: 'provider-local-mir',
+                    },
+                    {
+                      value: 'openai-compatible',
+                      label: t('cover.providerMultimodal'),
+                      testId: 'provider-openai-compatible',
+                    },
+                  ]}
+                />
+              </div>
+
+              {reverseProvider === 'openai-compatible' && (
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/35 p-3.5 md:grid-cols-3">
+                  <div>
+                    <label className="mb-1.5 block font-medium text-foreground">
+                      {t('cover.apiBaseLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="input-reverse-api-base"
+                      value={form.style_reverse_api_base || ''}
+                      onChange={e =>
+                        setForm(prev => ({ ...prev, style_reverse_api_base: e.target.value }))
+                      }
+                      placeholder={t('cover.apiBasePlaceholder')}
+                      className={cn(inputClass, 'font-mono')}
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label className="block font-medium text-foreground">
+                        {t('cover.apiKeyLabel')}
+                      </label>
+                      {state.settings.style_reverse_api_key_set && (
+                        <button
+                          type="button"
+                          data-testid="btn-clear-reverse-api-key"
+                          onClick={() => {
+                            setForm(prev => ({ ...prev, style_reverse_api_key: '' }));
+                            void onSaveSettings({
+                              ...form,
+                              style_reverse_api_key: '',
+                              style_reverse_api_key_clear: true,
+                            });
+                          }}
+                          className="text-[11px] font-medium text-destructive hover:underline cursor-pointer"
+                        >
+                          {t('cover.clearApiKey')}
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="password"
+                      data-testid="input-reverse-api-key"
+                      value={form.style_reverse_api_key || ''}
+                      onChange={e =>
+                        setForm(prev => ({ ...prev, style_reverse_api_key: e.target.value }))
+                      }
+                      placeholder={
+                        state.settings.style_reverse_api_key_set && !form.style_reverse_api_key
+                          ? t('cover.apiKeySavedPlaceholder')
+                          : t('cover.apiKeyPlaceholder')
+                      }
+                      className={cn(inputClass, 'font-mono')}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block font-medium text-foreground">
+                      {t('cover.modelLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="input-reverse-model"
+                      value={form.style_reverse_model || ''}
+                      onChange={e =>
+                        setForm(prev => ({ ...prev, style_reverse_model: e.target.value }))
+                      }
+                      placeholder={t('cover.modelPlaceholder')}
+                      className={cn(inputClass, 'font-mono')}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <Separator />
+
+            {/* SheetSage2 Audio-to-ABC Cover */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <FileMusic className="h-4 w-4 text-muted-foreground" />
+                  <span>{t('cover.sheetSageDirLabel')}</span>
+                </div>
+                {coverStatus && (
+                  <Badge
+                    data-testid="sheetsage2-status-badge"
+                    variant={coverStatus.available ? 'success' : 'warning'}
+                  >
+                    {coverStatus.available ? (
+                      <CheckCircle2 className="h-3 w-3" />
+                    ) : (
+                      <TriangleAlert className="h-3 w-3" />
+                    )}
+                    <span>
+                      {coverStatus.available ? t('cover.statusReady') : t('cover.statusMissing')}
+                    </span>
+                  </Badge>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  data-testid="input-sheetsage2-dir"
+                  value={form.sheetsage2_dir || ''}
+                  onChange={e =>
+                    setForm(prev => ({ ...prev, sheetsage2_dir: e.target.value }))
+                  }
+                  placeholder={t('cover.sheetSageDirPlaceholder')}
+                  className={cn(inputClass, 'min-w-[220px] flex-1 font-mono')}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="btn-browse-sheetsage2"
+                  onClick={browseSheetSageDir}
+                  className="h-[34px] shrink-0"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span>{t('settings.chooseDir')}</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="btn-check-sheetsage2"
+                  disabled={checkingCover}
+                  onClick={checkSheetSageStatus}
+                  className="h-[34px] shrink-0"
+                >
+                  {checkingCover ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <SearchCheck className="h-3.5 w-3.5" />
+                  )}
+                  <span>{t('cover.checkStatusBtn')}</span>
+                </Button>
+              </div>
+
+              {coverStatus?.message && (
+                <div
+                  data-testid="sheetsage2-status-message"
+                  className={cn(
+                    'rounded-lg border px-3 py-2 text-[11px] leading-relaxed',
+                    coverStatus.available
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300',
+                  )}
+                >
+                  {coverStatus.message}
+                </div>
+              )}
+
+              {coverError && (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[11px] text-destructive">
+                  {coverError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end pt-1">
+              <Button
+                variant="default"
+                size="sm"
+                data-testid="btn-save-extensions"
+                onClick={() => onSaveSettings(form)}
+              >
+                <Save className="h-3.5 w-3.5" />
+                <span>{t('settings.saveConfig')}</span>
+              </Button>
+            </div>
+          </div>
+        </CollapsibleSection>
       </div>
     </div>
   );

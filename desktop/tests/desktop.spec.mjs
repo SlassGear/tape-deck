@@ -483,3 +483,126 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     safeCleanup(root);
   }
 });
+
+test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Retake Dialog & SheetSage2 Cover)', async () => {
+  const { root, dir } = makeTempDir('ams-e2e-us7-');
+  mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  const sampleAudioPath = path.resolve(
+    DESKTOP_DIR,
+    '..',
+    'examples',
+    'showcase',
+    'audio',
+    '01_8bit-bgm_ambient.mp3',
+  );
+  expect(existsSync(sampleAudioPath)).toBeTruthy();
+
+  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+
+  try {
+    // Stub Electron native file picker to return the real bundled showcase MP3
+    await app.evaluate(async ({ dialog }, audioPath) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [audioPath] });
+    }, sampleAudioPath);
+
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await ensureZhLocale(page);
+
+    // 1. Verify Knowledge Hub registers all 5 docs (incl. 05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md) + US-7 & audio model citations
+    const knowledgeState = await page.evaluate(async () => {
+      const state = await window.aceStudio.call('state');
+      return state?.knowledge || null;
+    });
+    expect(knowledgeState).toBeTruthy();
+    expect(Array.isArray(knowledgeState.docs)).toBeTruthy();
+    expect(knowledgeState.docs.length).toBeGreaterThanOrEqual(5);
+    expect(
+      knowledgeState.docs.some(
+        doc =>
+          String(doc.file || '').includes('05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md') ||
+          doc.id === '05-audio-analysis-models',
+      ),
+    ).toBeTruthy();
+
+    await page.getByTestId('nav-knowledge').click();
+    await expect(page.getByTestId('knowledge-view')).toBeVisible();
+    await expect(page.getByTestId('knowledge-story-US-7')).toBeVisible();
+    await page.getByTestId('knowledge-tab-sources').click();
+    await expect(page.getByTestId('knowledge-panel-sources')).toBeVisible();
+    await expect(page.getByTestId('btn-source-sheetsage2-hf')).toBeVisible();
+    await expect(page.getByTestId('btn-source-qwen25-omni')).toBeVisible();
+
+    // Return to Beginner Simple Studio
+    await page.getByTestId('nav-studio').click();
+    await expect(page.getByTestId('simple-studio-view')).toBeVisible();
+
+    // 2. End-to-end Style Reverse via real Electron button -> IPC choose('audioFile') -> worker style.reverse -> StyleReverseCard
+    await page.getByTestId('btn-simple-reverse-audio').click();
+    const reverseCard = page.getByTestId('style-reverse-card');
+    await expect(reverseCard).toBeVisible({ timeout: 25_000 });
+    await expect(reverseCard).toContainText(/\d+\s*BPM/i);
+    await expect(reverseCard).toContainText(/(?:major|minor|[A-G][#b]?)/i);
+    const presetPills = reverseCard.locator('button[aria-pressed]');
+    const presetCount = await presetPills.count();
+    expect(presetCount).toBeGreaterThanOrEqual(1);
+    expect(presetCount).toBeLessThanOrEqual(3);
+    await expect(presetPills.first()).toContainText(/%/);
+
+    await reverseCard.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(180);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '18-style-reverse-zh-dark.png') });
+    }
+
+    // 3. One-click Apply Reversed Style -> Generate tracks in fixture mode
+    await page.getByTestId('btn-apply-reverse-style').click();
+    await expect(page.getByTestId('simple-drop-feedback')).toBeVisible({ timeout: 5_000 });
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('simple-track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    // 4. Click Retake button on generated track card -> open RetakeDialog -> adjust cut slider -> confirm Retake
+    const retakeBtn = page.locator('[data-testid^="btn-retake-track-"]').first();
+    await expect(retakeBtn).toBeVisible({ timeout: 10_000 });
+    await retakeBtn.click();
+
+    const retakeDialog = page.getByTestId('retake-dialog');
+    await expect(retakeDialog).toBeVisible({ timeout: 5_000 });
+    const cutSlider = page.getByTestId('retake-cut-slider');
+    await expect(cutSlider).toBeVisible();
+
+    await page.waitForTimeout(180);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '19-retake-dialog-zh-dark.png') });
+    }
+
+    const sliderMin = Number((await cutSlider.getAttribute('min')) || '2');
+    const sliderMax = Number((await cutSlider.getAttribute('max')) || '4');
+    const targetCut =
+      sliderMax >= 20 ? 18 : sliderMax >= 6 ? Math.floor((sliderMin + sliderMax) / 2) : sliderMin;
+    await cutSlider.fill(String(targetCut));
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(retakeDialog).toBeHidden({ timeout: 10_000 });
+
+    // Verify new Retake track card appears with Retake @... badge
+    const retakeBadge = page.locator('[data-testid^="badge-retake-"]').first();
+    await expect(retakeBadge).toBeVisible({ timeout: 25_000 });
+    await expect(retakeBadge).toContainText(/Retake\s*@/i);
+
+    // 5. Trigger SheetSage2 Cover Transcription -> switches to Pro Studio & populates ABC score
+    const transcribeBtn = page.getByTestId('btn-reverse-transcribe-cover');
+    if (!(await transcribeBtn.isVisible())) {
+      await page.getByTestId('btn-simple-reverse-audio').click();
+      await expect(transcribeBtn).toBeVisible({ timeout: 25_000 });
+    }
+    await transcribeBtn.click();
+    await expect(page.getByTestId('studio-view')).toBeVisible({ timeout: 15_000 });
+    const abcScoreInput = page.getByTestId('input-abc-score');
+    await expect(abcScoreInput).toBeVisible({ timeout: 15_000 });
+    await expect(abcScoreInput).toHaveValue(/X:1/i, { timeout: 15_000 });
+    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
+});

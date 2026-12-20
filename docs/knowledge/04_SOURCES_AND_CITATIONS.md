@@ -1,6 +1,6 @@
 # 04 · 权威参考来源与引用索引（Sources & Citations）
 
-> 本索引集中收录 ACE Music Studio 知识库（`01` ~ `03`）及内置后端模块 [`src/ace_music_studio/knowledge.py`](../../src/ace_music_studio/knowledge.py) 所引用的全部权威外部与项目内部规范来源。所有外部链接均为规范可直达的原始 `https://` 地址。
+> 本索引集中收录 ACE Music Studio 知识库（`01` ~ `05`）及内置后端模块 [`src/ace_music_studio/knowledge.py`](../../src/ace_music_studio/knowledge.py) 所引用的全部权威外部与项目内部规范来源。所有外部链接均为规范可直达的原始 `https://` 地址。
 
 ---
 
@@ -44,7 +44,22 @@
 
 ---
 
-## 五、项目内配套基准与源码核验（Local Ground Truth）
+## 五、音频分析、音乐理解（MIR / Multimodal Audio LLM）与音频转谱（Audio-to-Score）
+
+| ID | 来源名称 | 规范链接 | 核心引用事实 |
+| --- | --- | --- | --- |
+| `sheetsage2-hf` | **m-a-p / SheetSage2 on Hugging Face** | https://huggingface.co/m-a-p/SheetSage2 | 基于 `MERT-v2-FullSong` 的全曲音频转乐谱（Lead Sheet）模型，输出 `score.abc` / MIDI / events，原生集成于 `acemusic sheetsage2` 与 `/api/sessions/{id}/score` |
+| `vllm-multimodal` | **vLLM Documentation — Multimodal Inputs** | https://docs.vllm.ai/en/latest/features/multimodal_inputs.html | vLLM 本地部署多模态模型并通过 OpenAI 兼容 `POST /v1/chat/completions`（`input_audio` base64 协议）提供音频理解服务的官方规范 |
+| `qwen2-audio` | **Qwen2-Audio-7B-Instruct on Hugging Face** | https://huggingface.co/Qwen/Qwen2-Audio-7B-Instruct | 阿里通义 7B 音频-文本多模态指令模型，支持中英文音乐风格、配器与人声语义分析（INT4/AWQ 约 8–10 GB VRAM） |
+| `qwen25-omni` | **Qwen2.5-Omni-7B on Hugging Face** | https://huggingface.co/Qwen/Qwen2.5-Omni-7B | 阿里通义 7B 全模态模型，在复杂编曲理解、人声风格识别与结构化 JSON 提示词反推任务中表现出色 |
+| `lp-musiccaps` | **LP-MusicCaps: LLM-Based Pseudo Music Captioning (Doh et al., 2023)** | https://arxiv.org/abs/2307.16372 | 奠定「音乐标签 → LLM 伪标注 → 端到端音乐描述生成」范式的经典 Music Captioning 论文 |
+| `beat-this` | **Beat This! Accurate Beat Tracking Without DBN Postprocessing (Foscarin et al., ISMIR 2024)** | https://arxiv.org/abs/2407.21658 | ISMIR 2024 免 DBN 后处理的端到端节拍与小节首拍追踪前沿研究，现代深度 MIR 节奏分析标杆 |
+| `librosa-docs` | **librosa — Python Audio & Music Analysis Documentation** | https://librosa.org/doc/latest/index.html | Python 社区音乐信息检索（STFT / Chroma / 节拍追踪 / 频谱特征）事实标准参考文档 |
+| `essentia-upf` | **Essentia — Open-Source Audio & MIR Library (UPF MTG)** | https://essentia.upf.edu/ | 庞培法布拉大学音乐技术组（MTG）维护的 C++/Python 高性能 MIR 声学特征与音乐理解库 |
+
+---
+
+## 六、项目内配套基准与源码核验（Local Ground Truth）
 
 - **本地官方引擎核验**：`acemusic/solver.py`（`midpoint` = `2*steps` NFE、`ab3` = `default_steps=15` / `steps+1` NFE、`euler16` / `euler50`）与本地推理服务 `/api/info`（`plan` / `abc` / `music` 三阶段默认采样、`cfg_scale=1.0`、`output_target_lufs=-16.0`、`dit_window_frames=768`、`loop_depth=2`）。
 - **项目内部互补文档**：

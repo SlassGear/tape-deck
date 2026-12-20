@@ -720,6 +720,218 @@ def _cmd_qa(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     return 2
 
 
+def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
+    mode = analysis.get("recommended_mode") or "instrumental"
+    bpm = analysis.get("bpm")
+    keyscale = analysis.get("key_label") or analysis.get("keyscale") or analysis.get("key")
+    duration = analysis.get("duration_seconds") if analysis.get("duration_seconds") is not None else analysis.get("duration")
+    preset_id = analysis.get("recommended_preset_id")
+    prompt_en = analysis.get("prompt_en") or ""
+    prompt_zh = analysis.get("prompt_zh") or ""
+
+    print(f"[Reverse Analysis] {audio_file.name}")
+    meta_parts: list[str] = [f"Mode: {mode}"]
+    if bpm is not None:
+        meta_parts.append(f"BPM: {bpm}")
+    if keyscale:
+        meta_parts.append(f"Key: {keyscale}")
+    if duration is not None:
+        try:
+            meta_parts.append(f"Duration: {float(duration):.1f}s")
+        except (TypeError, ValueError):
+            meta_parts.append(f"Duration: {duration}")
+    if preset_id:
+        meta_parts.append(f"Preset: {preset_id}")
+    print("  " + " | ".join(meta_parts))
+    if prompt_en:
+        print(f"\n[English Prompt]\n{prompt_en}")
+    if prompt_zh:
+        print(f"\n[中文提示词]\n{prompt_zh}")
+
+
+def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    from .style_reverse import analyze_reference_audio
+
+    audio_path = Path(args.audio_file).expanduser().resolve()
+    try:
+        analysis = analyze_reference_audio(audio_path)
+    except (FileNotFoundError, ValueError, RuntimeError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    if not args.generate:
+        if args.json:
+            print(json.dumps(analysis, ensure_ascii=False, indent=2))
+        else:
+            _print_reverse_summary(audio_path, analysis)
+        return 0
+
+    prompt_en = str(analysis.get("prompt_en") or "").strip()
+    if not prompt_en:
+        raise AceMusicError("Style reverse analysis returned an empty prompt_en.")
+    recommended_mode = str(analysis.get("recommended_mode") or "instrumental").strip().lower()
+
+    dur: int | float | None = args.duration
+    if dur is None:
+        if recommended_mode == "sfx":
+            raw_dur = analysis.get("duration") or analysis.get("duration_seconds") or 3.0
+            try:
+                dur = max(1.0, min(10.0, float(raw_dur)))
+            except (TypeError, ValueError):
+                dur = 3.0
+        else:
+            dur = analysis.get("recommended_duration") or 45
+
+    bpm_val = analysis.get("bpm")
+    bpm_int: int | None = None
+    if bpm_val is not None:
+        try:
+            cand = int(round(float(bpm_val)))
+            if 30 <= cand <= 260:
+                bpm_int = cand
+        except (TypeError, ValueError):
+            bpm_int = None
+
+    keyscale_raw = analysis.get("key_label") or analysis.get("keyscale") or analysis.get("key")
+    keyscale = str(keyscale_raw).strip() if keyscale_raw else None
+
+    fmt = args.format
+    if args.output:
+        output_path = Path(args.output)
+        if fmt is None and output_path.suffix:
+            fmt = output_path.suffix.lstrip(".").lower()
+    else:
+        fmt = fmt or "mp3"
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        output_path = mgr.paths.tracks_dir / f"{ts}_reverse_{_slugify(audio_path.stem)}.{fmt}"
+
+    def on_progress(msg: str) -> None:
+        if not args.quiet:
+            print(f"[reverse] {msg}", file=sys.stderr, flush=True)
+
+    is_sfx = recommended_mode == "sfx"
+    res = mgr.generate(
+        caption=prompt_en,
+        output_path=output_path,
+        duration=dur,
+        bpm=None if is_sfx else bpm_int,
+        keyscale=None if is_sfx else keyscale,
+        seed=args.seed,
+        plan_caption=prompt_en if is_sfx else None,
+        plan_caption_prompt=is_sfx,
+        audio_format=fmt or "mp3",
+        auto_start=not args.no_autostart,
+        save_metadata=True,
+        progress_cb=on_progress,
+    )
+
+    if args.json:
+        print(json.dumps({"analysis": analysis, "result": res.to_dict()}, ensure_ascii=False, indent=2))
+    else:
+        _print_reverse_summary(audio_path, analysis)
+        print(f"\nSaved: {res.output_path} (session={res.session_id}, seed={res.seed})")
+    return 0
+
+
+def _cmd_retake(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    fmt = args.format
+    if args.output:
+        output_path = Path(args.output)
+        if fmt is None and output_path.suffix:
+            fmt = output_path.suffix.lstrip(".").lower()
+    else:
+        fmt = fmt or "mp3"
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        short_id = _slugify(args.session_id, max_len=24)
+        output_path = mgr.paths.tracks_dir / f"{ts}_retake_{short_id}.{fmt}"
+
+    def on_progress(msg: str) -> None:
+        if not args.quiet:
+            print(f"[retake] {msg}", file=sys.stderr, flush=True)
+
+    res = mgr.retake_session(
+        args.session_id,
+        args.at,
+        output_path,
+        seed=args.seed,
+        audio_format=fmt or "mp3",
+        auto_start=not args.no_autostart,
+        progress_callback=on_progress,
+    )
+
+    if args.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"Saved: {res.output_path} "
+            f"(session={res.session_id}, parent={args.session_id}, at={args.at}s, seed={res.seed})"
+        )
+    return 0
+
+
+def _cmd_cover(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    prompt = (args.prompt or "").strip()
+    if not prompt:
+        raise AceMusicError("Cover prompt cannot be empty.")
+    audio_path = Path(args.audio_file).expanduser().resolve()
+
+    def on_progress(msg: str) -> None:
+        if not args.quiet:
+            print(f"[cover] {msg}", file=sys.stderr, flush=True)
+
+    if not args.quiet:
+        print(f"[cover] Transcribing melody from {audio_path.name} via SheetSage2 ...", file=sys.stderr, flush=True)
+    transcription = mgr.transcribe_audio_to_abc(
+        audio_path,
+        auto_start=not args.no_autostart,
+    )
+    abc_score = str(transcription.get("abc") or "").strip()
+    if not abc_score:
+        raise AceMusicError(
+            "Melody transcription returned an empty ABC score. "
+            "Configure SheetSage2 first via `acemusic sheetsage2 <folder>`."
+        )
+
+    fmt = args.format
+    if args.output:
+        output_path = Path(args.output)
+        if fmt is None and output_path.suffix:
+            fmt = output_path.suffix.lstrip(".").lower()
+    else:
+        fmt = fmt or "mp3"
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        slug = _slugify(prompt or audio_path.stem)
+        output_path = mgr.paths.tracks_dir / f"{ts}_cover_{slug}.{fmt}"
+
+    res = mgr.generate(
+        caption=prompt,
+        output_path=output_path,
+        duration=args.duration,
+        seed=args.seed,
+        score=abc_score,
+        score_semitones=args.transpose,
+        score_octaves=args.octave,
+        audio_format=fmt or "mp3",
+        auto_start=not args.no_autostart,
+        save_metadata=True,
+        progress_cb=on_progress,
+    )
+
+    if args.json:
+        print(
+            json.dumps(
+                {"transcription": transcription, "result": res.to_dict()},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(f"Saved: {res.output_path} (session={res.session_id}, seed={res.seed})")
+        if res.score_path:
+            print(f"Score: {res.score_path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="acemusic-cli",
@@ -932,6 +1144,52 @@ def build_parser() -> argparse.ArgumentParser:
     p_qc.add_argument("--generate", action="store_true", help="Generate audio on local GPU before evaluating")
     p_qc.add_argument("--json", action="store_true")
 
+    # Style Reverse-Engineering (CPU acoustic analysis + optional generation)
+    p_rev_style = sub.add_parser(
+        "reverse",
+        help="Analyze a reference audio file to reverse-engineer its style prompt (CPU-only unless --generate)",
+    )
+    p_rev_style.add_argument("audio_file", help="Path to local reference audio file (wav/mp3/flac)")
+    p_rev_style.add_argument("--json", action="store_true", help="Print analysis (and generation result) as JSON")
+    p_rev_style.add_argument("--generate", action="store_true", help="Generate a new track from the reversed style prompt")
+    p_rev_style.add_argument("-d", "--duration", type=float, default=None, help="Target duration in seconds when using --generate")
+    p_rev_style.add_argument("-o", "--output", default=None, help="Output audio path when using --generate")
+    p_rev_style.add_argument("-f", "--format", choices=("mp3", "wav", "flac"), default=None, help="Output audio format")
+    p_rev_style.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed")
+    p_rev_style.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
+    p_rev_style.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
+
+    # Session Retake / Regenerate from Cut Point
+    p_retake = sub.add_parser(
+        "retake",
+        help="Regenerate an existing session from a specific timestamp cut point",
+    )
+    p_retake.add_argument("session_id", help="Existing ACE Music session ID to retake from")
+    p_retake.add_argument("--at", type=float, required=True, help="Cut point timestamp in seconds (>= 0)")
+    p_retake.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed for the new continuation")
+    p_retake.add_argument("-f", "--format", choices=("mp3", "wav", "flac"), default=None, help="Output audio format")
+    p_retake.add_argument("-o", "--output", default=None, help="Output audio path")
+    p_retake.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
+    p_retake.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
+    p_retake.add_argument("--json", action="store_true", help="Print retake result as JSON")
+
+    # Melody Cover / Re-arrangement via SheetSage2 ABC Transcription
+    p_cover = sub.add_parser(
+        "cover",
+        help="Transcribe melody from a reference audio file via SheetSage2 and generate a style cover",
+    )
+    p_cover.add_argument("audio_file", help="Path to reference audio file to transcribe")
+    p_cover.add_argument("prompt", help="Target style/arrangement prompt for the cover")
+    p_cover.add_argument("--transpose", type=int, default=None, help="Transpose transcribed ABC melody by semitones (-12..12)")
+    p_cover.add_argument("--octave", type=int, default=None, help="Shift transcribed vocal/melody line by octaves (-2..2)")
+    p_cover.add_argument("-d", "--duration", type=float, default=None, help="Target duration in seconds")
+    p_cover.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed")
+    p_cover.add_argument("-f", "--format", choices=("mp3", "wav", "flac"), default=None, help="Output audio format")
+    p_cover.add_argument("-o", "--output", default=None, help="Output audio path")
+    p_cover.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
+    p_cover.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
+    p_cover.add_argument("--json", action="store_true", help="Print transcription and generation result as JSON")
+
     return parser
 
 
@@ -990,6 +1248,12 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_sfx(mgr, args)
         if args.command == "qa":
             return _cmd_qa(mgr, args)
+        if args.command == "reverse":
+            return _cmd_reverse(mgr, args)
+        if args.command == "retake":
+            return _cmd_retake(mgr, args)
+        if args.command == "cover":
+            return _cmd_cover(mgr, args)
         parser.print_help()
         return 2
     except AceMusicError as exc:

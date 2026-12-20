@@ -1,6 +1,6 @@
-# 03 · 新手极简 vs 专业 DAW 交互设计与 6 大核心用户故事
+# 03 · 新手极简 vs 专业 DAW 交互设计与 7 大核心用户故事
 
-> 音频软件长期面临“两难困境”：要么像传统 DAW（Cubase / Logic / Ableton）一样把上百个旋钮和参数铺满屏幕吓退新手，要么像极简网页生成器一样剥夺专业音乐人的精细控制权。本文档基于 **Suno Simple vs Custom Mode** 行业范式与 **Nielsen Norman Group 渐进式披露（Progressive Disclosure）**原则，确立 ACE Music Studio V5 的双态 UX 架构与 6 条端到端核心用户故事（`US-1` ~ `US-6`）。
+> 音频软件长期面临“两难困境”：要么像传统 DAW（Cubase / Logic / Ableton）一样把上百个旋钮和参数铺满屏幕吓退新手，要么像极简网页生成器一样剥夺专业音乐人的精细控制权。本文档基于 **Suno Simple vs Custom Mode** 行业范式与 **Nielsen Norman Group 渐进式披露（Progressive Disclosure）**原则，确立 ACE Music Studio V5 的双态 UX 架构与 7 条端到端核心用户故事（`US-1` ~ `US-7`）。
 
 ---
 
@@ -26,11 +26,12 @@
 | **双首 A/B 对比生成（Twin-Seeds）** | 默认开启（×2 推荐） | 支持 ×1 / ×2 / ×4 及稳健 vs 灵感策略 | 显著提升首次满意率 |
 | **硬参数（BPM / 调式 / 拍号 / 时长）** | 隐藏（自动跟随预设或智能规划） | 顶部硬件 LCD 条直观锁定 | 避免新手被乐理术语阻挡 |
 | **模块化 5 声道机架 + 阶段积木槽** | 收起（一键展开） | 展开三栏自由拖放 + 单块 Bypass | 满足专业编曲与跨段配器控制 |
+| **参考音频反推 / 局部重做 Retake / 扒谱翻唱 Cover** | 拖拽/点选参考音频一键反推 + 作品卡切点重做 | 设置可选多模态 Audio LLM 深化 + 专业区 SheetSage2 ABC 乐谱与半音/八度移调 | 新手零配置即可从参考曲起步，专家按需解锁深度语义与旋律翻唱 |
 | **引擎求解器（`sampler` / `steps` / `cfg_scale` / `temperature` / `abc` / `lockPlanCaption` / `seed`）** | 隐藏（使用最优默认） | 引擎高级折叠区精细微调 | 遵守 2-Level Rule，仅向工程/高阶用户暴露 |
 
 ---
 
-## 二、6 大核心用户故事（User Stories `US-1` ~ `US-6`）
+## 二、7 大核心用户故事（User Stories `US-1` ~ `US-7`）
 
 ### US-1 · 纯新手一句话 Suno 式极速出歌（Beginner · Simple Mode）
 - **角色画像**：短视频创作者 / 普通音乐爱好者，零乐理基础，只想快速做一首好听的背景音乐。
@@ -101,6 +102,22 @@
   3. **两步 ABC 乐谱与移调工作流**：① 选中满意候选后锁死 `seed`，开启 `abc=True` 与 `lockPlanCaption=True` 生成并导出 `.abc` 乐谱；② 二次渲染时传入 `score`（或 CLI `--score-file`）并指定 `score_semitones` 实现精准移调（或直接手工修订 `.abc` 音符后重渲染）。
   4. **最终母带渲染**：切回 `midpoint`（32 NFE）或 `euler50`（50 NFE）保持 `cfg_scale=1.0`，渲染 48 kHz 立体声无损 `FLAC/WAV`，并运行 `./acemusic-cli musician qa` 复核声学与硬参数 100 分体检。
 - **推荐模式与起始预设**：`pro` · `34-cyberpunk-synthwave`
+
+---
+
+### US-7 · 音频驱动创作（参考音频风格逆向 → 续写重做 Retake → 扒谱翻唱 Cover）（Beginner + Pro Hybrid）
+- **角色画像**：手头有一首参考歌曲、旋律小样或满意半成品的创作者（既涵盖零乐理新手，也覆盖需要跨风格旋律翻唱的进阶制作人）。
+- **核心目标**：绕开“从零写英文提示词”与“结尾走偏只能整首重抽”两大痛点，实现从参考音频反推风格、定点局部重做到旋律保真翻唱的一体化工作流。
+- **新手路径（Simple Mode · 零配置离线闭环）**：
+  1. 在 **极简创作模式（Simple Mode）** 中直接将本地参考音频（`.mp3` / `.wav` / `.flac` / `.ogg` / `.m4a`）拖入创作区，或点击 **「参考音频反推」** 选择文件。
+  2. 系统默认启用 **Layer 1 零依赖本地 MIR**（< 0.5s，0 GB 显存），展开 **风格反推卡片（Style Reverse Card）** 展示 BPM、主调与调式、明暗/律动/声场指纹、Top-3 相似工作室预设及可编辑提示词。
+  3. 选中最贴合的预设胶囊并点击 **「一键载入该风格」**，立即生成 2 首候选曲目。
+  4. 试听后若发现前 18 秒旋律极佳但后半段走向不够理想，点击作品卡的 **「局部重做（Retake）」** 打开双段可视化时间轴弹窗，将切点滑块拖至 `0:18`（或一键吸取当前播放时刻）并点击确认——引擎经 `POST /api/sessions/{id}/retake` 完整保留 `0:00–0:18` 前缀、仅重新生成 `0:18` 之后的新段落，并在作品卡标出 `Retake @0:18` 徽章以便与原版 A/B 对比。
+- **进阶 / 专业路径（Pro Mode · 多模态语义增强 + SheetSage2 扒谱翻唱）**：
+  1. **可选 Layer 2 多模态 Audio LLM 深化**：在「设置 → 参考音频分析」中配置本地 `vllm serve`（如 `Qwen2-Audio-7B-Instruct` / `Qwen2.5-Omni-7B`）或云端 OpenAI 兼容 `input_audio` 端点，在反推卡片点击 **「AI 深度反推」**，以本地 MIR 测得的 BPM 与调性为事实锚点，补充更细腻的乐器演奏法、年代质感与唱腔描述（详见 [05 · 外部音频分析与扒谱模型选型](05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md)）。
+  2. **Layer 3 SheetSage2 扒谱翻唱（Cover）**：在反推卡片点击 **「扒谱翻唱（SheetSage2）」**，后台自动经 `POST /api/library/upload` 与 `POST /api/sessions/{id}/score` 提取标准 ABC v2.1 总谱并切换至 **专业模式（Pro Mode）** 填入 ABC 改编区（自动勾选 `abc=True`）。
+  3. **移调与风格迁移渲染**：在专业模式引擎高级区按需微调 **半音移调（`score_semitones`，`-12..+12`）** 与 **八度升降（`score_octaves`，`-2..+2`）**，叠加任意目标风格预设或 5 声道乐器积木，渲染旋律保真的跨风格翻唱成品。
+- **推荐模式与起始预设**：`simple`（支持一键跳转 `pro` 扒谱翻唱）· `08-lofi-tokyo-rain`
 
 ---
 

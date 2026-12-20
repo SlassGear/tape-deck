@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import platform
+import random
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +17,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
@@ -27,6 +31,10 @@ from .constants import (
     PYPI_MIRRORS,
     default_studio_home,
 )
+
+
+ALLOWED_UPLOAD_AUDIO_EXTS = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
+MAX_UPLOAD_AUDIO_BYTES = 200 * 1024 * 1024
 
 
 def is_windows() -> bool:
@@ -121,6 +129,8 @@ class ProjectPaths:
             self.review_dir,
             self.configs_dir,
         ):
+            if path.is_symlink():
+                continue
             path.mkdir(parents=True, exist_ok=True)
 
 
@@ -390,15 +400,18 @@ class AceMusicManager:
         capture: bool = False,
         check: bool = True,
         extra_env: dict[str, str] | None = None,
+        timeout: float | None = None,
     ) -> subprocess.CompletedProcess[str]:
         binary = self._ensure_binary()
         cmd = [str(binary), *args]
         kwargs: dict[str, Any] = windows_no_window_kwargs(force=capture)
-        if _is_gui_worker_env():
+        if capture or _is_gui_worker_env():
             kwargs["stdin"] = subprocess.DEVNULL
         if capture:
             kwargs["encoding"] = "utf-8"
             kwargs["errors"] = "replace"
+        if timeout is not None:
+            kwargs["timeout"] = timeout
         return subprocess.run(
             cmd,
             env=self.build_env(extra_env),
@@ -803,6 +816,211 @@ class AceMusicManager:
             )
         return self.start_service(managed=managed)
 
+    def ensure_service(self, auto_start: bool = True, managed: bool = True) -> dict[str, Any]:
+        """Ensure the local ACE Music service is running and ready."""
+        return self.ensure_ready(auto_start=auto_start, managed=managed)
+
+    @staticmethod
+    def _sanitize_header_filename(filename: str) -> str:
+        cleaned = re.sub(r"[\x00-\x1f\x7f]+", "", filename).strip() or "audio.wav"
+        try:
+            cleaned.encode("ascii")
+            return cleaned
+        except UnicodeEncodeError:
+            return urllib.parse.quote(cleaned, safe=".-_")
+
+    @staticmethod
+    def _extract_session_artifacts(
+        events: list[dict[str, Any]],
+        *,
+        initial_seed: int | None = None,
+    ) -> tuple[dict[str, Any], str | None, int | None, float | None]:
+        plan: dict[str, Any] = {}
+        score_abc: str | None = None
+        actual_seed = initial_seed
+        last_audio_end = 0
+        sample_rate = 48000
+        for ev in events:
+            etype = ev.get("event")
+            if etype == "status" and "seed" in ev and actual_seed is None:
+                actual_seed = ev["seed"]
+            elif etype == "metadata" and isinstance(ev.get("metadata"), dict):
+                plan = ev["metadata"]
+            elif etype in ("abc", "abc_final") and ev.get("text"):
+                score_abc = ev.get("text")
+            elif etype == "audio":
+                last_audio_end = max(last_audio_end, int(ev.get("end", 0)))
+                sample_rate = int(ev.get("sample_rate", sample_rate))
+        actual_duration = (last_audio_end / sample_rate) if last_audio_end > 0 else None
+        return plan, score_abc, actual_seed, actual_duration
+
+    def _poll_and_download_session(
+        self,
+        session_id: str,
+        output_path: Path,
+        *,
+        audio_format: str = "mp3",
+        timeout: float = 900.0,
+        progress_callback: Callable[[str], None] | None = None,
+        progress_cb: Callable[[str], None] | None = None,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+        initial_status: str = "running",
+        target_duration: int | float | None = None,
+        start_time: float | None = None,
+    ) -> tuple[Path, list[dict[str, Any]], float]:
+        """Poll a running session until completion (with queue-aware ENOENT retry & ABC draining) and download audio."""
+        cb = progress_callback or progress_cb
+        resolved_output = Path(output_path).expanduser().resolve()
+        resolved_output.parent.mkdir(parents=True, exist_ok=True)
+
+        fmt = (audio_format or resolved_output.suffix.lstrip(".") or "mp3").lower()
+        if fmt not in ("mp3", "flac", "wav"):
+            raise AceMusicError(f"Unsupported audio format '{fmt}'. Choose mp3, flac, or wav.")
+        if resolved_output.suffix.lower().lstrip(".") != fmt:
+            resolved_output = resolved_output.with_suffix(f".{fmt}")
+
+        quoted_id = urllib.parse.quote(session_id, safe="")
+        t0 = start_time if start_time is not None else time.monotonic()
+        deadline = time.monotonic() + float(timeout)
+
+        seen_seq = 0
+        plan: dict[str, Any] = {}
+        last_audio_end = 0
+        sample_rate = 48000
+        status = initial_status
+        last_reported_sec = -1.0
+        enoent_retries = 0
+        queued_notified = False
+        collected_events: list[dict[str, Any]] = []
+
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                try:
+                    self._http_json("POST", f"/api/sessions/{quoted_id}/stop", {}, timeout=10.0)
+                except Exception:
+                    pass
+                raise AceMusicError("Generation cancelled by user")
+
+            if time.monotonic() > deadline:
+                raise AceMusicError(f"Timed out waiting for session {session_id} after {timeout:.0f}s")
+
+            try:
+                page = self._http_json(
+                    "GET",
+                    f"/api/sessions/{quoted_id}/events?since={seen_seq}&progress=1",
+                    timeout=30.0,
+                )
+            except AceMusicError as exc:
+                msg_low = str(exc).lower()
+                is_transient_missing = (
+                    "os error 2" in msg_low
+                    or "no such file or directory" in msg_low
+                    or "cannot find the file" in msg_low
+                    or (seen_seq == 0 and "http 404" in msg_low)
+                )
+                if is_transient_missing:
+                    # Check if the daemon still has this session queued or is busy with a prior song;
+                    # acemusic only creates the session's events file once its GPU turn starts.
+                    daemon_holding = False
+                    try:
+                        info = self._http_json("GET", "/api/info", timeout=5.0)
+                        queued_ids = [
+                            (q.get("id") if isinstance(q, dict) else str(q))
+                            for q in (info.get("queued") or [])
+                        ]
+                        running_ids = [
+                            (r.get("id") if isinstance(r, dict) else str(r))
+                            for r in (info.get("running") or [])
+                        ]
+                        if session_id in queued_ids or session_id in running_ids or bool(info.get("busy")):
+                            daemon_holding = True
+                    except Exception:
+                        pass
+
+                    if daemon_holding:
+                        if not queued_notified:
+                            queued_notified = True
+                            if cb:
+                                cb("queued on GPU, waiting for previous track ...")
+                            if event_cb:
+                                event_cb({"stage": "queued", "session_id": session_id})
+                        time.sleep(0.5)
+                        continue
+
+                    if enoent_retries < 120:
+                        enoent_retries += 1
+                        time.sleep(0.25)
+                        continue
+                raise
+
+            enoent_retries = 0
+            events = page.get("events", [])
+            for ev in events:
+                collected_events.append(ev)
+                seen_seq = max(seen_seq, int(ev.get("seq", seen_seq)))
+                etype = ev.get("event")
+                if etype == "metadata" and isinstance(ev.get("metadata"), dict):
+                    plan = ev["metadata"]
+                    if cb:
+                        cb(
+                            f"plan: {plan.get('bpm', '?')} BPM | {plan.get('keyscale', '?')} | "
+                            f"{plan.get('timesignature', '?')}/4 | target={plan.get('duration', '?')}s"
+                        )
+                    if event_cb:
+                        event_cb({"stage": "plan", "plan": plan})
+                elif etype == "audio":
+                    last_audio_end = max(last_audio_end, int(ev.get("end", 0)))
+                    sample_rate = int(ev.get("sample_rate", sample_rate))
+                    audio_sec = last_audio_end / sample_rate
+                    if event_cb:
+                        target_dur = float(plan.get("duration") or target_duration or 30)
+                        event_cb(
+                            {
+                                "stage": "audio",
+                                "rendered_seconds": round(audio_sec, 1),
+                                "target_seconds": round(target_dur, 1),
+                            }
+                        )
+                    if cb and audio_sec - last_reported_sec >= 5.0:
+                        last_reported_sec = audio_sec
+                        cb(f"rendered {audio_sec:.1f}s audio ...")
+                elif etype == "error":
+                    raise AceMusicError(
+                        f"Generation failed for session {session_id}: {ev.get('message', 'unknown error')}"
+                    )
+
+            status = page.get("status", status)
+            if status == "complete":
+                if len(events) >= 256:
+                    continue
+                break
+            if status in ("failed", "stopped", "paused"):
+                raise AceMusicError(
+                    f"Session {session_id} ended with unexpected status '{status}'."
+                )
+            time.sleep(0.6)
+
+        audio_bytes: bytes | None = None
+        for attempt in range(4):
+            try:
+                audio_bytes = self._http_bytes(f"/api/sessions/{quoted_id}/{fmt}", timeout=180.0)
+                break
+            except AceMusicError as exc:
+                msg_low = str(exc).lower()
+                if attempt < 3 and (
+                    "os error 2" in msg_low
+                    or "no such file" in msg_low
+                    or "cannot find the file" in msg_low
+                ):
+                    time.sleep(0.3)
+                    continue
+                raise
+        assert audio_bytes is not None
+        resolved_output.write_bytes(audio_bytes)
+        elapsed = time.monotonic() - t0
+        return resolved_output, collected_events, elapsed
+
     def generate(
         self,
         caption: str,
@@ -832,11 +1050,12 @@ class AceMusicManager:
         progress_cb: Callable[[str], None] | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
         cancel_event: threading.Event | None = None,
+        timeout: float = 900.0,
     ) -> GenerationResult:
         """Generate a song via the local HTTP API and save audio + optional metadata."""
         self.ensure_ready(auto_start=auto_start)
 
-        output_path = output_path.expanduser().resolve()
+        output_path = Path(output_path).expanduser().resolve()
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         fmt = (audio_format or output_path.suffix.lstrip(".") or "mp3").lower()
@@ -885,155 +1104,38 @@ class AceMusicManager:
         t0 = time.monotonic()
         created = self._http_json("POST", "/api/sessions", payload, timeout=30.0)
         session_id = created["id"]
-        actual_seed = created.get("options", {}).get("seed", seed)
+        initial_seed = created.get("options", {}).get("seed", seed)
 
         if progress_cb:
-            progress_cb(f"session {session_id[:8]} created (seed={actual_seed})")
+            progress_cb(f"session {session_id[:8]} created (seed={initial_seed})")
         if event_cb:
-            event_cb({"stage": "created", "session_id": session_id, "seed": actual_seed})
+            event_cb({"stage": "created", "session_id": session_id, "seed": initial_seed})
 
-        seen_seq = 0
-        plan: dict[str, Any] = {}
-        score_abc: str | None = None
-        last_audio_end = 0
-        sample_rate = 48000
-        status = created.get("status", "running")
-        last_reported_sec = -1.0
-        enoent_retries = 0
-        queued_notified = False
-
-        while True:
-            if cancel_event is not None and cancel_event.is_set():
-                try:
-                    self._http_json("POST", f"/api/sessions/{session_id}/stop", {}, timeout=10.0)
-                except Exception:
-                    pass
-                raise AceMusicError("Generation cancelled by user")
-
-            try:
-                page = self._http_json(
-                    "GET",
-                    f"/api/sessions/{session_id}/events?since={seen_seq}&progress=1",
-                    timeout=30.0,
-                )
-            except AceMusicError as exc:
-                msg_low = str(exc).lower()
-                is_transient_missing = (
-                    "os error 2" in msg_low
-                    or "no such file or directory" in msg_low
-                    or "cannot find the file" in msg_low
-                    or (seen_seq == 0 and "http 404" in msg_low)
-                )
-                if is_transient_missing:
-                    # Check if the daemon still has this session queued or is busy with a prior song;
-                    # acemusic only creates the session's events file once its GPU turn starts.
-                    daemon_holding = False
-                    try:
-                        info = self._http_json("GET", "/api/info", timeout=5.0)
-                        queued_ids = [
-                            (q.get("id") if isinstance(q, dict) else str(q))
-                            for q in (info.get("queued") or [])
-                        ]
-                        running_ids = [
-                            (r.get("id") if isinstance(r, dict) else str(r))
-                            for r in (info.get("running") or [])
-                        ]
-                        if session_id in queued_ids or session_id in running_ids or bool(info.get("busy")):
-                            daemon_holding = True
-                    except Exception:
-                        pass
-
-                    if daemon_holding:
-                        if not queued_notified:
-                            queued_notified = True
-                            if progress_cb:
-                                progress_cb("queued on GPU, waiting for previous track ...")
-                            if event_cb:
-                                event_cb({"stage": "queued", "session_id": session_id})
-                        time.sleep(0.5)
-                        continue
-
-                    if enoent_retries < 120:
-                        enoent_retries += 1
-                        time.sleep(0.25)
-                        continue
-                raise
-
-            enoent_retries = 0
-            events = page.get("events", [])
-            for ev in events:
-                seen_seq = max(seen_seq, int(ev.get("seq", seen_seq)))
-                etype = ev.get("event")
-                if etype == "status" and "seed" in ev and actual_seed is None:
-                    actual_seed = ev["seed"]
-                elif etype == "metadata" and isinstance(ev.get("metadata"), dict):
-                    plan = ev["metadata"]
-                    if progress_cb:
-                        progress_cb(
-                            f"plan: {plan.get('bpm', '?')} BPM | {plan.get('keyscale', '?')} | "
-                            f"{plan.get('timesignature', '?')}/4 | target={plan.get('duration', '?')}s"
-                        )
-                    if event_cb:
-                        event_cb({"stage": "plan", "plan": plan})
-                elif etype in ("abc", "abc_final") and ev.get("text"):
-                    score_abc = ev.get("text")
-                elif etype == "audio":
-                    last_audio_end = max(last_audio_end, int(ev.get("end", 0)))
-                    sample_rate = int(ev.get("sample_rate", sample_rate))
-                    audio_sec = last_audio_end / sample_rate
-                    if event_cb:
-                        target_dur = float(plan.get("duration") or duration or 30)
-                        event_cb(
-                            {
-                                "stage": "audio",
-                                "rendered_seconds": round(audio_sec, 1),
-                                "target_seconds": round(target_dur, 1),
-                            }
-                        )
-                    if progress_cb and audio_sec - last_reported_sec >= 5.0:
-                        last_reported_sec = audio_sec
-                        progress_cb(f"rendered {audio_sec:.1f}s audio ...")
-                elif etype == "error":
-                    raise AceMusicError(
-                        f"Generation failed for session {session_id}: {ev.get('message', 'unknown error')}"
-                    )
-
-            status = page.get("status", status)
-            if status == "complete":
-                if len(events) >= 256:
-                    continue
-                break
-            if status in ("failed", "stopped", "paused"):
-                raise AceMusicError(
-                    f"Session {session_id} ended with unexpected status '{status}'."
-                )
-            time.sleep(0.6)
-
-        audio_bytes: bytes | None = None
-        for attempt in range(4):
-            try:
-                audio_bytes = self._http_bytes(f"/api/sessions/{session_id}/{fmt}", timeout=180.0)
-                break
-            except AceMusicError as exc:
-                msg_low = str(exc).lower()
-                if attempt < 3 and ("os error 2" in msg_low or "no such file or directory" in msg_low):
-                    time.sleep(0.3)
-                    continue
-                raise
-        assert audio_bytes is not None
-        output_path.write_bytes(audio_bytes)
-        elapsed = time.monotonic() - t0
-        actual_duration = (last_audio_end / sample_rate) if last_audio_end > 0 else None
+        saved_path, events, elapsed = self._poll_and_download_session(
+            session_id,
+            output_path,
+            audio_format=fmt,
+            timeout=timeout,
+            progress_callback=progress_cb,
+            event_cb=event_cb,
+            cancel_event=cancel_event,
+            initial_status=created.get("status", "running"),
+            target_duration=duration,
+            start_time=t0,
+        )
+        plan, score_abc, actual_seed, actual_duration = self._extract_session_artifacts(
+            events,
+            initial_seed=initial_seed,
+        )
 
         score_path: Path | None = None
         if score_abc:
-            score_path = output_path.with_suffix(".abc")
+            score_path = saved_path.with_suffix(".abc")
             score_path.write_text(score_abc, encoding="utf-8")
 
-        metadata_path: Path | None = None
         result = GenerationResult(
             session_id=session_id,
-            output_path=output_path,
+            output_path=saved_path,
             audio_format=fmt,
             elapsed_seconds=elapsed,
             duration_seconds=actual_duration,
@@ -1044,7 +1146,7 @@ class AceMusicManager:
             score_path=score_path,
         )
         if save_metadata:
-            metadata_path = output_path.with_suffix(".meta.json")
+            metadata_path = saved_path.with_suffix(".meta.json")
             result.metadata_path = metadata_path
             metadata_path.write_text(
                 json.dumps(result.to_dict(), ensure_ascii=False, indent=2),
@@ -1053,6 +1155,322 @@ class AceMusicManager:
 
         if progress_cb:
             dur_str = f"{actual_duration:.1f}s" if actual_duration else "done"
-            progress_cb(f"saved {output_path.name} ({dur_str} audio in {elapsed:.1f}s)")
+            progress_cb(f"saved {saved_path.name} ({dur_str} audio in {elapsed:.1f}s)")
 
         return result
+
+    def retake_session(
+        self,
+        session_id: str,
+        cut_seconds: float,
+        output_path: Path,
+        *,
+        seed: int | None = None,
+        audio_format: str = "mp3",
+        target_duration: float | None = None,
+        timeout: float = 900.0,
+        auto_start: bool = True,
+        save_metadata: bool = True,
+        progress_callback: Callable[[str], None] | None = None,
+        progress_cb: Callable[[str], None] | None = None,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> GenerationResult:
+        """Regenerate a session from a cut point via POST /api/sessions/{id}/retake."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        try:
+            cut_val = float(cut_seconds)
+        except (TypeError, ValueError) as exc:
+            raise AceMusicError(f"Invalid cut_seconds value: {cut_seconds!r}") from exc
+        if not math.isfinite(cut_val) or cut_val < 0.0:
+            raise AceMusicError(f"cut_seconds must be a finite number >= 0, got {cut_seconds!r}.")
+        fmt_req = (audio_format or "").strip().lower()
+        if fmt_req not in ("mp3", "flac", "wav"):
+            raise AceMusicError(f"Unsupported audio format '{audio_format}'. Choose mp3, flac, or wav.")
+
+        self.ensure_ready(auto_start=auto_start)
+        resolved_seed = (
+            int(seed)
+            if (seed is not None and int(seed) >= 0)
+            else random.randint(1, 2**31 - 1)
+        )
+
+        cb = progress_callback or progress_cb
+        t0 = time.monotonic()
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        resp = self._http_json(
+            "POST",
+            f"/api/sessions/{quoted_id}/retake",
+            {"seconds": cut_val, "seed": resolved_seed},
+            timeout=30.0,
+        )
+        new_session_id = str(resp.get("session_id") or resp.get("id") or "").strip()
+        if not new_session_id:
+            raise AceMusicError(f"Retake response missing session_id: {resp}")
+
+        if cb:
+            cb(f"retake session {new_session_id[:8]} created from {clean_id[:8]} at {cut_val:.2f}s (seed={resolved_seed})")
+        if event_cb:
+            event_cb(
+                {
+                    "stage": "created",
+                    "session_id": new_session_id,
+                    "parent_session_id": clean_id,
+                    "retake_at_seconds": cut_val,
+                    "seed": resolved_seed,
+                }
+            )
+
+        saved_path, events, elapsed = self._poll_and_download_session(
+            new_session_id,
+            output_path,
+            audio_format=fmt_req,
+            timeout=timeout,
+            progress_callback=cb,
+            event_cb=event_cb,
+            cancel_event=cancel_event,
+            initial_status=str(resp.get("status") or "running"),
+            target_duration=target_duration,
+            start_time=t0,
+        )
+        plan, score_abc, actual_seed, actual_duration = self._extract_session_artifacts(
+            events,
+            initial_seed=resolved_seed,
+        )
+
+        score_path: Path | None = None
+        if score_abc:
+            score_path = saved_path.with_suffix(".abc")
+            score_path.write_text(score_abc, encoding="utf-8")
+
+        fmt = saved_path.suffix.lstrip(".").lower() or audio_format.lower()
+        caption = str(plan.get("caption") or f"Retake of {clean_id} at {cut_val:.2f}s")
+        result = GenerationResult(
+            session_id=new_session_id,
+            output_path=saved_path,
+            audio_format=fmt,
+            elapsed_seconds=elapsed,
+            duration_seconds=actual_duration,
+            seed=actual_seed,
+            caption=caption,
+            plan=plan,
+            score_abc=score_abc,
+            score_path=score_path,
+        )
+        if save_metadata:
+            metadata_path = saved_path.with_suffix(".meta.json")
+            result.metadata_path = metadata_path
+            meta_payload = result.to_dict()
+            if extra_meta:
+                meta_payload.update(extra_meta)
+            meta_payload["parent_session_id"] = clean_id
+            meta_payload["retake_at_seconds"] = cut_val
+            meta_payload["seed"] = actual_seed
+            meta_payload["session_id"] = new_session_id
+            metadata_path.write_text(
+                json.dumps(meta_payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+        if cb:
+            dur_str = f"{actual_duration:.1f}s" if actual_duration else "done"
+            cb(f"saved retake {saved_path.name} ({dur_str} audio in {elapsed:.1f}s)")
+
+        return result
+
+    def upload_audio(
+        self,
+        audio_path: Path,
+        *,
+        timeout: float = 120.0,
+        auto_start: bool = True,
+    ) -> dict[str, Any]:
+        """Upload a local reference audio file via POST /api/library/upload."""
+        src_path = Path(audio_path).expanduser().resolve()
+        if not src_path.is_file():
+            raise AceMusicError(f"Audio file not found: {src_path}")
+        ext = src_path.suffix.lower()
+        if ext not in ALLOWED_UPLOAD_AUDIO_EXTS:
+            allowed = ", ".join(sorted(ALLOWED_UPLOAD_AUDIO_EXTS))
+            raise AceMusicError(
+                f"Unsupported audio file extension '{ext or '(none)'}'. Supported: {allowed}."
+            )
+        file_size = src_path.stat().st_size
+        if file_size > MAX_UPLOAD_AUDIO_BYTES:
+            raise AceMusicError(
+                f"Audio file is too large ({file_size} bytes; max {MAX_UPLOAD_AUDIO_BYTES} bytes)."
+            )
+
+        self.ensure_ready(auto_start=auto_start)
+        payload = src_path.read_bytes()
+        safe_filename = self._sanitize_header_filename(src_path.name)
+        url = f"{self.resolve_host()}/api/library/upload"
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/octet-stream",
+                "X-Filename": safe_filename,
+            },
+            method="POST",
+        )
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")
+            finally:
+                exc.close()
+            raise AceMusicError(f"HTTP {exc.code} on POST /api/library/upload: {detail}") from exc
+        except urllib.error.URLError as exc:
+            raise AceMusicError(f"Cannot reach ACE Music service at {url}: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise AceMusicError(f"Invalid JSON from POST /api/library/upload: {exc}") from exc
+
+        if not isinstance(data, dict):
+            raise AceMusicError(f"Unexpected upload response type: {type(data).__name__}")
+        session_id = str(data.get("session_id") or data.get("id") or "").strip()
+        if not session_id:
+            raise AceMusicError(f"Upload response missing session_id/id: {data}")
+        normalized = dict(data)
+        normalized["session_id"] = session_id
+        return normalized
+
+    def sheetsage2_status(self, folder: str | None = None) -> dict[str, Any]:
+        """Check or configure SheetSage2 via `acemusic sheetsage2 [folder] --json`."""
+        clean_folder = folder.strip() if isinstance(folder, str) else ""
+        if clean_folder.startswith("-"):
+            return {
+                "available": False,
+                "configured_dir": "",
+                "message": f"Invalid SheetSage2 folder path (cannot start with '-'): {clean_folder}",
+                "raw": {},
+            }
+        if not self.detect_binary():
+            return {
+                "available": False,
+                "configured_dir": str(clean_folder),
+                "message": "acemusic binary not found. Run deploy/setup first.",
+                "raw": {},
+            }
+
+        args = ["sheetsage2", *([clean_folder] if clean_folder else []), "--json"]
+        try:
+            res = self.run_native(args, capture=True, check=False, timeout=15.0)
+        except subprocess.TimeoutExpired:
+            return {
+                "available": False,
+                "configured_dir": str(clean_folder),
+                "message": "Timed out checking SheetSage2 status after 15s.",
+                "raw": {},
+            }
+        except (AceMusicError, OSError) as exc:
+            return {
+                "available": False,
+                "configured_dir": str(clean_folder),
+                "message": str(exc),
+                "raw": {},
+            }
+
+        stdout = (res.stdout or "").strip()
+        stderr = (res.stderr or "").strip()
+        raw: dict[str, Any] = {}
+        if stdout:
+            try:
+                parsed = json.loads(stdout)
+                if isinstance(parsed, dict):
+                    raw = parsed
+            except json.JSONDecodeError:
+                raw = {}
+
+        if "available" in raw:
+            available = bool(raw.get("available"))
+        elif "ready" in raw:
+            available = bool(raw.get("ready"))
+        elif "configured" in raw:
+            available = bool(raw.get("configured"))
+        else:
+            available = bool(res.returncode == 0 and raw and not raw.get("error"))
+
+        configured_dir = str(
+            raw.get("configured_dir")
+            or raw.get("dir")
+            or raw.get("folder")
+            or raw.get("path")
+            or (folder or "")
+        )
+        message = str(
+            raw.get("message")
+            or raw.get("error")
+            or raw.get("status")
+            or stderr
+            or stdout
+            or ("SheetSage2 available" if available else "SheetSage2 unavailable")
+        )
+        return {
+            "available": available,
+            "configured_dir": configured_dir,
+            "message": message,
+            "raw": raw,
+        }
+
+    def transcribe_audio_to_abc(
+        self,
+        audio_path: Path,
+        *,
+        timeout: float = 600.0,
+        auto_start: bool = True,
+    ) -> dict[str, Any]:
+        """Upload an audio file and transcribe its lead melody to ABC notation via SheetSage2."""
+        src_path = Path(audio_path).expanduser().resolve()
+        uploaded = self.upload_audio(src_path, auto_start=auto_start)
+        session_id = uploaded["session_id"]
+        quoted_id = urllib.parse.quote(session_id, safe="")
+        try:
+            data = self._http_json(
+                "POST",
+                f"/api/sessions/{quoted_id}/score",
+                {},
+                timeout=timeout,
+            )
+        except AceMusicError as exc:
+            msg_low = str(exc).lower()
+            if any(
+                tok in msg_low
+                for tok in (
+                    "sheetsage",
+                    "not configured",
+                    "not installed",
+                    "not available",
+                    "unavailable",
+                    "http 501",
+                    "http 503",
+                )
+            ):
+                raise AceMusicError(
+                    f"SheetSage2 melody transcription is unavailable ({exc}). "
+                    "Configure SheetSage2 first via `acemusic sheetsage2 <folder>`."
+                ) from exc
+            raise
+
+        abc_text = str(data.get("abc") or "")
+        if not abc_text.strip():
+            raise AceMusicError(
+                "SheetSage2 melody transcription returned an empty ABC score. "
+                "Configure SheetSage2 first via `acemusic sheetsage2 <folder>`."
+            )
+
+        return {
+            "session_id": session_id,
+            "abc": abc_text,
+            "seconds": float(data.get("seconds") or 0.0),
+            "source": str(data.get("source") or "sheetsage2"),
+            "filename": src_path.name,
+        }

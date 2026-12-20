@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { Badge, Button, SegmentedTabs } from './components/ui';
+import { RetakeDialog } from './components/daw';
 import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
 import { ModularStudioView } from './ModularStudioView';
@@ -30,16 +31,26 @@ import {
 } from './modularUtils';
 import type {
   AppState,
+  CoverTranscribeResult,
   LibraryEntry,
   ModularComposition,
   MusicianPreset,
   PlayableItem,
   Preferences,
   StudioExperienceMode,
+  StyleReverseResult,
   TrackRecord,
 } from './types';
 
 type TabKey = 'studio' | 'library' | 'knowledge' | 'settings';
+
+function formatMmSs(sec?: number | null): string {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.round(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
 function normalizePrefs(raw?: Partial<Preferences> | null): Preferences {
   return {
@@ -62,6 +73,20 @@ export function App() {
   const [initializedPreset, setInitializedPreset] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // V6 Reference Audio Style Reverse, ABC Cover Transcription & Retake state
+  const [reverseResult, setReverseResult] = useState<StyleReverseResult | null>(null);
+  const [reversingAudio, setReversingAudio] = useState(false);
+  const [transcribingCover, setTranscribingCover] = useState(false);
+  const [pendingCoverAbc, setPendingCoverAbc] = useState<{
+    abc: string;
+    filename: string;
+    nonce: number;
+  } | null>(null);
+  const [retakeTarget, setRetakeTarget] = useState<TrackRecord | null>(null);
+  const [submittingRetake, setSubmittingRetake] = useState(false);
+  const [retakeError, setRetakeError] = useState<string | null>(null);
+  const reverseSeqRef = useRef(0);
 
   // Audio player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -428,6 +453,101 @@ export function App() {
     }
   }
 
+  async function handleAnalyzeReferenceAudio(audioPath: string, useMultimodal?: boolean) {
+    if (!audioPath || !audioPath.trim()) return;
+    const seq = ++reverseSeqRef.current;
+    setReversingAudio(true);
+    setError(null);
+    try {
+      const res = await window.aceStudio.call<StyleReverseResult>('style.reverse', {
+        audio_path: audioPath,
+        ...(useMultimodal !== undefined ? { use_multimodal: useMultimodal } : {}),
+      });
+      if (seq !== reverseSeqRef.current) return;
+      setReverseResult(res);
+    } catch (err) {
+      if (seq !== reverseSeqRef.current) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(t('reverse.errorToast', { error: msg }));
+    } finally {
+      if (seq === reverseSeqRef.current) {
+        setReversingAudio(false);
+      }
+    }
+  }
+
+  function handleDismissReverse() {
+    reverseSeqRef.current += 1;
+    setReversingAudio(false);
+    setReverseResult(null);
+  }
+
+  async function handleTranscribeCover(audioPath: string) {
+    if (!audioPath || !audioPath.trim()) return;
+    setTranscribingCover(true);
+    setError(null);
+    try {
+      const res = await window.aceStudio.call<CoverTranscribeResult>('cover.transcribe', {
+        audio_path: audioPath,
+      });
+      const fallbackName = audioPath.split(/[/\\]/).pop() || 'reference';
+      const filename = res.filename || fallbackName;
+      setPendingCoverAbc({
+        abc: res.abc,
+        filename,
+        nonce: Date.now(),
+      });
+      setTab('studio');
+      if (prefs.studioMode !== 'pro') {
+        void updatePrefs({ studioMode: 'pro' });
+      }
+      showNotice(t('cover.successToast', { name: filename }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(t('cover.errorToast', { error: msg }));
+    } finally {
+      setTranscribingCover(false);
+    }
+  }
+
+  function handleRetakeTrack(track: TrackRecord) {
+    setRetakeError(null);
+    setRetakeTarget(track);
+  }
+
+  async function handleRetakeSubmit(payload: {
+    trackId: string;
+    atSeconds: number;
+    takeCount: 1 | 2;
+    seed: number | null;
+  }) {
+    setSubmittingRetake(true);
+    setRetakeError(null);
+    setError(null);
+    const targetTitle = retakeTarget?.title || 'Track';
+    try {
+      await window.aceStudio.call<{ job_id?: string }>('track.retake', {
+        track_id: payload.trackId,
+        at_seconds: payload.atSeconds,
+        take_count: payload.takeCount,
+        seed: payload.seed,
+      });
+      setRetakeTarget(null);
+      setRetakeError(null);
+      await refresh();
+      showNotice(
+        t('retake.submittedToast', {
+          time: formatMmSs(payload.atSeconds),
+          title: targetTitle,
+        })
+      );
+    } catch (err) {
+      setRetakeError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmittingRetake(false);
+    }
+  }
+
   if (!state) {
     return (
       <div className="flex h-screen items-center justify-center gap-2 bg-background text-sm text-muted-foreground">
@@ -452,6 +572,11 @@ export function App() {
   const isDarkActive =
     prefs.theme === 'dark' ||
     (prefs.theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+
+  const retakePlaybackSeconds =
+    retakeTarget && currentPlayable?.id === `track:${retakeTarget.id}`
+      ? currentTime
+      : undefined;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
@@ -686,6 +811,13 @@ export function App() {
                 onRenameTrack={handleRenameTrack}
                 onDeleteTrack={handleDeleteTrack}
                 onExportTrack={handleExport}
+                reverseResult={reverseResult}
+                reversingAudio={reversingAudio}
+                transcribingCover={transcribingCover}
+                onAnalyzeReferenceAudio={handleAnalyzeReferenceAudio}
+                onDismissReverse={handleDismissReverse}
+                onTranscribeCover={handleTranscribeCover}
+                onRetakeTrack={handleRetakeTrack}
               />
             ) : (
               <ModularStudioView
@@ -707,6 +839,15 @@ export function App() {
                 onExportTrack={handleExport}
                 onRemixTrack={handleRemix}
                 onNotice={showNotice}
+                reverseResult={reverseResult}
+                reversingAudio={reversingAudio}
+                transcribingCover={transcribingCover}
+                pendingCoverAbc={pendingCoverAbc}
+                onConsumePendingCoverAbc={() => setPendingCoverAbc(null)}
+                onAnalyzeReferenceAudio={handleAnalyzeReferenceAudio}
+                onDismissReverse={handleDismissReverse}
+                onTranscribeCover={handleTranscribeCover}
+                onRetakeTrack={handleRetakeTrack}
               />
             )}
           </div>
@@ -829,6 +970,22 @@ export function App() {
             return next;
           });
         }}
+      />
+
+      {/* Global Track Retake / Continue Dialog */}
+      <RetakeDialog
+        open={Boolean(retakeTarget)}
+        track={retakeTarget}
+        currentPlaybackSeconds={retakePlaybackSeconds}
+        lang={prefs.locale}
+        t={t}
+        submitting={submittingRetake}
+        error={retakeError}
+        onClose={() => {
+          setRetakeTarget(null);
+          setRetakeError(null);
+        }}
+        onSubmit={handleRetakeSubmit}
       />
     </div>
   );

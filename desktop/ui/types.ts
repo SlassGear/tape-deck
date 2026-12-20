@@ -110,6 +110,8 @@ export interface TrackRecord {
   user_direction?: string | null;
   base_title?: string | null;
   session_id?: string;
+  parent_track_id?: string | null;
+  retake_at_seconds?: number | null;
   title: string;
   prompt: string;
   lyrics: string;
@@ -241,11 +243,99 @@ export interface StudioSettings {
   online_library_enabled: boolean;
   library_origin: string;
   check_updates: boolean;
+  style_reverse_provider?: 'local-mir' | 'openai-compatible';
+  style_reverse_api_base?: string;
+  style_reverse_api_key?: string;
+  style_reverse_api_key_set?: boolean;
+  style_reverse_api_key_clear?: boolean;
+  style_reverse_model?: string;
+  sheetsage2_dir?: string;
+}
+
+export interface StyleReverseMetrics {
+  spectral_centroid_hz?: number;
+  spectral_flatness?: number;
+  low_band_ratio?: number;
+  mid_band_ratio?: number;
+  high_band_ratio?: number;
+  onset_density_hz?: number;
+  stereo_width?: number;
+  rms_dbfs?: number;
+  crest_factor_db?: number;
+  dynamic_swell_db?: number;
+  [key: string]: number | string | boolean | null | undefined;
+}
+
+export interface StyleReverseDescriptors {
+  energy?: string;
+  brightness?: string;
+  rhythm?: string;
+  texture?: string;
+  dynamics?: string;
+  mood?: string;
+  tempo_feel?: string;
+  space?: string;
+  en?: string[];
+  'zh-CN'?: string[];
+  [key: string]: string | string[] | LocalizedText | null | undefined;
+}
+
+export interface StyleReversePresetMatch {
+  preset_id?: string;
+  id?: string;
+  name?: LocalizedText | string;
+  name_zh?: string;
+  name_en?: string;
+  category?: string;
+  score?: number;
+  similarity?: number;
+  reason?: LocalizedText | string;
+}
+
+export interface StyleReverseResult {
+  source_path: string;
+  filename: string;
+  analyzer: 'local-mir' | 'multimodal+mir';
+  multimodal_error?: string | null;
+  duration_seconds: number;
+  recommended_mode: 'instrumental' | 'sfx';
+  recommended_preset_id: string;
+  bpm: number;
+  bpm_confidence: number;
+  key_root: string;
+  key_scale: string;
+  key_label: string;
+  suggested_mode: string;
+  key_confidence: number;
+  metrics: StyleReverseMetrics;
+  descriptors: StyleReverseDescriptors;
+  top_presets: StyleReversePresetMatch[];
+  suggested_blocks: string[];
+  prompt_en: string;
+  prompt_zh: string;
+  multimodal_caption?: string | null;
+}
+
+export interface CoverStatus {
+  available: boolean;
+  configured_dir?: string | null;
+  message?: string;
+  binary_path?: string | null;
+  python_path?: string | null;
+  raw?: Record<string, unknown>;
+}
+
+export interface CoverTranscribeResult {
+  session_id: string;
+  abc: string;
+  seconds: number;
+  source?: string;
+  filename?: string;
 }
 
 export interface JobRecord {
   id: string;
-  kind: 'generate' | 'deploy' | 'service';
+  kind: 'generate' | 'retake' | 'deploy' | 'service';
   label: string;
   status: 'queued' | 'running' | 'complete' | 'failed';
   message: string;
@@ -603,11 +693,15 @@ declare global {
   interface Window {
     aceStudio: {
       call: <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>;
-      choose: (kind: 'modelsDir' | 'saveAudio' | 'offlineManifest', opts?: Record<string, unknown>) => Promise<string | null>;
+      choose: (
+        kind: 'modelsDir' | 'saveAudio' | 'offlineManifest' | 'audioFile' | 'sheetsage2Dir',
+        opts?: Record<string, unknown>,
+      ) => Promise<string | null>;
       reveal: (target: string) => Promise<boolean>;
       openExternal: (url: string) => Promise<boolean>;
       preferences: (change?: Partial<Preferences>) => Promise<Preferences>;
       assetUrl: (filePath: string) => string;
+      getDroppedFilePath?: (file: File) => string;
     };
   }
 }

@@ -40,6 +40,113 @@ def _slugify(text: str, max_len: int = 36) -> str:
     return (slug[:max_len].strip("-") or "track")
 
 
+def _fmt_mmss(seconds: float) -> str:
+    total = max(0, int(round(float(seconds))))
+    mins, secs = divmod(total, 60)
+    return f"{mins}:{secs:02d}"
+
+
+def _generate_fixture_retake_wav(
+    parent_path: Path,
+    dest: Path,
+    at_seconds: float,
+    bpm: int = 108,
+    variant: int = 0,
+    seed: int = 0,
+) -> float:
+    """Keep the first `at_seconds` frames of a parent WAV and synthesize a distinct new suffix."""
+    sr = 44100
+    nchannels = 2
+    sampwidth = 2
+    prefix_bytes = b""
+    prefix_frames = 0
+    total_target_frames = int(sr * max(at_seconds + 1.5, 4.0))
+
+    if parent_path.is_file():
+        try:
+            with wave.open(str(parent_path), "rb") as rf:
+                p_ch = rf.getnchannels()
+                p_sw = rf.getsampwidth()
+                p_sr = rf.getframerate()
+                p_frames = rf.getnframes()
+                if p_sw == 2 and p_ch in (1, 2) and p_sr > 0 and p_frames > 0:
+                    sr = p_sr
+                    nchannels = p_ch
+                    sampwidth = p_sw
+                    prefix_frames = min(p_frames, max(1, int(sr * at_seconds)))
+                    prefix_bytes = rf.readframes(prefix_frames)
+                    remaining = max(int(sr * 1.5), p_frames - prefix_frames)
+                    total_target_frames = min(int(sr * 6.0), prefix_frames + remaining)
+        except Exception:
+            prefix_bytes = b""
+            prefix_frames = 0
+
+    suffix_frames = max(int(sr * 1.5), total_target_frames - prefix_frames)
+    progressions = [
+        [
+            (329.63, 415.30, 493.88),  # E major
+            (277.18, 329.63, 415.30),  # C# minor
+            (220.00, 277.18, 329.63),  # A major
+            (246.94, 311.13, 369.99),  # B major
+        ],
+        [
+            (349.23, 440.00, 523.25),  # F major
+            (293.66, 349.23, 440.00),  # D minor
+            (233.08, 293.66, 349.23),  # Bb major
+            (261.63, 329.63, 392.00),  # C major
+        ],
+        [
+            (392.00, 493.88, 587.33),  # G major
+            (329.63, 392.00, 493.88),  # E minor
+            (261.63, 329.63, 392.00),  # C major
+            (293.66, 369.99, 440.00),  # D major
+        ],
+        [
+            (311.13, 392.00, 466.16),  # Eb major
+            (261.63, 311.13, 392.00),  # C minor
+            (207.65, 261.63, 311.13),  # Ab major
+            (233.08, 293.66, 349.23),  # Bb major
+        ],
+    ]
+    chords = progressions[(variant + (seed % len(progressions))) % len(progressions)]
+    semitone_shift = ((seed // 7 + variant * 3) % 5) - 2
+    pitch_scale = 2.0 ** (semitone_shift / 12.0)
+
+    suffix_buf = bytearray()
+    chord_len = max(1, suffix_frames // len(chords))
+    fade_in_frames = max(1, int(sr * 0.03))
+    fade_out_frames = max(1, int(sr * 0.08))
+    pack_fmt = "<h" if nchannels == 1 else "<hh"
+    for i in range(suffix_frames):
+        t = (prefix_frames + i) / sr
+        c_idx = min(len(chords) - 1, i // chord_len)
+        f1, f2, f3 = chords[c_idx]
+        env = min(1.0, i / fade_in_frames) * min(1.0, (suffix_frames - i) / fade_out_frames)
+        pulse = 0.68 + 0.32 * math.sin(2 * math.pi * (bpm / 60.0) * t)
+        sample = (
+            0.27 * math.sin(2 * math.pi * f1 * pitch_scale * t)
+            + 0.23 * math.sin(2 * math.pi * f2 * pitch_scale * t)
+            + 0.19 * math.sin(2 * math.pi * f3 * pitch_scale * t)
+        ) * env * pulse
+        val = max(-32767, min(32767, int(sample * 24000)))
+        if nchannels == 1:
+            suffix_buf.extend(struct.pack(pack_fmt, val))
+        else:
+            suffix_buf.extend(struct.pack(pack_fmt, val, val))
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(dest), "wb") as wf:
+        wf.setnchannels(nchannels)
+        wf.setsampwidth(sampwidth)
+        wf.setframerate(sr)
+        if prefix_bytes:
+            wf.writeframes(prefix_bytes)
+        wf.writeframes(bytes(suffix_buf))
+
+    total_frames = prefix_frames + suffix_frames
+    return total_frames / sr
+
+
 def _generate_fixture_wav(dest: Path, duration: float = 4.0, bpm: int = 100, variant: int = 0) -> float:
     """Create a pleasant synthetic chord progression WAV for zero-GPU CI/E2E tests."""
     sr = 44100
@@ -133,14 +240,32 @@ class StudioWorker:
             threading.Thread(target=self._auto_start_service_on_launch, name="ace-service-autostart", daemon=True).start()
 
     def _rebuild_manager(self) -> None:
-        old_mgr = getattr(self, "manager", None)
-        new_mgr = self._build_manager()
-        if old_mgr is not None:
-            new_mgr._owns_service = old_mgr.owns_service
-            new_mgr._external_service_detected = old_mgr.external_service_detected
-            if self._shutting_down.is_set():
-                new_mgr.request_shutdown()
-        self.manager = new_mgr
+        with self._lock:
+            old_mgr = getattr(self, "manager", None)
+            custom_models = self.settings.get("models_dir") or ""
+            models_path = Path(custom_models).expanduser().resolve() if custom_models else None
+            paths = ProjectPaths.discover(root=self.home_dir, models_dir=models_path)
+            port = int(self.settings.get("port") or 23765)
+            if old_mgr is not None:
+                with old_mgr._service_lock:
+                    if old_mgr._starting or old_mgr._start_proc is not None:
+                        # Update paths/port in place while a startup is active so we never
+                        # drop _owns_service / _start_proc / _start_done ownership.
+                        paths.ensure_dirs()
+                        old_mgr.paths = paths
+                        old_mgr.port = port
+                        if self._shutting_down.is_set():
+                            old_mgr.request_shutdown()
+                        return
+            new_mgr = AceMusicManager(paths=paths, port=port)
+            if old_mgr is not None:
+                with old_mgr._service_lock:
+                    new_mgr._owns_service = old_mgr._owns_service
+                    new_mgr._external_service_detected = old_mgr._external_service_detected
+                    new_mgr._start_proc = old_mgr._start_proc
+                if self._shutting_down.is_set():
+                    new_mgr.request_shutdown()
+            self.manager = new_mgr
 
     def _auto_start_service_on_launch(self) -> None:
         if self._shutting_down.is_set():
@@ -159,8 +284,9 @@ class StudioWorker:
                 return
             if self._shutting_down.is_set():
                 return
-            precision = self.settings.get("precision") or None
-            staged = bool(self.settings.get("staged", False))
+            with self._lock:
+                precision = self.settings.get("precision") or None
+                staged = bool(self.settings.get("staged", False))
             job, _cancel = self._create_job("service", "Auto-starting local ACE Music GPU service")
             try:
                 self._update_job(job["id"], message="Loading LM, DiT, and Audio Decoder onto GPU ...")
@@ -201,6 +327,11 @@ class StudioWorker:
             "online_library_enabled": True,
             "library_origin": "",
             "check_updates": True,
+            "style_reverse_provider": "local-mir",
+            "style_reverse_api_base": "",
+            "style_reverse_api_key": "",
+            "style_reverse_model": "",
+            "sheetsage2_dir": "",
         }
         if self.settings_file.is_file():
             try:
@@ -212,9 +343,15 @@ class StudioWorker:
         return defaults
 
     def _save_settings(self) -> None:
-        tmp = self.settings_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(self.settings_file)
+        with self._lock:
+            tmp = self.settings_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            if os.name != "nt":
+                try:
+                    os.chmod(tmp, 0o600)
+                except OSError:
+                    pass
+            tmp.replace(self.settings_file)
 
     def _load_tracks(self) -> list[dict[str, Any]]:
         if not self.tracks_index_file.is_file():
@@ -249,10 +386,12 @@ class StudioWorker:
         tmp.replace(self.custom_presets_file)
 
     def _build_manager(self) -> AceMusicManager:
-        custom_models = self.settings.get("models_dir") or ""
+        with self._lock:
+            custom_models = self.settings.get("models_dir") or ""
+            port = int(self.settings.get("port") or 23765)
         models_path = Path(custom_models).expanduser().resolve() if custom_models else None
         paths = ProjectPaths.discover(root=self.home_dir, models_dir=models_path)
-        return AceMusicManager(paths=paths, port=int(self.settings.get("port") or 23765))
+        return AceMusicManager(paths=paths, port=port)
 
     def _check_updates(self) -> None:
         try:
@@ -316,6 +455,10 @@ class StudioWorker:
             jobs_copy = [dict(j) for j in self.jobs]
             tracks_copy = [dict(t) for t in self.tracks]
             upd = dict(self.update_info) if self.update_info else None
+            settings_copy = dict(self.settings)
+            api_key_set = bool(str(settings_copy.get("style_reverse_api_key") or "").strip())
+            settings_copy["style_reverse_api_key"] = ""
+            settings_copy["style_reverse_api_key_set"] = api_key_set
 
         sample_dirs = [self.home_dir / "outputs" / "musician_samples"]
         if self.bundled_showcase_dir:
@@ -330,7 +473,7 @@ class StudioWorker:
             "home_dir": str(self.home_dir),
             "busy": busy,
             "setup": doc,
-            "settings": dict(self.settings),
+            "settings": settings_copy,
             "jobs": jobs_copy,
             "tracks": tracks_copy,
             "library": self.library.snapshot(),
@@ -347,15 +490,37 @@ class StudioWorker:
             return self.state()
 
         if method == "setup.set":
-            for key in ("models_dir", "model_source", "pypi_mirror", "precision", "staged", "port", "online_library_enabled", "library_origin", "check_updates"):
-                if key in params:
-                    self.settings[key] = params[key]
-            self._save_settings()
-            self._rebuild_manager()
+            with self._lock:
+                for key in (
+                    "models_dir",
+                    "model_source",
+                    "pypi_mirror",
+                    "precision",
+                    "staged",
+                    "port",
+                    "online_library_enabled",
+                    "library_origin",
+                    "check_updates",
+                    "style_reverse_provider",
+                    "style_reverse_api_base",
+                    "style_reverse_model",
+                    "sheetsage2_dir",
+                ):
+                    if key in params:
+                        self.settings[key] = params[key]
+                if params.get("style_reverse_api_key_clear"):
+                    self.settings["style_reverse_api_key"] = ""
+                elif "style_reverse_api_key" in params:
+                    new_api_key = str(params.get("style_reverse_api_key") or "").strip()
+                    if new_api_key:
+                        self.settings["style_reverse_api_key"] = new_api_key
+                self._save_settings()
+                self._rebuild_manager()
+                online_lib_enabled = bool(self.settings.get("online_library_enabled", True))
             if "library_origin" in params or "online_library_enabled" in params:
                 origin = params.get("library_origin") or os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN") or None
                 self.library.origin = (origin or self.library.origin).rstrip("/")
-                self.library.enabled = bool(self.settings.get("online_library_enabled", True))
+                self.library.enabled = online_lib_enabled
             return self.state()
 
         if method == "setup.auto":
@@ -368,9 +533,10 @@ class StudioWorker:
             for cand in candidates:
                 st = self.manager.detect_models_status(cand)
                 if st["ready"]:
-                    self.settings["models_dir"] = str(cand)
-                    self._save_settings()
-                    self._rebuild_manager()
+                    with self._lock:
+                        self.settings["models_dir"] = str(cand)
+                        self._save_settings()
+                        self._rebuild_manager()
                     break
             return self.state()
 
@@ -426,15 +592,17 @@ class StudioWorker:
                                 dest_bin.write_bytes(ext.read())
                                 dest_bin.chmod(0o755)
 
-            self.settings["models_dir"] = str(models_dir)
-            self._save_settings()
-            self._rebuild_manager()
+            with self._lock:
+                self.settings["models_dir"] = str(models_dir)
+                self._save_settings()
+                self._rebuild_manager()
             return self.state()
 
         if method == "setup.deploy":
-            source = str(params.get("source") or self.settings.get("model_source") or "huggingface")
-            pypi_mirror = str(params.get("pypi_mirror") or self.settings.get("pypi_mirror") or "tsinghua")
-            precision = params.get("precision") or self.settings.get("precision") or None
+            with self._lock:
+                source = str(params.get("source") or self.settings.get("model_source") or "huggingface")
+                pypi_mirror = str(params.get("pypi_mirror") or self.settings.get("pypi_mirror") or "tsinghua")
+                precision = params.get("precision") or self.settings.get("precision") or None
             job, _cancel = self._create_job("deploy", f"Deploy ACE-Music-V1-Flash ({source})")
 
             def _run_deploy() -> None:
@@ -474,8 +642,9 @@ class StudioWorker:
         if method == "setup.serviceStart":
             if self.fixture_mode:
                 return self.state()
-            precision = params.get("precision") or self.settings.get("precision") or None
-            staged = bool(params.get("staged", self.settings.get("staged", False)))
+            with self._lock:
+                precision = params.get("precision") or self.settings.get("precision") or None
+                staged = bool(params.get("staged", self.settings.get("staged", False)))
             job, _cancel = self._create_job("service", "Starting local ACE Music GPU service")
 
             def _run_start() -> None:
@@ -656,7 +825,7 @@ class StudioWorker:
                     "plan_caption_prompt": take_plan_lock,
                 }
 
-            def _render_single_take(cfg: dict[str, Any]) -> dict[str, Any]:
+            def _render_single_take(cfg: dict[str, Any]) -> dict[str, Any] | None:
                 t0 = time.monotonic()
                 track_id = uuid.uuid4().hex[:12]
                 suffix = f"_take{chr(65 + cfg['idx'])}" if take_count > 1 else ""
@@ -679,6 +848,8 @@ class StudioWorker:
                         progress={"rendered_seconds": 0.0, "target_seconds": float(fixture_target), "stage": "audio"},
                     )
                     time.sleep(0.25)
+                    if cancel.is_set():
+                        return None
                     actual_dur = _generate_fixture_wav(
                         out_path, duration=min(float(fixture_target), 4.0), bpm=bpm or 108, variant=cfg["idx"]
                     )
@@ -695,6 +866,7 @@ class StudioWorker:
                     elapsed = time.monotonic() - t0
                     return {
                         "id": track_id,
+                        "session_id": f"fixture-gen-{uuid.uuid4().hex[:8]}",
                         "batch_id": batch_id,
                         "take_index": cfg["idx"],
                         "take_count": take_count,
@@ -752,6 +924,8 @@ class StudioWorker:
                             message=f"{prefix}Rendering audio {ev['rendered_seconds']:.1f}s / {ev['target_seconds']:.0f}s ...",
                         )
 
+                with self._lock:
+                    staged_flag = bool(self.settings.get("staged", False))
                 res = self.manager.generate(
                     caption=prompt,
                     output_path=out_path,
@@ -772,7 +946,7 @@ class StudioWorker:
                     score=score,
                     score_semitones=score_semitones,
                     score_octaves=score_octaves,
-                    concurrency=(min(2, take_count) if (take_count > 1 and not self.settings.get("staged", False)) else 1),
+                    concurrency=(min(2, take_count) if (take_count > 1 and not staged_flag) else 1),
                     audio_format=fmt,
                     auto_start=True,
                     save_metadata=True,
@@ -832,9 +1006,9 @@ class StudioWorker:
                 }
 
             def _run_generate() -> None:
+                results: list[dict[str, Any]] = []
                 try:
                     configs = [_resolve_take_config(i) for i in range(take_count)]
-                    results: list[dict[str, Any]] = []
                     # Render takes sequentially (acemusic vLLM runs 1 song at a time on GPU).
                     # Persist each finished take immediately so Take A is playable while Take B renders
                     # and can never be lost if a later take is cancelled or fails.
@@ -848,6 +1022,8 @@ class StudioWorker:
                                 progress={"rendered_seconds": 0.0, "target_seconds": float(duration or 60), "stage": "audio"},
                             )
                         rec = _render_single_take(c)
+                        if rec is None or cancel.is_set():
+                            break
                         results.append(rec)
                         with self._lock:
                             # Keep Take A at index 0, Take B at index 1, etc. within the newest batch
@@ -855,24 +1031,448 @@ class StudioWorker:
                             self.tracks.insert(insert_pos, rec)
                             self._save_tracks()
 
-                    self._update_job(
-                        job["id"],
-                        status="complete",
-                        message=f"Saved {len(results)} take(s): {results[0]['filename']}" if results else "Cancelled",
-                        result=results[0] if results else None,
-                        results=results,
-                        finished_at=time.time(),
-                    )
+                    if cancel.is_set():
+                        self._update_job(
+                            job["id"],
+                            status="cancelled",
+                            error=None,
+                            message="Cancelled",
+                            result=results[0] if results else None,
+                            results=results,
+                            finished_at=time.time(),
+                        )
+                    else:
+                        self._update_job(
+                            job["id"],
+                            status="complete",
+                            message=f"Saved {len(results)} take(s): {results[0]['filename']}" if results else "Completed",
+                            result=results[0] if results else None,
+                            results=results,
+                            finished_at=time.time(),
+                        )
                 except Exception as exc:
-                    self._update_job(
-                        job["id"],
-                        status="failed",
-                        error=str(exc),
-                        finished_at=time.time(),
-                    )
+                    if cancel.is_set():
+                        self._update_job(
+                            job["id"],
+                            status="cancelled",
+                            error=None,
+                            message="Cancelled",
+                            result=results[0] if results else None,
+                            results=results,
+                            finished_at=time.time(),
+                        )
+                    else:
+                        self._update_job(
+                            job["id"],
+                            status="failed",
+                            error=str(exc),
+                            finished_at=time.time(),
+                        )
 
             threading.Thread(target=_run_generate, daemon=True).start()
             return self.state()
+
+        if method == "style.reverse":
+            raw_path = str(params.get("audio_path") or "").strip()
+            audio_path = Path(raw_path).expanduser().resolve() if raw_path else None
+            if audio_path is None or not audio_path.is_file():
+                raise ValueError("Reference audio file not found")
+
+            from .style_reverse import analyze_reference_audio
+
+            use_multimodal = params.get("use_multimodal")
+            with self._lock:
+                provider = str(self.settings.get("style_reverse_provider") or "local-mir").strip()
+                api_base = str(self.settings.get("style_reverse_api_base") or "").strip()
+                api_key = str(self.settings.get("style_reverse_api_key") or "").strip()
+                model = str(self.settings.get("style_reverse_model") or "").strip()
+
+            multimodal_config: dict[str, Any] | None = None
+            should_use_multimodal = (
+                (use_multimodal is True)
+                or (
+                    use_multimodal is None
+                    and provider == "openai-compatible"
+                    and bool(api_base)
+                    and bool(model)
+                )
+            )
+            if should_use_multimodal:
+                multimodal_config = {
+                    "enabled": True,
+                    "provider": "openai-compatible",
+                    "api_base": api_base,
+                    "api_key": api_key,
+                    "model": model,
+                }
+
+            return analyze_reference_audio(audio_path, multimodal_config=multimodal_config)
+
+        if method == "cover.status":
+            folder_supplied = "folder" in params and params.get("folder") is not None
+            folder = str(params.get("folder") or "").strip() if folder_supplied else ""
+            with self._lock:
+                configured = str(self.settings.get("sheetsage2_dir") or "").strip()
+
+            if folder_supplied and folder == "":
+                with self._lock:
+                    self.settings["sheetsage2_dir"] = ""
+                    self._save_settings()
+                configured = ""
+
+            if self.fixture_mode:
+                if folder:
+                    with self._lock:
+                        self.settings["sheetsage2_dir"] = folder
+                        self._save_settings()
+                    configured = folder
+                return {
+                    "available": True,
+                    "configured_dir": configured or "fixture://sheetsage2",
+                    "message": "SheetSage2 fixture mode ready",
+                }
+
+            res = self.manager.sheetsage2_status(folder or configured or None)
+            if folder and res.get("available"):
+                with self._lock:
+                    self.settings["sheetsage2_dir"] = folder
+                    self._save_settings()
+            return res
+
+        if method == "cover.transcribe":
+            raw_path = str(params.get("audio_path") or "").strip()
+            audio_path = Path(raw_path).expanduser().resolve() if raw_path else None
+            if audio_path is None or not audio_path.is_file():
+                raise ValueError("Reference audio file not found")
+            if self.fixture_mode:
+                return {
+                    "session_id": f"fixture-cover-{uuid.uuid4().hex[:8]}",
+                    "abc": "X:1\nT:Transcribed Reference\nM:4/4\nL:1/8\nQ:1/4=120\nK:C\nC2 E2 G2 c2 | B2 G2 E2 C2 | D2 F2 A2 d2 | G4 C4 |]\n",
+                    "seconds": 0.4,
+                    "source": "sheetsage2-fixture",
+                    "filename": audio_path.name,
+                }
+            return self.manager.transcribe_audio_to_abc(audio_path)
+
+        if method == "track.retake":
+            track_id = str(params.get("track_id") or "").strip()
+            if not track_id:
+                raise AceMusicError("track_id is required for track.retake")
+            at_seconds_raw = params.get("at_seconds")
+            if at_seconds_raw in (None, ""):
+                raise ValueError("at_seconds is required for track.retake")
+            at_seconds = float(at_seconds_raw)
+            if not math.isfinite(at_seconds):
+                raise ValueError(f"Retake position must be a finite number, got {at_seconds_raw!r}")
+
+            with self._lock:
+                parent = next((dict(t) for t in self.tracks if t.get("id") == track_id), None)
+            if parent is None:
+                raise AceMusicError(f"Track not found: {track_id}")
+            parent_session_id = str(parent.get("session_id") or "").strip()
+            if not self.fixture_mode and not parent_session_id:
+                raise AceMusicError(
+                    "Parent track does not have a session_id; retake is only supported for tracks generated by the local engine."
+                )
+
+            parent_duration = 0.0
+            dur_sec_raw = parent.get("duration_seconds")
+            if dur_sec_raw not in (None, ""):
+                try:
+                    cand = float(dur_sec_raw)
+                    if math.isfinite(cand) and cand > 0:
+                        parent_duration = cand
+                except (TypeError, ValueError):
+                    pass
+            if parent_duration <= 0:
+                dur_fallback = parent.get("duration")
+                if dur_fallback not in (None, ""):
+                    try:
+                        cand = float(dur_fallback)
+                        if math.isfinite(cand) and cand > 0:
+                            parent_duration = cand
+                    except (TypeError, ValueError):
+                        pass
+
+            if 0 < parent_duration <= 2.0:
+                raise ValueError("Track is too short to retake (must be > 2.0s)")
+            if at_seconds < 1.0:
+                raise ValueError("Retake position must be at least 1.0 second")
+            if parent_duration > 2.0 and at_seconds >= parent_duration - 1.0:
+                raise ValueError(
+                    f"Retake position ({at_seconds:.1f}s) must be less than track duration minus 1s ({parent_duration - 1.0:.1f}s)"
+                )
+
+            base_seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
+            take_count_raw = params.get("take_count")
+            take_count = int(take_count_raw) if take_count_raw not in (None, "") else 1
+            take_count = max(1, min(2, take_count))
+            fmt = str(params.get("format") or ("wav" if self.fixture_mode else "mp3")).lower()
+            if self.fixture_mode:
+                fmt = "wav"
+            if fmt not in ("mp3", "flac", "wav"):
+                fmt = "wav" if self.fixture_mode else "mp3"
+
+            raw_parent_title = str(parent.get("base_title") or parent.get("title") or "Track").strip()
+            parent_title = (
+                re.sub(r"(?:\s*(?:·\s*Take\s+[A-Z0-9]+|\(Retake\s+@[^)]+\)))+$", "", raw_parent_title).strip()
+                or "Track"
+            )
+            mmss = _fmt_mmss(at_seconds)
+            base_retake_title = f"{parent_title} (Retake @{mmss})"
+            batch_id = uuid.uuid4().hex[:12]
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            labels = ["Take A", "Take B"]
+            job_label = f"{base_retake_title} (×{take_count})" if take_count > 1 else base_retake_title
+            job, cancel = self._create_job(
+                "retake",
+                job_label,
+                {
+                    "batch_id": batch_id,
+                    "parent_track_id": parent["id"],
+                    "retake_at_seconds": round(float(at_seconds), 2),
+                    "take_count": take_count,
+                },
+            )
+
+            def _res_get(obj: Any, key: str, default: Any = None) -> Any:
+                if isinstance(obj, dict):
+                    return obj.get(key, default)
+                return getattr(obj, key, default)
+
+            def _render_retake_take(idx: int) -> dict[str, Any] | None:
+                t0 = time.monotonic()
+                new_track_id = uuid.uuid4().hex[:12]
+                take_label = labels[idx] if idx < len(labels) else f"Take {idx + 1}"
+                if base_seed is not None and base_seed >= 0:
+                    take_seed = base_seed if idx == 0 else (base_seed + 101 * idx)
+                else:
+                    take_seed = secrets.randbits(31)
+
+                suffix = f"_take{chr(65 + idx)}" if take_count > 1 else ""
+                filename = f"{ts}_{_slugify(parent_title)}_retake{suffix}_{new_track_id[:6]}.{fmt}"
+                out_path = self.manager.paths.tracks_dir / filename
+                take_title = base_retake_title if take_count == 1 else f"{base_retake_title} · {take_label}"
+                target_dur = parent_duration or float(parent.get("duration") or 60.0)
+
+                if self.fixture_mode:
+                    self._update_job(
+                        job["id"],
+                        message=f"Retaking {take_label} ({idx + 1}/{take_count}) from {mmss} ...",
+                        progress={"rendered_seconds": at_seconds, "target_seconds": target_dur, "stage": "audio"},
+                    )
+                    time.sleep(0.2)
+                    if cancel.is_set():
+                        return None
+                    parent_audio = Path(str(parent.get("audio_path") or ""))
+                    actual_dur = _generate_fixture_retake_wav(
+                        parent_audio,
+                        out_path,
+                        at_seconds=at_seconds,
+                        bpm=int(parent.get("bpm") or 108),
+                        variant=idx,
+                        seed=take_seed,
+                    )
+                    elapsed = time.monotonic() - t0
+                    return {
+                        "id": new_track_id,
+                        "batch_id": batch_id,
+                        "take_index": idx,
+                        "take_count": take_count,
+                        "take_label": take_label,
+                        "take_variant": "retake",
+                        "take_strategy": "retake",
+                        "creation_mode": parent.get("creation_mode") or "instrumental",
+                        "user_direction": parent.get("user_direction") or "",
+                        "parent_track_id": parent["id"],
+                        "retake_at_seconds": round(float(at_seconds), 2),
+                        "session_id": f"fixture-retake-{uuid.uuid4().hex[:8]}",
+                        "title": take_title,
+                        "base_title": base_retake_title,
+                        "prompt": parent.get("prompt") or "",
+                        "lyrics": parent.get("lyrics") or "",
+                        "instrumental": bool(parent.get("instrumental", True)),
+                        "genre_key": parent.get("genre_key") or "custom",
+                        "template_id": parent.get("template_id"),
+                        "audio_path": str(out_path),
+                        "filename": out_path.name,
+                        "format": "wav",
+                        "duration": parent.get("duration") or round(actual_dur, 2),
+                        "duration_seconds": round(actual_dur, 2),
+                        "elapsed_seconds": round(elapsed, 2),
+                        "bpm": parent.get("bpm") or 108,
+                        "keyscale": parent.get("keyscale") or "C major",
+                        "timesignature": parent.get("timesignature") or 4,
+                        "seed": take_seed,
+                        "plan": parent.get("plan") or {},
+                        "score_abc": parent.get("score_abc"),
+                        "score_path": None,
+                        "favorite": False,
+                        "created_at": datetime.now().isoformat(timespec="seconds"),
+                    }
+
+                def _on_retake_progress(ev: Any) -> None:
+                    prefix = f"[{take_label} {idx + 1}/{take_count}] " if take_count > 1 else ""
+                    if isinstance(ev, dict):
+                        stage = ev.get("stage")
+                        if stage == "plan" and isinstance(ev.get("plan"), dict):
+                            self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Retake plan ready, rendering audio ...")
+                        elif stage == "audio":
+                            rendered = float(ev.get("rendered_seconds") or 0.0)
+                            tgt = float(ev.get("target_seconds") or target_dur)
+                            self._update_job(
+                                job["id"],
+                                progress={"rendered_seconds": rendered, "target_seconds": tgt, "stage": "audio"},
+                                message=f"{prefix}Retaking audio {rendered:.1f}s / {tgt:.0f}s ...",
+                            )
+                        elif ev.get("message"):
+                            self._update_job(job["id"], message=f"{prefix}{ev['message']}")
+                    elif ev is not None:
+                        self._update_job(job["id"], message=f"{prefix}{ev}")
+
+                def _on_retake_event(ev: dict[str, Any]) -> None:
+                    stage = ev.get("stage")
+                    prefix = f"[{take_label} {idx + 1}/{take_count}] " if take_count > 1 else ""
+                    if stage == "queued":
+                        self._update_job(job["id"], message=f"{prefix}Waiting for GPU queue ...")
+                    elif stage == "plan" and isinstance(ev.get("plan"), dict):
+                        self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Retake plan ready, rendering audio ...")
+                    elif stage == "audio":
+                        rendered = float(ev.get("rendered_seconds") or 0.0)
+                        tgt = float(ev.get("target_seconds") or target_dur)
+                        self._update_job(
+                            job["id"],
+                            progress={"rendered_seconds": rendered, "target_seconds": tgt, "stage": "audio"},
+                            message=f"{prefix}Retaking audio {rendered:.1f}s / {tgt:.0f}s ...",
+                        )
+
+                extra_meta = {
+                    "parent_track_id": parent["id"],
+                    "retake_at_seconds": round(float(at_seconds), 2),
+                    "title": take_title,
+                    "take_label": take_label,
+                }
+                res = self.manager.retake_session(
+                    parent_session_id,
+                    cut_seconds=at_seconds,
+                    output_path=out_path,
+                    seed=take_seed,
+                    audio_format=fmt,
+                    target_duration=target_dur,
+                    progress_callback=_on_retake_progress,
+                    event_cb=_on_retake_event,
+                    cancel_event=cancel,
+                    extra_meta=extra_meta,
+                )
+                elapsed = time.monotonic() - t0
+                res_output_path = Path(str(_res_get(res, "output_path", out_path)))
+                res_plan = _res_get(res, "plan") or parent.get("plan") or {}
+                res_dur = _res_get(res, "duration_seconds")
+                res_elapsed = _res_get(res, "elapsed_seconds")
+                res_score_path = _res_get(res, "score_path")
+                return {
+                    "id": new_track_id,
+                    "batch_id": batch_id,
+                    "take_index": idx,
+                    "take_count": take_count,
+                    "take_label": take_label,
+                    "take_variant": "retake",
+                    "take_strategy": "retake",
+                    "creation_mode": parent.get("creation_mode") or "instrumental",
+                    "user_direction": parent.get("user_direction") or "",
+                    "parent_track_id": parent["id"],
+                    "retake_at_seconds": round(float(at_seconds), 2),
+                    "session_id": _res_get(res, "session_id") or parent.get("session_id"),
+                    "title": take_title,
+                    "base_title": base_retake_title,
+                    "prompt": parent.get("prompt") or "",
+                    "lyrics": parent.get("lyrics") or "",
+                    "instrumental": bool(parent.get("instrumental", True)),
+                    "genre_key": parent.get("genre_key") or "custom",
+                    "template_id": parent.get("template_id"),
+                    "audio_path": str(res_output_path),
+                    "filename": res_output_path.name,
+                    "format": str(_res_get(res, "audio_format") or fmt),
+                    "duration": parent.get("duration") or (round(float(res_dur), 2) if res_dur else res_plan.get("duration")),
+                    "duration_seconds": round(float(res_dur), 2) if res_dur is not None else parent.get("duration_seconds"),
+                    "elapsed_seconds": round(float(res_elapsed if res_elapsed is not None else elapsed), 2),
+                    "bpm": res_plan.get("bpm") or parent.get("bpm"),
+                    "keyscale": res_plan.get("keyscale") or parent.get("keyscale"),
+                    "timesignature": res_plan.get("timesignature") or parent.get("timesignature") or 4,
+                    "seed": _res_get(res, "seed") if _res_get(res, "seed") is not None else take_seed,
+                    "plan": res_plan,
+                    "score_abc": _res_get(res, "score_abc") if _res_get(res, "score_abc") is not None else parent.get("score_abc"),
+                    "score_path": str(res_score_path) if res_score_path else None,
+                    "favorite": False,
+                    "created_at": datetime.now().isoformat(timespec="seconds"),
+                }
+
+            def _run_retake() -> None:
+                results: list[dict[str, Any]] = []
+                try:
+                    for idx in range(take_count):
+                        if cancel.is_set():
+                            break
+                        if take_count > 1:
+                            take_label = labels[idx] if idx < len(labels) else f"Take {idx + 1}"
+                            self._update_job(
+                                job["id"],
+                                message=f"[{take_label} {idx + 1}/{take_count}] Starting retake from {mmss} ...",
+                                progress={
+                                    "rendered_seconds": at_seconds,
+                                    "target_seconds": parent_duration or float(parent.get("duration") or 60.0),
+                                    "stage": "audio",
+                                },
+                            )
+                        rec = _render_retake_take(idx)
+                        if rec is None or cancel.is_set():
+                            break
+                        results.append(rec)
+                        with self._lock:
+                            insert_pos = min(len(results) - 1, len(self.tracks))
+                            self.tracks.insert(insert_pos, rec)
+                            self._save_tracks()
+
+                    if cancel.is_set():
+                        self._update_job(
+                            job["id"],
+                            status="cancelled",
+                            error=None,
+                            message="Cancelled",
+                            result=results[0] if results else None,
+                            results=results,
+                            finished_at=time.time(),
+                        )
+                    else:
+                        self._update_job(
+                            job["id"],
+                            status="complete",
+                            message=f"Saved {len(results)} retake(s): {results[0]['filename']}" if results else "Completed",
+                            result=results[0] if results else None,
+                            results=results,
+                            finished_at=time.time(),
+                        )
+                except Exception as exc:
+                    if cancel.is_set():
+                        self._update_job(
+                            job["id"],
+                            status="cancelled",
+                            error=None,
+                            message="Cancelled",
+                            result=results[0] if results else None,
+                            results=results,
+                            finished_at=time.time(),
+                        )
+                    else:
+                        self._update_job(
+                            job["id"],
+                            status="failed",
+                            error=str(exc),
+                            finished_at=time.time(),
+                        )
+
+            threading.Thread(target=_run_retake, daemon=True).start()
+            return {"job_id": job["id"]}
 
         if method == "track.favorite":
             tid = str(params.get("id") or "")
@@ -935,6 +1535,14 @@ class StudioWorker:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Ensure UTF-8 stdio on Windows pipes/shells (prevents cp1252 issues with non-ASCII paths/text)
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     parser = argparse.ArgumentParser(description="ACE Music Studio Desktop JSON-RPC Worker")
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--showcase", type=Path, default=None)
@@ -950,6 +1558,19 @@ def main(argv: list[str] | None = None) -> int:
     rpc_fd = os.dup(1)
     os.dup2(2, 1)
     rpc_out = os.fdopen(rpc_fd, "w", encoding="utf-8", buffering=1)
+    rpc_out_lock = threading.Lock()
+    rpc_closed = False
+
+    def emit(payload: dict[str, Any]) -> None:
+        encoded = json.dumps(payload, ensure_ascii=False) + "\n"
+        with rpc_out_lock:
+            if rpc_closed:
+                return
+            try:
+                rpc_out.write(encoded)
+                rpc_out.flush()
+            except (ValueError, OSError):
+                pass
 
     fixture_mode = os.environ.get("ACE_MUSIC_TEST_MODE", "").lower() == "fixture"
     worker = StudioWorker(
@@ -978,6 +1599,8 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
 
+    async_rpc_methods = frozenset({"style.reverse", "cover.status", "cover.transcribe"})
+
     try:
         for raw_line in sys.stdin:
             line = raw_line.strip()
@@ -991,24 +1614,40 @@ def main(argv: list[str] | None = None) -> int:
                 params = msg.get("params") or {}
                 if method == "shutdown":
                     worker.shutdown()
-                    rpc_out.write(json.dumps({"id": req_id, "result": {"ok": True}}) + "\n")
-                    rpc_out.flush()
+                    emit({"id": req_id, "result": {"ok": True}})
                     break
+                if method in async_rpc_methods:
+                    def _dispatch_async(
+                        _rid: Any = req_id,
+                        _method: Any = method,
+                        _params: dict[str, Any] = params,
+                    ) -> None:
+                        try:
+                            res = worker.handle(_method, _params)
+                            emit({"id": _rid, "result": res})
+                        except Exception as exc:
+                            emit({"id": _rid, "error": str(exc)})
+
+                    threading.Thread(
+                        target=_dispatch_async,
+                        name=f"rpc-{method}",
+                        daemon=True,
+                    ).start()
+                    continue
                 result = worker.handle(method, params)
-                rpc_out.write(json.dumps({"id": req_id, "result": result}, ensure_ascii=False) + "\n")
-                rpc_out.flush()
+                emit({"id": req_id, "result": result})
             except Exception as exc:
-                err_payload = {"id": req_id, "error": str(exc)}
-                rpc_out.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
-                rpc_out.flush()
+                emit({"id": req_id, "error": str(exc)})
     finally:
         try:
             worker.shutdown()
         finally:
-            try:
-                rpc_out.close()
-            except Exception:
-                pass
+            with rpc_out_lock:
+                rpc_closed = True
+                try:
+                    rpc_out.close()
+                except Exception:
+                    pass
     return 0
 
 

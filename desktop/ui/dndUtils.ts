@@ -100,6 +100,36 @@ export async function readDroppedTextFile(
   return null;
 }
 
+export const AUDIO_FILE_EXTENSIONS = ['.mp3', '.wav', '.flac', '.ogg', '.m4a', '.aac'];
+
+export function hasDraggedAudioFiles(e: React.DragEvent): boolean {
+  const dt = e.dataTransfer;
+  if (!dt) return false;
+  return Array.from(dt.types || []).includes('Files');
+}
+
+export function getDroppedAudioFilePath(e: React.DragEvent): string | null {
+  const files = e.dataTransfer?.files;
+  if (!files || files.length === 0) return null;
+
+  for (let i = 0; i < files.length; i += 1) {
+    const file = files[i];
+    if (!file || typeof file.name !== 'string') continue;
+    const lowerName = file.name.toLowerCase();
+    const isSupported = AUDIO_FILE_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+    if (!isSupported) continue;
+    const resolved =
+      window.aceStudio?.getDroppedFilePath?.(file) ||
+      (file as File & { path?: string }).path ||
+      null;
+    if (typeof resolved === 'string' && resolved.trim().length > 0) {
+      return resolved;
+    }
+  }
+
+  return null;
+}
+
 export function reorderList<T>(items: T[], fromIdx: number, toIdx: number): T[] {
   if (
     fromIdx < 0 ||

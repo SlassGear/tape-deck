@@ -6,6 +6,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Scissors,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -22,6 +23,7 @@ export interface TakeCompareCardProps {
   isPlaying: boolean;
   isActive: boolean;
   locale: Locale;
+  t?: (key: string, vars?: Record<string, string | number>) => string;
   badgeLabel?: string;
   onPlay: () => void;
   onToggleFavorite: () => void;
@@ -29,24 +31,31 @@ export interface TakeCompareCardProps {
   onExport: () => void;
   onDelete: () => void;
   onOpenInPro?: () => void;
+  onRetake?: (track: TrackRecord) => void;
   labels: {
     play: string;
     pause: string;
     export: string;
     delete: string;
     openInPro?: string;
+    retake?: string;
     renamePlaceholder?: string;
     sfxReady?: string;
     score?: string;
   };
 }
 
-function formatTrackDuration(sec?: number | null): string {
-  if (sec == null || !Number.isFinite(sec) || sec <= 0) return '0:00';
+function formatMmSs(sec?: number | null): string {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return '0:00';
   const total = Math.round(sec);
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function formatTrackDuration(sec?: number | null): string {
+  if (sec == null || !Number.isFinite(sec) || sec <= 0) return '0:00';
+  return formatMmSs(sec);
 }
 
 export function TakeCompareCard({
@@ -54,6 +63,7 @@ export function TakeCompareCard({
   isPlaying,
   isActive,
   locale,
+  t,
   badgeLabel,
   onPlay,
   onToggleFavorite,
@@ -61,6 +71,7 @@ export function TakeCompareCard({
   onExport,
   onDelete,
   onOpenInPro,
+  onRetake,
   labels,
 }: TakeCompareCardProps): React.ReactElement {
   const [editing, setEditing] = useState(false);
@@ -90,8 +101,30 @@ export function TakeCompareCard({
   const isSfxTrack =
     track.creation_mode === 'sfx' ||
     track.genre_key === 'sfx' ||
-    track.genre_key.startsWith('sfx-');
+    (track.genre_key || '').startsWith('sfx-');
   const subtitle = (track.user_direction || track.prompt || '').trim();
+  const hasRetakeTimestamp =
+    typeof track.retake_at_seconds === 'number' && Number.isFinite(track.retake_at_seconds);
+  const retakeTimeLabel = hasRetakeTimestamp ? formatMmSs(track.retake_at_seconds) : '';
+  const retakeBadgeLabel = hasRetakeTimestamp
+    ? t
+      ? t('retake.badge', { time: retakeTimeLabel })
+      : `Retake @${retakeTimeLabel}`
+    : null;
+  const retakeButtonLabel =
+    labels.retake || (t ? t('retake.button') : locale === 'zh-CN' ? '局部重做' : 'Retake');
+  const confirmRenameLabel = t
+    ? t('track.confirmRename')
+    : locale === 'zh-CN'
+      ? '确认重命名'
+      : 'Confirm rename';
+  const cancelRenameLabel = t
+    ? t('track.cancelRename')
+    : locale === 'zh-CN'
+      ? '取消重命名'
+      : 'Cancel rename';
+  const renameLabel = t ? t('track.rename') : locale === 'zh-CN' ? '重命名' : 'Rename';
+  const favoriteLabel = t ? t('track.favorite') : locale === 'zh-CN' ? '收藏' : 'Favorite';
 
   return (
     <div
@@ -125,6 +158,16 @@ export function TakeCompareCard({
             {displayBadge && (
               <Badge variant={isActive ? 'default' : 'secondary'} className="font-mono text-[10px]">
                 {displayBadge}
+              </Badge>
+            )}
+            {retakeBadgeLabel && (
+              <Badge
+                variant="secondary"
+                data-testid={`badge-retake-${track.id}`}
+                className="border-primary/25 bg-primary/10 text-primary font-mono text-[10px] tabular-nums"
+              >
+                <Scissors className="h-2.5 w-2.5" />
+                <span>{retakeBadgeLabel}</span>
               </Badge>
             )}
             {isSfxTrack && labels.sfxReady && (
@@ -163,10 +206,10 @@ export function TakeCompareCard({
                   }}
                   className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={commitRename} aria-label="Confirm">
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={commitRename} aria-label={confirmRenameLabel}>
                   <Check className="h-3.5 w-3.5" />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={cancelRename} aria-label="Cancel">
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={cancelRename} aria-label={cancelRenameLabel}>
                   <X className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -182,7 +225,7 @@ export function TakeCompareCard({
                 <button
                   type="button"
                   onClick={() => setEditing(true)}
-                  aria-label="Rename"
+                  aria-label={renameLabel}
                   className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
                 >
                   <Pencil className="h-3 w-3" />
@@ -205,7 +248,7 @@ export function TakeCompareCard({
           type="button"
           onClick={onToggleFavorite}
           aria-pressed={Boolean(track.favorite)}
-          aria-label="Favorite"
+          aria-label={favoriteLabel}
           className={cn(
             'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer',
             track.favorite
@@ -225,11 +268,22 @@ export function TakeCompareCard({
 
       {/* Action Footer */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button variant={isPlaying ? 'default' : 'secondary'} size="xs" onClick={onPlay}>
             {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
             <span>{isPlaying ? labels.pause : labels.play}</span>
           </Button>
+          {onRetake && track.session_id && (
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid={`btn-retake-track-${track.id}`}
+              onClick={() => onRetake(track)}
+            >
+              <Scissors className="h-3 w-3" />
+              <span>{retakeButtonLabel}</span>
+            </Button>
+          )}
           {onOpenInPro && labels.openInPro && (
             <Button variant="outline" size="xs" onClick={onOpenInPro}>
               <SlidersHorizontal className="h-3 w-3" />

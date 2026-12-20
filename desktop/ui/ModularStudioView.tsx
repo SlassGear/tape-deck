@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  AudioLines,
   BookmarkPlus,
   CheckCircle2,
   Copy,
@@ -24,6 +25,7 @@ import {
   Plus,
   Power,
   RotateCcw,
+  Scissors,
   Search,
   Settings,
   SlidersHorizontal,
@@ -35,8 +37,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { Badge, Button, CollapsibleSection, cn } from './components/ui';
-import { TransportLcd } from './components/daw';
-import { readDroppedTextFile, reorderList } from './dndUtils';
+import { StyleReverseCard, TransportLcd } from './components/daw';
+import {
+  getDroppedAudioFilePath,
+  hasDraggedAudioFiles,
+  readDroppedTextFile,
+  reorderList,
+} from './dndUtils';
 import { DawIcon } from './icons';
 import { ModuleDock, type NewBlockTemplate } from './ModuleDock';
 import {
@@ -59,8 +66,17 @@ import type {
   MusicBlock,
   MusicianCompiledResult,
   PlayableItem,
+  StyleReverseResult,
   TrackRecord,
 } from './types';
+
+function formatMmSs(sec?: number | null): string {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.round(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
 interface ModularStudioViewProps {
   state: AppState;
@@ -87,6 +103,15 @@ interface ModularStudioViewProps {
   onExportTrack: (track: TrackRecord) => void;
   onRemixTrack: (track: TrackRecord, lockSeed?: boolean) => void;
   onNotice: (msg: string) => void;
+  reverseResult?: StyleReverseResult | null;
+  reversingAudio?: boolean;
+  transcribingCover?: boolean;
+  pendingCoverAbc?: { abc: string; filename: string; nonce: number } | null;
+  onConsumePendingCoverAbc?: () => void;
+  onAnalyzeReferenceAudio?: (audioPath: string, useMultimodal?: boolean) => Promise<void> | void;
+  onDismissReverse?: () => void;
+  onTranscribeCover?: (audioPath: string) => Promise<void> | void;
+  onRetakeTrack?: (track: TrackRecord) => void;
 }
 
 interface DraggingBlockRef {
@@ -98,21 +123,46 @@ interface DraggingBlockRef {
 const KEY_OPTIONS = [
   '',
   'C major',
-  'G major',
+  'C# major',
   'D major',
-  'A major',
+  'E♭ major',
   'E major',
   'F major',
+  'F# major',
+  'G major',
+  'A♭ major',
+  'A major',
   'B♭ major',
-  'E♭ major',
-  'A minor',
-  'E minor',
-  'D minor',
+  'B major',
   'C minor',
-  'G minor',
+  'C# minor',
+  'D minor',
+  'E♭ minor',
+  'E minor',
+  'F minor',
   'F# minor',
+  'G minor',
+  'A♭ minor',
+  'A minor',
+  'B♭ minor',
   'B minor',
 ];
+
+function normalizeKeyLabel(raw: string): string {
+  const normalized = raw
+    .trim()
+    .replace(/♯/g, '#')
+    .replace(/\bBb\b/i, 'B♭')
+    .replace(/\bEb\b/i, 'E♭')
+    .replace(/\bAb\b/i, 'A♭')
+    .replace(/\bDb\b/i, 'C#')
+    .replace(/\bGb\b/i, 'F#')
+    .replace(/\bD#\b/i, 'E♭')
+    .replace(/\bG#\b/i, 'A♭')
+    .replace(/\bA#\b/i, 'B♭')
+    .toLowerCase();
+  return KEY_OPTIONS.find(k => k.toLowerCase() === normalized) || '';
+}
 
 const TIMELINE_COLORS = ['#38bdf8', '#22c55e', '#a855f7', '#f59e0b', '#f43f5e', '#14b8a6'];
 
@@ -292,8 +342,20 @@ export function ModularStudioView({
   onExportTrack,
   onRemixTrack,
   onNotice,
+  reverseResult = null,
+  reversingAudio = false,
+  transcribingCover = false,
+  pendingCoverAbc = null,
+  onConsumePendingCoverAbc,
+  onAnalyzeReferenceAudio,
+  onDismissReverse,
+  onTranscribeCover,
+  onRetakeTrack,
 }: ModularStudioViewProps) {
   const catalog = state.musician;
+  const abcScoreRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastAppliedCoverNonceRef = useRef<number | null>(null);
+  const coverFocusTimerRef = useRef<number | null>(null);
   const [dockOpen, setDockOpen] = useState(true);
   const [rightTab, setRightTab] = useState<'compiler' | 'tracks'>('compiler');
   const [promptLang, setPromptLang] = useState<'en' | 'zh-CN'>('en');
@@ -351,8 +413,53 @@ export function ModularStudioView({
     };
   }, [composition, promptLang]);
 
+  useEffect(() => {
+    return () => {
+      if (coverFocusTimerRef.current !== null) {
+        window.clearTimeout(coverFocusTimerRef.current);
+      }
+    };
+  }, []);
+
+  // React to transcribed ABC cover payload from SheetSage2
+  useEffect(() => {
+    if (!pendingCoverAbc || pendingCoverAbc.nonce === lastAppliedCoverNonceRef.current) {
+      return;
+    }
+    lastAppliedCoverNonceRef.current = pendingCoverAbc.nonce;
+    setComposition(prev => {
+      const wasSfx = prev.creationMode === 'sfx';
+      return {
+        ...prev,
+        creationMode: wasSfx ? 'instrumental' : prev.creationMode,
+        instrumental: wasSfx ? true : prev.instrumental,
+        duration: wasSfx ? 60 : prev.duration,
+        format: wasSfx ? 'mp3' : prev.format,
+        lockPlanCaption: wasSfx ? false : prev.lockPlanCaption,
+        takeCount: wasSfx ? 2 : prev.takeCount,
+        takeStrategy: wasSfx ? 'safe-vs-creative' : prev.takeStrategy,
+        stages: wasSfx ? createEmptyComposition().stages : prev.stages,
+        score: pendingCoverAbc.abc,
+        abc: true,
+      };
+    });
+    setAdvancedOpen(true);
+    onConsumePendingCoverAbc?.();
+    if (coverFocusTimerRef.current !== null) {
+      window.clearTimeout(coverFocusTimerRef.current);
+    }
+    coverFocusTimerRef.current = window.setTimeout(() => {
+      coverFocusTimerRef.current = null;
+      const el = abcScoreRef.current;
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus({ preventScroll: true });
+      }
+    }, 120);
+  }, [pendingCoverAbc, setComposition, onConsumePendingCoverAbc]);
+
   const activeGenJob: JobRecord | undefined = state.jobs.find(
-    j => j.kind === 'generate' && (j.status === 'running' || j.status === 'queued')
+    j => (j.kind === 'generate' || j.kind === 'retake') && (j.status === 'running' || j.status === 'queued')
   );
 
   // Auto-switch right panel to My Tracks when a job starts
@@ -521,6 +628,245 @@ export function ModularStudioView({
     }
   }
 
+  function resolveSuggestedBlock(rawValue: string): MusicBlock | null {
+    const trimmed = rawValue.trim();
+    if (!trimmed || !catalog) return null;
+    const low = trimmed.toLowerCase();
+
+    const ens = catalog.ensembles?.find(e => e.id.toLowerCase() === low);
+    if (ens) {
+      return {
+        uid: makeUid('blk'),
+        kind: 'ensemble',
+        value: ens.id,
+        labelZh: ens.name['zh-CN'],
+        labelEn: ens.name.en,
+        enabled: true,
+        accent: ens.accent || BLOCK_KIND_COLORS.ensemble,
+      };
+    }
+
+    const modeOpt = catalog.palettes.mode_flavors?.find(m => m.id.toLowerCase() === low);
+    if (modeOpt) {
+      return {
+        uid: makeUid('blk'),
+        kind: 'mode',
+        value: modeOpt.id,
+        labelZh: modeOpt['zh-CN'],
+        labelEn: modeOpt.en,
+        enabled: true,
+        accent: BLOCK_KIND_COLORS.mode,
+      };
+    }
+
+    const mixingOpt = catalog.palettes.mixing_post?.find(m => m.en.toLowerCase() === low);
+    if (mixingOpt) {
+      return {
+        uid: makeUid('blk'),
+        kind: 'mixing',
+        value: mixingOpt.en,
+        labelZh: mixingOpt['zh-CN'],
+        labelEn: mixingOpt.en,
+        enabled: true,
+        accent: BLOCK_KIND_COLORS.mixing,
+      };
+    }
+
+    const roles: Array<'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture'> = [
+      'lead',
+      'harmony',
+      'bass',
+      'rhythm',
+      'texture',
+    ];
+    for (const role of roles) {
+      const inst = catalog.palettes.instruments?.[role]?.find(x => x.en.toLowerCase() === low);
+      if (inst) {
+        return {
+          uid: makeUid('blk'),
+          kind: 'instrument',
+          value: inst.en,
+          labelZh: inst['zh-CN'],
+          labelEn: inst.en,
+          role,
+          enabled: true,
+          accent: BLOCK_KIND_COLORS.instrument,
+        };
+      }
+    }
+
+    const paletteGroups: Array<{
+      kind: 'motif' | 'emotion' | 'arc' | 'atmosphere';
+      items?: Array<{ en: string; 'zh-CN': string }>;
+    }> = [
+      { kind: 'motif', items: catalog.palettes.motifs },
+      { kind: 'emotion', items: catalog.palettes.emotions },
+      { kind: 'arc', items: catalog.palettes.dynamic_arcs },
+      { kind: 'atmosphere', items: catalog.palettes.atmospheres },
+    ];
+    for (const grp of paletteGroups) {
+      const hit = grp.items?.find(x => x.en.toLowerCase() === low);
+      if (hit) {
+        return {
+          uid: makeUid('blk'),
+          kind: grp.kind,
+          value: hit.en,
+          labelZh: hit['zh-CN'],
+          labelEn: hit.en,
+          enabled: true,
+          accent: BLOCK_KIND_COLORS[grp.kind],
+        };
+      }
+    }
+
+    return null;
+  }
+
+  function handleApplyReverseStyle(
+    presetId: string,
+    promptText: string,
+    res: StyleReverseResult
+  ) {
+    setComposition(prev => {
+      const matchedPreset = presetId
+        ? catalog?.presets?.find(p => p.id === presetId)
+        : undefined;
+      const incomingIsSfx = res.recommended_mode === 'sfx';
+
+      let base: ModularComposition;
+      if (matchedPreset) {
+        const presetIsSfx = matchedPreset.creation_mode === 'sfx' || incomingIsSfx;
+        const curIsSfx = prev.creationMode === 'sfx';
+        const keepDur =
+          lockDuration && presetIsSfx === curIsSfx ? prev.duration : undefined;
+        base = presetToModular(matchedPreset, catalog, locale, keepDur);
+      } else {
+        const empty = createEmptyComposition();
+        if (incomingIsSfx) {
+          base = {
+            ...empty,
+            creationMode: 'sfx',
+            instrumental: true,
+            bpm: null,
+            keyscale: '',
+            abc: false,
+            lockPlanCaption: true,
+            format: 'wav',
+            takeCount: 4,
+            takeStrategy: 'twin-seeds',
+            duration:
+              res.duration_seconds > 0
+                ? Math.min(10, Math.max(1.5, Math.round(res.duration_seconds * 2) / 2))
+                : 3.0,
+            sfxPost: prev.sfxPost || { trimSilence: true, fadeEdges: true, normalize: true },
+            stages: [
+              {
+                id: makeUid('stg'),
+                tag: 'SFX Impact',
+                enabled: true,
+                blocks: [],
+                customCue: 'single crisp one-shot sound effect burst with clean decay',
+                lyrics: '',
+              },
+            ],
+          };
+        } else {
+          const keepDur = lockDuration && prev.creationMode !== 'sfx' ? prev.duration : undefined;
+          base = {
+            ...empty,
+            creationMode: 'instrumental',
+            instrumental: true,
+            duration: keepDur !== undefined ? keepDur : empty.duration,
+          };
+        }
+      }
+
+      const isSfx = incomingIsSfx || base.creationMode === 'sfx';
+      let nextBpm = base.bpm;
+      let nextKeyscale = base.keyscale;
+
+      if (!isSfx) {
+        if (typeof res.bpm === 'number' && Number.isFinite(res.bpm) && res.bpm > 0) {
+          nextBpm = Math.round(res.bpm);
+        }
+        if (res.key_label) {
+          const matchedKey = normalizeKeyLabel(res.key_label);
+          if (matchedKey) {
+            nextKeyscale = matchedKey;
+          }
+        }
+      } else {
+        nextBpm = null;
+        nextKeyscale = '';
+      }
+
+      let nextGlobalBlocks = [...base.globalBlocks];
+
+      // Apply detected suggested_mode if valid in mode_flavors
+      if (!isSfx && res.suggested_mode && catalog?.palettes.mode_flavors) {
+        const modeOpt = catalog.palettes.mode_flavors.find(
+          m => m.id.toLowerCase() === res.suggested_mode.toLowerCase()
+        );
+        if (modeOpt) {
+          nextGlobalBlocks = [
+            ...nextGlobalBlocks.filter(b => b.kind !== 'mode'),
+            {
+              uid: makeUid('blk'),
+              kind: 'mode',
+              value: modeOpt.id,
+              labelZh: modeOpt['zh-CN'],
+              labelEn: modeOpt.en,
+              enabled: true,
+              accent: BLOCK_KIND_COLORS.mode,
+            },
+          ];
+        }
+      }
+
+      // Add any valid suggested_blocks into globalBlocks without duplicating global or stage blocks
+      for (const rawBlock of res.suggested_blocks || []) {
+        const resolved = resolveSuggestedBlock(rawBlock);
+        if (!resolved) continue;
+        if (isSfx && resolved.kind === 'mode') continue;
+        const dupInGlobal = nextGlobalBlocks.some(
+          b =>
+            b.kind === resolved.kind &&
+            b.value.toLowerCase() === resolved.value.toLowerCase()
+        );
+        const dupInStages = base.stages.some(s =>
+          s.blocks.some(
+            b =>
+              b.kind === resolved.kind &&
+              b.value.toLowerCase() === resolved.value.toLowerCase()
+          )
+        );
+        if (dupInGlobal || dupInStages) continue;
+        // Avoid adding a second ensemble if a preset already loaded one
+        if (
+          resolved.kind === 'ensemble' &&
+          nextGlobalBlocks.some(b => b.kind === 'ensemble')
+        ) {
+          continue;
+        }
+        nextGlobalBlocks.push(resolved);
+      }
+
+      const fallbackName = res.filename.replace(/\.[^.]+$/, '');
+      return {
+        ...base,
+        name: base.name.trim() ? base.name : fallbackName,
+        creationMode: isSfx ? 'sfx' : base.creationMode === 'sfx' ? 'instrumental' : base.creationMode,
+        instrumental: isSfx ? true : base.instrumental,
+        bpm: nextBpm,
+        keyscale: nextKeyscale,
+        freePrompt: promptText,
+        globalBlocks: nextGlobalBlocks,
+      };
+    });
+
+    onNotice(t('reverse.appliedToast', { name: res.filename }));
+  }
+
   async function handleDroppedAbcFile(e: React.DragEvent): Promise<boolean> {
     if (!e.dataTransfer?.files || e.dataTransfer.files.length === 0) {
       return false;
@@ -532,8 +878,8 @@ export function ModularStudioView({
     if (!file) {
       onNotice(
         locale === 'zh-CN'
-          ? '请拖入 .abc 格式的乐谱文件'
-          : 'Please drop a valid .abc score file'
+          ? '请拖入 .abc 乐谱文件或常见音频文件（MP3 / WAV / FLAC）'
+          : 'Please drop a valid .abc score or audio file (MP3 / WAV / FLAC)'
       );
       return true;
     }
@@ -551,23 +897,40 @@ export function ModularStudioView({
     return true;
   }
 
-  function handleCanvasDragOver(e: React.DragEvent) {
-    if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes('Files')) {
+  function handleDroppedOsFile(e: React.DragEvent): boolean {
+    if (!e.dataTransfer?.files || e.dataTransfer.files.length === 0) {
+      return false;
+    }
+    // Extract dropped audio file path synchronously before any await
+    const audioPath = getDroppedAudioFilePath(e);
+    if (audioPath && onAnalyzeReferenceAudio) {
+      e.preventDefault();
+      e.stopPropagation();
+      resetDragState();
+      void onAnalyzeReferenceAudio(audioPath);
+      return true;
+    }
+    void handleDroppedAbcFile(e);
+    return true;
+  }
+
+  function handleWorkspaceDragOver(e: React.DragEvent) {
+    if (hasDraggedAudioFiles(e)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       if (!fileDragActive) setFileDragActive(true);
     }
   }
 
-  function handleCanvasDragLeave(e: React.DragEvent) {
+  function handleWorkspaceDragLeave(e: React.DragEvent) {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
       setFileDragActive(false);
     }
   }
 
-  function handleCanvasDrop(e: React.DragEvent) {
+  function handleWorkspaceDrop(e: React.DragEvent) {
     if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-      void handleDroppedAbcFile(e);
+      handleDroppedOsFile(e);
     } else {
       setFileDragActive(false);
     }
@@ -575,7 +938,7 @@ export function ModularStudioView({
 
   function handleDropOnGlobal(e: React.DragEvent) {
     if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-      void handleDroppedAbcFile(e);
+      handleDroppedOsFile(e);
       return;
     }
     e.preventDefault();
@@ -623,7 +986,7 @@ export function ModularStudioView({
 
   function handleDropOnStage(e: React.DragEvent, targetStageId: string) {
     if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-      void handleDroppedAbcFile(e);
+      handleDroppedOsFile(e);
       return;
     }
     e.preventDefault();
@@ -1002,6 +1365,9 @@ export function ModularStudioView({
   return (
     <div
       data-testid="studio-view"
+      onDragOver={handleWorkspaceDragOver}
+      onDragLeave={handleWorkspaceDragLeave}
+      onDrop={handleWorkspaceDrop}
       className="daw-grid-bg flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground"
     >
       {/* Unified ShadcnUI + DAW Toolbar: Dock Toggle + Transport LCD + Preset Actions */}
@@ -1050,8 +1416,28 @@ export function ModularStudioView({
           </span>
         </div>
 
-        {/* Save Preset / Clear / Showcase */}
+        {/* Reverse Style / Save Preset / Clear / Showcase */}
         <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="btn-pro-reverse-audio"
+            disabled={reversingAudio}
+            title={t('reverse.dropHint')}
+            onClick={async () => {
+              const picked = await window.aceStudio?.choose('audioFile');
+              if (picked) {
+                await onAnalyzeReferenceAudio?.(picked);
+              }
+            }}
+          >
+            {reversingAudio ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <AudioLines className="h-3.5 w-3.5" />
+            )}
+            <span>{t('reverse.button')}</span>
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -1125,22 +1511,19 @@ export function ModularStudioView({
 
         {/* CENTER: Free-Form + Global Rack + Trash Zone + Per-Stage Canvas + Collapsed Advanced Engine */}
         <section
-          onDragOver={handleCanvasDragOver}
-          onDragLeave={handleCanvasDragLeave}
-          onDrop={handleCanvasDrop}
           className={cn(
             'relative min-h-0 flex-1 overflow-y-auto p-4 space-y-4 transition-colors',
             fileDragActive && 'ring-2 ring-inset ring-ring/50 bg-accent/30'
           )}
         >
-          {/* OS .abc File Drop Overlay Banner */}
+          {/* OS Audio / .abc File Drop Overlay Banner */}
           {fileDragActive && (
             <div className="pointer-events-none sticky top-0 z-30 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-card/95 px-4 py-2.5 text-xs font-semibold text-foreground shadow-md backdrop-blur">
               <Upload className="h-4 w-4 text-primary" />
               <span>
                 {locale === 'zh-CN'
-                  ? '松开导入 .abc 乐谱文件到高级引擎改编区'
-                  : 'Release to import .abc score file into Advanced Engine'}
+                  ? '松开反推参考音频风格（MP3/WAV/FLAC），或导入 .abc 乐谱到高级引擎'
+                  : 'Release to reverse-engineer reference audio (MP3/WAV/FLAC) or import .abc score'}
               </span>
             </div>
           )}
@@ -1154,6 +1537,41 @@ export function ModularStudioView({
                 {t('studio.goSettings')}
               </Button>
             </div>
+          )}
+
+          {/* Reference Audio Style Reverse Loading / Result Card */}
+          {reversingAudio && !reverseResult && (
+            <div
+              data-testid="style-reverse-loading"
+              className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground shadow-xs"
+            >
+              <Loader2 className="h-4 w-4 animate-spin text-foreground" />
+              <span>{t('reverse.analyzing')}</span>
+            </div>
+          )}
+
+          {reverseResult && (
+            <StyleReverseCard
+              result={reverseResult}
+              lang={locale}
+              t={t}
+              loadingMultimodal={reversingAudio}
+              transcribingCover={transcribingCover}
+              multimodalEnabled={Boolean(
+                state.settings?.style_reverse_api_base?.trim() &&
+                  state.settings?.style_reverse_model?.trim()
+              )}
+              onApplyStyle={handleApplyReverseStyle}
+              onTranscribeCover={
+                onTranscribeCover ? audioPath => void onTranscribeCover(audioPath) : undefined
+              }
+              onReanalyzeMultimodal={
+                onAnalyzeReferenceAudio
+                  ? audioPath => void onAnalyzeReferenceAudio(audioPath, true)
+                  : undefined
+              }
+              onDismiss={() => onDismissReverse?.()}
+            />
           )}
 
           {/* Zone 1: Free Prompt + Vocal Controls + Core Theory Parameters */}
@@ -1530,6 +1948,7 @@ export function ModularStudioView({
           <div
             data-testid="global-drop-zone"
             onDragOver={e => {
+              if (hasDraggedAudioFiles(e)) return;
               e.preventDefault();
               setDropHoverTarget('global');
             }}
@@ -1676,6 +2095,7 @@ export function ModularStudioView({
                     onDragEnd={() => setDropHoverTarget(null)}
                     onClick={() => setActiveStageId(stg.id)}
                     onDragOver={e => {
+                      if (hasDraggedAudioFiles(e)) return;
                       e.preventDefault();
                       setDropHoverTarget(stg.id);
                     }}
@@ -2127,6 +2547,7 @@ export function ModularStudioView({
                   </span>
                 </div>
                 <textarea
+                  ref={abcScoreRef}
                   rows={3}
                   data-testid="input-abc-score"
                   value={composition.score}
@@ -2440,6 +2861,15 @@ export function ModularStudioView({
                                             {tr.take_label}
                                           </Badge>
                                         )}
+                                        {typeof tr.retake_at_seconds === 'number' && (
+                                          <Badge
+                                            variant="warning"
+                                            data-testid={`badge-retake-${tr.id}`}
+                                            className="shrink-0 font-mono text-[9.5px] tabular-nums"
+                                          >
+                                            {t('retake.badge', { time: formatMmSs(tr.retake_at_seconds) })}
+                                          </Badge>
+                                        )}
                                         <div className="truncate text-xs font-semibold text-foreground">
                                           {tr.title}
                                         </div>
@@ -2471,6 +2901,18 @@ export function ModularStudioView({
                                           >
                                             <Lock className="h-2.5 w-2.5" />
                                             <span>{t('studio.lockSeed')}</span>
+                                          </button>
+                                        )}
+                                        {tr.session_id && onRetakeTrack && (
+                                          <button
+                                            type="button"
+                                            data-testid={`btn-retake-track-${tr.id}`}
+                                            onClick={() => onRetakeTrack(tr)}
+                                            title={t('retake.dialogTitle')}
+                                            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent cursor-pointer"
+                                          >
+                                            <Scissors className="h-2.5 w-2.5" />
+                                            <span>{t('retake.button')}</span>
                                           </button>
                                         )}
                                         <button

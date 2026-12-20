@@ -113,3 +113,21 @@ ABC 记谱法（[ABC Notation v2.1](https://abcnotation.com/wiki/abc:standard:v2
 4. **使用标准方括号曲式结构标签**
    - 标准标签：`[Intro]`、`[Verse 1]`、`[Pre-Chorus]`、`[Chorus]`、`[Verse 2]`、`[Bridge]`、`[Outro]`。
    - **纯音乐进阶技巧**：在纯音乐中写入带破折号配器提示的标签（如 `[Intro - Solo Felt Piano]` → `[Chorus - Full Brass & Timpani Swell]`）并保持无唱词文本，LM 会将其安全识别为纯音乐（绝不胡言乱语出人声），而 DiT 会依据标签动态切换段落织体与配器进出（详见 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)）。
+
+---
+
+## 六、原生局部重做（Retake）与扒谱翻唱（Cover / SheetSage2）契约
+
+> **能力边界澄清**：`ACE-Music-V1-Flash` **没有原生的“参考音频风格条件注入（Audio-Reference Style Conditioning）”接口**——不能直接将一首参考 MP3/WAV 喂入 DiT 来模仿其音色、混音或配器氛围。因此，ACE Music Studio 将「**参考音频风格逆向工程（Style Reverse）**」（详见 [05 · 外部音频分析、音乐理解与乐谱反推模型选型指南](05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md)）与引擎原生的 **Retake** 和 **SheetSage2 Cover** 组合成完整的音频驱动创作闭环。
+
+### 1. 局部续写重做：Retake（`POST /api/sessions/{id}/retake`）
+- **适用前提**：目标曲目由本地引擎生成并保留有效的 `session_id`；切点 `seconds` 需位于有效时长区间内（建议 `2s` 至 `duration - 2s`）。
+- **API 契约**：向 `POST /api/sessions/{id}/retake` 提交 `{"seconds": <cut_seconds>, "seed": <seed>}`，引擎会创建并返回一条新的 `session_id`，随后与标准生成一样通过 `/api/sessions/{new_id}/events` 轮询进度并下载音频（及可选 `.abc`）。
+- **工作原理与实战建议**：引擎完整保留原会话 `[0, cut_seconds]` 的语义与声学前缀，仅从切点开始以新随机种子续写后半段并无缝衔接。当一首歌的前奏/主歌抓耳但副歌或尾奏走偏时，将切点放在乐句或小节交界处（例如 `0:18`），即可在不推倒重来的前提下定向修复后半程（Studio 亦支持一次产出 1–2 个 Retake Take 对比）。
+
+### 2. 原曲扒谱翻唱：Cover / SheetSage2（`POST /api/library/upload` + `POST /api/sessions/{id}/score`）
+当需要**保留参考音频的主旋律与和声骨架**并切换为全新编曲风格（例如把一段清唱或钢琴小样翻唱为 8-bit 芯片、国风古筝或电影交响）时，走原生三步乐谱管线：
+
+1. **上传参考音频**：调用 `POST /api/library/upload` 上传本地音频，返回对应的 `session_id`。
+2. **SheetSage2 自动扒谱**：调用 `POST /api/sessions/{id}/score`（需预先通过 `acemusic sheetsage2 <folder>` 或桌面端设置配置本地 SheetSage2 权重目录），将音频主旋律转录为标准 ABC v2.1 总谱（`abc`）。
+3. **风格迁移 + 移调重渲染**：将转录得到的 `score` 与目标风格提示词（可由 **Style Reverse** 自动反推或手工编写）一同传入 `POST /api/sessions`（保持 `abc=True`），并按需附加 `score_semitones`（半音移调 `-12..+12`）与 `score_octaves`（八度升降 `-2..+2`），即可完成高保真旋律约束翻唱。

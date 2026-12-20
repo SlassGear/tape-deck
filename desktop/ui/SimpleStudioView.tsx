@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  AudioLines,
   BookOpen,
   CheckCircle2,
   Dice5,
@@ -28,9 +29,11 @@ import {
   SegmentedTabs,
   Separator,
 } from './components/ui';
-import { DropZone, InspirationBar, TakeCompareCard } from './components/daw';
+import { DropZone, InspirationBar, StyleReverseCard, TakeCompareCard } from './components/daw';
 import {
   DND_MIME_VIBE,
+  getDroppedAudioFilePath,
+  hasDraggedAudioFiles,
   readDndPayload,
   readDroppedTextFile,
   writeDndPayload,
@@ -38,9 +41,11 @@ import {
 import { pickLocalized } from './i18n';
 import { DawIcon } from './icons';
 import {
+  BLOCK_KIND_COLORS,
   createEmptyComposition,
   makeUid,
   parseLyricsIntoStages,
+  presetToModular,
   trackToModular,
 } from './modularUtils';
 import type {
@@ -51,8 +56,10 @@ import type {
   Locale,
   ModularComposition,
   ModularStage,
+  MusicBlock,
   MusicianCompiledResult,
   MusicianPreset,
+  StyleReverseResult,
   TrackRecord,
 } from './types';
 
@@ -76,6 +83,13 @@ export interface SimpleStudioViewProps {
   onRenameTrack: (id: string, title: string) => void;
   onDeleteTrack: (id: string) => void;
   onExportTrack: (track: TrackRecord) => void;
+  reverseResult?: StyleReverseResult | null;
+  reversingAudio?: boolean;
+  transcribingCover?: boolean;
+  onAnalyzeReferenceAudio?: (audioPath: string, useMultimodal?: boolean) => Promise<void> | void;
+  onDismissReverse?: () => void;
+  onTranscribeCover?: (audioPath: string) => Promise<void> | void;
+  onRetakeTrack?: (track: TrackRecord) => void;
 }
 
 interface CuratedVibeMeta {
@@ -319,6 +333,35 @@ function stagesToLyricsText(stages: ModularStage[]): string {
     .join('\n\n');
 }
 
+function snapToNearest(val: number | null | undefined, choices: readonly number[], fallback: number): number {
+  if (val == null || !Number.isFinite(val) || val <= 0) return fallback;
+  let best = choices[0];
+  let bestDiff = Math.abs(val - best);
+  for (let i = 1; i < choices.length; i += 1) {
+    const diff = Math.abs(val - choices[i]);
+    if (diff < bestDiff) {
+      best = choices[i];
+      bestDiff = diff;
+    }
+  }
+  return best;
+}
+
+function normalizeFlatKeyLabel(raw?: string | null): string {
+  if (!raw || !raw.trim()) return '';
+  return raw
+    .trim()
+    .replace(/♯/g, '#')
+    .replace(/\bBb\b/i, 'B♭')
+    .replace(/\bEb\b/i, 'E♭')
+    .replace(/\bAb\b/i, 'A♭')
+    .replace(/\bDb\b/i, 'C#')
+    .replace(/\bGb\b/i, 'F#')
+    .replace(/\bD#\b/i, 'E♭')
+    .replace(/\bG#\b/i, 'A♭')
+    .replace(/\bA#\b/i, 'B♭');
+}
+
 function stripLrcTimestamps(raw: string): string {
   return raw
     .split(/\r?\n/)
@@ -384,8 +427,16 @@ export function SimpleStudioView({
   onRenameTrack,
   onDeleteTrack,
   onExportTrack,
+  reverseResult,
+  reversingAudio = false,
+  transcribingCover = false,
+  onAnalyzeReferenceAudio,
+  onDismissReverse,
+  onTranscribeCover,
+  onRetakeTrack,
 }: SimpleStudioViewProps): React.ReactElement {
   const [dropActive, setDropActive] = useState(false);
+  const [audioDropActive, setAudioDropActive] = useState(false);
   const [dropFeedback, setDropFeedback] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -413,7 +464,9 @@ export function SimpleStudioView({
   }, [dropFeedback]);
 
   const runningJob: JobRecord | undefined = state.jobs.find(
-    (j) => j.kind === 'generate' && (j.status === 'running' || j.status === 'queued'),
+    (j) =>
+      (j.kind === 'generate' || j.kind === 'retake') &&
+      (j.status === 'running' || j.status === 'queued'),
   );
 
   const presetsById = useMemo(() => {
@@ -596,13 +649,231 @@ export function SimpleStudioView({
     });
   }
 
+  async function handleChooseReferenceAudio() {
+    if (reversingAudio) return;
+    const picked = await window.aceStudio?.choose('audioFile');
+    if (picked) {
+      await onAnalyzeReferenceAudio?.(picked);
+    }
+  }
+
+  function resolveSuggestedBlock(rawValue: string): MusicBlock | null {
+    const catalog = state.musician;
+    const trimmed = rawValue.trim();
+    if (!trimmed || !catalog) return null;
+    const low = trimmed.toLowerCase();
+
+    const ens = catalog.ensembles?.find((e) => e.id.toLowerCase() === low);
+    if (ens) {
+      return {
+        uid: makeUid('blk'),
+        kind: 'ensemble',
+        value: ens.id,
+        labelZh: ens.name['zh-CN'],
+        labelEn: ens.name.en,
+        enabled: true,
+        accent: ens.accent || BLOCK_KIND_COLORS.ensemble,
+      };
+    }
+
+    const modeOpt = catalog.palettes.mode_flavors?.find((m) => m.id.toLowerCase() === low);
+    if (modeOpt) {
+      return {
+        uid: makeUid('blk'),
+        kind: 'mode',
+        value: modeOpt.id,
+        labelZh: modeOpt['zh-CN'],
+        labelEn: modeOpt.en,
+        enabled: true,
+        accent: BLOCK_KIND_COLORS.mode,
+      };
+    }
+
+    const mixingOpt = catalog.palettes.mixing_post?.find((m) => m.en.toLowerCase() === low);
+    if (mixingOpt) {
+      return {
+        uid: makeUid('blk'),
+        kind: 'mixing',
+        value: mixingOpt.en,
+        labelZh: mixingOpt['zh-CN'],
+        labelEn: mixingOpt.en,
+        enabled: true,
+        accent: BLOCK_KIND_COLORS.mixing,
+      };
+    }
+
+    const roles: Array<'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture'> = [
+      'lead',
+      'harmony',
+      'bass',
+      'rhythm',
+      'texture',
+    ];
+    for (const role of roles) {
+      const inst = catalog.palettes.instruments?.[role]?.find((x) => x.en.toLowerCase() === low);
+      if (inst) {
+        return {
+          uid: makeUid('blk'),
+          kind: 'instrument',
+          value: inst.en,
+          labelZh: inst['zh-CN'],
+          labelEn: inst.en,
+          role,
+          enabled: true,
+          accent: BLOCK_KIND_COLORS.instrument,
+        };
+      }
+    }
+
+    const paletteGroups: Array<{
+      kind: 'motif' | 'emotion' | 'arc' | 'atmosphere';
+      items?: Array<{ en: string; 'zh-CN': string }>;
+    }> = [
+      { kind: 'motif', items: catalog.palettes.motifs },
+      { kind: 'emotion', items: catalog.palettes.emotions },
+      { kind: 'arc', items: catalog.palettes.dynamic_arcs },
+      { kind: 'atmosphere', items: catalog.palettes.atmospheres },
+    ];
+    for (const grp of paletteGroups) {
+      const hit = grp.items?.find((x) => x.en.toLowerCase() === low);
+      if (hit) {
+        return {
+          uid: makeUid('blk'),
+          kind: grp.kind,
+          value: hit.en,
+          labelZh: hit['zh-CN'],
+          labelEn: hit.en,
+          enabled: true,
+          accent: BLOCK_KIND_COLORS[grp.kind],
+        };
+      }
+    }
+
+    return null;
+  }
+
+  function handleApplyReverseStyle(
+    presetId: string,
+    promptText: string,
+    res: StyleReverseResult,
+  ) {
+    const nextMode: CreationMode = res.recommended_mode === 'sfx' ? 'sfx' : 'instrumental';
+    const nextIsSfx = nextMode === 'sfx';
+    const matchedPreset = presetId ? presetsById.get(presetId) : undefined;
+    const base = matchedPreset
+      ? presetToModular(matchedPreset, state.musician, locale)
+      : createEmptyComposition();
+
+    const nextDuration = nextIsSfx
+      ? snapToNearest(res.duration_seconds, [2, 4, 6], 4)
+      : res.duration_seconds && Number.isFinite(res.duration_seconds) && res.duration_seconds >= 15
+        ? snapToNearest(res.duration_seconds, [30, 60, 120], 60)
+        : snapToNearest(composition.duration, [30, 60, 120], 60);
+
+    let nextGlobalBlocks = [...base.globalBlocks];
+
+    if (!nextIsSfx && res.suggested_mode && state.musician?.palettes.mode_flavors) {
+      const modeOpt = state.musician.palettes.mode_flavors.find(
+        (m) => m.id.toLowerCase() === res.suggested_mode.toLowerCase(),
+      );
+      if (modeOpt) {
+        nextGlobalBlocks = [
+          ...nextGlobalBlocks.filter((b) => b.kind !== 'mode'),
+          {
+            uid: makeUid('blk'),
+            kind: 'mode',
+            value: modeOpt.id,
+            labelZh: modeOpt['zh-CN'],
+            labelEn: modeOpt.en,
+            enabled: true,
+            accent: BLOCK_KIND_COLORS.mode,
+          },
+        ];
+      }
+    }
+
+    for (const rawBlock of res.suggested_blocks || []) {
+      const resolved = resolveSuggestedBlock(rawBlock);
+      if (!resolved) continue;
+      if (nextIsSfx && resolved.kind === 'mode') continue;
+      const dupInGlobal = nextGlobalBlocks.some(
+        (b) => b.kind === resolved.kind && b.value.toLowerCase() === resolved.value.toLowerCase(),
+      );
+      const dupInStages = base.stages.some((s) =>
+        s.blocks.some(
+          (b) => b.kind === resolved.kind && b.value.toLowerCase() === resolved.value.toLowerCase(),
+        ),
+      );
+      if (dupInGlobal || dupInStages) continue;
+      if (
+        resolved.kind === 'ensemble' &&
+        nextGlobalBlocks.some((b) => b.kind === 'ensemble')
+      ) {
+        continue;
+      }
+      nextGlobalBlocks.push(resolved);
+    }
+
+    const normalizedKey = normalizeFlatKeyLabel(res.key_label) || base.keyscale || '';
+    const fallbackName = res.filename.replace(/\.[^.]+$/, '');
+
+    localLyricsEditRef.current = false;
+    onChangeComposition({
+      ...base,
+      basePresetId: matchedPreset ? matchedPreset.id : null,
+      name: base.name.trim() ? base.name : fallbackName,
+      styleEn: matchedPreset?.style?.en || res.prompt_en || '',
+      styleZh: matchedPreset?.style?.['zh-CN'] || res.prompt_zh || '',
+      globalBlocks: nextGlobalBlocks,
+      freePrompt: promptText || (locale === 'zh-CN' ? res.prompt_zh : res.prompt_en) || '',
+      creationMode: nextMode,
+      instrumental: true,
+      duration: nextDuration,
+      bpm: nextIsSfx
+        ? null
+        : typeof res.bpm === 'number' && Number.isFinite(res.bpm) && res.bpm > 0
+          ? Math.round(res.bpm)
+          : base.bpm || null,
+      keyscale: nextIsSfx ? '' : normalizedKey,
+      format: nextIsSfx ? 'wav' : 'mp3',
+      takeCount: nextIsSfx ? 4 : 2,
+      takeStrategy: nextIsSfx ? 'twin-seeds' : 'safe-vs-creative',
+      language: '',
+      lockPlanCaption: nextIsSfx,
+      abc: nextIsSfx ? false : base.abc,
+      stages: nextIsSfx
+        ? matchedPreset
+          ? base.stages
+          : [
+              {
+                id: makeUid('stg'),
+                tag: 'SFX Impact',
+                enabled: true,
+                blocks: [],
+                customCue: 'single crisp one-shot sound effect burst with clean decay',
+                lyrics: '',
+              },
+            ]
+        : base.stages,
+    });
+    setDropFeedback(t('reverse.appliedToast', { name: res.filename }));
+  }
+
   async function handleDropOnComposer(e: React.DragEvent) {
     e.preventDefault();
     setDropActive(false);
+    setAudioDropActive(false);
 
-    // Read internal DND payload synchronously BEFORE any await (DataTransfer clears after event dispatch)
+    // Read internal DND payload and OS audio path SYNCHRONOUSLY BEFORE any await (DataTransfer clears after event dispatch)
     const payload = readDndPayload(e);
+    const audioPath = getDroppedAudioFilePath(e);
     const hasDroppedFiles = Boolean(e.dataTransfer?.files && e.dataTransfer.files.length > 0);
+
+    // 0. OS audio file drop -> Style Reverse
+    if (audioPath) {
+      await onAnalyzeReferenceAudio?.(audioPath);
+      return;
+    }
 
     // 1. OS .txt / .lrc lyrics file drop
     if (hasDroppedFiles) {
@@ -766,15 +1037,18 @@ export function SimpleStudioView({
             <DropZone
               testId="simple-drop-zone"
               active={dropActive}
-              hint={t('dnd.dropHere')}
+              hint={audioDropActive ? t('reverse.dropHint') : t('dnd.dropHere')}
               onDragOver={(e) => {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'copy';
+                const hasAudio = hasDraggedAudioFiles(e);
+                if (hasAudio !== audioDropActive) setAudioDropActive(hasAudio);
                 if (!dropActive) setDropActive(true);
               }}
               onDragLeave={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
                   setDropActive(false);
+                  setAudioDropActive(false);
                 }
               }}
               onDrop={handleDropOnComposer}
@@ -786,10 +1060,26 @@ export function SimpleStudioView({
                       <CardTitle className="text-base">{t('simple.title')}</CardTitle>
                       <CardDescription>{t('simple.subtitle')}</CardDescription>
                     </div>
-                    <Button variant="ghost" size="xs" onClick={onOpenKnowledge}>
-                      <BookOpen className="h-3.5 w-3.5" />
-                      <span>{t('simple.openKnowledge')}</span>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        data-testid="btn-simple-reverse-audio"
+                        disabled={Boolean(reversingAudio)}
+                        onClick={handleChooseReferenceAudio}
+                      >
+                        {reversingAudio ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <AudioLines className="h-3.5 w-3.5" />
+                        )}
+                        <span>{t('reverse.button')}</span>
+                      </Button>
+                      <Button variant="ghost" size="xs" onClick={onOpenKnowledge}>
+                        <BookOpen className="h-3.5 w-3.5" />
+                        <span>{t('simple.openKnowledge')}</span>
+                      </Button>
+                    </div>
                   </div>
 
                   {/* 3-Way Creation Mode Tabs */}
@@ -852,6 +1142,49 @@ export function SimpleStudioView({
                         <X className="h-3 w-3" />
                       </button>
                     </div>
+                  )}
+
+                  {/* Reference Audio Style Reverse Analyzing Indicator */}
+                  {reversingAudio && !reverseResult && (
+                    <div
+                      data-testid="simple-reversing-indicator"
+                      className="flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs font-medium text-foreground"
+                    >
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+                      <span>{t('reverse.analyzing')}</span>
+                    </div>
+                  )}
+
+                  {/* Reversed Style Analysis Card */}
+                  {reverseResult && (
+                    <StyleReverseCard
+                      result={reverseResult}
+                      lang={locale}
+                      t={t}
+                      simpleMode
+                      loadingMultimodal={Boolean(reversingAudio)}
+                      transcribingCover={Boolean(transcribingCover)}
+                      multimodalEnabled={Boolean(
+                        state.settings?.style_reverse_api_base?.trim() &&
+                          state.settings?.style_reverse_model?.trim(),
+                      )}
+                      onApplyStyle={handleApplyReverseStyle}
+                      onTranscribeCover={
+                        onTranscribeCover
+                          ? (audioPath) => {
+                              void onTranscribeCover(audioPath);
+                            }
+                          : undefined
+                      }
+                      onReanalyzeMultimodal={
+                        onAnalyzeReferenceAudio
+                          ? (audioPath) => {
+                              void onAnalyzeReferenceAudio(audioPath, true);
+                            }
+                          : undefined
+                      }
+                      onDismiss={() => onDismissReverse?.()}
+                    />
                   )}
 
                   {/* Main Prompt Textarea */}
@@ -1195,11 +1528,13 @@ export function SimpleStudioView({
                             isPlaying={isThisActive}
                             isActive={isThisActive}
                             locale={locale}
+                            t={t}
                             onPlay={() => onPlayTrack(track)}
                             onToggleFavorite={() => onToggleFavorite(track.id)}
                             onRename={(newTitle) => onRenameTrack(track.id, newTitle)}
                             onExport={() => onExportTrack(track)}
                             onDelete={() => onDeleteTrack(track.id)}
+                            onRetake={onRetakeTrack}
                             onOpenInPro={() => {
                               onChangeComposition(trackToModular(track, false));
                               onOpenProMode();
@@ -1210,6 +1545,7 @@ export function SimpleStudioView({
                               export: t('studio.export'),
                               delete: t('studio.delete'),
                               openInPro: t('simple.tweakInPro'),
+                              retake: t('retake.button'),
                               sfxReady: locale === 'zh-CN' ? '剪辑直用 SFX' : 'NLE-Ready SFX',
                               score: 'ABC',
                             }}

@@ -11,7 +11,8 @@
 | **[01 · ACE-Music-V1-Flash 官方引擎与参数权威指南](01_ACE_MUSIC_V1_FLASH_OFFICIAL_GUIDE.md)** | 官方三段式架构（Qwen3.5 2B Looped LM → 可选 ABC → 25 tok/s → DiT Flow Matching → 48 kHz 立体声解码器）、ODE 求解器 NFE 数学对比（`midpoint` / `ab3` / `euler16` / `euler50`）、三阶段采样默认值、Flash 蒸馏 `cfg_scale=1.0`、`plan_caption` 锁词、SFX `abc=False` 10× 提速与提示词/歌词契约 | 全体用户、进阶制作人、音频工程师 |
 | **[02 · 现代乐理、曲式编排、影视 SFX 与母带质检标准](02_MUSIC_THEORY_AND_ARRANGEMENT.md)** | 小节-秒数换算公式 `T = (4 × Bars × 60) / BPM`、六大流派时长与曲式映射、七大调式情绪矩阵、五频段配器与频谱遮蔽防治、影视 SFX 三段式包络（Attack / Body / Tail）与 DSP 管线、ITU-R BS.1770 响度与 FAD / CLAP AI 声学质检标准 | 编曲创作者、游戏音频师、影视剪辑师、QA 工程师 |
 | **[03 · 新手极简 vs 专业 DAW 交互设计与 6 大核心用户故事](03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md)** | Suno Simple vs Custom Mode 交互解构、NN/g 渐进式披露（Progressive Disclosure）两级法则在音频工作台的落地、新手与专业双层参数可见性矩阵，以及覆盖全链路的 `US-1` ~ `US-6` 完整用户故事 | 产品经理、UI/UX 设计师、前后端开发者、新老用户 |
-| **[04 · 权威参考来源与引用索引](04_SOURCES_AND_CITATIONS.md)** | 官方仓库与权重地址、声学响度国际标准（ITU-R BS.1770 / EBU R128 / Spotify / Apple Music）、AI 音频评测论文（FAD / CLAP）、UX 经典文献（NN/g）与记谱规范（ABC v2.1）的完整权威引用表 | 研究人员、合规审计与技术评审 |
+| **[04 · 权威参考来源与引用索引](04_SOURCES_AND_CITATIONS.md)** | 官方仓库与权重地址、声学响度国际标准（ITU-R BS.1770 / EBU R128 / Spotify / Apple Music）、AI 音频评测论文（FAD / CLAP）、音频分析与转谱模型（SheetSage2 / Qwen-Audio / Beat This!）、UX 经典文献（NN/g）与记谱规范（ABC v2.1）的完整权威引用表 | 研究人员、合规审计与技术评审 |
+| **[05 · 外部音频分析、音乐理解与乐谱反推模型选型指南](05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md)** | 三层互补音频理解架构（Layer 1 零依赖本地 MIR 声学剖析 / Layer 2 OpenAI 兼容 `input_audio` 多模态 Audio LLM 选型与 12 GB 显存部署 / Layer 3 `m-a-p/SheetSage2` 音频转谱与旋律保真翻唱）及 Hybrid MIR + LLM 混合融合最佳实践 | 进阶创作者、系统架构师、本地部署与算法工程师 |
 
 ---
 

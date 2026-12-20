@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('aceStudio', Object.freeze({
   call: async (method, params = {}) => {
@@ -15,4 +15,14 @@ contextBridge.exposeInMainWorld('aceStudio', Object.freeze({
   openExternal: url => ipcRenderer.invoke('ace:openExternal', url),
   preferences: change => ipcRenderer.invoke('ace:preferences', change),
   assetUrl: filePath => `music-asset://local/?path=${encodeURIComponent(filePath)}`,
+  getDroppedFilePath: file => {
+    try {
+      if (webUtils && typeof webUtils.getPathForFile === 'function') {
+        return webUtils.getPathForFile(file) || '';
+      }
+      return (file && typeof file.path === 'string') ? file.path : '';
+    } catch {
+      return '';
+    }
+  },
 }));

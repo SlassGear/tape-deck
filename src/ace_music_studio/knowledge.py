@@ -12,8 +12,82 @@ from typing import Any
 
 KNOWLEDGE_VERSION = "5.0"
 
+KNOWLEDGE_DOCS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "01-official-guide",
+        "file": "docs/knowledge/01_ACE_MUSIC_V1_FLASH_OFFICIAL_GUIDE.md",
+        "title": {
+            "zh-CN": "ACE-Music-V1-Flash 官方引擎架构、求解器数学与提示词契约指南",
+            "en": "ACE-Music-V1-Flash Engine Architecture, Solvers, Retake & Cover Guide",
+        },
+        "summary": {
+            "zh-CN": "详述 Qwen3.5 2B Looped LM + 2B DiT Flow Matching 管线、ODE 求解器 NFE 对比、三阶段采样、SFX 极速通道、原生 Retake 续写重做与 SheetSage2 扒谱翻唱契约。",
+            "en": "Covers the Qwen3.5 2B Looped LM + 2B DiT Flow Matching pipeline, ODE solver NFE math, per-stage sampling, fast SFX path, native Retake, and SheetSage2 Cover contracts.",
+        },
+        "audience": "all",
+        "badge": {"zh-CN": "官方引擎", "en": "Engine Spec"},
+    },
+    {
+        "id": "02-music-theory",
+        "file": "docs/knowledge/02_MUSIC_THEORY_AND_ARRANGEMENT.md",
+        "title": {
+            "zh-CN": "现代乐理、曲式编排、影视 SFX 与母带质检标准",
+            "en": "Music Theory, Song Structure, Film SFX & Mastering QA Standards",
+        },
+        "summary": {
+            "zh-CN": "小节-秒数换算公式、七大调式情绪矩阵、五声道频段分工与遮蔽防治、影视 SFX 三段包络 DSP 与 ITU-R BS.1770 / FAD / CLAP 质检标准。",
+            "en": "Bar-to-second timing math, 7 musical modes matrix, 5-channel frequency allocation, 3-stage Film SFX DSP, and ITU-R BS.1770 / FAD / CLAP QA standards.",
+        },
+        "audience": "pro",
+        "badge": {"zh-CN": "乐理与混音", "en": "Theory & Mix"},
+    },
+    {
+        "id": "03-ux-user-stories",
+        "file": "docs/knowledge/03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md",
+        "title": {
+            "zh-CN": "新手极简 vs 专业 DAW 交互设计与 7 大核心用户故事",
+            "en": "Beginner Simple vs Pro DAW UX & 7 Core User Stories",
+        },
+        "summary": {
+            "zh-CN": "基于 Suno 双模式与 NN/g 两级渐进式披露法则，梳理覆盖一句话出歌、案例混搭、人声、SFX、模块化 DAW、求解器精调与音频驱动创作（US-1 ~ US-7）全流程。",
+            "en": "Applies Suno dual-mode and NN/g 2-level progressive disclosure across US-1 to US-7, including audio-driven style reverse, Retake, and SheetSage2 Cover.",
+        },
+        "audience": "beginner",
+        "badge": {"zh-CN": "交互与故事", "en": "UX & Stories"},
+    },
+    {
+        "id": "04-sources-citations",
+        "file": "docs/knowledge/04_SOURCES_AND_CITATIONS.md",
+        "title": {
+            "zh-CN": "权威参考来源与引用索引",
+            "en": "Authoritative Sources & Citations Index",
+        },
+        "summary": {
+            "zh-CN": "集中收录官方模型仓库、响度标准（ITU-R BS.1770 / EBU R128）、AI 声学评测论文（FAD / CLAP）、音频分析与转谱模型及 UX 文献的原始规范链接。",
+            "en": "Canonical primary links for official checkpoints, loudness standards, FAD/CLAP QA benchmarks, audio analysis/transcription models, and UX references.",
+        },
+        "audience": "all",
+        "badge": {"zh-CN": "权威引用", "en": "Citations"},
+    },
+    {
+        "id": "05-audio-analysis-models",
+        "file": "docs/knowledge/05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md",
+        "title": {
+            "zh-CN": "外部音频分析、多模态反推与扒谱模型调研",
+            "en": "External Audio Analysis, Multimodal Captioning & Cover Models",
+        },
+        "summary": {
+            "zh-CN": "对比三层互补音频理解架构：Layer 1 零依赖本地 MIR 声学剖析、Layer 2 OpenAI 兼容 input_audio 多模态大模型（Qwen2-Audio / Qwen2.5-Omni / Flamingo）及 Layer 3 SheetSage2 音频转 ABC 乐谱翻唱。",
+            "en": "Compares the 3-layer audio understanding stack: Layer 1 zero-dependency local MIR, Layer 2 OpenAI-compatible input_audio Audio LLMs (Qwen2-Audio / Qwen2.5-Omni / Flamingo), and Layer 3 SheetSage2 audio-to-ABC cover.",
+        },
+        "audience": "pro",
+        "badge": {"zh-CN": "音频分析与扒谱", "en": "Audio MIR & Cover"},
+    },
+)
+
 _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
     "version": KNOWLEDGE_VERSION,
+    "docs": [deepcopy(doc) for doc in KNOWLEDGE_DOCS],
     "quick_start": [
         {
             "step": 1,
@@ -256,6 +330,34 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "recommended_mode": "pro",
             "preset_id": "34-cyberpunk-synthwave",
+        },
+        {
+            "id": "US-7",
+            "tier": "beginner",
+            "persona": {
+                "zh-CN": "参考音频驱动创作者（新手反推 / 进阶翻唱）",
+                "en": "Audio-Driven Creator (Style Reverse, Retake & Cover)",
+            },
+            "goal": {
+                "zh-CN": "拖入参考音频一键反推风格配方，对满意前半段执行局部续写重做（Retake），或借 SheetSage2 扒谱移调翻唱（Cover）。",
+                "en": "Reverse-engineer a reference track's style in one click, retake only the ending from a cut point, or transcribe melody to ABC for a transposed Cover.",
+            },
+            "steps": {
+                "zh-CN": [
+                    "新手路径：在极简模式拖入或选择一首参考音频，Layer 1 本地零依赖 MIR 自动剖析 BPM、调式、频谱声场并匹配 Top-3 预设与双语提示词。",
+                    "点击「一键载入该风格」并生成候选；若前 18 秒极佳但后半段不满意，点击作品卡「局部重做（Retake）」拖至 0:18 仅重写后半段并保留前段衔接。",
+                    "进阶语义增强：在设置中可选接入 OpenAI 兼容多模态 Audio LLM（本地 vLLM Qwen2.5-Omni / Qwen2-Audio 或云端网关），基于 MIR 锚定进一步细化乐器与唱腔描述。",
+                    "旋律保真翻唱：点击「扒谱翻唱（SheetSage2）」经 /api/library/upload + /api/sessions/{id}/score 提取 ABC 总谱导入专业工坊，配合移调（score_semitones / score_octaves）跨风格翻唱。",
+                ],
+                "en": [
+                    "Beginner flow: drop or pick a reference audio file in Simple Studio; Layer 1 zero-dependency local MIR extracts BPM, key/mode, acoustic profile, Top-3 presets, and studio prompt.",
+                    "Click Apply Style to generate takes; if the opening 18s is great but the ending drifts, click Retake on the track card, set the cut slider to 0:18, and regenerate only the continuation.",
+                    "Pro semantic refinement: optionally enable an OpenAI-compatible multimodal Audio LLM (local vLLM Qwen2.5-Omni / Qwen2-Audio or cloud endpoint) anchored by local MIR BPM/key.",
+                    "Melody-preserving Cover: click Transcribe Cover (SheetSage2 via /api/library/upload + /api/sessions/{id}/score) to populate editable ABC notation in Pro Studio and transpose via semitones/octaves.",
+                ],
+            },
+            "recommended_mode": "simple",
+            "preset_id": "08-lofi-tokyo-rain",
         },
     ],
     "ace_params": [
@@ -515,6 +617,48 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "tip": {
                 "zh-CN": "90% 满意仅差旋律走向时先换 2–3 个 seed；旋律极佳想换配器或升采样品质时锁死 seed 再重渲。",
                 "en": "Try 2–3 new seeds before rewriting a good prompt; lock the winning seed when swapping mix blocks or upgrading solver quality.",
+            },
+        },
+        {
+            "key": "retake",
+            "label": {"zh-CN": "局部续写重做 (Retake)", "en": "Partial Retake (Cut & Continue)"},
+            "default_val": {
+                "zh-CN": "POST /api/sessions/{id}/retake",
+                "en": "POST /api/sessions/{id}/retake",
+            },
+            "range": {
+                "zh-CN": "seconds: 2s ~ (时长-2s), 可选 seed",
+                "en": "seconds: 2s to (duration - 2s), optional seed",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "保留本地引擎已有会话 [0, cut_seconds] 的原始语义与声学前缀，仅从指定切点起用新随机种子重新采样后续段落并无缝拼接。",
+                "en": "Keeps the original [0, cut_seconds] prefix from a local engine session and resamples only the continuation after the cut point with a new seed.",
+            },
+            "tip": {
+                "zh-CN": "主歌抓耳但副歌或尾奏跑偏时首选 Retake，切点尽量落在乐句/小节交界处（如 0:18 或副歌前 1 拍），衔接最自然。",
+                "en": "Ideal when the intro/verse shines but the chorus or ending drifts—place the cut right on a phrase or bar boundary (e.g., 0:18) for seamless transitions.",
+            },
+        },
+        {
+            "key": "score",
+            "label": {"zh-CN": "翻唱乐谱与移调 (Cover Score / Transpose)", "en": "Cover ABC Score & Transposition"},
+            "default_val": {
+                "zh-CN": "score + score_semitones + score_octaves",
+                "en": "score + score_semitones + score_octaves",
+            },
+            "range": {
+                "zh-CN": "semitones: -12..+12 / octaves: -2..+2",
+                "en": "semitones: -12..+12 / octaves: -2..+2",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "向引擎注入 ABC 总谱（可由 SheetSage2 经 /api/library/upload + /api/sessions/{id}/score 自动扒谱获得），强制 Stage 1b/2 沿原旋律骨架进行跨风格翻唱与升降调。",
+                "en": "Feeds an ABC lead sheet (e.g., transcribed via SheetSage2 /api/library/upload + /api/sessions/{id}/score) to guide melody-preserving style-transfer covers and transposition.",
+            },
+            "tip": {
+                "zh-CN": "ACE-Music-V1-Flash 无原生音频风格参考输入，因此「参考曲风格反推（Style Reverse）+ SheetSage2 扒谱（Cover）」是实现原曲翻唱与风格迁移的黄金组合。",
+                "en": "Because ACE-Music-V1-Flash has no native audio-reference style conditioning, pairing Style Reverse with SheetSage2 ABC Cover gives full style + melody control.",
             },
         },
     ],
@@ -885,6 +1029,86 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Establishes the Simple Mode (one-sentence prompt + twin A/B takes) vs Custom Mode (lyrics/style) dual-tier UX paradigm.",
             },
         },
+        {
+            "id": "sheetsage2-hf",
+            "category": "analysis",
+            "title": "m-a-p / SheetSage2 (MERT-v2-FullSong Audio-to-Score)",
+            "url": "https://huggingface.co/m-a-p/SheetSage2",
+            "takeaway": {
+                "zh-CN": "基于 MERT-v2-FullSong 的全曲音频转乐谱模型，原生集成于 acemusic sheetsage2 与 /api/sessions/{id}/score，输出 ABC 总谱支撑旋律保真翻唱。",
+                "en": "Full-song audio-to-lead-sheet model built on MERT-v2-FullSong, integrated with acemusic sheetsage2 and /api/sessions/{id}/score for melody-preserving ABC covers.",
+            },
+        },
+        {
+            "id": "vllm-multimodal",
+            "category": "analysis",
+            "title": "vLLM Documentation — Multimodal Audio Inputs",
+            "url": "https://docs.vllm.ai/en/latest/features/multimodal_inputs.html",
+            "takeaway": {
+                "zh-CN": "本地部署多模态音频大模型并通过 OpenAI 兼容 /v1/chat/completions（input_audio 协议）接入 Studio Layer 2 语义反推的官方规范。",
+                "en": "Official guide for serving local multimodal audio LLMs over OpenAI-compatible /v1/chat/completions (input_audio) for Studio Layer 2 refinement.",
+            },
+        },
+        {
+            "id": "qwen2-audio",
+            "category": "analysis",
+            "title": "Qwen2-Audio-7B-Instruct (Hugging Face)",
+            "url": "https://huggingface.co/Qwen/Qwen2-Audio-7B-Instruct",
+            "takeaway": {
+                "zh-CN": "阿里通义 7B 音频-文本多模态指令模型（INT4/AWQ 约 8–10 GB VRAM），擅长中英文乐器、唱腔与混音风格语义解析。",
+                "en": "7B audio-text instruction model (~8–10 GB VRAM in INT4/AWQ) excelling at bilingual instrumentation, vocal phrasing, and mix captioning.",
+            },
+        },
+        {
+            "id": "qwen25-omni",
+            "category": "analysis",
+            "title": "Qwen2.5-Omni-7B (Hugging Face)",
+            "url": "https://huggingface.co/Qwen/Qwen2.5-Omni-7B",
+            "takeaway": {
+                "zh-CN": "阿里通义 7B 全模态模型，在复杂编曲结构理解与结构化 JSON 提示词反推任务中表现突出。",
+                "en": "7B omni-modal model delivering strong complex arrangement understanding and structured JSON prompt reverse-engineering.",
+            },
+        },
+        {
+            "id": "lp-musiccaps",
+            "category": "analysis",
+            "title": "LP-MusicCaps: LLM-Based Pseudo Music Captioning (Doh et al., 2023)",
+            "url": "https://arxiv.org/abs/2307.16372",
+            "takeaway": {
+                "zh-CN": "奠定「音乐标签 → LLM 伪标注 → 端到端音乐描述生成」范式的经典 Music Captioning 论文。",
+                "en": "Foundational music captioning research establishing the tag-to-LLM pseudo-captioning paradigm.",
+            },
+        },
+        {
+            "id": "beat-this",
+            "category": "analysis",
+            "title": "Beat This! Accurate Beat Tracking Without DBN Postprocessing (ISMIR 2024)",
+            "url": "https://arxiv.org/abs/2407.21658",
+            "takeaway": {
+                "zh-CN": "ISMIR 2024 免 DBN 后处理的端到端节拍与小节首拍追踪前沿研究，现代深度 MIR 节奏分析标杆。",
+                "en": "ISMIR 2024 end-to-end DBN-free beat and downbeat tracking benchmark for modern deep MIR rhythm analysis.",
+            },
+        },
+        {
+            "id": "librosa-docs",
+            "category": "analysis",
+            "title": "librosa — Python Audio & Music Analysis Documentation",
+            "url": "https://librosa.org/doc/latest/index.html",
+            "takeaway": {
+                "zh-CN": "Python 社区音乐信息检索（STFT / Chroma / 节拍追踪 / 频谱特征）事实标准参考文档。",
+                "en": "De-facto Python MIR reference documentation for STFT, Chroma, beat tracking, and spectral feature analysis.",
+            },
+        },
+        {
+            "id": "essentia-upf",
+            "category": "analysis",
+            "title": "Essentia — Open-Source Audio & MIR Library (UPF MTG)",
+            "url": "https://essentia.upf.edu/",
+            "takeaway": {
+                "zh-CN": "庞培法布拉大学 MTG 维护的 C++/Python 高性能 MIR 声学特征与音乐理解库。",
+                "en": "High-performance C++/Python MIR and acoustic feature extraction library maintained by UPF MTG.",
+            },
+        },
     ],
 }
 
@@ -892,3 +1116,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
 def get_knowledge_payload() -> dict[str, Any]:
     """Return a fresh deep copy of the bilingual V5 Knowledge Hub payload."""
     return deepcopy(_KNOWLEDGE_PAYLOAD)
+
+
+def load_knowledge_hub() -> dict[str, Any]:
+    """Return the full Knowledge Hub payload including all 5 registered knowledge docs."""
+    return get_knowledge_payload()
