@@ -1651,6 +1651,357 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     }
 
 
+def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
+    """Convert any built-in MusicianPreset losslessly into a ModularComposition."""
+    blocks: list[dict[str, Any]] = []
+    uid_seq = 0
+
+    def _add(kind: str, value: str, label_zh: str, label_en: str, *, role: str | None = None, accent: str | None = None) -> None:
+        nonlocal uid_seq
+        if not value or not value.strip():
+            return
+        uid_seq += 1
+        item: dict[str, Any] = {
+            "uid": f"blk-{uid_seq}",
+            "kind": kind,
+            "value": value.strip(),
+            "labelZh": label_zh or _to_zh_term(value),
+            "labelEn": label_en or value.strip(),
+            "enabled": True,
+        }
+        if role:
+            item["role"] = role
+        if accent:
+            item["accent"] = accent
+        blocks.append(item)
+
+    ens_id = str(preset.get("ensemble_id") or "").strip()
+    if ens_id and ens_id in ENSEMBLE_BY_ID:
+        ens = ENSEMBLE_BY_ID[ens_id]
+        _add("ensemble", ens_id, ens["name"]["zh-CN"], ens["name"]["en"], accent=ens.get("accent"))
+
+    mode_id = str(preset.get("mode_flavor") or "").strip().lower()
+    if mode_id and mode_id in _MODE_BY_ID:
+        m = _MODE_BY_ID[mode_id]
+        _add("mode", mode_id, m["zh-CN"], m["en"])
+
+    motif = preset.get("motif") or {}
+    if isinstance(motif, dict) and motif.get("en"):
+        _add("motif", str(motif["en"]), str(motif.get("zh-CN") or _to_zh_term(motif["en"])), str(motif["en"]))
+
+    inst = preset.get("instruments") or {}
+    for role in ("lead", "harmony", "bass", "rhythm", "texture"):
+        for val in inst.get(role) or []:
+            _add("instrument", str(val), _to_zh_term(str(val)), str(val), role=role)
+
+    for kind, key in (("emotion", "emotion"), ("arc", "dynamic_arc"), ("atmosphere", "atmosphere")):
+        loc = preset.get(key) or {}
+        if isinstance(loc, dict) and loc.get("en"):
+            _add(kind, str(loc["en"]), str(loc.get("zh-CN") or loc["en"]), str(loc["en"]))
+
+    for mx in preset.get("mixing_post") or []:
+        _add("mixing", str(mx), _to_zh_term(str(mx)), str(mx))
+
+    stages: list[dict[str, Any]] = []
+    for idx, sec in enumerate(preset.get("sections") or []):
+        stages.append({
+            "id": f"stg-{idx + 1}",
+            "tag": str(sec.get("tag") or f"Section {idx + 1}"),
+            "enabled": True,
+            "blocks": [],
+            "customCue": str(sec.get("cue") or ""),
+            "lyrics": str(sec.get("lyrics") or ""),
+        })
+
+    style = preset.get("style") or {}
+    vocal = preset.get("vocal_style") or {}
+    return {
+        "name": str((preset.get("name") or {}).get("zh-CN") or preset.get("id") or "Custom Track"),
+        "basePresetId": preset.get("id"),
+        "icon": preset.get("icon", "music"),
+        "accent": preset.get("accent", "#38bdf8"),
+        "freePrompt": str(preset.get("user_direction") or ""),
+        "styleEn": str(style.get("en") or ""),
+        "styleZh": str(style.get("zh-CN") or style.get("en") or ""),
+        "globalBlocks": blocks,
+        "stages": stages,
+        "bpm": preset.get("bpm"),
+        "keyscale": str(preset.get("keyscale") or ""),
+        "timesignature": int(preset.get("timesignature") or 4),
+        "duration": int(preset.get("duration") or 30),
+        "instrumental": bool(preset.get("instrumental", True)),
+        "vocalStyle": str(vocal.get("en") or vocal.get("zh-CN") or ""),
+        "language": str(preset.get("language") or ""),
+        "seed": str(preset.get("seed") or ""),
+        "abc": bool(preset.get("abc", False)),
+        "lockPlanCaption": bool(preset.get("lock_plan_caption", False)),
+        "musicTemperature": float(preset.get("music_temperature") or 1.0),
+        "loopPenalty": float(preset.get("loop_penalty") or 1.2),
+        "cfgScale": float(preset.get("cfg_scale") or 1.0),
+        "sampler": str(preset.get("sampler") or "midpoint"),
+        "steps": int(preset.get("steps") or 16),
+        "score": str(preset.get("score") or ""),
+        "scoreSemitones": int(preset.get("score_semitones") or 0),
+        "scoreOctaves": int(preset.get("score_octaves") or 0),
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+    }
+
+
+def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en") -> dict[str, Any]:
+    """Compile a ModularComposition (Global Blocks + Per-Stage Blocks + Free Prompt) into prompts & engine options."""
+    free_prompt = str(comp.get("freePrompt") or "").strip()
+    style_en = str(comp.get("styleEn") or "").strip()
+    style_zh = str(comp.get("styleZh") or style_en).strip()
+    instrumental = bool(comp.get("instrumental", True))
+    vocal_style = str(comp.get("vocalStyle") or "").strip()
+
+    enabled_global = [b for b in (comp.get("globalBlocks") or []) if isinstance(b, dict) and b.get("enabled", True)]
+
+    instruments: dict[str, list[str]] = {"lead": [], "harmony": [], "bass": [], "rhythm": [], "texture": []}
+    ensembles: list[str] = []
+    modes: list[str] = []
+    motifs_en: list[str] = []
+    motifs_zh: list[str] = []
+    emotions_en: list[str] = []
+    emotions_zh: list[str] = []
+    arcs_en: list[str] = []
+    arcs_zh: list[str] = []
+    atmos_en: list[str] = []
+    atmos_zh: list[str] = []
+    mixing: list[str] = []
+
+    music_temp = comp.get("musicTemperature")
+    loop_pen = comp.get("loopPenalty")
+    cfg_scale = comp.get("cfgScale")
+    lock_plan = bool(comp.get("lockPlanCaption", False))
+    abc = bool(comp.get("abc", False))
+    sampler = str(comp.get("sampler") or "midpoint")
+    steps = int(comp.get("steps") or 16)
+
+    for b in enabled_global:
+        kind = str(b.get("kind") or "")
+        val = str(b.get("value") or "").strip()
+        if not val:
+            continue
+        l_en = str(b.get("labelEn") or val).strip()
+        l_zh = str(b.get("labelZh") or _to_zh_term(val)).strip()
+        if kind == "ensemble":
+            if val not in ensembles:
+                ensembles.append(val)
+        elif kind == "instrument":
+            role = str(b.get("role") or "lead")
+            if role not in instruments:
+                role = "lead"
+            if val not in instruments[role]:
+                instruments[role].append(val)
+        elif kind == "mode":
+            if val.lower() not in modes:
+                modes.append(val.lower())
+        elif kind == "motif":
+            if val not in motifs_en:
+                motifs_en.append(val)
+                motifs_zh.append(l_zh)
+        elif kind == "emotion":
+            if val not in emotions_en:
+                emotions_en.append(val)
+                emotions_zh.append(l_zh)
+        elif kind == "arc":
+            if val not in arcs_en:
+                arcs_en.append(val)
+                arcs_zh.append(l_zh)
+        elif kind == "atmosphere":
+            if val not in atmos_en:
+                atmos_en.append(val)
+                atmos_zh.append(l_zh)
+        elif kind == "mixing":
+            if val not in mixing:
+                mixing.append(val)
+        elif kind == "engine":
+            meta = b.get("meta") or {}
+            if "musicTemperature" in meta:
+                music_temp = float(meta["musicTemperature"])
+            if "loopPenalty" in meta:
+                loop_pen = float(meta["loopPenalty"])
+            if "cfgScale" in meta:
+                cfg_scale = float(meta["cfgScale"])
+            if "lockPlanCaption" in meta:
+                lock_plan = bool(meta["lockPlanCaption"])
+            if "abc" in meta:
+                abc = bool(meta["abc"])
+            if "sampler" in meta:
+                sampler = str(meta["sampler"])
+            if "steps" in meta:
+                steps = int(meta["steps"])
+
+    # Compile per-stage sections (each stage can carry its own dragged local blocks + customCue + lyrics!)
+    sections_compiled: list[dict[str, str]] = []
+    stage_summaries_en: list[str] = []
+    for stg in comp.get("stages") or []:
+        if not isinstance(stg, dict) or not stg.get("enabled", True):
+            continue
+        tag = str(stg.get("tag") or "Section").strip()
+        local_blocks = [b for b in (stg.get("blocks") or []) if isinstance(b, dict) and b.get("enabled", True)]
+        local_vals: list[str] = []
+        for lb in local_blocks:
+            k = str(lb.get("kind") or "")
+            v = str(lb.get("value") or "").strip()
+            if not v:
+                continue
+            if k == "mode" and v.lower() in _MODE_BY_ID:
+                local_vals.append(_MODE_BY_ID[v.lower()]["en"])
+            elif k == "ensemble" and v in ENSEMBLE_BY_ID:
+                local_vals.append(ENSEMBLE_BY_ID[v]["name"]["en"])
+            else:
+                local_vals.append(v)
+        custom_cue = str(stg.get("customCue") or "").strip()
+        cue_parts = local_vals + ([custom_cue] if custom_cue else [])
+        merged_cue = ", ".join(cue_parts)
+        sections_compiled.append({
+            "tag": tag,
+            "cue": merged_cue,
+            "lyrics": str(stg.get("lyrics") or ""),
+        })
+        if local_vals:
+            stage_summaries_en.append(f"{tag}: {', '.join(local_vals[:3])}")
+
+    # Pure freestyle mode (no global modular blocks & no preset style chassis)
+    has_modular_content = bool(
+        style_en
+        or any(instruments.values())
+        or ensembles
+        or modes
+        or motifs_en
+        or emotions_en
+        or arcs_en
+        or atmos_en
+        or mixing
+    )
+
+    bpm_raw = comp.get("bpm")
+    bpm = int(bpm_raw) if bpm_raw not in (None, "") else None
+    keyscale = str(comp.get("keyscale") or "").strip() or None
+    timesignature = int(comp.get("timesignature") or 4)
+    duration = int(comp.get("duration") or 30)
+    seed_raw = comp.get("seed")
+    seed = int(seed_raw) if seed_raw not in (None, "") else None
+    language = str(comp.get("language") or "").strip() or None
+
+    if not has_modular_content:
+        prompt_en = free_prompt
+        prompt_zh = free_prompt
+        sec_blocks = []
+        for sec in sections_compiled:
+            header = f"[{sec['tag']} - {sec['cue']}]" if sec["cue"] else f"[{sec['tag']}]"
+            lines = sec["lyrics"].strip()
+            if not instrumental and lines:
+                sec_blocks.append(f"{header}\n{lines}")
+            elif sec["cue"] or not instrumental:
+                sec_blocks.append(header)
+        compiled_lyrics = "\n\n".join(sec_blocks)
+        active_caption = free_prompt
+        warnings: list[dict[str, str]] = []
+    else:
+        # If multiple ensembles or no styleEn, synthesize style label from ensembles
+        if not style_en and ensembles:
+            ens_names_en = [ENSEMBLE_BY_ID[e]["name"]["en"] for e in ensembles if e in ENSEMBLE_BY_ID]
+            ens_names_zh = [ENSEMBLE_BY_ID[e]["name"]["zh-CN"] for e in ensembles if e in ENSEMBLE_BY_ID]
+            style_en = " + ".join(ens_names_en) + " arrangement"
+            style_zh = " + ".join(ens_names_zh) + "跨界编配"
+        elif len(ensembles) > 1:
+            extra_en = [ENSEMBLE_BY_ID[e]["name"]["en"] for e in ensembles[1:] if e in ENSEMBLE_BY_ID]
+            extra_zh = [ENSEMBLE_BY_ID[e]["name"]["zh-CN"] for e in ensembles[1:] if e in ENSEMBLE_BY_ID]
+            if extra_en:
+                style_en = f"{style_en} fused with {' and '.join(extra_en)}"
+                style_zh = f"{style_zh}（融合{'、'.join(extra_zh)}）"
+
+        recipe_bridge: dict[str, Any] = {
+            "style": {"en": style_en or "Custom modular studio arrangement", "zh-CN": style_zh or "自定义模块化编曲"},
+            "user_direction": free_prompt,
+            "mode_flavor": modes[0] if modes else "",
+            "motif": {"en": ", ".join(motifs_en), "zh-CN": "、".join(motifs_zh)} if motifs_en else {},
+            "instruments": instruments,
+            "emotion": {"en": ", ".join(emotions_en), "zh-CN": "、".join(emotions_zh)} if emotions_en else {},
+            "dynamic_arc": {"en": "; ".join(arcs_en), "zh-CN": "；".join(arcs_zh)} if arcs_en else {},
+            "atmosphere": {"en": ", ".join(atmos_en), "zh-CN": "、".join(atmos_zh)} if atmos_en else {},
+            "mixing_post": mixing,
+            "instrumental": instrumental,
+            "vocal_style": {"en": vocal_style, "zh-CN": vocal_style},
+            "language": language or "",
+            "bpm": bpm,
+            "keyscale": keyscale or "",
+            "timesignature": timesignature,
+            "duration": duration,
+            "seed": seed,
+            "abc": abc,
+            "lock_plan_caption": lock_plan,
+            "music_temperature": music_temp,
+            "loop_penalty": loop_pen,
+            "cfg_scale": cfg_scale,
+            "sampler": sampler,
+            "steps": steps,
+            "score": str(comp.get("score") or ""),
+            "score_semitones": comp.get("scoreSemitones"),
+            "score_octaves": comp.get("scoreOctaves"),
+            "sections": sections_compiled,
+        }
+        compiled = compile_musician_recipe(recipe_bridge, prompt_lang=prompt_lang)
+        prompt_en = compiled["prompt_en"]
+        prompt_zh = compiled["prompt_zh"]
+        if stage_summaries_en:
+            stage_note_en = f" Dynamic stage progression ({'; '.join(stage_summaries_en)})."
+            stage_note_zh = f" 分段器乐演进：{'；'.join(stage_summaries_en)}。"
+            prompt_en = prompt_en + stage_note_en
+            prompt_zh = prompt_zh + stage_note_zh
+        active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
+        compiled_lyrics = compiled["compiled_lyrics"]
+        warnings = compiled["warnings"]
+
+    engine_options: dict[str, Any] = {
+        "caption": active_caption,
+        "lyrics": compiled_lyrics,
+        "duration": duration,
+        "bpm": bpm,
+        "keyscale": keyscale,
+        "timesignature": timesignature,
+        "seed": seed,
+        "language": None if instrumental else language,
+        "abc": abc,
+        "sampler": sampler,
+        "steps": steps,
+    }
+    if lock_plan and active_caption:
+        engine_options["plan_caption"] = active_caption
+        engine_options["plan_caption_prompt"] = True
+    if music_temp not in (None, "") or loop_pen not in (None, ""):
+        mt = max(0.05, min(2.0, float(music_temp if music_temp not in (None, "") else 1.0)))
+        lp = max(1.0, min(2.0, float(loop_pen if loop_pen not in (None, "") else 1.2)))
+        engine_options["sampling"] = {
+            "music": {"temperature": round(mt, 2), "penalty": round(lp, 2), "window": 50},
+            "plan": {"temperature": round(max(0.5, min(1.4, mt)), 2)},
+        }
+    if cfg_scale not in (None, "") and float(cfg_scale) > 1.0:
+        engine_options["cfg_scale"] = round(max(1.0, min(20.0, float(cfg_scale))), 2)
+    if str(comp.get("score") or "").strip():
+        engine_options["score"] = str(comp["score"]).strip()
+        engine_options["abc"] = True
+        if comp.get("scoreSemitones"):
+            engine_options["score_semitones"] = int(comp["scoreSemitones"])
+        if comp.get("scoreOctaves"):
+            engine_options["score_octaves"] = int(comp["scoreOctaves"])
+
+    return {
+        "prompt_en": prompt_en,
+        "prompt_zh": prompt_zh,
+        "active_prompt": active_caption,
+        "prompt_lang": prompt_lang,
+        "compiled_lyrics": compiled_lyrics,
+        "warnings": warnings,
+        "engine_options": engine_options,
+    }
+
+
 def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any]:
     """Return all 36 presets (with precompiled en/zh prompts), categories, ensemble kits, palettes, and local QA/samples."""
     import json

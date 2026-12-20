@@ -24,7 +24,11 @@ from typing import Any
 from .catalog import TemplateLibrary
 from .client import AceMusicError, AceMusicManager, ProjectPaths
 from .constants import APP_VERSION, UPDATE_SCHEMA, UPDATE_URL
-from .musician import compile_musician_recipe, get_musician_catalog
+from .musician import (
+    compile_modular_composition,
+    compile_musician_recipe,
+    get_musician_catalog,
+)
 
 
 def _slugify(text: str, max_len: int = 36) -> str:
@@ -93,8 +97,10 @@ class StudioWorker:
 
         self.settings_file = self.home_dir / "studio_settings.json"
         self.tracks_index_file = self.home_dir / "tracks_index.json"
+        self.custom_presets_file = self.home_dir / "custom_presets.json"
         self.settings = self._load_settings()
         self.tracks: list[dict[str, Any]] = self._load_tracks()
+        self.custom_presets: list[dict[str, Any]] = self._load_custom_presets()
 
         self._lock = threading.RLock()
         self.jobs: list[dict[str, Any]] = []
@@ -157,6 +163,22 @@ class StudioWorker:
         tmp = self.tracks_index_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.tracks, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         tmp.replace(self.tracks_index_file)
+
+    def _load_custom_presets(self) -> list[dict[str, Any]]:
+        if not self.custom_presets_file.is_file():
+            return []
+        try:
+            data = json.loads(self.custom_presets_file.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [p for p in data if isinstance(p, dict) and p.get("id") and isinstance(p.get("composition"), dict)]
+        except Exception:
+            pass
+        return []
+
+    def _save_custom_presets(self) -> None:
+        tmp = self.custom_presets_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.custom_presets, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(self.custom_presets_file)
 
     def _build_manager(self) -> AceMusicManager:
         custom_models = self.settings.get("models_dir") or ""
@@ -231,6 +253,10 @@ class StudioWorker:
         if self.bundled_showcase_dir:
             sample_dirs.append(self.bundled_showcase_dir.parent / "musician_samples")
 
+        musician_cat = get_musician_catalog(samples_dirs=sample_dirs)
+        with self._lock:
+            musician_cat["custom_presets"] = [dict(p) for p in self.custom_presets]
+
         return {
             "app_version": APP_VERSION,
             "home_dir": str(self.home_dir),
@@ -240,7 +266,7 @@ class StudioWorker:
             "jobs": jobs_copy,
             "tracks": tracks_copy,
             "library": self.library.snapshot(),
-            "musician": get_musician_catalog(samples_dirs=sample_dirs),
+            "musician": musician_cat,
             "update": upd,
         }
 
@@ -432,6 +458,41 @@ class StudioWorker:
                 raise AceMusicError("musician.compile requires a recipe object")
             prompt_lang = str(params.get("prompt_lang") or "en")
             return compile_musician_recipe(recipe, prompt_lang=prompt_lang)
+
+        if method == "musician.compileModular":
+            comp = params.get("composition")
+            if not isinstance(comp, dict):
+                raise AceMusicError("musician.compileModular requires a composition object")
+            prompt_lang = str(params.get("prompt_lang") or "en")
+            return compile_modular_composition(comp, prompt_lang=prompt_lang)
+
+        if method == "musician.savePreset":
+            name = str(params.get("name") or "").strip()[:80]
+            composition = params.get("composition")
+            if not name or not isinstance(composition, dict):
+                raise AceMusicError("musician.savePreset requires non-empty name and composition")
+            pid = str(params.get("id") or "").strip() or f"custom-{uuid.uuid4().hex[:8]}"
+            record = {
+                "id": pid,
+                "name": name,
+                "summary": str(params.get("summary") or "").strip()[:160],
+                "icon": str(params.get("icon") or "sparkles"),
+                "accent": str(params.get("accent") or "#38bdf8"),
+                "composition": composition,
+                "updated_at": datetime.now().isoformat(timespec="seconds"),
+            }
+            with self._lock:
+                self.custom_presets = [p for p in self.custom_presets if p.get("id") != pid]
+                self.custom_presets.insert(0, record)
+                self._save_custom_presets()
+            return {"preset": record, "state": self.state()}
+
+        if method == "musician.deletePreset":
+            pid = str(params.get("id") or "").strip()
+            with self._lock:
+                self.custom_presets = [p for p in self.custom_presets if p.get("id") != pid]
+                self._save_custom_presets()
+            return self.state()
 
         if method == "track.generate":
             prompt = str(params.get("prompt") or "").strip()

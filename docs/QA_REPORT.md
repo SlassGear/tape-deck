@@ -2,7 +2,7 @@
 
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（本地 RTX 4070 SUPER GPU 实测）
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md)
-- **生成时间**：`2026-12-20 08:31:51`
+- **生成时间**：`2026-12-20 11:32:50`
 - **项目综合验收得分**：**98.39 / 100**（门槛 ≥ 90 分：**通过 PASS**）
 - **Tier 1 · 乐器/乐团/选项库静态质检**：**100.0 / 100**（57 乐器选项 · 8 乐团套件 · 10 动机 · 8 调式 · 16 混音工艺 · 0 冲突）
 - **Tier 2 · 6 维提示词控制力专项打分**：**99.68 / 100**（通过率 **6/6**）
@@ -16,6 +16,7 @@
 | 8 Ensemble Racks × 5-Channel Native Coverage | **PASS** |
 | Bilingual & Link Integrity (57 instruments, 10 motifs, 8 modes, 16 FX) | **PASS** |
 | 36 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
+| 36 Presets V3 Modular Lossless Expansion & Compilation | **PASS** |
 
 ## 二、Tier 2：提示词 6 维控制力与有效性打分矩阵
 

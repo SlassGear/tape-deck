@@ -10,51 +10,36 @@ import {
   Sparkles,
   Sun,
   TriangleAlert,
-  Wand2,
   X,
 } from 'lucide-react';
 import { LibraryView } from './LibraryView';
-import { MusicianModeView } from './MusicianModeView';
+import { ModularStudioView } from './ModularStudioView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
-import { StudioView } from './StudioView';
 import { createTranslator, pickLocalized } from './i18n';
+import {
+  createEmptyComposition,
+  libraryEntryToModular,
+  presetToModular,
+  trackToModular,
+} from './modularUtils';
 import type {
   AppState,
-  ComposerDraft,
   LibraryEntry,
+  ModularComposition,
   PlayableItem,
   Preferences,
-  StudioSettings,
   TrackRecord,
 } from './types';
 
-type Tab = 'studio' | 'musician' | 'library' | 'settings';
-
-const DEFAULT_DRAFT: ComposerDraft = {
-  title: '',
-  prompt: '',
-  lyrics: '',
-  instrumental: true,
-  language: '',
-  duration: 30,
-  bpm: '',
-  keyscale: '',
-  timesignature: 4,
-  format: 'mp3',
-  seed: '',
-  abc: false,
-  take_count: 2,
-  take_strategy: 'twin-seeds',
-  genre_key: 'custom',
-  template_id: null,
-};
+type Tab = 'studio' | 'library' | 'settings';
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [prefs, setPrefs] = useState<Preferences>({ theme: 'dark', locale: 'zh-CN' });
   const [tab, setTab] = useState<Tab>('studio');
-  const [draft, setDraft] = useState<ComposerDraft>(DEFAULT_DRAFT);
+  const [composition, setComposition] = useState<ModularComposition>(() => createEmptyComposition());
+  const [initializedPreset, setInitializedPreset] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,6 +89,14 @@ export function App() {
     });
     refresh().catch(err => setError(err instanceof Error ? err.message : String(err)));
   }, [applyThemeClass, refresh]);
+
+  // Seed default canvas once with flagship 8-bit preset so user sees live modular blocks immediately
+  useEffect(() => {
+    if (!initializedPreset && state?.musician?.presets?.length) {
+      setComposition(presetToModular(state.musician.presets[0], state.musician, prefs.locale));
+      setInitializedPreset(true);
+    }
+  }, [initializedPreset, state?.musician, prefs.locale]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -246,16 +239,13 @@ export function App() {
     if (currentPlayable.partnerId.startsWith('lib:')) {
       const targetLibId = currentPlayable.partnerId.replace(/^lib:/, '');
       const entry = state.library.entries.find(e => e.id === targetLibId);
-      if (entry) {
-        handlePlayLibraryEntry(entry, -1);
-      }
+      if (entry) handlePlayLibraryEntry(entry, -1);
       return;
     }
     if (currentPlayable.partnerId.startsWith('track:')) {
       const targetTrackId = currentPlayable.partnerId.replace(/^track:/, '');
       const tr = state.tracks.find(x => x.id === targetTrackId);
       if (tr) {
-        const partnerBack = currentPlayable.id;
         playItem(
           {
             id: `track:${tr.id}`,
@@ -263,7 +253,7 @@ export function App() {
             subtitle: `${tr.bpm || '?'} BPM · ${tr.keyscale || 'Auto'} · seed ${tr.seed ?? '?'}`,
             audioPath: tr.audio_path,
             accent: '#38bdf8',
-            partnerId: partnerBack,
+            partnerId: currentPlayable.id,
           },
           playQueue,
           -1
@@ -281,47 +271,13 @@ export function App() {
   }
 
   function handleUseTemplate(entry: LibraryEntry) {
-    setDraft({
-      title: pickLocalized(entry.title, prefs.locale),
-      prompt: entry.prompt,
-      lyrics: entry.lyrics || '',
-      instrumental: entry.instrumental,
-      language: entry.instrumental ? '' : (/[\u4e00-\u9fff]/.test(entry.lyrics || '') ? 'zh' : 'en'),
-      duration: entry.duration || 30,
-      bpm: entry.bpm ? String(entry.bpm) : '',
-      keyscale: entry.keyscale || '',
-      timesignature: entry.timesignature || 4,
-      format: 'mp3',
-      seed: '',
-      abc: false,
-      take_count: 2,
-      take_strategy: 'twin-seeds',
-      genre_key: entry.genre_key,
-      template_id: entry.id,
-    });
+    setComposition(libraryEntryToModular(entry, prefs.locale));
     setTab('studio');
     showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }));
   }
 
   function handleRemix(track: TrackRecord, lockSeed = false) {
-    setDraft({
-      title: lockSeed ? `${track.base_title || track.title} (Seed ${track.seed})` : `${track.base_title || track.title} (Remix)`,
-      prompt: track.prompt,
-      lyrics: track.lyrics || '',
-      instrumental: track.instrumental,
-      language: track.instrumental ? '' : (track.plan?.language && track.plan.language !== 'zxx' && track.plan.language !== 'unknown' ? track.plan.language : ''),
-      duration: track.duration || 30,
-      bpm: track.bpm ? String(track.bpm) : '',
-      keyscale: track.keyscale || '',
-      timesignature: track.timesignature || 4,
-      format: (track.format as 'mp3' | 'flac' | 'wav') || 'mp3',
-      seed: lockSeed && track.seed != null ? String(track.seed) : '',
-      abc: Boolean(track.score_abc),
-      take_count: 2,
-      take_strategy: 'twin-seeds',
-      genre_key: track.genre_key || 'custom',
-      template_id: track.template_id || null,
-    });
+    setComposition(trackToModular(track, lockSeed));
     showNotice(
       lockSeed && track.seed != null
         ? t('studio.lockSeedNotice', { seed: track.seed })
@@ -329,48 +285,41 @@ export function App() {
     );
   }
 
-  async function handleGenerate() {
-    setError(null);
-    try {
-      const next = await window.aceStudio.call<AppState>('track.generate', {
-        title: draft.title,
-        prompt: draft.prompt,
-        lyrics: draft.instrumental ? '' : draft.lyrics,
-        language: draft.instrumental ? null : (draft.language || null),
-        duration: draft.duration,
-        bpm: draft.bpm ? Number(draft.bpm) : null,
-        keyscale: draft.keyscale || null,
-        timesignature: draft.timesignature,
-        format: draft.format,
-        seed: draft.seed ? Number(draft.seed) : null,
-        abc: draft.abc,
-        take_count: draft.take_count,
-        take_strategy: draft.take_strategy,
-        genre_key: draft.genre_key,
-        template_id: draft.template_id,
-      });
-      applyState(next);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  async function handleGenerateFromMusician(payload: Record<string, unknown>, title: string) {
+  async function handleGenerate(payload: Record<string, unknown>, title: string) {
     setError(null);
     try {
       const next = await window.aceStudio.call<AppState>('track.generate', payload);
       applyState(next);
-      setTab('studio');
       showNotice(t('musician.startedGenNotice', { title }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
   }
 
-  function handleSendMusicianToStudio(nextDraft: ComposerDraft, title: string) {
-    setDraft(nextDraft);
-    setTab('studio');
-    showNotice(t('musician.sentNotice', { title }));
+  async function handleSaveCustomPreset(data: {
+    name: string;
+    summary: string;
+    icon: string;
+    accent: string;
+    composition: ModularComposition;
+  }) {
+    try {
+      const res = await window.aceStudio.call<{ state: AppState }>('musician.savePreset', data);
+      applyState(res.state);
+      showNotice(t('modular.savedPresetNotice', { name: data.name }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleDeleteCustomPreset(id: string) {
+    try {
+      const next = await window.aceStudio.call<AppState>('musician.deletePreset', { id });
+      applyState(next);
+      showNotice(t('modular.deletedPresetNotice'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   }
 
   async function handleExport(track: TrackRecord) {
@@ -416,18 +365,16 @@ export function App() {
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <audio ref={audioRef} preload="metadata" />
 
-      {/* Top Navigation Bar */}
+      {/* Top Navigation Bar (Streamlined 3-Tab Unified Studio) */}
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-2.5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-500 text-white shadow-sm">
               <AudioLines className="h-4 w-4" />
             </span>
-            <div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-sm font-bold tracking-tight">{t('app.title')}</span>
-                <span className="font-mono text-[10.5px] text-slate-400">v{state.app_version}</span>
-              </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-sm font-bold tracking-tight">{t('app.title')}</span>
+              <span className="font-mono text-[10.5px] text-slate-400">v{state.app_version}</span>
             </div>
           </div>
 
@@ -444,20 +391,6 @@ export function App() {
             >
               <Sparkles className="h-3.5 w-3.5 text-sky-500" />
               <span>{t('nav.studio')}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="nav-musician"
-              onClick={() => setTab('musician')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                tab === 'musician'
-                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200 dark:bg-amber-500/15 dark:text-amber-200 dark:ring-amber-500/40'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <Wand2 className="h-3.5 w-3.5 text-amber-500" />
-              <span>{t('nav.musician')}</span>
             </button>
 
             <button
@@ -490,7 +423,7 @@ export function App() {
           </nav>
         </div>
 
-        {/* Right controls */}
+        {/* Right Controls */}
         <div className="flex items-center gap-2">
           {runningJob && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-700 dark:text-sky-300">
@@ -544,7 +477,7 @@ export function App() {
         </div>
       </header>
 
-      {/* Update notice banner */}
+      {/* Update Notice */}
       {state.update && (
         <div className="flex shrink-0 items-center justify-between border-b border-indigo-200 bg-indigo-50 px-5 py-1.5 text-xs text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200">
           <span>
@@ -561,7 +494,7 @@ export function App() {
         </div>
       )}
 
-      {/* Toast / Error banner */}
+      {/* Toast / Error Banner */}
       {(notice || error) && (
         <div
           data-testid={error ? 'banner-error' : 'banner-notice'}
@@ -585,42 +518,32 @@ export function App() {
         </div>
       )}
 
-      {/* Main content */}
+      {/* Main Content */}
       <main className="flex min-h-0 flex-1 overflow-hidden">
         {tab === 'studio' && (
-          <StudioView
+          <ModularStudioView
             state={state}
             locale={prefs.locale}
             t={t}
-            draft={draft}
-            setDraft={setDraft}
+            composition={composition}
+            setComposition={setComposition}
             currentPlayable={currentPlayable}
             playing={playing}
             onPlayItem={(item, queue, seek) => playItem(item, queue, seek)}
             onGenerate={handleGenerate}
+            onSaveCustomPreset={handleSaveCustomPreset}
+            onDeleteCustomPreset={handleDeleteCustomPreset}
             onGoLibrary={() => setTab('library')}
             onGoSettings={() => setTab('settings')}
             onFavorite={id =>
               window.aceStudio.call<AppState>('track.favorite', { id }).then(applyState).catch(e => setError(String(e)))
             }
-            onDelete={id =>
+            onDeleteTrack={id =>
               window.aceStudio.call<AppState>('track.delete', { id }).then(applyState).catch(e => setError(String(e)))
             }
-            onExport={handleExport}
-            onRemix={handleRemix}
-          />
-        )}
-        {tab === 'musician' && (
-          <MusicianModeView
-            state={state}
-            locale={prefs.locale}
-            t={t}
-            currentPlayable={currentPlayable}
-            playing={playing}
-            onPlayItem={(item, queue) => playItem(item, queue)}
-            onGenerateRecipe={handleGenerateFromMusician}
-            onSendToStudio={handleSendMusicianToStudio}
-            onCopyNotice={showNotice}
+            onExportTrack={handleExport}
+            onRemixTrack={handleRemix}
+            onNotice={showNotice}
           />
         )}
         {tab === 'library' && (
@@ -690,7 +613,7 @@ export function App() {
         )}
       </main>
 
-      {/* Persistent Audio Player Dock */}
+      {/* Persistent DAW Master Transport & LED Visualizer */}
       <PlayerDock
         t={t}
         current={currentPlayable}

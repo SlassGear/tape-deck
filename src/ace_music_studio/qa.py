@@ -22,7 +22,9 @@ from .musician import (
     MUSICIAN_PRESETS,
     PRESET_BY_ID,
     apply_recipe_overrides,
+    compile_modular_composition,
     compile_musician_recipe,
+    preset_to_modular,
     validate_recipe_integrity,
 )
 
@@ -137,6 +139,7 @@ def audit_music_options_catalog() -> dict[str, Any]:
 
     # 4. All 36 Presets Integrity, Icons, Bilingual Compile & Zero Contradictions
     preset_errors: list[str] = []
+    modular_errors: list[str] = []
     for p in MUSICIAN_PRESETS:
         pid = p["id"]
         if p.get("icon") not in _VALID_ICONS:
@@ -152,8 +155,24 @@ def audit_music_options_catalog() -> dict[str, Any]:
                 preset_errors.append(f"Preset {pid} conflict: {w['en']}")
             else:
                 warnings.append(f"Preset {pid}: {w['en']}")
+        # V3 Modular equivalence check
+        mod = preset_to_modular(p)
+        mc_en = compile_modular_composition(mod, prompt_lang="en")
+        mc_zh = compile_modular_composition(mod, prompt_lang="zh-CN")
+        if len(mc_en["prompt_en"]) < 50 or len(mc_zh["prompt_zh"]) < 35:
+            modular_errors.append(f"Preset {pid} modular compile prompt too short")
+        po_old = c_en["engine_options"]
+        po_mod = mc_en["engine_options"]
+        if (
+            po_mod.get("bpm") != po_old.get("bpm")
+            or po_mod.get("keyscale") != po_old.get("keyscale")
+            or po_mod.get("duration") != po_old.get("duration")
+        ):
+            modular_errors.append(f"Preset {pid} modular metadata mismatch")
     errors.extend(preset_errors)
+    errors.extend(modular_errors)
     checks.append({"name": "36 Presets Compilation, Icons & Zero Conflict Guard", "passed": len(preset_errors) == 0})
+    checks.append({"name": "36 Presets V3 Modular Lossless Expansion & Compilation", "passed": len(modular_errors) == 0})
 
     score = max(0.0, round(100.0 - 15.0 * len(errors) - 1.0 * len(warnings), 1))
     return {

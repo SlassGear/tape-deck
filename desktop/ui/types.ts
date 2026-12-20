@@ -309,6 +309,7 @@ export interface MusicianCatalog {
   }>;
   ensembles?: MusicianEnsembleKit[];
   macros?: MusicianVariationMacro[];
+  custom_presets?: CustomModularPreset[];
   palettes: {
     instruments: {
       lead: MusicianPaletteOption[];
@@ -325,6 +326,82 @@ export interface MusicianCatalog {
     mixing_post: MusicianPaletteOption[];
   };
   presets: MusicianPreset[];
+}
+
+export type BlockKind =
+  | 'ensemble'
+  | 'instrument'
+  | 'mode'
+  | 'motif'
+  | 'emotion'
+  | 'arc'
+  | 'atmosphere'
+  | 'mixing'
+  | 'engine';
+
+export interface MusicBlock {
+  uid: string;
+  kind: BlockKind;
+  value: string;
+  labelZh: string;
+  labelEn: string;
+  role?: 'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture';
+  enabled: boolean;
+  accent?: string;
+  meta?: Record<string, unknown>;
+}
+
+export interface ModularStage {
+  id: string;
+  tag: string;
+  enabled: boolean;
+  blocks: MusicBlock[];
+  customCue: string;
+  lyrics: string;
+}
+
+export interface ModularComposition {
+  id?: string;
+  name: string;
+  basePresetId?: string | null;
+  icon?: string;
+  accent?: string;
+  freePrompt: string;
+  styleEn: string;
+  styleZh: string;
+  globalBlocks: MusicBlock[];
+  stages: ModularStage[];
+  bpm: number | null;
+  keyscale: string;
+  timesignature: number;
+  duration: number;
+  instrumental: boolean;
+  vocalStyle: string;
+  language: string;
+  seed: string;
+  abc: boolean;
+  lockPlanCaption: boolean;
+  musicTemperature: number;
+  loopPenalty: number;
+  cfgScale: number;
+  sampler: string;
+  steps: number;
+  score: string;
+  scoreSemitones: number;
+  scoreOctaves: number;
+  format: 'mp3' | 'flac' | 'wav';
+  takeCount: 1 | 2 | 4;
+  takeStrategy: 'twin-seeds' | 'safe-vs-creative';
+}
+
+export interface CustomModularPreset {
+  id: string;
+  name: string;
+  summary: string;
+  icon: string;
+  accent: string;
+  composition: ModularComposition;
+  updated_at: string;
 }
 
 export interface MusicianCompiledResult {

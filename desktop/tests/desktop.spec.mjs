@@ -193,7 +193,8 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     await page.getByTestId('btn-mode-vocal').click();
     await page.getByTestId('btn-skeleton-en').click();
     await expect(page.getByTestId('select-vocal-language')).toHaveValue('en');
-    await expect(page.getByTestId('input-lyrics')).toHaveValue(/\[Chorus/i);
+    await expect(page.getByTestId('input-lyrics')).toBeVisible();
+    await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Chorus/i, { timeout: 10_000 });
     await page.waitForTimeout(180);
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-studio-en-vocal.png') });
@@ -205,8 +206,8 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
   }
 });
 
-test('US-5: Guided Musician Mode wizard with 36 presets, structured editing & live bilingual prompt compiler', async () => {
-  const { root, dir } = makeTempDir('ams-e2e-musician-');
+test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage blocks, bypass, custom preset, compact dock, Suno x2)', async () => {
+  const { root, dir } = makeTempDir('ams-e2e-modular-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
 
@@ -220,61 +221,86 @@ test('US-5: Guided Musician Mode wizard with 36 presets, structured editing & li
       await page.getByTestId('btn-toggle-locale').click();
     }
 
-    // Open Musician Mode
-    await page.getByTestId('nav-musician').click();
-    await expect(page.getByTestId('musician-view')).toBeVisible();
+    // Unified Studio is the landing view with Module Dock open
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await expect(page.getByTestId('module-dock')).toBeVisible();
     await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
     await expect(page.getByTestId('musician-preset-36-space-ambient-drift')).toBeVisible();
-    await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-musician-presets-zh-dark.png') });
-    }
 
-    // Filter category -> Orchestral
+    // Filter category -> Orchestral & Load preset onto canvas (expands into modular blocks)
     await page.getByTestId('musician-cat-orchestral-cinema').click();
     await expect(page.getByTestId('musician-preset-13-orchestra-epic-symphony')).toBeVisible();
-
-    // Load preset into wizard (moves to Step 2 Linked Ensemble & 5-Channel DAW Rack)
-    await page.getByTestId('musician-preset-13-orchestra-epic-symphony').getByRole('button').last().click();
+    await page.getByTestId('btn-load-preset-13-orchestra-epic-symphony').click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
-    await expect(page.getByTestId('musician-ensemble-symphony-orchestra')).toBeVisible();
-    await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-musician-instruments-zh-dark.png') });
-    }
-
-    // Test smart Ensemble Linking: switch to NES 2A03 8-bit Kit & apply full ensemble kit
-    await page.getByTestId('musician-ensemble-nes-2a03-chip').click();
-    await page.getByTestId('musician-apply-kit').click();
-    await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/NES square-wave lead/i, { timeout: 10_000 });
-
-    // Test Custom User Direction & Variation Macro fusion + Step 5 Master FX
-    await page.getByTestId('musician-user-direction').fill('雪夜古堡告别，中段加入孤独钢琴独奏');
-    await page.getByTestId('musician-macro-epic-cinema').click();
-    await page.getByTestId('musician-lang-zh').click();
-    await expect(page.getByTestId('musician-compiled-prompt')).toContainText('定制主题与要求：雪夜古堡告别', { timeout: 10_000 });
-    await page.getByTestId('musician-step-5').click();
-    await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-musician-mixing-zh-dark.png') });
-    }
-
-    // Switch UI to English and capture Step 3 Theory, Modal Harmony, Motif & Visual DAW Timeline
-    await page.getByTestId('btn-toggle-locale').click();
-    await page.getByTestId('musician-step-3').click();
     await expect(page.getByTestId('musician-timeline-bar')).toBeVisible();
-    await page.getByTestId('musician-mode-dorian').click();
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-modular-studio-zh-dark.png') });
+    }
+
+    // Switch Dock to Ensembles & Instruments: mashup NES 8-bit Chip into Global AND insert an instrument into Stage 0 (Intro)
+    await page.getByTestId('dock-tab-instruments').click();
+    await page.getByTestId('dock-ens-nes-2a03-chip-add-global').click();
+    await expect(page.getByTestId('global-drop-zone')).toContainText(/8-Bit|NES/i, { timeout: 10_000 });
+
+    // Select Stage 0 (Intro) and add a lead instrument directly into Stage 0 + also test drag-and-drop into Stage 0
+    await page.getByTestId('stage-drop-zone-0').click();
+    await page.getByTestId('dock-inst-lead-0-add-stage').click();
+    await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Intro -/i, { timeout: 10_000 });
+
+    // Simulate HTML5 drag-and-drop from Dock lead instrument 1 onto stage-drop-zone-1
+    await page.getByTestId('dock-inst-lead-1').dragTo(page.getByTestId('stage-drop-zone-1'));
+    await page.waitForTimeout(180);
+
+    // Toggle Bypass on the first global block and verify muted styling applies
+    const firstBypassBtn = page.locator('[data-testid^="block-bypass-"]').first();
+    await firstBypassBtn.click();
+    await expect(page.locator('.daw-block-muted').first()).toBeVisible();
+
+    // Add free-form custom direction + switch to Theory tab for Dorian mode & Epic Cinema macro
+    await page.getByTestId('input-prompt').fill('雪夜古堡告别，开头孤独钢琴独奏，副歌转为史诗交响');
+    await page.getByTestId('dock-tab-theory').click();
+    await page.getByTestId('musician-macro-epic-cinema').click();
+    await page.getByTestId('dock-mode-dorian-add-global').click();
+    await page.getByTestId('musician-lang-zh').click();
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText('雪夜古堡告别', { timeout: 10_000 });
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-modular-stage-blocks-zh-dark.png') });
+    }
+
+    // Save as Custom Preset ("我的 8-Bit 交响") and verify it appears under Presets tab
+    await page.getByTestId('btn-save-custom-preset').click();
+    await expect(page.getByTestId('save-preset-modal')).toBeVisible();
+    await page.getByTestId('input-custom-preset-name').fill('我的 8-Bit 交响');
+    await page.getByTestId('btn-confirm-save-preset').click();
+    await page.getByTestId('dock-tab-presets').click();
+    await expect(page.locator('[data-testid^="custom-preset-"]').first()).toContainText('我的 8-Bit 交响', {
+      timeout: 10_000,
+    });
+
+    // Switch to English UI & capture EN modular DAW view with custom preset
+    await page.getByTestId('btn-toggle-locale').click();
     await page.getByTestId('musician-lang-en').click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/Dorian mode/i, { timeout: 10_000 });
     await page.waitForTimeout(200);
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10-musician-theory-en-dark.png') });
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-modular-custom-preset-en-dark.png') });
     }
 
-    // Switch back to Simplified Chinese and trigger default Suno-style x2 generation
+    // Switch back to Simplified Chinese, collapse Dock for minimalist Studio view screenshot, then re-expand
     await page.getByTestId('btn-toggle-locale').click();
-    await page.getByTestId('musician-generate-btn').click();
-    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await page.getByTestId('btn-toggle-dock').click();
+    await expect(page.getByTestId('module-dock')).toBeHidden();
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10-modular-compact-zh-dark.png') });
+    }
+    await page.getByTestId('btn-toggle-dock').click();
+    await expect(page.getByTestId('module-dock')).toBeVisible();
+
+    // Trigger default Suno-style x2 generation -> auto switches right panel to My Tracks with A/B swap
+    await page.getByTestId('btn-generate').click();
     await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
     await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
     await expect(page.getByTestId('btn-batch-swap-ab')).toBeVisible();

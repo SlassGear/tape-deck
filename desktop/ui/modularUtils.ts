@@ -1,0 +1,397 @@
+import { pickLocalized } from './i18n';
+import type {
+  BlockKind,
+  LibraryEntry,
+  Locale,
+  ModularComposition,
+  ModularStage,
+  MusicBlock,
+  MusicianCatalog,
+  MusicianPreset,
+  MusicianVariationMacro,
+  TrackRecord,
+} from './types';
+
+let _uidCounter = 1;
+export function makeUid(prefix = 'blk'): string {
+  _uidCounter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${_uidCounter}`;
+}
+
+export const BLOCK_KIND_COLORS: Record<BlockKind, string> = {
+  ensemble: '#22c55e',
+  instrument: '#38bdf8',
+  mode: '#f59e0b',
+  motif: '#eab308',
+  emotion: '#f97316',
+  arc: '#fb923c',
+  atmosphere: '#14b8a6',
+  mixing: '#a855f7',
+  engine: '#64748b',
+};
+
+export function createEmptyComposition(): ModularComposition {
+  return {
+    name: '',
+    basePresetId: null,
+    icon: 'sparkles',
+    accent: '#38bdf8',
+    freePrompt: '',
+    styleEn: '',
+    styleZh: '',
+    globalBlocks: [],
+    stages: [
+      { id: makeUid('stg'), tag: 'Intro', enabled: true, blocks: [], customCue: '', lyrics: '' },
+      { id: makeUid('stg'), tag: 'Theme A', enabled: true, blocks: [], customCue: '', lyrics: '' },
+      { id: makeUid('stg'), tag: 'Chorus', enabled: true, blocks: [], customCue: '', lyrics: '' },
+      { id: makeUid('stg'), tag: 'Outro', enabled: true, blocks: [], customCue: '', lyrics: '' },
+    ],
+    bpm: null,
+    keyscale: '',
+    timesignature: 4,
+    duration: 30,
+    instrumental: true,
+    vocalStyle: '',
+    language: '',
+    seed: '',
+    abc: false,
+    lockPlanCaption: false,
+    musicTemperature: 1.0,
+    loopPenalty: 1.2,
+    cfgScale: 1.0,
+    sampler: 'midpoint',
+    steps: 16,
+    score: '',
+    scoreSemitones: 0,
+    scoreOctaves: 0,
+    format: 'mp3',
+    takeCount: 2,
+    takeStrategy: 'safe-vs-creative',
+  };
+}
+
+const EXTRA_ZH_FALLBACK: Record<string, string> = {
+  'sweeping high violins': '高亢抒情高音小提琴群',
+  'expressive solo cello': '深情独奏大提琴',
+  'spiccato string ostinato': '短弓急促弦乐固定音型',
+  'soaring trumpet melody': '高亢小号主奏',
+  'gentle music box celesta': '清透八音盒与钢片琴',
+  'delicate harp arpeggios': '轻盈竖琴分解和弦',
+  'muted jazz trumpet': '弱音爵士小号',
+  'acoustic upright double bass': '原声低音贝斯',
+};
+
+function lookupZh(catalog: MusicianCatalog | undefined, value: string): string {
+  const low = value.trim().toLowerCase();
+  if (EXTRA_ZH_FALLBACK[low]) return EXTRA_ZH_FALLBACK[low];
+  if (!catalog) return value;
+  for (const role of Object.values(catalog.palettes.instruments)) {
+    const f = role.find(x => x.en.toLowerCase() === low);
+    if (f) return f['zh-CN'];
+  }
+  for (const group of [
+    catalog.palettes.motifs || [],
+    catalog.palettes.emotions || [],
+    catalog.palettes.dynamic_arcs || [],
+    catalog.palettes.atmospheres || [],
+    catalog.palettes.mixing_post || [],
+  ]) {
+    const f = group.find(x => x.en.toLowerCase() === low);
+    if (f) return f['zh-CN'];
+  }
+  return value;
+}
+
+export function presetToModular(
+  preset: MusicianPreset,
+  catalog: MusicianCatalog | undefined,
+  locale: Locale
+): ModularComposition {
+  const blocks: MusicBlock[] = [];
+  const push = (
+    kind: BlockKind,
+    value: string,
+    labelZh: string,
+    labelEn: string,
+    role?: MusicBlock['role'],
+    accent?: string
+  ) => {
+    if (!value.trim()) return;
+    blocks.push({
+      uid: makeUid('blk'),
+      kind,
+      value: value.trim(),
+      labelZh: labelZh || value,
+      labelEn: labelEn || value,
+      role,
+      enabled: true,
+      accent: accent || BLOCK_KIND_COLORS[kind],
+    });
+  };
+
+  if (preset.ensemble_id && catalog?.ensembles) {
+    const ens = catalog.ensembles.find(e => e.id === preset.ensemble_id);
+    if (ens) {
+      push('ensemble', ens.id, ens.name['zh-CN'], ens.name.en, undefined, ens.accent);
+    }
+  }
+  if (preset.mode_flavor && catalog?.palettes.mode_flavors) {
+    const m = catalog.palettes.mode_flavors.find(x => x.id === preset.mode_flavor);
+    if (m) push('mode', m.id, m['zh-CN'], m.en);
+  }
+  if (preset.motif?.en) {
+    push('motif', preset.motif.en, preset.motif['zh-CN'] || preset.motif.en, preset.motif.en);
+  }
+  const roles: Array<'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture'> = [
+    'lead',
+    'harmony',
+    'bass',
+    'rhythm',
+    'texture',
+  ];
+  for (const r of roles) {
+    for (const val of preset.instruments[r] || []) {
+      push('instrument', val, lookupZh(catalog, val), val, r);
+    }
+  }
+  if (preset.emotion?.en) {
+    push('emotion', preset.emotion.en, preset.emotion['zh-CN'] || preset.emotion.en, preset.emotion.en);
+  }
+  if (preset.dynamic_arc?.en) {
+    push('arc', preset.dynamic_arc.en, preset.dynamic_arc['zh-CN'] || preset.dynamic_arc.en, preset.dynamic_arc.en);
+  }
+  if (preset.atmosphere?.en) {
+    push('atmosphere', preset.atmosphere.en, preset.atmosphere['zh-CN'] || preset.atmosphere.en, preset.atmosphere.en);
+  }
+  for (const mx of preset.mixing_post || []) {
+    push('mixing', mx, lookupZh(catalog, mx), mx);
+  }
+
+  const stages: ModularStage[] = (preset.sections || []).map(sec => ({
+    id: makeUid('stg'),
+    tag: sec.tag || 'Section',
+    enabled: true,
+    blocks: [],
+    customCue: sec.cue || '',
+    lyrics: sec.lyrics || '',
+  }));
+
+  return {
+    name: pickLocalized(preset.name, locale),
+    basePresetId: preset.id,
+    icon: preset.icon || 'music',
+    accent: preset.accent || '#38bdf8',
+    freePrompt: preset.user_direction || '',
+    styleEn: preset.style.en || '',
+    styleZh: preset.style['zh-CN'] || preset.style.en || '',
+    globalBlocks: blocks,
+    stages: stages.length > 0 ? stages : createEmptyComposition().stages,
+    bpm: preset.bpm || null,
+    keyscale: preset.keyscale || '',
+    timesignature: preset.timesignature || 4,
+    duration: preset.duration || 30,
+    instrumental: preset.instrumental,
+    vocalStyle: preset.vocal_style?.en || preset.vocal_style?.['zh-CN'] || '',
+    language: preset.language || '',
+    seed: preset.seed ? String(preset.seed) : '',
+    abc: Boolean(preset.abc),
+    lockPlanCaption: Boolean(preset.lock_plan_caption),
+    musicTemperature: preset.music_temperature ?? 1.0,
+    loopPenalty: preset.loop_penalty ?? 1.2,
+    cfgScale: preset.cfg_scale ?? 1.0,
+    sampler: 'midpoint',
+    steps: 16,
+    score: preset.score || '',
+    scoreSemitones: preset.score_semitones || 0,
+    scoreOctaves: preset.score_octaves || 0,
+    format: 'mp3',
+    takeCount: 2,
+    takeStrategy: 'safe-vs-creative',
+  };
+}
+
+export function mergePresetIntoComposition(
+  current: ModularComposition,
+  preset: MusicianPreset,
+  catalog: MusicianCatalog | undefined,
+  locale: Locale
+): ModularComposition {
+  const incoming = presetToModular(preset, catalog, locale);
+  const existingKeys = new Set(current.globalBlocks.map(b => `${b.kind}:${b.value.toLowerCase()}`));
+  const toAppend = incoming.globalBlocks.filter(
+    b =>
+      (b.kind === 'ensemble' || b.kind === 'instrument' || b.kind === 'mixing' || b.kind === 'motif') &&
+      !existingKeys.has(`${b.kind}:${b.value.toLowerCase()}`)
+  );
+  return {
+    ...current,
+    name: current.name ? `${current.name} × ${pickLocalized(preset.name, locale)}` : pickLocalized(preset.name, locale),
+    globalBlocks: [...current.globalBlocks, ...toAppend],
+  };
+}
+
+export function applyMacroToComposition(
+  current: ModularComposition,
+  macro: MusicianVariationMacro,
+  catalog?: MusicianCatalog
+): ModularComposition {
+  const nextBpm = Math.max(55, Math.min(185, (current.bpm || 100) + (macro.bpm_delta || 0)));
+  const tonic = (current.keyscale || 'C major').split(' ')[0];
+  let nextKey = current.keyscale || 'C major';
+  if (macro.force_minor) nextKey = `${tonic} minor`;
+  else if (macro.force_major) nextKey = `${tonic} major`;
+
+  // Replace emotion / arc / mode blocks cleanly with macro targets
+  const filtered = current.globalBlocks.filter(b => {
+    if (macro.mode_flavor && b.kind === 'mode') return false;
+    if (macro.emotion && b.kind === 'emotion') return false;
+    if (macro.dynamic_arc && b.kind === 'arc') return false;
+    if (macro.atmosphere && b.kind === 'atmosphere') return false;
+    return true;
+  });
+
+  const added: MusicBlock[] = [];
+  if (macro.mode_flavor) {
+    const modeOpt = catalog?.palettes.mode_flavors?.find(m => m.id === macro.mode_flavor);
+    added.push({
+      uid: makeUid('blk'),
+      kind: 'mode',
+      value: macro.mode_flavor,
+      labelZh: modeOpt?.['zh-CN'] || macro.mode_flavor,
+      labelEn: modeOpt?.en || macro.mode_flavor,
+      enabled: true,
+      accent: BLOCK_KIND_COLORS.mode,
+    });
+  }
+  if (macro.emotion) {
+    added.push({
+      uid: makeUid('blk'),
+      kind: 'emotion',
+      value: macro.emotion.en,
+      labelZh: macro.emotion['zh-CN'],
+      labelEn: macro.emotion.en,
+      enabled: true,
+      accent: BLOCK_KIND_COLORS.emotion,
+    });
+  }
+  if (macro.dynamic_arc) {
+    added.push({
+      uid: makeUid('blk'),
+      kind: 'arc',
+      value: macro.dynamic_arc.en,
+      labelZh: macro.dynamic_arc['zh-CN'],
+      labelEn: macro.dynamic_arc.en,
+      enabled: true,
+      accent: BLOCK_KIND_COLORS.arc,
+    });
+  }
+  if (macro.atmosphere) {
+    added.push({
+      uid: makeUid('blk'),
+      kind: 'atmosphere',
+      value: macro.atmosphere.en,
+      labelZh: macro.atmosphere['zh-CN'],
+      labelEn: macro.atmosphere.en,
+      enabled: true,
+      accent: BLOCK_KIND_COLORS.atmosphere,
+    });
+  }
+  for (const mx of macro.add_mixing || []) {
+    if (!filtered.some(b => b.kind === 'mixing' && b.value.toLowerCase() === mx.toLowerCase())) {
+      added.push({
+        uid: makeUid('blk'),
+        kind: 'mixing',
+        value: mx,
+        labelZh: lookupZh(catalog, mx),
+        labelEn: mx,
+        enabled: true,
+        accent: BLOCK_KIND_COLORS.mixing,
+      });
+    }
+  }
+
+  return {
+    ...current,
+    bpm: nextBpm,
+    keyscale: nextKey,
+    accent: macro.accent || current.accent,
+    globalBlocks: [...filtered, ...added],
+  };
+}
+
+export function parseLyricsIntoStages(rawLyrics: string): ModularStage[] {
+  const text = rawLyrics.trim();
+  if (!text) return createEmptyComposition().stages;
+  const parts = text.split(/\n(?=\[)/g);
+  const stages: ModularStage[] = [];
+  for (const part of parts) {
+    const lines = part.trim().split('\n');
+    const first = lines[0]?.trim() || '';
+    const m = /^\[([^\]-]+?)(?:\s*-\s*([^\]]+))?\]$/.exec(first);
+    if (m) {
+      stages.push({
+        id: makeUid('stg'),
+        tag: m[1].trim(),
+        enabled: true,
+        blocks: [],
+        customCue: (m[2] || '').trim(),
+        lyrics: lines.slice(1).join('\n').trim(),
+      });
+    } else {
+      stages.push({
+        id: makeUid('stg'),
+        tag: 'Verse 1',
+        enabled: true,
+        blocks: [],
+        customCue: '',
+        lyrics: part.trim(),
+      });
+    }
+  }
+  return stages.length > 0 ? stages : createEmptyComposition().stages;
+}
+
+export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): ModularComposition {
+  const base = createEmptyComposition();
+  const isZh = /[\u4e00-\u9fff]/.test(entry.lyrics || '');
+  return {
+    ...base,
+    name: pickLocalized(entry.title, locale),
+    basePresetId: entry.id,
+    accent: entry.accent || '#38bdf8',
+    freePrompt: entry.prompt,
+    bpm: entry.bpm ?? null,
+    keyscale: entry.keyscale || '',
+    timesignature: entry.timesignature || 4,
+    duration: entry.duration || 30,
+    instrumental: entry.instrumental,
+    language: entry.instrumental ? '' : isZh ? 'zh' : 'en',
+    stages: entry.lyrics?.trim() ? parseLyricsIntoStages(entry.lyrics) : base.stages,
+  };
+}
+
+export function trackToModular(track: TrackRecord, lockSeed = false): ModularComposition {
+  const base = createEmptyComposition();
+  const planLang = track.plan?.language;
+  const validLang =
+    planLang && planLang !== 'zxx' && planLang !== 'unknown' ? planLang : '';
+  return {
+    ...base,
+    name: lockSeed
+      ? `${track.base_title || track.title} (Seed ${track.seed})`
+      : `${track.base_title || track.title} (Remix)`,
+    basePresetId: track.template_id || null,
+    freePrompt: track.prompt,
+    bpm: track.bpm ?? null,
+    keyscale: track.keyscale || '',
+    timesignature: track.timesignature || 4,
+    duration: track.duration || 30,
+    instrumental: track.instrumental,
+    language: track.instrumental ? '' : validLang,
+    seed: lockSeed && track.seed != null ? String(track.seed) : '',
+    abc: Boolean(track.score_abc),
+    score: track.score_abc || '',
+    format: (track.format as 'mp3' | 'flac' | 'wav') || 'mp3',
+    stages: track.lyrics?.trim() ? parseLyricsIntoStages(track.lyrics) : base.stages,
+  };
+}

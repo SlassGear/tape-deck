@@ -12,7 +12,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/01-studio-zh-dark.png" alt="Studio View" width="49%" />
+  <img src="docs/screenshots/07-modular-studio-zh-dark.png" alt="Unified Modular Drag-and-Drop Studio" width="49%" />
+  <img src="docs/screenshots/08-modular-stage-blocks-zh-dark.png" alt="Per-Stage Blocks & Bypass" width="49%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/11-studio-dual-take-zh.png" alt="Suno-style Dual-Take A/B Compare & Custom Presets" width="49%" />
   <img src="docs/screenshots/02-library-zh-dark.png" alt="Templates & Showcase Library" width="49%" />
 </p>
 
@@ -25,9 +29,10 @@
 
 ### 核心特性
 
-- **音乐家模式（36 种专业可编辑预设 + 向导式编曲 + AI Skill）**：内置涵盖游戏复古、Lofi、交响管弦、流行摇滚/中英人声、爵士民谣原声、国风与电子氛围共 **36 种**结构化预设，按「风格预设 → 5 声部乐器编配 → 硬约束乐理与段落 → 情感与氛围 → 后期混音工艺」向导式编辑，实时编译中英双语提示词，并附完整 [专业音乐人提示词教学手册](docs/MUSICIAN_HANDBOOK.md)、[36 预设实测质检报告](docs/QA_REPORT.md) 与标准 [AI Agent Skill](skills/ace-music-studio/SKILL.md)。
-- **开箱即用的 8 大风格 × 双提示词案例库（无需显卡可离线试听）**：内置 **8-bit 游戏 BGM、Lofi 音乐、赛博朋克合成器波、史诗电影管弦乐、爵士咖啡馆、国风古韵器乐、原声民谣指弹、深空电子氛围** 共 16 首真实 48 kHz 立体声实测曲目，支持**通用提示词 vs 定制氛围提示词 A/B 同时间点瞬切对比**，另附人声流行、古风抒情、Boss 战、波萨诺瓦、毛毡钢琴、Deep House 等精选模板，并支持从 `slassgear.com` 在线更新。
-- **零门槛音乐创作工坊**：支持纯音乐 / 带人声歌词（`[Intro]`、`[Verse]`、`[Chorus]` 等段落快捷插入）、自定义时长（15–180s）、BPM、调式、拍号、随机种子、MP3/FLAC/WAV 导出以及 ABC 乐谱同步生成。
+- **一体化模块化拖拽「音乐工坊」（V3 DAW 架构）**：将自由工坊与音乐家模式深度融合为统一的三栏工作台——左侧可折叠**模块积木抽屉**（预设/自定义预设、8 大乐团与 57 项乐器、调式/动机/变体宏、情感与 16 种混音工艺、高级引擎控制），中间为**自由提示词 + 全局模块槽 + 分曲式阶段（Intro / Theme A / Chorus / Outro）自由拖放拼装画布**，支持**单积木 Bypass 静音**、**多乐团混搭**、**拖动曲式卡片重排**、**保存「我的自定义预设」**以及**收起抽屉进入极简自由模式**；右侧集成实时双语编译预览、冲突质检护栏与 **Suno 式默认 ×2 双候选 A/B 瞬切与锁种子微调**（详见 [模块化设计方案](docs/MODULAR_STUDIO_DESIGN.md) 与 [创意融合设计](docs/CUSTOM_DIRECTION_DESIGN.md)）。
+- **36 种专业预设 + 6 轴实测质检（98.4/100）+ AI Skill**：涵盖游戏复古、Lofi、交响管弦、流行摇滚/中英人声、爵士民谣原声、国风与电子氛围共 **36 种**结构化预设，一键展开为可任意拆改/混搭的模块化积木，并附完整 [专业音乐人提示词教学手册](docs/MUSICIAN_HANDBOOK.md)、[36 预设 + 6 轴实测质检报告](docs/QA_REPORT.md) 与标准 [AI Agent Skill](skills/ace-music-studio/SKILL.md)。
+- **完整人声歌词与多语种控制**：支持纯音乐 / 人声歌词一键切换，提供显式演唱语种选择（`zh` / `en` / `ja` / `ko` / 自动）、中英日三语歌词骨架一键填入，以及分段演唱指令（`[Verse 1]`、`[Chorus]`）与器乐积木混合编排。
+- **开箱即用的 8 大风格 × 双提示词案例库（无需显卡可离线试听）**：内置 **8-bit 游戏 BGM、Lofi 音乐、赛博朋克合成器波、史诗电影管弦乐、爵士咖啡馆、国风古韵器乐、原声民谣指弹、深空电子氛围** 共 16 首真实 48 kHz 立体声实测曲目，支持**通用提示词 vs 定制氛围提示词 A/B 同时间点瞬切对比**，另附精选模板并支持从 `slassgear.com` 在线更新。
 - **一键本地部署与离线包支持**：自动检测 NVIDIA 显卡并推荐精度（RTX 4070 SUPER 12GB 实测 INT8 流式模式生成 30 秒音乐仅需 17–27 秒），内置 Hugging Face / ModelScope 与清华 PyPI 镜像源切换，支持导入 Windows 离线包原地挂载权重。
 - **完整双语与明暗主题**：原生支持简体中文与英语即时切换，提供深色工作室 / 浅色明亮 / 跟随系统三种主题。
 - **桌面端与 CLI 共用引擎**：安装包内置独立免安装命令行入口 `ace-music-studio`（源码目录内可直接运行 `./acemusic-cli`），方便脚本与批处理调用。
@@ -80,9 +85,9 @@
 
 ### Highlights
 
-- **Guided Musician Mode (36 Editable Presets + Handbook + AI Skill)**: Structured 5-step wizard covering 36 QA-verified presets across Game & Retro, Lo-fi & Chillhop, Orchestral & Cinematic, Pop/Rock/Vocals, Jazz/Folk/Acoustic, and World/Electronic/Ambient, with live bilingual (`en` & `zh-CN`) prompt compilation, [Musician Handbook](docs/MUSICIAN_HANDBOOK.md), [QA Report](docs/QA_REPORT.md), and an installable [AI Agent Skill](skills/ace-music-studio/SKILL.md).
-- **Zero-GPU Offline 8-Genre A/B Showcase & Online Library**: Ships with 16 real 48 kHz stereo audio benchmarks across 8 iconic genres (8-bit Game BGM, Lo-fi Chillhop, Cyberpunk Synthwave, Cinematic Orchestral, Cool Café Jazz, Chinese Traditional Guofeng, Acoustic Indie Folk, Deep Space Ambient) comparing Generic vs. Custom Ambient prompts with instant timestamp-synced A/B switching, plus 6 extra curated templates (including English & Mandarin vocal templates). Syncs updates from `https://slassgear.com/music/library/index.json` with SHA-256 verification.
-- **Intuitive Music Composer**: Supports Instrumental and Vocal Lyrics modes with section tag helpers, duration slider (15–180s), BPM, key signature, meter, deterministic seed, MP3/FLAC/WAV export, ABC musical score generation, track library search/favorites/remix/export.
+- **Unified Modular Drag-and-Drop Studio (V3 DAW)**: Merges free-form composing and structured musician controls into a single collapsible 3-column DAW — drag or click-insert any of 36 presets, 8 ensembles, 57 instruments, 8 modes, 10 motifs, 16 mixing FX, or variation macros into **Global** or **Per-Stage** (`Intro` / `Theme A` / `Chorus` / `Outro`) slots, toggle single-block **Bypass**, mash up ensembles across genres, reorder stages, save **My Custom Presets**, or collapse the dock for a minimalist free-form studio, paired with Suno-style **×2 Dual-Take** A/B auditioning & Lock Seed (see [Modular Studio Design](docs/MODULAR_STUDIO_DESIGN.md)).
+- **36 QA-Verified Presets (98.4/100) + Vocal Lyrics + AI Skill**: Full instrumental & vocal modes with explicit language selector (`zh` / `en` / `ja` / `ko`) and ZH/EN/JA lyrics skeletons, live bilingual (`en` & `zh-CN`) prompt compilation, [Musician Handbook](docs/MUSICIAN_HANDBOOK.md), [QA Report](docs/QA_REPORT.md), and an installable [AI Agent Skill](skills/ace-music-studio/SKILL.md).
+- **Zero-GPU Offline 8-Genre A/B Showcase & Online Library**: Ships with 16 real 48 kHz stereo audio benchmarks across 8 iconic genres comparing Generic vs. Custom Ambient prompts with instant timestamp-synced A/B switching, plus curated templates synced from `https://slassgear.com/music/library/index.json` with SHA-256 verification.
 - **Automated Local Engine Management**: Detects GPU hardware and recommends precision, installs the official `acemusic` binary, Python/PyTorch/vLLM runtime, and model weights (Hugging Face / ModelScope + PyPI mirror options), or mounts a verified offline bundle in-place.
 - **Bilingual & Themed**: Instant Simplified Chinese (`zh-CN`) / English (`en`) switching and Dark / Light / System themes.
 

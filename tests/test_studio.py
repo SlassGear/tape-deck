@@ -25,8 +25,10 @@ from ace_music_studio.musician import (
     MUSICIAN_PRESETS,
     PRESET_BY_ID,
     apply_recipe_overrides,
+    compile_modular_composition,
     compile_musician_recipe,
     get_musician_catalog,
+    preset_to_modular,
     validate_recipe_integrity,
 )
 from ace_music_studio.qa import audit_music_options_catalog, evaluate_track
@@ -356,6 +358,170 @@ class MusicianModeTests(unittest.TestCase):
             self.assertNotEqual(t_a["seed"], t_b["seed"])
             self.assertTrue(Path(t_a["audio_path"]).is_file())
             self.assertTrue(Path(t_b["audio_path"]).is_file())
+
+    def test_v3_modular_compiler_bypass_stages_and_custom_presets(self) -> None:
+        # 1. All 36 presets losslessly expand to modular composition & compile identically in metadata
+        for p in MUSICIAN_PRESETS:
+            mod = preset_to_modular(p)
+            c_old = compile_musician_recipe(p, prompt_lang="en")
+            c_mod = compile_modular_composition(mod, prompt_lang="en")
+            po_old = c_old["engine_options"]
+            po_mod = c_mod["engine_options"]
+            self.assertEqual(po_mod.get("bpm"), po_old.get("bpm"))
+            self.assertEqual(po_mod.get("keyscale"), po_old.get("keyscale"))
+            self.assertEqual(po_mod.get("duration"), po_old.get("duration"))
+            self.assertGreaterEqual(len(c_mod["prompt_en"]), 50)
+            self.assertGreaterEqual(len(c_mod["prompt_zh"]), 35)
+
+        # 2. Multi-stage cross-genre mashup + single-block Bypass
+        comp = {
+            "name": "Piano to 8-bit to Orchestra",
+            "freePrompt": "heroic winter sunrise journey",
+            "instrumental": True,
+            "language": "",
+            "bpm": 128,
+            "keyscale": "D minor",
+            "timesignature": 4,
+            "duration": 36,
+            "globalBlocks": [
+                {
+                    "uid": "gb-ens-1",
+                    "kind": "ensemble",
+                    "enabled": True,
+                    "labelEn": "NES 8-Bit Chip Rack",
+                    "labelZh": "红白机 8-Bit 芯片机架",
+                    "value": "nes-chip",
+                },
+                {
+                    "uid": "gb-ens-2",
+                    "kind": "ensemble",
+                    "enabled": True,
+                    "labelEn": "Symphony Orchestra",
+                    "labelZh": "交响管弦乐团",
+                    "value": "symphony-orchestra",
+                },
+                {
+                    "uid": "gb-fx-bypass",
+                    "kind": "mixing",
+                    "enabled": False,
+                    "labelEn": "lo-fi cassette hiss",
+                    "labelZh": "Lo-Fi 磁带嘶声",
+                    "value": "lo-fi cassette hiss and dusty vinyl crackle",
+                },
+                {
+                    "uid": "gb-mood-1",
+                    "kind": "emotion",
+                    "enabled": True,
+                    "labelEn": "triumphant heroic awe",
+                    "labelZh": "史诗凯旋",
+                    "value": "triumphant heroic awe",
+                },
+            ],
+            "stages": [
+                {
+                    "id": "st-intro",
+                    "tag": "Intro",
+                    "enabled": True,
+                    "customCue": "solo warm opening",
+                    "lyrics": "",
+                    "blocks": [
+                        {
+                            "uid": "sb-piano",
+                            "kind": "instrument",
+                            "role": "lead",
+                            "enabled": True,
+                            "labelEn": "warm felt upright piano",
+                            "labelZh": "柔音毛毡立式钢琴",
+                            "value": "warm felt upright piano",
+                        },
+                    ],
+                },
+                {
+                    "id": "st-chorus",
+                    "tag": "Chorus",
+                    "enabled": True,
+                    "customCue": "full cinematic lift",
+                    "lyrics": "",
+                    "blocks": [
+                        {
+                            "uid": "sb-brass",
+                            "kind": "instrument",
+                            "role": "lead",
+                            "enabled": True,
+                            "labelEn": "heroic French horn fanfare",
+                            "labelZh": "英雄式圆号号角",
+                            "value": "heroic French horn fanfare",
+                        },
+                        {
+                            "uid": "sb-bypass-stage",
+                            "kind": "instrument",
+                            "role": "lead",
+                            "enabled": False,
+                            "labelEn": "muted brass",
+                            "labelZh": "弱音铜管",
+                            "value": "muted jazz trumpet",
+                        },
+                    ],
+                },
+            ],
+            "seed": "2026",
+            "takeCount": 2,
+            "takeStrategy": "twin-seeds",
+            "musicTemperature": 0.9,
+            "loopPenalty": 1.0,
+            "cfgScale": 2.0,
+            "abc": False,
+        }
+        res = compile_modular_composition(comp, prompt_lang="en")
+        self.assertIn("heroic winter sunrise journey", res["prompt_en"])
+        self.assertIn("triumphant heroic awe", res["prompt_en"])
+        # Bypassed global & stage blocks must NOT leak into compiled output
+        self.assertNotIn("cassette hiss", res["prompt_en"])
+        self.assertNotIn("muted jazz trumpet", res["compiled_lyrics"])
+        # Active stage blocks must appear inside their respective [Stage - ...] headers
+        self.assertIn("[Intro -", res["compiled_lyrics"])
+        self.assertIn("warm felt upright piano", res["compiled_lyrics"])
+        self.assertIn("[Chorus -", res["compiled_lyrics"])
+        self.assertIn("heroic French horn fanfare", res["compiled_lyrics"])
+
+        # 3. Worker RPC: compileModular + savePreset + persistence across reload + deletePreset
+        with tempfile.TemporaryDirectory(prefix="ace-modular-rpc-") as tmp:
+            tmp_path = Path(tmp)
+            worker = StudioWorker(
+                home_dir=tmp_path / "home",
+                bundled_showcase_dir=ROOT / "examples" / "showcase",
+                fixture_mode=True,
+            )
+            rpc_compiled = worker.handle("musician.compileModular", {"composition": comp, "prompt_lang": "zh-CN"})
+            self.assertIn("heroic winter sunrise journey", rpc_compiled["prompt_zh"])
+            saved = worker.handle(
+                "musician.savePreset",
+                {
+                    "name": "Winter 8-Bit Symphony",
+                    "summary": "Piano intro to chiptune and orchestral chorus",
+                    "icon": "sparkles",
+                    "composition": comp,
+                },
+            )
+            pid = saved["preset"]["id"]
+            st1 = worker.handle("state", {})
+            self.assertEqual(len(st1["musician"]["custom_presets"]), 1)
+            self.assertEqual(st1["musician"]["custom_presets"][0]["id"], pid)
+
+            # Reload worker from same home_dir to verify disk persistence
+            worker2 = StudioWorker(
+                home_dir=tmp_path / "home",
+                bundled_showcase_dir=ROOT / "examples" / "showcase",
+                fixture_mode=True,
+            )
+            st2 = worker2.handle("state", {})
+            self.assertEqual(len(st2["musician"]["custom_presets"]), 1)
+            self.assertEqual(st2["musician"]["custom_presets"][0]["name"], "Winter 8-Bit Symphony")
+
+            # Delete custom preset
+            worker2.handle("musician.deletePreset", {"id": pid})
+            st3 = worker2.handle("state", {})
+            self.assertEqual(len(st3["musician"]["custom_presets"]), 0)
 
 
 if __name__ == "__main__":
