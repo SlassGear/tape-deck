@@ -774,5 +774,164 @@ class MusicianModeTests(unittest.TestCase):
             self.assertTrue(st["tracks"][0]["sfx_dsp"]["processed"])
 
 
+class ServiceLifecycleTests(unittest.TestCase):
+    def test_managed_vs_external_service_lifecycle_in_manager_cli_and_worker(self) -> None:
+        from unittest import mock
+        from ace_music_studio import cli as cli_mod
+        from ace_music_studio.client import AceMusicManager, ProjectPaths
+
+        with tempfile.TemporaryDirectory(prefix="ace-lifecycle-") as tmp:
+            root = Path(tmp) / "proj"
+            paths = ProjectPaths.discover(root)
+            paths.ensure_dirs()
+            fake_bin = paths.acemusic_bin
+            fake_bin.parent.mkdir(parents=True, exist_ok=True)
+            fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            fake_bin.chmod(0o755)
+
+            # 1. Manager: starts service when not running -> owns_service=True -> cleanup stops it
+            mgr = AceMusicManager(paths=paths)
+            running_flag = {"up": False}
+            stop_calls = []
+
+            def fake_status() -> dict:
+                if running_flag["up"]:
+                    return {"running": True, "host": "http://127.0.0.1:23765", "info": {"readiness": "ready"}}
+                return {"running": False, "host": "http://127.0.0.1:23765"}
+
+            class FakeProc:
+                def wait(self, timeout=None):
+                    running_flag["up"] = True
+                    return 0
+                def poll(self):
+                    return 0
+                def terminate(self):
+                    pass
+
+            def fake_stop():
+                stop_calls.append("stop")
+                running_flag["up"] = False
+                mgr._owns_service = False
+                return {"running": False, "host": "http://127.0.0.1:23765"}
+
+            with mock.patch.object(mgr, "service_status", side_effect=fake_status), \
+                 mock.patch.object(mgr, "stop_service", side_effect=fake_stop), \
+                 mock.patch("subprocess.Popen", return_value=FakeProc()) as popen_mock:
+                st = mgr.ensure_ready(auto_start=True)
+                self.assertTrue(st["running"])
+                self.assertTrue(mgr.owns_service)
+                self.assertEqual(popen_mock.call_count, 1)
+                # Subsequent ensure_ready reuses running service without spawning again
+                mgr.ensure_ready(auto_start=True)
+                self.assertEqual(popen_mock.call_count, 1)
+                # Cleanup stops owned service
+                stopped = mgr.cleanup_owned_service()
+                self.assertTrue(stopped)
+                self.assertEqual(len(stop_calls), 1)
+                self.assertFalse(mgr.owns_service)
+
+            # 2. Manager: external service already running -> never duplicates, cleanup does NOT stop it
+            mgr_ext = AceMusicManager(paths=paths)
+            ext_stop_calls = []
+            with mock.patch.object(
+                mgr_ext,
+                "service_status",
+                return_value={"running": True, "host": "http://127.0.0.1:23765", "info": {"readiness": "ready"}},
+            ), mock.patch.object(mgr_ext, "stop_service", side_effect=lambda: ext_stop_calls.append("stop")), \
+                 mock.patch("subprocess.Popen") as popen_ext:
+                mgr_ext.ensure_ready(auto_start=True)
+                self.assertFalse(mgr_ext.owns_service)
+                self.assertTrue(mgr_ext.external_service_detected)
+                self.assertEqual(popen_ext.call_count, 0)
+                self.assertFalse(mgr_ext.cleanup_owned_service())
+                self.assertEqual(len(ext_stop_calls), 0)
+
+            # 3. CLI: `service start` is standalone (managed=False) -> NOT stopped when CLI exits
+            standalone_events = []
+
+            def fake_start_standalone(self_m, **kw):
+                standalone_events.append(("start", kw.get("managed")))
+                if kw.get("managed", True):
+                    self_m._owns_service = True
+                return {"running": True, "host": "http://127.0.0.1:23765", "info": {"readiness": "ready"}}
+
+            def fake_stop_standalone(self_m):
+                standalone_events.append(("stop",))
+                self_m._owns_service = False
+                return {"running": False, "host": "http://127.0.0.1:23765"}
+
+            with mock.patch.object(cli_mod.ProjectPaths, "discover", return_value=paths), \
+                 mock.patch.object(AceMusicManager, "start_service", fake_start_standalone), \
+                 mock.patch.object(AceMusicManager, "stop_service", fake_stop_standalone):
+                rc = cli_mod.main(["service", "start"])
+                self.assertEqual(rc, 0)
+                self.assertEqual(standalone_events, [("start", False)])
+
+            # 4. CLI: `sfx` auto-starts managed service -> auto-stops on CLI exit (even if generation raises!)
+            cli_events = []
+
+            def fake_gen_triggers_start(self_m, *a, **kw):
+                self_m.ensure_ready(auto_start=True)
+                raise cli_mod.AceMusicError("simulated failure after start")
+
+            def fake_start_managed(self_m, **kw):
+                cli_events.append(("start", kw.get("managed")))
+                self_m._owns_service = bool(kw.get("managed", True))
+                return {"running": True, "host": "http://127.0.0.1:23765", "info": {"readiness": "ready"}}
+
+            def fake_stop_managed(self_m):
+                cli_events.append(("stop",))
+                self_m._owns_service = False
+                return {"running": False, "host": "http://127.0.0.1:23765"}
+
+            with mock.patch.object(cli_mod.ProjectPaths, "discover", return_value=paths), \
+                 mock.patch.object(AceMusicManager, "service_status", return_value={"running": False, "host": "http://127.0.0.1:23765"}), \
+                 mock.patch.object(AceMusicManager, "start_service", fake_start_managed), \
+                 mock.patch.object(AceMusicManager, "stop_service", fake_stop_managed), \
+                 mock.patch.object(AceMusicManager, "generate", fake_gen_triggers_start):
+                rc = cli_mod.main(["sfx", "Test boom", "-d", "2.0"])
+                self.assertEqual(rc, 1)
+                self.assertEqual(cli_events, [("start", True), ("stop",)])
+
+            # 5. Desktop StudioWorker: auto-starts on launch when models ready & stops on shutdown()
+            worker_events = []
+            started_evt = threading.Event()
+
+            def fake_w_start(self_m, **kw):
+                worker_events.append(("start", kw.get("managed")))
+                self_m._owns_service = bool(kw.get("managed", True))
+                started_evt.set()
+                return {"running": True, "host": "http://127.0.0.1:23765", "info": {"readiness": "ready"}}
+
+            def fake_w_stop(self_m):
+                worker_events.append(("stop",))
+                self_m._owns_service = False
+                return {"running": False, "host": "http://127.0.0.1:23765"}
+
+            with mock.patch.object(AceMusicManager, "service_status", return_value={"running": False, "host": "http://127.0.0.1:23765"}), \
+                 mock.patch.object(AceMusicManager, "detect_binary", return_value=fake_bin), \
+                 mock.patch.object(AceMusicManager, "detect_runtime_python", return_value=Path(sys.executable)), \
+                 mock.patch.object(AceMusicManager, "detect_models_status", return_value={"ready": True, "path": str(paths.models_dir)}), \
+                 mock.patch.object(AceMusicManager, "start_service", fake_w_start), \
+                 mock.patch.object(AceMusicManager, "stop_service", fake_w_stop):
+                w = StudioWorker(home_dir=Path(tmp) / "w-home", fixture_mode=False)
+                self.assertTrue(started_evt.wait(timeout=5.0))
+                w.shutdown()
+                self.assertEqual(worker_events, [("start", True), ("stop",)])
+
+            # 6. Desktop StudioWorker: external service already running -> never starts or stops it
+            ext_w_events = []
+            with mock.patch.object(
+                AceMusicManager,
+                "service_status",
+                return_value={"running": True, "host": "http://127.0.0.1:23765", "info": {"readiness": "ready"}},
+            ), mock.patch.object(AceMusicManager, "start_service", lambda self_m, **kw: ext_w_events.append("start")), \
+                 mock.patch.object(AceMusicManager, "stop_service", lambda self_m: ext_w_events.append("stop")):
+                w2 = StudioWorker(home_dir=Path(tmp) / "w2-home", fixture_mode=False)
+                time.sleep(0.2)
+                w2.shutdown()
+                self.assertEqual(ext_w_events, [])
+
+
 if __name__ == "__main__":
     unittest.main()

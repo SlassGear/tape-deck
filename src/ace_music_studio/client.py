@@ -157,6 +157,27 @@ class AceMusicManager:
         self.paths.ensure_dirs()
         self.port = port
         self._explicit_host = host or os.environ.get("ACEMUSIC_HOST")
+        self._service_lock = threading.RLock()
+        self._owns_service: bool = False
+        self._external_service_detected: bool = False
+        self._starting: bool = False
+        self._start_done = threading.Event()
+        self._start_done.set()
+        self._shutdown_requested = threading.Event()
+        self._start_proc: subprocess.Popen[Any] | None = None
+
+    @property
+    def owns_service(self) -> bool:
+        with self._service_lock:
+            return self._owns_service
+
+    @property
+    def external_service_detected(self) -> bool:
+        with self._service_lock:
+            return self._external_service_detected
+
+    def request_shutdown(self) -> None:
+        self._shutdown_requested.set()
 
     def detect_binary(self) -> Path | None:
         if self.paths.acemusic_bin.is_file():
@@ -536,11 +557,27 @@ class AceMusicManager:
             "service_host": svc.get("host"),
             "service_info": svc.get("info"),
             "service_launch": svc.get("launch"),
+            "service_managed_by_app": self.owns_service,
+            "service_external": bool(svc.get("running") and not self.owns_service),
             "hardware": hw,
             "service_log": str(self.service_log_path()),
             "can_start": bool(bin_path and py_path and models["ready"]),
             "ready_to_generate": bool(svc.get("running") and readiness == "ready"),
         }
+
+    def _wait_for_ready(self, timeout: float = 300.0) -> dict[str, Any]:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self._shutdown_requested.is_set():
+                raise AceMusicError("Service startup cancelled because application is shutting down.")
+            time.sleep(1.5)
+            status = self.service_status()
+            readiness = (status.get("info") or {}).get("readiness") if status.get("running") else None
+            if status.get("running") and readiness == "ready":
+                return status
+            if readiness == "failed":
+                raise AceMusicError(f"Service failed to warm up. Check {self.service_log_path()}")
+        raise AceMusicError("Timed out waiting for ACE Music service warmup.")
 
     def start_service(
         self,
@@ -549,10 +586,35 @@ class AceMusicManager:
         staged: bool = False,
         port: int | None = None,
         extra_env: dict[str, str] | None = None,
+        managed: bool = True,
     ) -> dict[str, Any]:
+        # Single-flight guard: if another thread in this process is already starting the
+        # service (e.g., desktop auto-start while user clicks Generate), wait for it.
+        wait_event: threading.Event | None = None
+        with self._service_lock:
+            if self._starting:
+                wait_event = self._start_done
+        if wait_event is not None:
+            wait_event.wait(timeout=300.0)
+            if self._shutdown_requested.is_set():
+                raise AceMusicError("Service startup cancelled because application is shutting down.")
+            st = self.service_status()
+            if st.get("running") and (st.get("info") or {}).get("readiness") == "ready":
+                return st
+            if st.get("running") and (st.get("info") or {}).get("readiness") == "warming":
+                return self._wait_for_ready()
+
         status = self.service_status()
-        if status.get("running") and status.get("info", {}).get("readiness") == "ready":
-            return status
+        if status.get("running"):
+            with self._service_lock:
+                if not self._owns_service:
+                    self._external_service_detected = True
+            readiness = (status.get("info") or {}).get("readiness")
+            if readiness == "ready":
+                return status
+            if readiness == "warming":
+                print("[service] Waiting for already-running service to finish warming up ...", file=sys.stderr, flush=True)
+                return self._wait_for_ready()
 
         args = [
             "service",
@@ -570,50 +632,138 @@ class AceMusicManager:
         if staged:
             args.append("--staged")
 
+        with self._service_lock:
+            self._shutdown_requested.clear()
+            self._starting = True
+            self._start_done.clear()
+            if managed:
+                self._owns_service = True
+                self._external_service_detected = False
+            else:
+                self._owns_service = False
+
         print(
-            f"[service] Starting ACE Music V1 Flash service (models={self.paths.models_dir}) ...",
+            f"[service] Starting ACE Music V1 Flash service (models={self.paths.models_dir}, managed={managed}) ...",
             file=sys.stderr,
             flush=True,
         )
-        self.run_native(args, capture=False, check=True, extra_env=extra_env)
-        return self.service_status()
+        try:
+            bin_path = self.detect_binary()
+            if not bin_path:
+                if managed:
+                    with self._service_lock:
+                        self._owns_service = False
+                raise AceMusicError(
+                    f"ACE Music binary not found at {self.paths.acemusic_bin}. Run `acemusic-cli deploy` first."
+                )
+
+            env = self.build_env(extra_env)
+            cmd = [str(bin_path), *args]
+            proc = subprocess.Popen(cmd, cwd=str(self.paths.root), env=env)
+            with self._service_lock:
+                self._start_proc = proc
+            try:
+                rc = proc.wait()
+            except BaseException:
+                if proc.poll() is None:
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=3.0)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                if managed:
+                    self.cleanup_owned_service()
+                raise
+            finally:
+                with self._service_lock:
+                    if self._start_proc is proc:
+                        self._start_proc = None
+
+            if self._shutdown_requested.is_set() and managed:
+                self.stop_service()
+                raise AceMusicError("Service startup aborted during shutdown.")
+
+            if rc != 0:
+                if managed:
+                    self.cleanup_owned_service()
+                raise AceMusicError(f"ACE Music service failed to start (exit code {rc}). Check {self.service_log_path()}")
+
+            return self.service_status()
+        finally:
+            with self._service_lock:
+                self._starting = False
+                self._start_done.set()
 
     def stop_service(self) -> dict[str, Any]:
+        with self._service_lock:
+            self._owns_service = False
+            self._external_service_detected = False
+            proc = self._start_proc
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
         if not self.detect_binary():
             return {"running": False, "host": self.resolve_host()}
         res = self.run_native(["service", "stop", "--json"], capture=True, check=False)
+        parsed: dict[str, Any] | None = None
         if res.returncode == 0 and res.stdout.strip():
             try:
-                return json.loads(res.stdout)
+                parsed = json.loads(res.stdout)
             except json.JSONDecodeError:
-                pass
+                parsed = None
+        # Brief verification wait so port/daemon finishes tearing down cleanly
+        deadline = time.time() + 8.0
+        while time.time() < deadline:
+            if not self.service_status().get("running"):
+                break
+            time.sleep(0.5)
+        if parsed is not None:
+            return parsed
         return {"running": False, "host": self.resolve_host()}
 
-    def ensure_ready(self, auto_start: bool = True) -> dict[str, Any]:
+    def cleanup_owned_service(self) -> bool:
+        """Stop the ACE Music service ONLY if this process started and owns it."""
+        self._shutdown_requested.set()
+        with self._service_lock:
+            owned = self._owns_service
+            self._owns_service = False
+            proc = self._start_proc
+        if not owned:
+            return False
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+        print("[service] Stopping managed ACE Music service ...", file=sys.stderr, flush=True)
+        try:
+            self.stop_service()
+        except Exception as exc:
+            print(f"[service] Warning: failed to stop managed service cleanly: {exc}", file=sys.stderr, flush=True)
+        return True
+
+    def ensure_ready(self, auto_start: bool = True, managed: bool = True) -> dict[str, Any]:
         status = self.service_status()
         if status.get("running"):
+            with self._service_lock:
+                if not self._owns_service:
+                    self._external_service_detected = True
             readiness = status.get("info", {}).get("readiness")
             if readiness == "ready":
                 return status
             if readiness == "warming":
                 print("[service] Waiting for models to finish warming up ...", file=sys.stderr, flush=True)
-                deadline = time.time() + 300
-                while time.time() < deadline:
-                    time.sleep(2.0)
-                    status = self.service_status()
-                    readiness = status.get("info", {}).get("readiness")
-                    if readiness == "ready":
-                        return status
-                    if readiness == "failed":
-                        raise AceMusicError(
-                            f"Service failed to warm up. Check {self.service_log_path()}"
-                        )
-                raise AceMusicError("Timed out waiting for ACE Music service warmup.")
+                return self._wait_for_ready()
         if not auto_start:
             raise AceMusicError(
                 "ACE Music service is not running. Start it in Engine & Settings or via CLI."
             )
-        return self.start_service()
+        return self.start_service(managed=managed)
 
     def generate(
         self,

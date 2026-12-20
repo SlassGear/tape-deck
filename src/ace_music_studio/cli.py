@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import signal
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -58,6 +59,7 @@ def _cmd_service(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             staged=args.staged,
             port=args.port,
             extra_env=extra_env or None,
+            managed=False,
         )
         print(json.dumps(status, ensure_ascii=False, indent=2))
         return 0
@@ -71,6 +73,7 @@ def _cmd_service(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             precision=args.precision,
             staged=args.staged,
             port=args.port,
+            managed=False,
         )
         print(json.dumps(status, ensure_ascii=False, indent=2))
         return 0
@@ -826,6 +829,15 @@ def main(argv: list[str] | None = None) -> int:
     paths = ProjectPaths.discover()
     mgr = AceMusicManager(paths=paths, host=args.host, port=args.port)
 
+    prev_sigterm = None
+    if hasattr(signal, "SIGTERM"):
+        def _on_sigterm(_signum: int, _frame: Any) -> None:
+            raise KeyboardInterrupt("SIGTERM")
+        try:
+            prev_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
+        except Exception:
+            prev_sigterm = None
+
     try:
         if args.command == "doctor":
             return _cmd_doctor(mgr, args)
@@ -853,6 +865,15 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("\nInterrupted.", file=sys.stderr)
         return 130
+    finally:
+        # Auto-stop service if this CLI invocation auto-started it; leave standalone
+        # (`service start`) or externally running services untouched.
+        mgr.cleanup_owned_service()
+        if prev_sigterm is not None and hasattr(signal, "SIGTERM"):
+            try:
+                signal.signal(signal.SIGTERM, prev_sigterm)
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

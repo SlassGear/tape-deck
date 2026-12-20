@@ -54,7 +54,7 @@
 # 一键部署二进制、GPU 运行时与模型权重
 ./acemusic-cli deploy --source huggingface
 
-# 启动 / 停止后台推理服务
+# （可选）单独常驻启动 / 停止后台推理服务；若未手动常驻，客户端与 CLI 会随启动/退出自动拉起并关闭服务，不占用后台显存
 ./acemusic-cli service start
 ./acemusic-cli service stop
 

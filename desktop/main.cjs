@@ -314,9 +314,14 @@ async function shutdownWorker() {
   if (exitFlow) return exitFlow;
   exitFlow = (async () => {
     try {
+      if (win && !win.isDestroyed()) {
+        win.hide();
+      }
       if (alive()) {
-        await callWorker('shutdown', {}, 4000).catch(() => {});
-        await waitWorkerExit(2500);
+        // Allow up to 25s for worker.shutdown() to stop a managed GPU service (acemusic/vLLM).
+        // When no service is owned (e.g., external service or fixture mode), this returns in <5ms.
+        await callWorker('shutdown', {}, 25000).catch(() => {});
+        await waitWorkerExit(5000);
       }
     } finally {
       forceTree();
@@ -438,3 +443,9 @@ app.on('before-quit', event => {
   event.preventDefault();
   shutdownWorker().finally(() => app.quit());
 });
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    shutdownWorker().finally(() => app.exit(0));
+  });
+}

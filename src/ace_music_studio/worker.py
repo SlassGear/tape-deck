@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import concurrent.futures
 import json
 import math
@@ -10,6 +11,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import struct
 import sys
 import threading
@@ -104,6 +106,8 @@ class StudioWorker:
         self.custom_presets: list[dict[str, Any]] = self._load_custom_presets()
 
         self._lock = threading.RLock()
+        self._shutting_down = threading.Event()
+        self._shutdown_done = False
         self.jobs: list[dict[str, Any]] = []
         self._cancel_events: dict[str, threading.Event] = {}
         self.update_info: dict[str, Any] | None = None
@@ -122,6 +126,68 @@ class StudioWorker:
             self.library.refresh_async(force=False)
         if not fixture_mode and self.settings.get("check_updates", True):
             threading.Thread(target=self._check_updates, daemon=True).start()
+        # Auto-start local GPU service alongside desktop app (unless an external service is
+        # already running, local models are not deployed yet, or disabled via env var).
+        if not fixture_mode and os.environ.get("ACE_MUSIC_NO_AUTOSTART", "").lower() not in ("1", "true", "yes"):
+            threading.Thread(target=self._auto_start_service_on_launch, name="ace-service-autostart", daemon=True).start()
+
+    def _rebuild_manager(self) -> None:
+        old_mgr = getattr(self, "manager", None)
+        new_mgr = self._build_manager()
+        if old_mgr is not None:
+            new_mgr._owns_service = old_mgr.owns_service
+            new_mgr._external_service_detected = old_mgr.external_service_detected
+            if self._shutting_down.is_set():
+                new_mgr.request_shutdown()
+        self.manager = new_mgr
+
+    def _auto_start_service_on_launch(self) -> None:
+        if self._shutting_down.is_set():
+            return
+        try:
+            svc = self.manager.service_status()
+            if svc.get("running"):
+                with self.manager._service_lock:
+                    if not self.manager._owns_service:
+                        self.manager._external_service_detected = True
+                return
+            bin_path = self.manager.detect_binary()
+            py_path = self.manager.detect_runtime_python()
+            models = self.manager.detect_models_status()
+            if not (bin_path and py_path and models.get("ready")):
+                return
+            if self._shutting_down.is_set():
+                return
+            precision = self.settings.get("precision") or None
+            staged = bool(self.settings.get("staged", False))
+            job, _cancel = self._create_job("service", "Auto-starting local ACE Music GPU service")
+            try:
+                self._update_job(job["id"], message="Loading LM, DiT, and Audio Decoder onto GPU ...")
+                self.manager.start_service(precision=precision, staged=staged, managed=True)
+                if self._shutting_down.is_set():
+                    self.manager.cleanup_owned_service()
+                    self._update_job(job["id"], status="cancelled", message="Cancelled during shutdown", finished_at=time.time())
+                    return
+                self._update_job(job["id"], status="complete", message="Service ready", finished_at=time.time())
+            except Exception as exc:
+                if self._shutting_down.is_set():
+                    self._update_job(job["id"], status="cancelled", message="Cancelled during shutdown", finished_at=time.time())
+                else:
+                    self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+        except Exception as exc:
+            print(f"[worker] Auto-start service check failed: {exc}", file=sys.stderr, flush=True)
+
+    def shutdown(self) -> None:
+        """Gracefully cancel jobs and stop the local service ONLY if this app started it."""
+        with self._lock:
+            if self._shutdown_done:
+                return
+            self._shutdown_done = True
+            self._shutting_down.set()
+            for ev in self._cancel_events.values():
+                ev.set()
+        if not self.fixture_mode:
+            self.manager.cleanup_owned_service()
 
     def _load_settings(self) -> dict[str, Any]:
         defaults: dict[str, Any] = {
@@ -283,7 +349,7 @@ class StudioWorker:
                 if key in params:
                     self.settings[key] = params[key]
             self._save_settings()
-            self.manager = self._build_manager()
+            self._rebuild_manager()
             if "library_origin" in params or "online_library_enabled" in params:
                 origin = params.get("library_origin") or os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN") or None
                 self.library.origin = (origin or self.library.origin).rstrip("/")
@@ -302,7 +368,7 @@ class StudioWorker:
                 if st["ready"]:
                     self.settings["models_dir"] = str(cand)
                     self._save_settings()
-                    self.manager = self._build_manager()
+                    self._rebuild_manager()
                     break
             return self.state()
 
@@ -360,7 +426,7 @@ class StudioWorker:
 
             self.settings["models_dir"] = str(models_dir)
             self._save_settings()
-            self.manager = self._build_manager()
+            self._rebuild_manager()
             return self.state()
 
         if method == "setup.deploy":
@@ -413,7 +479,7 @@ class StudioWorker:
             def _run_start() -> None:
                 try:
                     self._update_job(job["id"], message="Loading LM, DiT, and Audio Decoder onto GPU ...")
-                    self.manager.start_service(precision=precision, staged=staged)
+                    self.manager.start_service(precision=precision, staged=staged, managed=True)
                     self._update_job(
                         job["id"],
                         status="complete",
@@ -885,28 +951,45 @@ def main(argv: list[str] | None = None) -> int:
         bundled_showcase_dir=args.showcase,
         fixture_mode=fixture_mode,
     )
+    atexit.register(worker.shutdown)
 
-    for raw_line in sys.stdin:
-        line = raw_line.strip()
-        if not line:
-            continue
-        req_id = None
-        try:
-            msg = json.loads(line)
-            req_id = msg.get("id")
-            method = msg.get("method")
-            params = msg.get("params") or {}
-            if method == "shutdown":
-                rpc_out.write(json.dumps({"id": req_id, "result": {"ok": True}}) + "\n")
+    def _on_signal(_signum: int, _frame: Any) -> None:
+        worker.shutdown()
+        raise SystemExit(0)
+
+    for sig_name in ("SIGTERM", "SIGINT"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, _on_signal)
+            except Exception:
+                pass
+
+    try:
+        for raw_line in sys.stdin:
+            line = raw_line.strip()
+            if not line:
+                continue
+            req_id = None
+            try:
+                msg = json.loads(line)
+                req_id = msg.get("id")
+                method = msg.get("method")
+                params = msg.get("params") or {}
+                if method == "shutdown":
+                    worker.shutdown()
+                    rpc_out.write(json.dumps({"id": req_id, "result": {"ok": True}}) + "\n")
+                    rpc_out.flush()
+                    break
+                result = worker.handle(method, params)
+                rpc_out.write(json.dumps({"id": req_id, "result": result}, ensure_ascii=False) + "\n")
                 rpc_out.flush()
-                break
-            result = worker.handle(method, params)
-            rpc_out.write(json.dumps({"id": req_id, "result": result}, ensure_ascii=False) + "\n")
-            rpc_out.flush()
-        except Exception as exc:
-            err_payload = {"id": req_id, "error": str(exc)}
-            rpc_out.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
-            rpc_out.flush()
+            except Exception as exc:
+                err_payload = {"id": req_id, "error": str(exc)}
+                rpc_out.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
+                rpc_out.flush()
+    finally:
+        worker.shutdown()
     return 0
 
 
