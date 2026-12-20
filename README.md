@@ -94,18 +94,15 @@
 ### Development & Packaging
 
 ```bash
-# Run Python unit tests
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+# One-command desktop dev launch (auto-installs desktop deps if missing)
+make dev            # Build UI and launch Electron desktop app
+make dev-hot        # Launch Vite HMR dev server + Electron with live reload
+make dev-demo       # Launch Electron in offline demo/fixture mode (no GPU needed)
 
-# Build desktop UI & run headless Electron Playwright E2E tests
-npm --prefix desktop ci
-npm --prefix desktop run build
-npm --prefix desktop test
-
-# Stage relocatable Python + bundled showcase & build installers
-python3 desktop/package.py desktop --uv uv
-CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run pack
-python3 desktop/package.py checksums
+# Run tests & build installers
+make test           # Python backend unit tests
+make e2e            # Build UI + headless Electron Playwright E2E tests
+make pack           # Package Linux AppImage/tar.gz or Windows NSIS/zip + checksums
 ```
 
 ### License & Credits
