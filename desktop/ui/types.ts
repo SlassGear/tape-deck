@@ -374,7 +374,7 @@ export interface ModularComposition {
   bpm: number | null;
   keyscale: string;
   timesignature: number;
-  duration: number;
+  duration: number | null;
   instrumental: boolean;
   vocalStyle: string;
   language: string;

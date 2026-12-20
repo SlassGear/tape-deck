@@ -713,6 +713,7 @@ class AceMusicManager:
         status = created.get("status", "running")
         last_reported_sec = -1.0
         enoent_retries = 0
+        queued_notified = False
 
         while True:
             if cancel_event is not None and cancel_event.is_set():
@@ -736,10 +737,39 @@ class AceMusicManager:
                     or "cannot find the file" in msg_low
                     or (seen_seq == 0 and "http 404" in msg_low)
                 )
-                if is_transient_missing and enoent_retries < 120:
-                    enoent_retries += 1
-                    time.sleep(0.25)
-                    continue
+                if is_transient_missing:
+                    # Check if the daemon still has this session queued or is busy with a prior song;
+                    # acemusic only creates the session's events file once its GPU turn starts.
+                    daemon_holding = False
+                    try:
+                        info = self._http_json("GET", "/api/info", timeout=5.0)
+                        queued_ids = [
+                            (q.get("id") if isinstance(q, dict) else str(q))
+                            for q in (info.get("queued") or [])
+                        ]
+                        running_ids = [
+                            (r.get("id") if isinstance(r, dict) else str(r))
+                            for r in (info.get("running") or [])
+                        ]
+                        if session_id in queued_ids or session_id in running_ids or bool(info.get("busy")):
+                            daemon_holding = True
+                    except Exception:
+                        pass
+
+                    if daemon_holding:
+                        if not queued_notified:
+                            queued_notified = True
+                            if progress_cb:
+                                progress_cb("queued on GPU, waiting for previous track ...")
+                            if event_cb:
+                                event_cb({"stage": "queued", "session_id": session_id})
+                        time.sleep(0.5)
+                        continue
+
+                    if enoent_retries < 120:
+                        enoent_retries += 1
+                        time.sleep(0.25)
+                        continue
                 raise
 
             enoent_retries = 0

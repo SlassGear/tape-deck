@@ -49,7 +49,7 @@ export function createEmptyComposition(): ModularComposition {
     bpm: null,
     keyscale: '',
     timesignature: 4,
-    duration: 30,
+    duration: 60,
     instrumental: true,
     vocalStyle: '',
     language: '',
@@ -105,7 +105,8 @@ function lookupZh(catalog: MusicianCatalog | undefined, value: string): string {
 export function presetToModular(
   preset: MusicianPreset,
   catalog: MusicianCatalog | undefined,
-  locale: Locale
+  locale: Locale,
+  preserveDuration?: number | null
 ): ModularComposition {
   const blocks: MusicBlock[] = [];
   const push = (
@@ -189,7 +190,7 @@ export function presetToModular(
     bpm: preset.bpm || null,
     keyscale: preset.keyscale || '',
     timesignature: preset.timesignature || 4,
-    duration: preset.duration || 30,
+    duration: preserveDuration !== undefined ? preserveDuration : (preset.duration || 60),
     instrumental: preset.instrumental,
     vocalStyle: preset.vocal_style?.en || preset.vocal_style?.['zh-CN'] || '',
     language: preset.language || '',
@@ -363,7 +364,7 @@ export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): Modu
     bpm: entry.bpm ?? null,
     keyscale: entry.keyscale || '',
     timesignature: entry.timesignature || 4,
-    duration: entry.duration || 30,
+    duration: entry.duration || 60,
     instrumental: entry.instrumental,
     language: entry.instrumental ? '' : isZh ? 'zh' : 'en',
     stages: entry.lyrics?.trim() ? parseLyricsIntoStages(entry.lyrics) : base.stages,

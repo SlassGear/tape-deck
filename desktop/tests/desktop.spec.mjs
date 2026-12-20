@@ -221,18 +221,30 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
       await page.getByTestId('btn-toggle-locale').click();
     }
 
-    // Unified Studio is the landing view with Module Dock open
+    // Unified Studio is the landing view with Module Dock open and default 60s duration
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('module-dock')).toBeVisible();
+    await expect(page.getByTestId('lcd-duration')).toHaveText('60s');
     await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
     await expect(page.getByTestId('musician-preset-36-space-ambient-drift')).toBeVisible();
 
-    // Filter category -> Orchestral & Load preset onto canvas (expands into modular blocks)
+    // Test quick duration pills (120s, Auto, 300s) & lock-duration preservation across preset switch
+    await page.getByTestId('btn-dur-120').click();
+    await expect(page.getByTestId('lcd-duration')).toHaveText('120s');
+
+    // Filter category -> Orchestral & Load preset onto canvas (duration stays 120s when locked!)
     await page.getByTestId('musician-cat-orchestral-cinema').click();
     await expect(page.getByTestId('musician-preset-13-orchestra-epic-symphony')).toBeVisible();
     await page.getByTestId('btn-load-preset-13-orchestra-epic-symphony').click();
+    await expect(page.getByTestId('lcd-duration')).toHaveText('120s');
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
     await expect(page.getByTestId('musician-timeline-bar')).toBeVisible();
+
+    // Also verify Auto duration pill toggles LCD to AUTO, then set back to 90s for screenshot
+    await page.getByTestId('btn-dur-auto').click();
+    await expect(page.getByTestId('lcd-duration')).toHaveText('AUTO');
+    await page.getByTestId('btn-dur-90').click();
+    await expect(page.getByTestId('lcd-duration')).toHaveText('90s');
     await page.waitForTimeout(200);
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-modular-studio-zh-dark.png') });

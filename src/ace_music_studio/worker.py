@@ -500,7 +500,8 @@ class StudioWorker:
                 raise AceMusicError("Prompt description cannot be empty")
             title = str(params.get("title") or "").strip() or prompt[:48]
             lyrics = str(params.get("lyrics") or "")
-            duration = int(params.get("duration") or 30)
+            duration_raw = params.get("duration")
+            duration = max(10, min(600, int(duration_raw))) if duration_raw not in (None, "", 0) else None
             bpm = int(params["bpm"]) if params.get("bpm") not in (None, "") else None
             keyscale = str(params.get("keyscale") or "").strip() or None
             timesignature = int(params.get("timesignature") or 4)
@@ -587,6 +588,7 @@ class StudioWorker:
                 take_title = f"{title}" if take_count == 1 else f"{title} · {cfg['label']}"
 
                 if self.fixture_mode:
+                    fixture_target = duration or 90
                     self._update_job(
                         job["id"],
                         message=f"Generating {cfg['label']} ({cfg['idx'] + 1}/{take_count}) ...",
@@ -594,14 +596,14 @@ class StudioWorker:
                             "bpm": bpm or 108,
                             "keyscale": keyscale or "C major",
                             "timesignature": timesignature,
-                            "duration": duration,
+                            "duration": fixture_target,
                             "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {prompt}",
                         },
-                        progress={"rendered_seconds": 0.0, "target_seconds": float(duration), "stage": "audio"},
+                        progress={"rendered_seconds": 0.0, "target_seconds": float(fixture_target), "stage": "audio"},
                     )
                     time.sleep(0.25)
                     actual_dur = _generate_fixture_wav(
-                        out_path, duration=min(duration, 4), bpm=bpm or 108, variant=cfg["idx"]
+                        out_path, duration=min(fixture_target, 4), bpm=bpm or 108, variant=cfg["idx"]
                     )
                     elapsed = time.monotonic() - t0
                     return {
@@ -627,7 +629,7 @@ class StudioWorker:
                         "audio_path": str(out_path),
                         "filename": out_path.name,
                         "format": "wav",
-                        "duration": duration,
+                        "duration": fixture_target,
                         "duration_seconds": round(actual_dur, 2),
                         "elapsed_seconds": round(elapsed, 2),
                         "bpm": bpm or 108,
@@ -638,7 +640,7 @@ class StudioWorker:
                             "bpm": bpm or 108,
                             "keyscale": keyscale or "C major",
                             "timesignature": timesignature,
-                            "duration": duration,
+                            "duration": fixture_target,
                             "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {prompt}",
                         },
                         "score_abc": "X:1\nT:Fixture\nM:4/4\nK:C\nCDEF GABC|" if (abc or score) else None,
@@ -649,8 +651,10 @@ class StudioWorker:
 
                 def on_event(ev: dict[str, Any]) -> None:
                     stage = ev.get("stage")
-                    prefix = f"[{cfg['label']}] " if take_count > 1 else ""
-                    if stage == "plan":
+                    prefix = f"[{cfg['label']} {cfg['idx'] + 1}/{take_count}] " if take_count > 1 else ""
+                    if stage == "queued":
+                        self._update_job(job["id"], message=f"{prefix}Waiting for GPU queue ...")
+                    elif stage == "plan":
                         self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Musical plan ready, rendering audio ...")
                     elif stage == "audio":
                         self._update_job(
@@ -711,7 +715,7 @@ class StudioWorker:
                     "audio_path": str(res.output_path),
                     "filename": res.output_path.name,
                     "format": res.audio_format,
-                    "duration": duration,
+                    "duration": duration or (int(round(res.duration_seconds)) if res.duration_seconds else res.plan.get("duration")),
                     "duration_seconds": res.duration_seconds,
                     "elapsed_seconds": round(res.elapsed_seconds, 2),
                     "bpm": res.plan.get("bpm") or bpm,
@@ -729,25 +733,26 @@ class StudioWorker:
                 try:
                     configs = [_resolve_take_config(i) for i in range(take_count)]
                     results: list[dict[str, Any]] = []
-                    # Parallel decode on GPU (non-staged), sequential on fixture / low-VRAM staged
-                    use_parallel = (not self.fixture_mode) and take_count > 1 and (not self.settings.get("staged", False))
-                    if use_parallel:
-                        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-                            futs = [pool.submit(_render_single_take, c) for c in configs]
-                            for f in futs:
-                                results.append(f.result())
-                    else:
-                        for c in configs:
-                            if cancel.is_set():
-                                break
-                            results.append(_render_single_take(c))
+                    # Render takes sequentially (acemusic vLLM runs 1 song at a time on GPU).
+                    # Persist each finished take immediately so Take A is playable while Take B renders
+                    # and can never be lost if a later take is cancelled or fails.
+                    for c in configs:
+                        if cancel.is_set():
+                            break
+                        if take_count > 1:
+                            self._update_job(
+                                job["id"],
+                                message=f"[{c['label']} {c['idx'] + 1}/{take_count}] Starting generation ...",
+                                progress={"rendered_seconds": 0.0, "target_seconds": float(duration or 60), "stage": "audio"},
+                            )
+                        rec = _render_single_take(c)
+                        results.append(rec)
+                        with self._lock:
+                            # Keep Take A at index 0, Take B at index 1, etc. within the newest batch
+                            insert_pos = min(len(results) - 1, len(self.tracks))
+                            self.tracks.insert(insert_pos, rec)
+                            self._save_tracks()
 
-                    # Keep Take A first (reverse insert into self.tracks so Take A appears above Take B)
-                    results.sort(key=lambda r: r.get("take_index", 0))
-                    with self._lock:
-                        for rec in reversed(results):
-                            self.tracks.insert(0, rec)
-                        self._save_tracks()
                     self._update_job(
                         job["id"],
                         status="complete",
@@ -834,6 +839,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--owned-process-tree", action="store_true")
     args = parser.parse_args(argv)
 
+    # Dedicate original FD 1 exclusively to JSON-RPC responses and redirect FD 1 -> stderr
+    # so child subprocesses (acemusic, uv, etc.) can never corrupt the Electron JSON-RPC stream.
+    rpc_fd = os.dup(1)
+    os.dup2(2, 1)
+    rpc_out = os.fdopen(rpc_fd, "w", encoding="utf-8", buffering=1)
+
     fixture_mode = os.environ.get("ACE_MUSIC_TEST_MODE", "").lower() == "fixture"
     worker = StudioWorker(
         home_dir=args.home,
@@ -852,16 +863,16 @@ def main(argv: list[str] | None = None) -> int:
             method = msg.get("method")
             params = msg.get("params") or {}
             if method == "shutdown":
-                sys.stdout.write(json.dumps({"id": req_id, "result": {"ok": True}}) + "\n")
-                sys.stdout.flush()
+                rpc_out.write(json.dumps({"id": req_id, "result": {"ok": True}}) + "\n")
+                rpc_out.flush()
                 break
             result = worker.handle(method, params)
-            sys.stdout.write(json.dumps({"id": req_id, "result": result}, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
+            rpc_out.write(json.dumps({"id": req_id, "result": result}, ensure_ascii=False) + "\n")
+            rpc_out.flush()
         except Exception as exc:
             err_payload = {"id": req_id, "error": str(exc)}
-            sys.stdout.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
+            rpc_out.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
+            rpc_out.flush()
     return 0
 
 

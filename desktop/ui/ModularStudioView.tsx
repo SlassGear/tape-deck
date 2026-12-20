@@ -28,6 +28,7 @@ import {
   Settings,
   Sparkles,
   Trash2,
+  Unlock,
   X,
 } from 'lucide-react';
 import { pickLocalized } from './i18n';
@@ -166,6 +167,7 @@ export function ModularStudioView({
   const [dropHoverTarget, setDropHoverTarget] = useState<string | null>(null);
   const [compiled, setCompiled] = useState<MusicianCompiledResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [lockDuration, setLockDuration] = useState(true);
 
   // My Tracks filter & ABC viewer
   const [trackSearch, setTrackSearch] = useState('');
@@ -376,7 +378,7 @@ export function ModularStudioView({
 
     if (data.source === 'preset' && typeof data.presetId === 'string' && catalog) {
       const p = catalog.presets.find(x => x.id === data.presetId);
-      if (p) setComposition(presetToModular(p, catalog, locale));
+      if (p) setComposition(presetToModular(p, catalog, locale, lockDuration ? composition.duration : undefined));
       return;
     }
     if (data.source === 'dock' && data.block) {
@@ -611,7 +613,7 @@ export function ModularStudioView({
   }
 
   const renderedSec = activeGenJob?.progress?.rendered_seconds || 0;
-  const targetSec = activeGenJob?.progress?.target_seconds || composition.duration || 30;
+  const targetSec = activeGenJob?.progress?.target_seconds || composition.duration || 60;
   const pct = targetSec > 0 ? Math.min(100, Math.round((renderedSec / targetSec) * 100)) : 0;
 
   return (
@@ -677,7 +679,12 @@ export function ModularStudioView({
             {composition.timesignature === 6 ? '6/8' : `${composition.timesignature}/4`}
           </span>
           <span className="h-3.5 w-px bg-slate-700" />
-          <span className="text-slate-300">{composition.duration}s</span>
+          <span
+            data-testid="lcd-duration"
+            className={composition.duration == null ? 'font-bold text-amber-300' : 'text-slate-300'}
+          >
+            {composition.duration == null ? 'AUTO' : `${composition.duration}s`}
+          </span>
         </div>
 
         {/* Save Preset / Clear / Showcase */}
@@ -737,7 +744,9 @@ export function ModularStudioView({
             currentPlayable={currentPlayable}
             playing={playing}
             onPlayItem={onPlayItem}
-            onLoadPreset={p => setComposition(presetToModular(p, catalog, locale))}
+            onLoadPreset={p =>
+              setComposition(presetToModular(p, catalog, locale, lockDuration ? composition.duration : undefined))
+            }
             onMashupPreset={p => setComposition(prev => mergePresetIntoComposition(prev, p, catalog, locale))}
             onLoadCustomPreset={cp => setComposition({ ...cp.composition, id: cp.id })}
             onDeleteCustomPreset={onDeleteCustomPreset}
@@ -825,7 +834,7 @@ export function ModularStudioView({
                         setComposition(prev => ({
                           ...prev,
                           language: sk.lang,
-                          duration: Math.max(prev.duration || 30, 40),
+                          duration: prev.duration == null ? null : Math.max(prev.duration, 60),
                           stages: parseLyricsIntoStages(sk.text),
                         }))
                       }
@@ -909,20 +918,83 @@ export function ModularStudioView({
                 </div>
               </div>
               <div>
-                <div className="flex items-center justify-between text-[10.5px] font-semibold text-slate-500">
+                <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold text-slate-500">
                   <span>{t('studio.duration')}</span>
-                  <span className="font-mono text-sky-500">{composition.duration}s</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="btn-lock-duration"
+                      onClick={() => setLockDuration(v => !v)}
+                      title={t('studio.lockDurationTip')}
+                      className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] font-bold transition ${
+                        lockDuration
+                          ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
+                          : 'bg-slate-100 text-slate-400 hover:text-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {lockDuration ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
+                      <span>{t('studio.lockDuration')}</span>
+                    </button>
+                    <span
+                      data-testid="label-duration-value"
+                      className={`font-mono font-bold ${
+                        composition.duration == null ? 'text-amber-500' : 'text-sky-500'
+                      }`}
+                    >
+                      {composition.duration == null ? t('studio.durationAuto') : `${composition.duration}s`}
+                    </span>
+                  </div>
                 </div>
                 <input
                   type="range"
+                  data-testid="slider-duration"
                   min={15}
-                  max={180}
+                  max={300}
                   step={5}
-                  value={composition.duration}
+                  value={composition.duration ?? 60}
                   onChange={e => setComposition(prev => ({ ...prev, duration: Number(e.target.value) }))}
-                  className="mt-2 w-full accent-sky-500"
+                  className={`mt-1.5 w-full accent-sky-500 ${composition.duration == null ? 'opacity-50' : ''}`}
                 />
               </div>
+            </div>
+
+            {/* Quick Duration Presets + Auto Mode */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800/80">
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="btn-dur-auto"
+                  onClick={() => setComposition(prev => ({ ...prev, duration: null }))}
+                  title={t('studio.durationAutoHint')}
+                  className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold transition ${
+                    composition.duration == null
+                      ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'border-slate-200 text-slate-500 hover:border-amber-400 dark:border-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  {t('studio.durationAuto')}
+                </button>
+                {[30, 60, 90, 120, 180, 300].map(sec => (
+                  <button
+                    key={sec}
+                    type="button"
+                    data-testid={`btn-dur-${sec}`}
+                    onClick={() => setComposition(prev => ({ ...prev, duration: sec }))}
+                    className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                      composition.duration === sec
+                        ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200'
+                        : 'border-slate-200 text-slate-500 hover:border-sky-400 dark:border-slate-800 dark:text-slate-400'
+                    }`}
+                  >
+                    {sec >= 60 && sec % 60 === 0 ? `${sec / 60}m` : `${sec}s`}
+                  </button>
+                ))}
+              </div>
+              {composition.duration == null && (
+                <span className="text-[10.5px] text-amber-600 dark:text-amber-300">
+                  {t('studio.durationAutoHint')}
+                </span>
+              )}
             </div>
           </div>
 

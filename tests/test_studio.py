@@ -523,6 +523,26 @@ class MusicianModeTests(unittest.TestCase):
             st3 = worker2.handle("state", {})
             self.assertEqual(len(st3["musician"]["custom_presets"]), 0)
 
+            # Auto duration (None) & long duration (300s) support in modular compiler + worker
+            comp_auto = dict(comp, duration=None)
+            res_auto = compile_modular_composition(comp_auto, prompt_lang="en")
+            self.assertIsNone(res_auto["engine_options"]["duration"])
+            comp_long = dict(comp, duration=300)
+            res_long = compile_modular_composition(comp_long, prompt_lang="en")
+            self.assertEqual(res_long["engine_options"]["duration"], 300)
+            worker2.handle(
+                "track.generate",
+                {"title": "Auto Duration Test", "prompt": "warm acoustic guitar", "duration": None, "take_count": 1},
+            )
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                st4 = worker2.handle("state", {})
+                if len(st4["tracks"]) >= 1:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(len(st4["tracks"]), 1)
+            self.assertEqual(st4["tracks"][0]["duration"], 90)
+
     def test_client_retries_transient_events_enoent_and_drains_paginated_abc(self) -> None:
         from ace_music_studio.client import AceMusicManager, ProjectPaths
 
@@ -542,7 +562,13 @@ class MusicianModeTests(unittest.TestCase):
                     if self.path == "/api/identity":
                         self._send_json(200, {"service": "acemusic", "version": "0.3.2"})
                     elif self.path == "/api/info":
-                        self._send_json(200, {"readiness": "ready"})
+                        if state["events_calls"] <= 2:
+                            self._send_json(
+                                200,
+                                {"readiness": "ready", "busy": True, "queued": ["sess-race-01"], "running": []},
+                            )
+                        else:
+                            self._send_json(200, {"readiness": "ready", "busy": False, "queued": [], "running": []})
                     elif self.path.startswith("/api/sessions/sess-race-01/events"):
                         state["events_calls"] += 1
                         if state["events_calls"] <= 3:

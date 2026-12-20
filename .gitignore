@@ -9,6 +9,9 @@ models/
 outputs/
 review/
 worker.log
+tracks_index.json
+custom_presets.json
+studio_settings.json
 docs/walkthrough/
 __pycache__/
 *.pyc
