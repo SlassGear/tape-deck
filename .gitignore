@@ -6,6 +6,8 @@
 bin/acemusic
 bin/acemusic.exe
 models/
+# models may be a symlink into the shared model store
+/models
 music-library/
 outputs/
 review/
