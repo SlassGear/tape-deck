@@ -6,6 +6,7 @@
 bin/acemusic
 bin/acemusic.exe
 models/
+music-library/
 outputs/
 review/
 worker.log
