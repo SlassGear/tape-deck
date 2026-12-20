@@ -319,6 +319,7 @@ export function MusicianModeView({
         prompt: activePrompt,
         lyrics: activeLyrics,
         instrumental: recipe!.instrumental,
+        language: recipe!.instrumental ? '' : (recipe!.language || (promptLang === 'zh-CN' ? 'zh' : 'en')),
         duration: recipe!.duration,
         bpm: String(recipe!.bpm || ''),
         keyscale: recipe!.keyscale || '',

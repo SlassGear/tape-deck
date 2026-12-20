@@ -191,6 +191,9 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
 
     await page.getByTestId('nav-studio').click();
     await page.getByTestId('btn-mode-vocal').click();
+    await page.getByTestId('btn-skeleton-en').click();
+    await expect(page.getByTestId('select-vocal-language')).toHaveValue('en');
+    await expect(page.getByTestId('input-lyrics')).toHaveValue(/\[Chorus/i);
     await page.waitForTimeout(180);
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-studio-en-vocal.png') });

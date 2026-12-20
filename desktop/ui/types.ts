@@ -359,6 +359,7 @@ export interface ComposerDraft {
   prompt: string;
   lyrics: string;
   instrumental: boolean;
+  language: string;
   duration: number;
   bpm: string;
   keyscale: string;

@@ -127,6 +127,62 @@ const KEY_OPTIONS = [
 
 const SECTION_TAGS = ['[Intro]', '[Verse 1]', '[Pre-Chorus]', '[Chorus]', '[Bridge]', '[Outro]'];
 
+const LYRICS_SKELETONS: Array<{
+  id: 'zh' | 'en' | 'ja';
+  labelKey: string;
+  lang: string;
+  text: string;
+}> = [
+  {
+    id: 'zh',
+    labelKey: 'studio.skeletonZh',
+    lang: 'zh',
+    text: `[Intro - Soft Piano, Gentle Strings]
+
+[Verse 1 - Tender Vocal, Sparse Accompaniment]
+夜风轻拂过安静的窗台
+远处灯火像星辰慢慢铺开
+
+[Chorus - Full Band Swell, Emotional Vocal]
+把所有未说完的心事唱给未来
+在旋律里重逢不再怕人海徘徊
+
+[Outro - Soft Fade]`,
+  },
+  {
+    id: 'en',
+    labelKey: 'studio.skeletonEn',
+    lang: 'en',
+    text: `[Intro - Shimmering Synth Arpeggio, Soft Kick]
+
+[Verse 1 - Expressive Lead Vocal, Warm Bass]
+City lights are melting into silver rain
+Every midnight echo softly calls your name
+
+[Chorus - Full Arrangement, Stacked Harmonies]
+Stay with me until the neon fades to gold
+Dancing on the skyline, never growing old
+
+[Outro - Clean Tail]`,
+  },
+  {
+    id: 'ja',
+    labelKey: 'studio.skeletonJa',
+    lang: 'ja',
+    text: `[Intro - Bright Guitar Riff, Energetic Piano]
+
+[Verse 1 - Clear Vocal, Driving Rhythm]
+青い空の向こうへ走り出すよ
+胸の奥で鳴り響くメロディー
+
+[Chorus - Explosive Band, Soaring Vocal]
+止まらない夢を抱きしめたまま
+光の先へ今すぐ飛び立とう
+
+[Outro - Crash Cymbal Finish]`,
+  },
+];
+
 export function StudioView({
   state,
   locale,
@@ -335,13 +391,54 @@ export function StudioView({
 
         {/* Lyrics editor when Vocal mode */}
         {!draft.instrumental && (
-          <div className="mb-3">
-            <div className="mb-1 flex items-center justify-between">
-              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+          <div className="mb-3 space-y-2 rounded-xl border border-rose-500/20 bg-rose-500/[0.03] p-2.5 dark:border-rose-500/25 dark:bg-rose-950/15">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                 {t('studio.lyricsLabel')}
               </label>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">{t('studio.vocalLanguage')}</span>
+                <select
+                  data-testid="select-vocal-language"
+                  value={draft.language}
+                  onChange={e => setDraft(prev => ({ ...prev, language: e.target.value }))}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <option value="">{t('studio.vocalLangAuto')}</option>
+                  <option value="zh">中文 (zh)</option>
+                  <option value="en">English (en)</option>
+                  <option value="ja">日本語 (ja)</option>
+                  <option value="ko">한국어 (ko)</option>
+                </select>
+              </div>
             </div>
-            <div className="mb-1.5 flex flex-wrap gap-1">
+
+            {/* One-click Lyrics Skeleton Templates */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                {t('studio.lyricsSkeletons')}:
+              </span>
+              {LYRICS_SKELETONS.map(sk => (
+                <button
+                  key={sk.id}
+                  type="button"
+                  data-testid={`btn-skeleton-${sk.id}`}
+                  onClick={() =>
+                    setDraft(prev => ({
+                      ...prev,
+                      lyrics: sk.text,
+                      language: sk.lang,
+                      duration: Math.max(prev.duration || 30, 40),
+                    }))
+                  }
+                  className="rounded-md border border-rose-300/60 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-rose-700 transition hover:bg-rose-50 dark:border-rose-500/35 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-500/15"
+                >
+                  {t(sk.labelKey)}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1">
               {SECTION_TAGS.map(tag => (
                 <button
                   key={tag}
@@ -354,13 +451,14 @@ export function StudioView({
               ))}
             </div>
             <textarea
-              rows={4}
+              rows={5}
               data-testid="input-lyrics"
               value={draft.lyrics}
               onChange={e => setDraft(prev => ({ ...prev, lyrics: e.target.value }))}
               placeholder={t('studio.lyricsPlaceholder')}
-              className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-2.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="w-full resize-y rounded-xl border border-slate-200 bg-white p-2.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
+            <div className="text-[10.5px] text-slate-500 dark:text-slate-400">{t('studio.lyricsHint')}</div>
           </div>
         )}
 
