@@ -10,84 +10,372 @@ from copy import deepcopy
 from typing import Any
 
 MUSICIAN_CATEGORIES: list[dict[str, Any]] = [
-    {"key": "game-retro", "name": {"zh-CN": "游戏与复古芯片", "en": "Game & Retro"}, "accent": "#22c55e"},
-    {"key": "lofi-chill", "name": {"zh-CN": "Lofi 与松弛节拍", "en": "Lo-fi & Chillhop"}, "accent": "#f59e0b"},
-    {"key": "orchestral-cinema", "name": {"zh-CN": "管弦乐团与影视配乐", "en": "Orchestral & Cinematic"}, "accent": "#6366f1"},
-    {"key": "pop-rock-vocal", "name": {"zh-CN": "流行、摇滚与人声", "en": "Pop, Rock & Vocals"}, "accent": "#f43f5e"},
-    {"key": "jazz-folk-acoustic", "name": {"zh-CN": "爵士、民谣与原声", "en": "Jazz, Folk & Acoustic"}, "accent": "#14b8a6"},
-    {"key": "world-electronic-ambient", "name": {"zh-CN": "国风世界与电子氛围", "en": "World, Electronic & Ambient"}, "accent": "#38bdf8"},
+    {
+        "key": "game-retro",
+        "icon": "gamepad",
+        "daw_badge": "CHIP-SYNTH",
+        "default_ensemble": "nes-2a03-chip",
+        "name": {"zh-CN": "游戏与复古芯片", "en": "Game & Retro"},
+        "subtitle": {"zh-CN": "NES 2A03 · 16-bit SNES · 像素 RPG / 潜行", "en": "NES 2A03 · 16-bit SNES · Pixel RPG & Stealth"},
+        "accent": "#22c55e",
+    },
+    {
+        "key": "lofi-chill",
+        "icon": "headphones",
+        "daw_badge": "TAPE-DECK",
+        "default_ensemble": "lofi-tape-rig",
+        "name": {"zh-CN": "Lofi 与松弛节拍", "en": "Lo-fi & Chillhop"},
+        "subtitle": {"zh-CN": "黑胶磁带 · 雨夜东京 · Jazzhop · 蒸汽波", "en": "Vinyl Tape · Tokyo Rain · Jazzhop · Vaporwave"},
+        "accent": "#f59e0b",
+    },
+    {
+        "key": "orchestral-cinema",
+        "icon": "crown",
+        "daw_badge": "SYMPHONY",
+        "default_ensemble": "symphony-orchestra",
+        "name": {"zh-CN": "管弦乐团与影视配乐", "en": "Orchestral & Cinematic"},
+        "subtitle": {"zh-CN": "全编制交响 · 室内弦乐 · 悬疑脉冲 · 科幻管风琴", "en": "Full Symphony · Chamber Strings · Thriller · Sci-Fi"},
+        "accent": "#6366f1",
+    },
+    {
+        "key": "pop-rock-vocal",
+        "icon": "mic",
+        "daw_badge": "STUDIO-BAND",
+        "default_ensemble": "pop-rock-band",
+        "name": {"zh-CN": "流行、摇滚与人声", "en": "Pop, Rock & Vocals"},
+        "subtitle": {"zh-CN": "中英人声歌曲 · 合成器流行 · 动漫摇滚 · R&B", "en": "EN/ZH Vocals · Synth-Pop · Anime J-Rock · Neo-Soul"},
+        "accent": "#f43f5e",
+    },
+    {
+        "key": "jazz-folk-acoustic",
+        "icon": "coffee",
+        "daw_badge": "ACOUSTIC-ROOM",
+        "default_ensemble": "jazz-acoustic-salon",
+        "name": {"zh-CN": "爵士、民谣与原声", "en": "Jazz, Folk & Acoustic"},
+        "subtitle": {"zh-CN": "爵士三重奏 · 波萨诺瓦 · 指弹民谣 · 毛毡钢琴", "en": "Jazz Trio · Bossa Nova · Fingerstyle · Felt Piano"},
+        "accent": "#14b8a6",
+    },
+    {
+        "key": "world-electronic-ambient",
+        "icon": "sparkles",
+        "daw_badge": "WORLD-SYNTH",
+        "default_ensemble": "guofeng-folk-ensemble",
+        "name": {"zh-CN": "国风世界与电子氛围", "en": "World, Electronic & Ambient"},
+        "subtitle": {"zh-CN": "古筝竹笛 · 禅意和风 · 赛博合成器 · 深空声景", "en": "Chinese Guofeng · Japanese Zen · Synthwave · Space"},
+        "accent": "#38bdf8",
+    },
 ]
+
+# 8 Studio Ensembles / Hardware-to-Orchestra Channel Racks (links ensemble -> native instruments & mixing FX)
+ENSEMBLE_KITS: list[dict[str, Any]] = [
+    {
+        "id": "nes-2a03-chip",
+        "icon": "gamepad",
+        "accent": "#22c55e",
+        "name": {"zh-CN": "NES 2A03 · 8-bit 芯片 5 声道", "en": "NES 2A03 · 8-bit 5-Ch Chip"},
+        "desc": {
+            "zh-CN": "经典红白机硬件声道映射：Pulse 1 主奏 / Pulse 2 琶音 / Triangle 低音 / Noise 鼓 / DPCM 点缀",
+            "en": "Classic NES hardware channel mapping: Pulse 1 Lead / Pulse 2 Arps / Triangle Bass / Noise Drums / DPCM Chimes",
+        },
+        "channel_labels": {
+            "lead": {"zh-CN": "CH1 · PULSE 1 主奏", "en": "CH1 · PULSE 1 LEAD"},
+            "harmony": {"zh-CN": "CH2 · PULSE 2 琶音", "en": "CH2 · PULSE 2 ARPS"},
+            "bass": {"zh-CN": "CH3 · TRIANGLE 低音", "en": "CH3 · TRIANGLE BASS"},
+            "rhythm": {"zh-CN": "CH4 · NOISE 复古鼓", "en": "CH4 · NOISE DRUMS"},
+            "texture": {"zh-CN": "CH5 · DPCM 芯片点缀", "en": "CH5 · DPCM ACCENTS"},
+        },
+        "kit_instruments": {
+            "lead": ["NES square-wave lead"],
+            "harmony": ["fast pulse-wave chiptune arpeggios"],
+            "bass": ["bouncy triangle-wave bassline"],
+            "rhythm": ["crisp noise-channel 8-bit drums"],
+            "texture": ["sparkling high chiptune chimes"],
+        },
+        "recommended_mixing": ["authentic dry console chip acoustics", "crisp punchy modern transient snap"],
+    },
+    {
+        "id": "snes-16bit-rpg",
+        "icon": "swords",
+        "accent": "#4ade80",
+        "name": {"zh-CN": "SNES SPC700 · 16-bit 奇幻管弦", "en": "SNES SPC700 · 16-bit RPG"},
+        "desc": {
+            "zh-CN": "90 年代超任采样管弦芯片工作台：铜管长笛主奏、采样弦乐竖琴、进行曲军鼓",
+            "en": "1990s 16-bit JRPG sampled orchestra chip rig: brass & flute lead, harp arps, marching snare",
+        },
+        "channel_labels": {
+            "lead": {"zh-CN": "CH1 · 采样铜管/木管", "en": "CH1 · SAMPLED LEAD"},
+            "harmony": {"zh-CN": "CH2 · 采样弦乐与竖琴", "en": "CH2 · STRINGS & HARP"},
+            "bass": {"zh-CN": "CH3 · 合成低音提琴", "en": "CH3 · SYNTH BASS"},
+            "rhythm": {"zh-CN": "CH4 · 复古军鼓/定音鼓", "en": "CH4 · RETRO PERC"},
+            "texture": {"zh-CN": "CH5 · 钢片琴/钟琴", "en": "CH5 · CELESTA BELLS"},
+        },
+        "kit_instruments": {
+            "lead": ["16-bit SNES brass & flute lead"],
+            "harmony": ["sweeping legato string ensemble"],
+            "bass": ["deep orchestral contrabass & tuba"],
+            "rhythm": ["booming orchestral timpani & taiko"],
+            "texture": ["delicate celesta bell droplets"],
+        },
+        "recommended_mixing": ["subtle retro spatial chip reverb", "warm analog tape saturation"],
+    },
+    {
+        "id": "symphony-orchestra",
+        "icon": "crown",
+        "accent": "#6366f1",
+        "name": {"zh-CN": "全编制交响管弦乐团", "en": "Full Symphony Orchestra"},
+        "desc": {
+            "zh-CN": "好莱坞级交响音乐厅编制：圆号与小提琴主奏、连奏弦乐群、低音提琴大号、定音鼓大鼓",
+            "en": "Full concert-hall symphony orchestra: French horn & violins, legato strings, contrabass/tuba, timpani",
+        },
+        "channel_labels": {
+            "lead": {"zh-CN": "CH1 · 第一小提琴/圆号", "en": "CH1 · VIOLINS I / HORN"},
+            "harmony": {"zh-CN": "CH2 · 弦乐群/中提琴", "en": "CH2 · LEGATO STRINGS"},
+            "bass": {"zh-CN": "CH3 · 低音提琴/大号", "en": "CH3 · CONTRABASS / TUBA"},
+            "rhythm": {"zh-CN": "CH4 · 定音鼓/交响打击", "en": "CH4 · TIMPANI / TAIKO"},
+            "texture": {"zh-CN": "CH5 · 钢片琴/低频铺垫", "en": "CH5 · CELESTA / RISERS"},
+        },
+        "kit_instruments": {
+            "lead": ["heroic French horn fanfare", "expressive solo violin"],
+            "harmony": ["sweeping legato string ensemble"],
+            "bass": ["deep orchestral contrabass & tuba"],
+            "rhythm": ["booming orchestral timpani & taiko"],
+            "texture": ["subtle cinematic sub-boom risers"],
+        },
+        "recommended_mixing": [
+            "cavernous cathedral hall reverb",
+            "wide cinematic stereo panorama",
+            "natural uncompressed concert dynamic range",
+        ],
+    },
+    {
+        "id": "lofi-tape-rig",
+        "icon": "disc",
+        "accent": "#f59e0b",
+        "name": {"zh-CN": "Lofi 复古磁带采样台", "en": "Lo-fi Analog Tape Deck"},
+        "desc": {
+            "zh-CN": "SP-404 与磁带机松弛节拍：做旧 Rhodes 电钢、大七爵士和弦、Boom-Bap 鼓与黑胶底噪",
+            "en": "Dusty SP-404 tape workstation: Rhodes keys, maj7 chords, boom-bap drums, and warm vinyl crackle",
+        },
+        "channel_labels": {
+            "lead": {"zh-CN": "CH1 · 电钢/主奏采样", "en": "CH1 · RHODES / LEAD"},
+            "harmony": {"zh-CN": "CH2 · 大七爵士和弦", "en": "CH2 · MAJ7 CHORDS"},
+            "bass": {"zh-CN": "CH3 · 圆润超低音", "en": "CH3 · WARM SUB-BASS"},
+            "rhythm": {"zh-CN": "CH4 · BOOM-BAP 鼓机", "en": "CH4 · BOOM-BAP DRUMS"},
+            "texture": {"zh-CN": "CH5 · 黑胶/磁带底噪", "en": "CH5 · VINYL / TAPE"},
+        },
+        "kit_instruments": {
+            "lead": ["dusty Rhodes electric piano"],
+            "harmony": ["warm Rhodes maj7 chords"],
+            "bass": ["warm rounded sub-bass"],
+            "rhythm": ["mellow dusty boom-bap drums"],
+            "texture": ["warm vinyl crackle & gentle dust"],
+        },
+        "recommended_mixing": [
+            "muffled low-pass high-cut lo-fi warmth",
+            "warm analog tape saturation",
+            "gentle tape wow-and-flutter",
+        ],
+    },
+    {
+        "id": "pop-rock-band",
+        "icon": "mic",
+        "accent": "#f43f5e",
+        "name": {"zh-CN": "现代流行与现场乐队", "en": "Modern Pop & Rock Band"},
+        "desc": {
+            "zh-CN": "标准录音室乐队编排：主奏吉他/合成器、和声铺底、饱满电贝斯、现代清脆鼓组",
+            "en": "Studio band setup: lead guitar/synth, stacked harmony, punchy electric bass, crisp modern drums",
+        },
+        "channel_labels": {
+            "lead": {"zh-CN": "CH1 · 主奏吉他/主钩", "en": "CH1 · LEAD HOOK"},
+            "harmony": {"zh-CN": "CH2 · 和声吉他/合成器", "en": "CH2 · CHORD STACK"},
+            "bass": {"zh-CN": "CH3 · 电贝斯/流行低音", "en": "CH3 · ELECTRIC BASS"},
+            "rhythm": {"zh-CN": "CH4 · 现代/摇滚鼓组", "en": "CH4 · STUDIO DRUMS"},
+            "texture": {"zh-CN": "CH5 · 响指/星光点缀", "en": "CH5 · EAR CANDY"},
+        },
+        "kit_instruments": {
+            "lead": ["crunchy overdriven electric guitar"],
+            "harmony": ["clean chorus electric guitar chords"],
+            "bass": ["punchy picked electric bass"],
+            "rhythm": ["clean modern pop drum kit"],
+            "texture": ["crystalline micro-arpeggio starlight"],
+        },
+        "recommended_mixing": ["polished radio-ready pop mastering", "crisp punchy modern transient snap"],
+    },
+    {
+        "id": "jazz-acoustic-salon",
+        "icon": "coffee",
+        "accent": "#14b8a6",
+        "name": {"zh-CN": "原声爵士与木质民谣沙龙", "en": "Acoustic Jazz & Folk Salon"},
+        "desc": {
+            "zh-CN": "近场木质拾音编制：三角/毛毡钢琴或指弹吉他、行走低音提琴、轻柔爵士刷鼓",
+            "en": "Close-miked wooden room combo: acoustic piano/guitar, walking double bass, and brushed snare",
+        },
+        "channel_labels": {
+            "lead": {"zh-CN": "CH1 · 钢琴/吉他/号", "en": "CH1 · ACOUSTIC LEAD"},
+            "harmony": {"zh-CN": "CH2 · 和弦/曼陀林", "en": "CH2 · CHORD VOICINGS"},
+            "bass": {"zh-CN": "CH3 · 行走低音提琴", "en": "CH3 · DOUBLE BASS"},
+            "rhythm": {"zh-CN": "CH4 · 刷鼓/轻打击", "en": "CH4 · BRUSHED PERC"},
+            "texture": {"zh-CN": "CH5 · 琴键/木腔空气", "en": "CH5 · ROOM AIR"},
+        },
+        "kit_instruments": {
+            "lead": ["acoustic grand piano"],
+            "harmony": ["warm Rhodes maj7 chords"],
+            "bass": ["walking upright double bass"],
+            "rhythm": ["soft brushed jazz snare & ride"],
+            "texture": ["intimate mechanical piano hammer warmth"],
+        },
+        "recommended_mixing": ["close-miked intimate wooden room bloom", "vintage tube-mic warm coloration"],
+    },
+    {
+        "id": "guofeng-folk-ensemble",
+        "icon": "wind",
+        "accent": "#ef4444",
+        "name": {"zh-CN": "东方国风与东亚民乐团", "en": "Eastern Guofeng & Folk"},
+        "desc": {
+            "zh-CN": "东方传统器乐合奏：古筝、竹笛、洞箫、二胡、尺八、木鱼编钟与水墨留白空间",
+            "en": "Eastern traditional ensemble: guzheng, dizi/xiao flute, erhu, shakuhachi, woodblock & chimes",
+        },
+        "channel_labels": {
+            "lead": {"zh-CN": "CH1 · 古筝/竹笛/尺八", "en": "CH1 · GUZHENG / FLUTE"},
+            "harmony": {"zh-CN": "CH2 · 二胡/弦乐/古琴", "en": "CH2 · ERHU / STRINGS"},
+            "bass": {"zh-CN": "CH3 · 大阮/低音提琴", "en": "CH3 · LOW STRINGS"},
+            "rhythm": {"zh-CN": "CH4 · 木鱼/编钟/轻鼓", "en": "CH4 · EASTERN PERC"},
+            "texture": {"zh-CN": "CH5 · 风铃/水墨余韵", "en": "CH5 · WIND CHIMES"},
+        },
+        "kit_instruments": {
+            "lead": ["plucked guzheng melody", "bamboo dizi flute"],
+            "harmony": ["lyrical erhu strings"],
+            "bass": ["warm acoustic fretless bass"],
+            "rhythm": ["light traditional Chinese woodblock & chime"],
+            "texture": ["subtle wind-chime ripples"],
+        },
+        "recommended_mixing": ["lush studio plate reverb", "natural uncompressed concert dynamic range"],
+    },
+    {
+        "id": "analog-synth-rig",
+        "icon": "zap",
+        "accent": "#38bdf8",
+        "name": {"zh-CN": "模拟合成器与深空电子机架", "en": "Analog Synth & Space Rig"},
+        "desc": {
+            "zh-CN": "80s 硬件合成器与现代电音机架：模拟主奏、Juno 铺底、Moog 贝斯、侧链四拍或深空无鼓",
+            "en": "Hardware synth & electronic rack: analog lead, Juno/granular pads, Moog/club sub, sidechain groove",
+        },
+        "channel_labels": {
+            "lead": {"zh-CN": "CH1 · 模拟主奏 OSC", "en": "CH1 · ANALOG LEAD"},
+            "harmony": {"zh-CN": "CH2 · JUNO/颗粒 PAD", "en": "CH2 · SYNTH PADS"},
+            "bass": {"zh-CN": "CH3 · MOOG/CLUB 低音", "en": "CH3 · SYNTH SUB"},
+            "rhythm": {"zh-CN": "CH4 · 80s 鼓机/四拍", "en": "CH4 · DRUM MACHINE"},
+            "texture": {"zh-CN": "CH5 · 晶体星光微琶音", "en": "CH5 · STARLIGHT ARP"},
+        },
+        "kit_instruments": {
+            "lead": ["soaring analog synth lead"],
+            "harmony": ["lush analog Juno synth pads"],
+            "bass": ["pulsing 1980s Moog synth bass"],
+            "rhythm": ["punchy gated-reverb 80s drums"],
+            "texture": ["crystalline micro-arpeggio starlight"],
+        },
+        "recommended_mixing": [
+            "wide cinematic stereo panorama",
+            "tight sidechain compression groove",
+            "warm analog tape saturation",
+        ],
+    },
+]
+
+ENSEMBLE_BY_ID: dict[str, dict[str, Any]] = {e["id"]: e for e in ENSEMBLE_KITS}
 
 MUSICIAN_PALETTES: dict[str, Any] = {
     "instruments": {
         "lead": [
-            {"en": "NES square-wave lead", "zh-CN": "红白机方波主奏"},
-            {"en": "16-bit SNES brass & flute lead", "zh-CN": "16-bit 超任管弦主奏"},
-            {"en": "warm felt upright piano", "zh-CN": "近场毛毡立式钢琴"},
-            {"en": "acoustic grand piano", "zh-CN": "原声三角钢琴"},
-            {"en": "dusty Rhodes electric piano", "zh-CN": "复古 Rhodes 电钢琴"},
-            {"en": "fingerpicked steel-string guitar", "zh-CN": "钢弦指弹民谣吉他"},
-            {"en": "nylon-string classical guitar", "zh-CN": "尼龙弦古典吉他"},
-            {"en": "soaring analog synth lead", "zh-CN": "模拟合成器主奏"},
-            {"en": "expressive solo violin", "zh-CN": "抒情独奏小提琴"},
-            {"en": "heroic French horn fanfare", "zh-CN": "史诗圆号铜管主奏"},
-            {"en": "plucked guzheng melody", "zh-CN": "古筝清脆主奏"},
-            {"en": "bamboo dizi flute", "zh-CN": "清亮竹笛"},
-            {"en": "breathy xiao bamboo flute", "zh-CN": "空灵洞箫"},
-            {"en": "lyrical erhu strings", "zh-CN": "婉转二胡"},
-            {"en": "Japanese shakuhachi flute", "zh-CN": "日式尺八"},
-            {"en": "crunchy overdriven electric guitar", "zh-CN": "过载失真电吉他"},
-            {"en": "muted jazz trumpet", "zh-CN": "弱音爵士小号"},
-            {"en": "smooth alto saxophone", "zh-CN": "柔滑中音萨克斯"},
+            {"en": "NES square-wave lead", "zh-CN": "红白机方波主奏", "ensembles": ["nes-2a03-chip"]},
+            {"en": "16-bit SNES brass & flute lead", "zh-CN": "16-bit 超任管弦主奏", "ensembles": ["snes-16bit-rpg", "nes-2a03-chip"]},
+            {"en": "warm felt upright piano", "zh-CN": "近场毛毡立式钢琴", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig", "symphony-orchestra"]},
+            {"en": "acoustic grand piano", "zh-CN": "原声三角钢琴", "ensembles": ["jazz-acoustic-salon", "pop-rock-band", "symphony-orchestra"]},
+            {"en": "dusty Rhodes electric piano", "zh-CN": "复古 Rhodes 电钢琴", "ensembles": ["lofi-tape-rig", "jazz-acoustic-salon", "pop-rock-band"]},
+            {"en": "fingerpicked steel-string guitar", "zh-CN": "钢弦指弹民谣吉他", "ensembles": ["jazz-acoustic-salon", "pop-rock-band"]},
+            {"en": "nylon-string classical guitar", "zh-CN": "尼龙弦古典吉他", "ensembles": ["jazz-acoustic-salon"]},
+            {"en": "soaring analog synth lead", "zh-CN": "模拟合成器主奏", "ensembles": ["analog-synth-rig", "pop-rock-band"]},
+            {"en": "expressive solo violin", "zh-CN": "抒情独奏小提琴", "ensembles": ["symphony-orchestra", "jazz-acoustic-salon"]},
+            {"en": "heroic French horn fanfare", "zh-CN": "史诗圆号铜管主奏", "ensembles": ["symphony-orchestra", "snes-16bit-rpg"]},
+            {"en": "plucked guzheng melody", "zh-CN": "古筝清脆主奏", "ensembles": ["guofeng-folk-ensemble", "pop-rock-band"]},
+            {"en": "bamboo dizi flute", "zh-CN": "清亮竹笛", "ensembles": ["guofeng-folk-ensemble"]},
+            {"en": "breathy xiao bamboo flute", "zh-CN": "空灵洞箫", "ensembles": ["guofeng-folk-ensemble"]},
+            {"en": "lyrical erhu strings", "zh-CN": "婉转二胡", "ensembles": ["guofeng-folk-ensemble", "symphony-orchestra"]},
+            {"en": "Japanese shakuhachi flute", "zh-CN": "日式尺八", "ensembles": ["guofeng-folk-ensemble"]},
+            {"en": "crunchy overdriven electric guitar", "zh-CN": "过载失真电吉他", "ensembles": ["pop-rock-band"]},
+            {"en": "muted jazz trumpet", "zh-CN": "弱音爵士小号", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig"]},
+            {"en": "smooth alto saxophone", "zh-CN": "柔滑中音萨克斯", "ensembles": ["lofi-tape-rig", "jazz-acoustic-salon"]},
         ],
         "harmony": [
-            {"en": "fast pulse-wave chiptune arpeggios", "zh-CN": "脉冲波快速琶音"},
-            {"en": "lush analog Juno synth pads", "zh-CN": "模拟 Juno 温暖铺底"},
-            {"en": "sweeping legato string ensemble", "zh-CN": "连奏交响弦乐群"},
-            {"en": "sul-tasto shimmering high violins", "zh-CN": "高把位泛音轻柔小提琴"},
-            {"en": "warm Rhodes maj7 chords", "zh-CN": "Rhodes 大七爵士和弦"},
-            {"en": "clean chorus electric guitar chords", "zh-CN": "清音合唱电吉他和弦"},
-            {"en": "resonant low cello drone", "zh-CN": "低沉大提琴长音铺底"},
-            {"en": "granular glass-pad harmonies", "zh-CN": "颗粒玻璃合成器铺底"},
-            {"en": "bright stacked synth chords", "zh-CN": "明亮层叠合成器和弦"},
-            {"en": "gentle mandolin counterpoint", "zh-CN": "曼陀林轻快复调"},
-            {"en": "koto & shamisen harmonic plucks", "zh-CN": "古筝/三味线拨弦和声"},
-            {"en": "warm acoustic organ & harmonium", "zh-CN": "温暖风琴长音"},
+            {"en": "fast pulse-wave chiptune arpeggios", "zh-CN": "脉冲波快速琶音", "ensembles": ["nes-2a03-chip", "snes-16bit-rpg"]},
+            {"en": "lush analog Juno synth pads", "zh-CN": "模拟 Juno 温暖铺底", "ensembles": ["analog-synth-rig", "pop-rock-band", "lofi-tape-rig"]},
+            {"en": "sweeping legato string ensemble", "zh-CN": "连奏交响弦乐群", "ensembles": ["symphony-orchestra", "snes-16bit-rpg", "guofeng-folk-ensemble"]},
+            {"en": "sul-tasto shimmering high violins", "zh-CN": "高把位泛音轻柔小提琴", "ensembles": ["symphony-orchestra"]},
+            {"en": "warm Rhodes maj7 chords", "zh-CN": "Rhodes 大七爵士和弦", "ensembles": ["lofi-tape-rig", "jazz-acoustic-salon"]},
+            {"en": "clean chorus electric guitar chords", "zh-CN": "清音合唱电吉他和弦", "ensembles": ["pop-rock-band", "lofi-tape-rig"]},
+            {"en": "resonant low cello drone", "zh-CN": "低沉大提琴长音铺底", "ensembles": ["symphony-orchestra", "guofeng-folk-ensemble"]},
+            {"en": "granular glass-pad harmonies", "zh-CN": "颗粒玻璃合成器铺底", "ensembles": ["analog-synth-rig"]},
+            {"en": "bright stacked synth chords", "zh-CN": "明亮层叠合成器和弦", "ensembles": ["pop-rock-band", "analog-synth-rig"]},
+            {"en": "gentle mandolin counterpoint", "zh-CN": "曼陀林轻快复调", "ensembles": ["jazz-acoustic-salon", "snes-16bit-rpg"]},
+            {"en": "koto & shamisen harmonic plucks", "zh-CN": "古筝/三味线拨弦和声", "ensembles": ["guofeng-folk-ensemble"]},
+            {"en": "warm acoustic organ & harmonium", "zh-CN": "温暖风琴长音", "ensembles": ["jazz-acoustic-salon", "symphony-orchestra"]},
         ],
         "bass": [
-            {"en": "bouncy triangle-wave bassline", "zh-CN": "弹跳感三角波低音"},
-            {"en": "walking upright double bass", "zh-CN": "行走原声低音提琴"},
-            {"en": "warm rounded sub-bass", "zh-CN": "圆润下潜超低音"},
-            {"en": "pulsing 1980s Moog synth bass", "zh-CN": "80s 脉冲模拟合成贝斯"},
-            {"en": "deep rolling club sub-bass", "zh-CN": "深沉滚动电子低音"},
-            {"en": "punchy picked electric bass", "zh-CN": "干脆拨片电贝斯"},
-            {"en": "deep orchestral contrabass & tuba", "zh-CN": "交响低音提琴与大号"},
-            {"en": "warm acoustic fretless bass", "zh-CN": "温暖无品原声贝斯"},
+            {"en": "bouncy triangle-wave bassline", "zh-CN": "弹跳感三角波低音", "ensembles": ["nes-2a03-chip", "snes-16bit-rpg"]},
+            {"en": "walking upright double bass", "zh-CN": "行走原声低音提琴", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig"]},
+            {"en": "warm rounded sub-bass", "zh-CN": "圆润下潜超低音", "ensembles": ["lofi-tape-rig", "pop-rock-band", "analog-synth-rig"]},
+            {"en": "pulsing 1980s Moog synth bass", "zh-CN": "80s 脉冲模拟合成贝斯", "ensembles": ["analog-synth-rig", "pop-rock-band"]},
+            {"en": "deep rolling club sub-bass", "zh-CN": "深沉滚动电子低音", "ensembles": ["analog-synth-rig"]},
+            {"en": "punchy picked electric bass", "zh-CN": "干脆拨片电贝斯", "ensembles": ["pop-rock-band"]},
+            {"en": "deep orchestral contrabass & tuba", "zh-CN": "交响低音提琴与大号", "ensembles": ["symphony-orchestra", "snes-16bit-rpg"]},
+            {"en": "warm acoustic fretless bass", "zh-CN": "温暖无品原声贝斯", "ensembles": ["jazz-acoustic-salon", "guofeng-folk-ensemble", "lofi-tape-rig"]},
         ],
         "rhythm": [
-            {"en": "crisp noise-channel 8-bit drums", "zh-CN": "8-bit 噪声通道复古鼓"},
-            {"en": "mellow dusty boom-bap drums", "zh-CN": "复古做旧 Boom-Bap 鼓组"},
-            {"en": "soft brushed jazz snare & ride", "zh-CN": "柔和爵士刷鼓与叮叮镲"},
-            {"en": "punchy gated-reverb 80s drums", "zh-CN": "80s 门控混响重鼓"},
-            {"en": "booming orchestral timpani & taiko", "zh-CN": "震撼定音鼓与大鼓"},
-            {"en": "clean modern pop drum kit", "zh-CN": "现代干净流行鼓组"},
-            {"en": "driving energetic rock drums", "zh-CN": "高燃推进摇滚鼓组"},
-            {"en": "four-on-the-floor deep house kick", "zh-CN": "四拍电子舞曲底鼓"},
-            {"en": "syncopated bossa nova rim-click & shaker", "zh-CN": "波萨诺瓦切分敲边与沙锤"},
-            {"en": "light traditional Chinese woodblock & chime", "zh-CN": "清雅木鱼与编钟点缀"},
-            {"en": "no drums, drumless free-flowing ambience", "zh-CN": "无鼓纯氛围自由流动"},
+            {"en": "crisp noise-channel 8-bit drums", "zh-CN": "8-bit 噪声通道复古鼓", "ensembles": ["nes-2a03-chip"]},
+            {"en": "mellow dusty boom-bap drums", "zh-CN": "复古做旧 Boom-Bap 鼓组", "ensembles": ["lofi-tape-rig"]},
+            {"en": "soft brushed jazz snare & ride", "zh-CN": "柔和爵士刷鼓与叮叮镲", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig"]},
+            {"en": "punchy gated-reverb 80s drums", "zh-CN": "80s 门控混响重鼓", "ensembles": ["analog-synth-rig", "pop-rock-band"]},
+            {"en": "booming orchestral timpani & taiko", "zh-CN": "震撼定音鼓与大鼓", "ensembles": ["symphony-orchestra", "snes-16bit-rpg"]},
+            {"en": "clean modern pop drum kit", "zh-CN": "现代干净流行鼓组", "ensembles": ["pop-rock-band"]},
+            {"en": "driving energetic rock drums", "zh-CN": "高燃推进摇滚鼓组", "ensembles": ["pop-rock-band"]},
+            {"en": "four-on-the-floor deep house kick", "zh-CN": "四拍电子舞曲底鼓", "ensembles": ["analog-synth-rig"]},
+            {"en": "syncopated bossa nova rim-click & shaker", "zh-CN": "波萨诺瓦切分敲边与沙锤", "ensembles": ["jazz-acoustic-salon"]},
+            {"en": "light traditional Chinese woodblock & chime", "zh-CN": "清雅木鱼与编钟点缀", "ensembles": ["guofeng-folk-ensemble"]},
+            {"en": "no drums, drumless free-flowing ambience", "zh-CN": "无鼓纯氛围自由流动", "ensembles": ["symphony-orchestra", "jazz-acoustic-salon", "guofeng-folk-ensemble", "analog-synth-rig"]},
         ],
         "texture": [
-            {"en": "warm vinyl crackle & gentle dust", "zh-CN": "温暖黑胶底噪"},
-            {"en": "rain-like soft tape hiss", "zh-CN": "雨声般柔和磁带底噪"},
-            {"en": "delicate celesta bell droplets", "zh-CN": "清脆钢片琴星点"},
-            {"en": "subtle wind-chime ripples", "zh-CN": "微风风铃余韵"},
-            {"en": "crystalline micro-arpeggio starlight", "zh-CN": "星光般晶体微琶音"},
-            {"en": "intimate mechanical piano hammer warmth", "zh-CN": "钢琴机械琴键呼吸感"},
-            {"en": "sparkling high chiptune chimes", "zh-CN": "清脆芯片高音点缀"},
-            {"en": "subtle cinematic sub-boom risers", "zh-CN": "电影感低频推进铺垫"},
+            {"en": "warm vinyl crackle & gentle dust", "zh-CN": "温暖黑胶底噪", "ensembles": ["lofi-tape-rig", "jazz-acoustic-salon"]},
+            {"en": "rain-like soft tape hiss", "zh-CN": "雨声般柔和磁带底噪", "ensembles": ["lofi-tape-rig", "analog-synth-rig"]},
+            {"en": "delicate celesta bell droplets", "zh-CN": "清脆钢片琴星点", "ensembles": ["symphony-orchestra", "snes-16bit-rpg"]},
+            {"en": "subtle wind-chime ripples", "zh-CN": "微风风铃余韵", "ensembles": ["guofeng-folk-ensemble"]},
+            {"en": "crystalline micro-arpeggio starlight", "zh-CN": "星光般晶体微琶音", "ensembles": ["analog-synth-rig", "pop-rock-band"]},
+            {"en": "intimate mechanical piano hammer warmth", "zh-CN": "钢琴机械琴键呼吸感", "ensembles": ["jazz-acoustic-salon"]},
+            {"en": "sparkling high chiptune chimes", "zh-CN": "清脆芯片高音点缀", "ensembles": ["nes-2a03-chip", "snes-16bit-rpg"]},
+            {"en": "subtle cinematic sub-boom risers", "zh-CN": "电影感低频推进铺垫", "ensembles": ["symphony-orchestra", "analog-synth-rig"]},
         ],
     },
+    "motifs": [
+        {"en": "rapid staccato 16th-note baroque arpeggio motif", "zh-CN": "高速十六分音符巴洛克跳音琶音动机", "ensembles": ["nes-2a03-chip", "snes-16bit-rpg"]},
+        {"en": "heroic ascending fifth fanfare motif", "zh-CN": "上行纯五度英雄号角主题动机", "ensembles": ["symphony-orchestra", "snes-16bit-rpg", "nes-2a03-chip"]},
+        {"en": "hypnotic repeating 4-bar ostinato motif", "zh-CN": "四小节循环固定音型动机", "ensembles": ["symphony-orchestra", "analog-synth-rig"]},
+        {"en": "lyrical pentatonic call-and-response phrasing", "zh-CN": "五声音阶抒情问答式乐句", "ensembles": ["guofeng-folk-ensemble", "snes-16bit-rpg"]},
+        {"en": "catchy syncopated melodic hook riff", "zh-CN": "抓耳切分主旋律钩子乐句", "ensembles": ["pop-rock-band", "analog-synth-rig", "nes-2a03-chip"]},
+        {"en": "sparse intimate 3-note breathing motif", "zh-CN": "稀疏留白三音呼吸动机", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig", "guofeng-folk-ensemble"]},
+        {"en": "soaring wide-interval cinematic cantabile melody", "zh-CN": "宽音程宏大电影歌唱性长旋律", "ensembles": ["symphony-orchestra", "pop-rock-band"]},
+        {"en": "swinging chromatic jazz improvisation phrasing", "zh-CN": "摇摆半音阶爵士即兴乐句", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig"]},
+        {"en": "gentle cascading broken-chord arpeggio flow", "zh-CN": "温柔流水般分解和弦织体", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig", "guofeng-folk-ensemble"]},
+        {"en": "slow morphing suspended harmonic drift", "zh-CN": "缓慢渐变悬浮和声漂移", "ensembles": ["analog-synth-rig", "symphony-orchestra"]},
+    ],
+    "mode_flavors": [
+        {"id": "ionian", "en": "bright Ionian major tonality", "zh-CN": "明亮自然大调 (Ionian)"},
+        {"id": "aeolian", "en": "expressive Aeolian natural minor tonality", "zh-CN": "深情自然小调 (Aeolian)"},
+        {"id": "dorian", "en": "bittersweet heroic Dorian mode", "zh-CN": "微甜英雄多利亚调式 (Dorian)"},
+        {"id": "mixolydian", "en": "warm driving Mixolydian mode", "zh-CN": "温暖律动混合利底亚调式 (Mixolydian)"},
+        {"id": "lydian", "en": "dreamy floating cinematic Lydian mode", "zh-CN": "梦幻奇幻利底亚调式 (Lydian)"},
+        {"id": "pentatonic", "en": "graceful eastern pentatonic scale", "zh-CN": "东方古韵五声调式 (Pentatonic)"},
+        {"id": "harmonic-minor", "en": "dramatic tense harmonic minor scale", "zh-CN": "戏剧张力和声小调 (Harmonic Minor)"},
+        {"id": "phrygian", "en": "dark boss-battle Phrygian tension mode", "zh-CN": "暗黑压迫弗里吉亚调式 (Phrygian)"},
+    ],
     "emotions": [
         {"en": "playful, heroic, and adventurous", "zh-CN": "欢快、热血、冒险感"},
         {"en": "nostalgic, bittersweet, and wistful", "zh-CN": "怀旧、微甜微涩、怅惘"},
@@ -123,22 +411,22 @@ MUSICIAN_PALETTES: dict[str, Any] = {
         {"en": "modern sparkling night-drive city skyline", "zh-CN": "璀璨现代都市夜驾"},
     ],
     "mixing_post": [
-        {"en": "authentic dry console chip acoustics", "zh-CN": "纯正干爽复古芯片直出"},
-        {"en": "subtle retro spatial chip reverb", "zh-CN": "轻度复古芯片空间混响"},
-        {"en": "warm analog tape saturation", "zh-CN": "温暖模拟磁带饱和"},
-        {"en": "gentle tape wow-and-flutter", "zh-CN": "柔和磁带微颤音高漂移"},
-        {"en": "vintage spring reverb", "zh-CN": "复古弹簧混响"},
-        {"en": "lush studio plate reverb", "zh-CN": "丝滑板式混响"},
-        {"en": "cavernous cathedral hall reverb", "zh-CN": "宏大教堂长混响"},
-        {"en": "muffled low-pass high-cut lo-fi warmth", "zh-CN": "低通高频收敛 Lofi 暖糊质感"},
-        {"en": "tight sidechain compression groove", "zh-CN": "紧致侧链抽吸压缩"},
-        {"en": "crisp punchy modern transient snap", "zh-CN": "清脆干练现代瞬态混音"},
-        {"en": "wide cinematic stereo panorama", "zh-CN": "宽阔电影级立体声场"},
-        {"en": "close-miked intimate wooden room bloom", "zh-CN": "近场贴耳木质房润拾音"},
-        {"en": "vintage tube-mic warm coloration", "zh-CN": "复古电子管话筒暖色染色"},
-        {"en": "polished radio-ready pop mastering", "zh-CN": "现代唱片级明亮母带"},
-        {"en": "raw live garage band studio glue", "zh-CN": "现场乐队原始胶合质感"},
-        {"en": "natural uncompressed concert dynamic range", "zh-CN": "自然交响大动态无过压"},
+        {"en": "authentic dry console chip acoustics", "zh-CN": "纯正干爽复古芯片直出", "ensembles": ["nes-2a03-chip"], "conflicts_with": ["cavernous cathedral hall reverb"]},
+        {"en": "subtle retro spatial chip reverb", "zh-CN": "轻度复古芯片空间混响", "ensembles": ["nes-2a03-chip", "snes-16bit-rpg"]},
+        {"en": "warm analog tape saturation", "zh-CN": "温暖模拟磁带饱和", "ensembles": ["lofi-tape-rig", "analog-synth-rig", "snes-16bit-rpg", "pop-rock-band"]},
+        {"en": "gentle tape wow-and-flutter", "zh-CN": "柔和磁带微颤音高漂移", "ensembles": ["lofi-tape-rig"]},
+        {"en": "vintage spring reverb", "zh-CN": "复古弹簧混响", "ensembles": ["lofi-tape-rig", "jazz-acoustic-salon"]},
+        {"en": "lush studio plate reverb", "zh-CN": "丝滑板式混响", "ensembles": ["pop-rock-band", "guofeng-folk-ensemble", "symphony-orchestra", "analog-synth-rig"]},
+        {"en": "cavernous cathedral hall reverb", "zh-CN": "宏大教堂长混响", "ensembles": ["symphony-orchestra", "analog-synth-rig", "guofeng-folk-ensemble"], "conflicts_with": ["authentic dry console chip acoustics"]},
+        {"en": "muffled low-pass high-cut lo-fi warmth", "zh-CN": "低通高频收敛 Lofi 暖糊质感", "ensembles": ["lofi-tape-rig"]},
+        {"en": "tight sidechain compression groove", "zh-CN": "紧致侧链抽吸压缩", "ensembles": ["analog-synth-rig", "pop-rock-band"]},
+        {"en": "crisp punchy modern transient snap", "zh-CN": "清脆干练现代瞬态混音", "ensembles": ["nes-2a03-chip", "pop-rock-band", "analog-synth-rig"]},
+        {"en": "wide cinematic stereo panorama", "zh-CN": "宽阔电影级立体声场", "ensembles": ["symphony-orchestra", "analog-synth-rig", "pop-rock-band", "guofeng-folk-ensemble"]},
+        {"en": "close-miked intimate wooden room bloom", "zh-CN": "近场贴耳木质房润拾音", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig"]},
+        {"en": "vintage tube-mic warm coloration", "zh-CN": "复古电子管话筒暖色染色", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig", "pop-rock-band"]},
+        {"en": "polished radio-ready pop mastering", "zh-CN": "现代唱片级明亮母带", "ensembles": ["pop-rock-band"]},
+        {"en": "raw live garage band studio glue", "zh-CN": "现场乐队原始胶合质感", "ensembles": ["pop-rock-band"]},
+        {"en": "natural uncompressed concert dynamic range", "zh-CN": "自然交响大动态无过压", "ensembles": ["symphony-orchestra", "jazz-acoustic-salon", "guofeng-folk-ensemble"]},
     ],
 }
 
@@ -902,12 +1190,63 @@ _EXTRA_EN_TO_ZH: dict[str, str] = {
 }
 
 
+_PRESET_ENRICHMENT: dict[str, dict[str, str]] = {
+    "01-8bit-virtuoso": {"icon": "gamepad", "ensemble_id": "nes-2a03-chip", "motif": "rapid staccato 16th-note baroque arpeggio motif", "mode_flavor": "ionian"},
+    "02-8bit-twilight-town": {"icon": "home", "ensemble_id": "nes-2a03-chip", "motif": "gentle cascading broken-chord arpeggio flow", "mode_flavor": "lydian"},
+    "03-8bit-boss-battle": {"icon": "swords", "ensemble_id": "nes-2a03-chip", "motif": "rapid staccato 16th-note baroque arpeggio motif", "mode_flavor": "phrygian"},
+    "04-16bit-snes-fantasy": {"icon": "compass", "ensemble_id": "snes-16bit-rpg", "motif": "heroic ascending fifth fanfare motif", "mode_flavor": "ionian"},
+    "05-cyber-stealth-bgm": {"icon": "shield", "ensemble_id": "analog-synth-rig", "motif": "hypnotic repeating 4-bar ostinato motif", "mode_flavor": "dorian"},
+    "06-cozy-pixel-farm": {"icon": "sprout", "ensemble_id": "snes-16bit-rpg", "motif": "catchy syncopated melodic hook riff", "mode_flavor": "ionian"},
+    "07-lofi-study-classic": {"icon": "book", "ensemble_id": "lofi-tape-rig", "motif": "gentle cascading broken-chord arpeggio flow", "mode_flavor": "mixolydian"},
+    "08-lofi-tokyo-rain": {"icon": "cloud-rain", "ensemble_id": "lofi-tape-rig", "motif": "sparse intimate 3-note breathing motif", "mode_flavor": "dorian"},
+    "09-jazzhop-vinyl-groove": {"icon": "disc", "ensemble_id": "lofi-tape-rig", "motif": "swinging chromatic jazz improvisation phrasing", "mode_flavor": "mixolydian"},
+    "10-vaporwave-mallsoft": {"icon": "sunset", "ensemble_id": "analog-synth-rig", "motif": "slow morphing suspended harmonic drift", "mode_flavor": "lydian"},
+    "11-chillstep-night-glow": {"icon": "moon", "ensemble_id": "analog-synth-rig", "motif": "gentle cascading broken-chord arpeggio flow", "mode_flavor": "aeolian"},
+    "12-lofi-guitar-cafe": {"icon": "coffee", "ensemble_id": "lofi-tape-rig", "motif": "gentle cascading broken-chord arpeggio flow", "mode_flavor": "ionian"},
+    "13-orchestra-epic-symphony": {"icon": "crown", "ensemble_id": "symphony-orchestra", "motif": "heroic ascending fifth fanfare motif", "mode_flavor": "aeolian"},
+    "14-orchestra-nordic-mist": {"icon": "mountain", "ensemble_id": "symphony-orchestra", "motif": "soaring wide-interval cinematic cantabile melody", "mode_flavor": "dorian"},
+    "15-orchestra-fantasy-overture": {"icon": "wand", "ensemble_id": "symphony-orchestra", "motif": "heroic ascending fifth fanfare motif", "mode_flavor": "lydian"},
+    "16-cinema-thriller-pulse": {"icon": "timer", "ensemble_id": "symphony-orchestra", "motif": "hypnotic repeating 4-bar ostinato motif", "mode_flavor": "harmonic-minor"},
+    "17-chamber-string-quartet": {"icon": "music", "ensemble_id": "symphony-orchestra", "motif": "soaring wide-interval cinematic cantabile melody", "mode_flavor": "ionian"},
+    "18-scifi-interstellar-organ": {"icon": "orbit", "ensemble_id": "symphony-orchestra", "motif": "hypnotic repeating 4-bar ostinato motif", "mode_flavor": "aeolian"},
+    "19-modern-pop-groove": {"icon": "radio", "ensemble_id": "pop-rock-band", "motif": "catchy syncopated melodic hook riff", "mode_flavor": "ionian"},
+    "20-synthpop-vocal-en": {"icon": "mic", "ensemble_id": "pop-rock-band", "motif": "catchy syncopated melodic hook riff", "mode_flavor": "ionian"},
+    "21-guofeng-vocal-zh": {"icon": "flower", "ensemble_id": "guofeng-folk-ensemble", "motif": "lyrical pentatonic call-and-response phrasing", "mode_flavor": "pentatonic"},
+    "22-indie-rock-drive": {"icon": "guitar", "ensemble_id": "pop-rock-band", "motif": "catchy syncopated melodic hook riff", "mode_flavor": "mixolydian"},
+    "23-anime-pop-punk": {"icon": "flame", "ensemble_id": "pop-rock-band", "motif": "heroic ascending fifth fanfare motif", "mode_flavor": "ionian"},
+    "24-smooth-rnb-night": {"icon": "wine", "ensemble_id": "pop-rock-band", "motif": "swinging chromatic jazz improvisation phrasing", "mode_flavor": "dorian"},
+    "25-cafe-jazz-trio": {"icon": "coffee", "ensemble_id": "jazz-acoustic-salon", "motif": "swinging chromatic jazz improvisation phrasing", "mode_flavor": "mixolydian"},
+    "26-midnight-cool-jazz": {"icon": "moon", "ensemble_id": "jazz-acoustic-salon", "motif": "sparse intimate 3-note breathing motif", "mode_flavor": "dorian"},
+    "27-bossa-nova-sunset": {"icon": "waves", "ensemble_id": "jazz-acoustic-salon", "motif": "catchy syncopated melodic hook riff", "mode_flavor": "ionian"},
+    "28-acoustic-folk-fingerstyle": {"icon": "trees", "ensemble_id": "jazz-acoustic-salon", "motif": "gentle cascading broken-chord arpeggio flow", "mode_flavor": "ionian"},
+    "29-forest-cabin-ambient-folk": {"icon": "feather", "ensemble_id": "jazz-acoustic-salon", "motif": "sparse intimate 3-note breathing motif", "mode_flavor": "lydian"},
+    "30-minimalist-felt-piano": {"icon": "piano", "ensemble_id": "jazz-acoustic-salon", "motif": "sparse intimate 3-note breathing motif", "mode_flavor": "ionian"},
+    "31-guofeng-classic-ensemble": {"icon": "scroll", "ensemble_id": "guofeng-folk-ensemble", "motif": "lyrical pentatonic call-and-response phrasing", "mode_flavor": "pentatonic"},
+    "32-guofeng-zen-courtyard": {"icon": "wind", "ensemble_id": "guofeng-folk-ensemble", "motif": "sparse intimate 3-note breathing motif", "mode_flavor": "pentatonic"},
+    "33-japanese-zen-shakuhachi": {"icon": "feather", "ensemble_id": "guofeng-folk-ensemble", "motif": "lyrical pentatonic call-and-response phrasing", "mode_flavor": "pentatonic"},
+    "34-cyberpunk-synthwave": {"icon": "zap", "ensemble_id": "analog-synth-rig", "motif": "hypnotic repeating 4-bar ostinato motif", "mode_flavor": "aeolian"},
+    "35-melodic-deep-house": {"icon": "activity", "ensemble_id": "analog-synth-rig", "motif": "hypnotic repeating 4-bar ostinato motif", "mode_flavor": "dorian"},
+    "36-space-ambient-drift": {"icon": "globe", "ensemble_id": "analog-synth-rig", "motif": "slow morphing suspended harmonic drift", "mode_flavor": "dorian"},
+}
+
+_MODE_BY_ID: dict[str, dict[str, str]] = {m["id"]: m for m in MUSICIAN_PALETTES["mode_flavors"]}
+_MOTIF_ZH_BY_EN: dict[str, str] = {m["en"].lower(): m["zh-CN"] for m in MUSICIAN_PALETTES["motifs"]}
+
+for _p in MUSICIAN_PRESETS:
+    _meta = _PRESET_ENRICHMENT.get(_p["id"], {})
+    _p["icon"] = _meta.get("icon", "music")
+    _p["ensemble_id"] = _meta.get("ensemble_id", "symphony-orchestra")
+    _motif_en = _meta.get("motif", "catchy syncopated melodic hook riff")
+    _p["motif"] = {"en": _motif_en, "zh-CN": _MOTIF_ZH_BY_EN.get(_motif_en.lower(), _motif_en)}
+    _p["mode_flavor"] = _meta.get("mode_flavor", "ionian")
+
+
 def _build_en_to_zh_map() -> dict[str, str]:
     mapping: dict[str, str] = {}
     for role_items in MUSICIAN_PALETTES["instruments"].values():
         for entry in role_items:
             mapping[entry["en"].lower()] = entry["zh-CN"]
-    for group in ("emotions", "dynamic_arcs", "atmospheres", "mixing_post"):
+    for group in ("motifs", "mode_flavors", "emotions", "dynamic_arcs", "atmospheres", "mixing_post"):
         for entry in MUSICIAN_PALETTES[group]:
             mapping[entry["en"].lower()] = entry["zh-CN"]
     for k, v in _EXTRA_EN_TO_ZH.items():
@@ -925,13 +1264,84 @@ def _to_zh_term(term: str) -> str:
     return _EN_TO_ZH.get(clean.lower(), clean)
 
 
+def validate_recipe_integrity(recipe: dict[str, Any]) -> list[dict[str, str]]:
+    """Detect musical/mixing contradictions or missing core controls in a MusicianRecipe."""
+    warnings: list[dict[str, str]] = []
+    inst = recipe.get("instruments") or {}
+    rhythm = [str(x).lower() for x in (inst.get("rhythm") or [])]
+    lead = [str(x).strip() for x in (inst.get("lead") or []) if str(x).strip()]
+    mixing = [str(x).lower() for x in (recipe.get("mixing_post") or [])]
+
+    if not lead:
+        warnings.append({
+            "code": "missing_lead",
+            "severity": "warn",
+            "zh-CN": "未配置主奏声部（Lead），旋律焦点可能偏弱",
+            "en": "No Lead instrument selected; melodic focus may feel sparse",
+        })
+
+    has_drumless = any("no drums" in r or "drumless" in r for r in rhythm)
+    has_active_drums = any(
+        ("drum" in r or "kick" in r or "timpani" in r or "snare" in r or "taiko" in r) and "no drums" not in r and "drumless" not in r
+        for r in rhythm
+    )
+    if has_drumless and has_active_drums:
+        warnings.append({
+            "code": "rhythm_conflict",
+            "severity": "error",
+            "zh-CN": "节奏声部冲突：同时选中了「无鼓纯氛围」与实鼓组，建议保留其一",
+            "en": "Rhythm conflict: both 'drumless' and active drums selected",
+        })
+
+    if any("dry console chip" in m for m in mixing) and any("cavernous cathedral" in m for m in mixing):
+        warnings.append({
+            "code": "reverb_conflict",
+            "severity": "error",
+            "zh-CN": "混响冲突：同时选中了「干爽芯片直出」与「宏大教堂长混响」",
+            "en": "Mixing conflict: dry console acoustics combined with cavernous cathedral reverb",
+        })
+
+    key_low = str(recipe.get("keyscale") or "").lower()
+    mode_id = str(recipe.get("mode_flavor") or "").lower()
+    if "major" in key_low and mode_id in ("aeolian", "phrygian", "harmonic-minor"):
+        warnings.append({
+            "code": "mode_key_mismatch",
+            "severity": "warn",
+            "zh-CN": f"调式提示：硬调性为大调 ({recipe.get('keyscale')})，但色彩调式为小调系 ({mode_id})",
+            "en": f"Mode hint: keyscale is major ({recipe.get('keyscale')}) while mode_flavor is minor ({mode_id})",
+        })
+    elif "minor" in key_low and mode_id in ("ionian", "lydian", "mixolydian"):
+        warnings.append({
+            "code": "mode_key_mismatch",
+            "severity": "warn",
+            "zh-CN": f"调式提示：硬调性为小调 ({recipe.get('keyscale')})，但色彩调式为大调系 ({mode_id})",
+            "en": f"Mode hint: keyscale is minor ({recipe.get('keyscale')}) while mode_flavor is major ({mode_id})",
+        })
+
+    bpm = recipe.get("bpm")
+    if bpm is not None:
+        try:
+            bval = float(bpm)
+            if bval < 40 or bval > 240:
+                warnings.append({
+                    "code": "bpm_extreme",
+                    "severity": "warn",
+                    "zh-CN": f"速度 {bval} BPM 超出常规音乐区间 (40-240 BPM)",
+                    "en": f"Tempo {bval} BPM is outside standard musical range (40-240 BPM)",
+                })
+        except Exception:
+            pass
+
+    return warnings
+
+
 def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
     """Return a deep-copied MusicianRecipe with structured overrides applied cleanly."""
     recipe = deepcopy(base_recipe)
     if not overrides:
         return recipe
 
-    for simple_key in ("bpm", "keyscale", "timesignature", "duration", "seed", "language"):
+    for simple_key in ("bpm", "keyscale", "timesignature", "duration", "seed", "language", "ensemble_id", "mode_flavor", "icon"):
         if overrides.get(simple_key) is not None:
             recipe[simple_key] = overrides[simple_key]
 
@@ -939,13 +1349,13 @@ def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any
         if overrides.get(bool_key) is not None:
             recipe[bool_key] = bool(overrides[bool_key])
 
-    for loc_key in ("style", "emotion", "dynamic_arc", "atmosphere", "vocal_style"):
+    for loc_key in ("style", "motif", "emotion", "dynamic_arc", "atmosphere", "vocal_style"):
         val = overrides.get(loc_key)
         if isinstance(val, dict):
             recipe.setdefault(loc_key, {})
             recipe[loc_key].update({k: v for k, v in val.items() if v is not None})
         elif isinstance(val, str) and val.strip():
-            recipe[loc_key] = {"en": val.strip(), "zh-CN": val.strip()}
+            recipe[loc_key] = {"en": val.strip(), "zh-CN": _to_zh_term(val.strip())}
 
     inst_ov = overrides.get("instruments")
     if isinstance(inst_ov, dict):
@@ -964,7 +1374,7 @@ def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any
 
 
 def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") -> dict[str, Any]:
-    """Compile a structured MusicianRecipe into bilingual prompts, lyrics, and API options."""
+    """Compile a structured MusicianRecipe into bilingual prompts, lyrics, warnings, and API options."""
     style = recipe.get("style") or {}
     style_en = str(style.get("en") or style.get("zh-CN") or "Modern instrumental music").strip()
     style_zh = str(style.get("zh-CN") or style_en).strip()
@@ -975,6 +1385,15 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     bass = [str(x).strip() for x in (inst.get("bass") or []) if str(x).strip()]
     rhythm = [str(x).strip() for x in (inst.get("rhythm") or []) if str(x).strip()]
     texture = [str(x).strip() for x in (inst.get("texture") or []) if str(x).strip()]
+
+    motif = recipe.get("motif") or {}
+    motif_en = str(motif.get("en") or "").strip() if isinstance(motif, dict) else str(motif).strip()
+    motif_zh = str(motif.get("zh-CN") or _to_zh_term(motif_en)).strip() if isinstance(motif, dict) else _to_zh_term(motif_en)
+
+    mode_id = str(recipe.get("mode_flavor") or "").strip().lower()
+    mode_entry = _MODE_BY_ID.get(mode_id)
+    mode_en = mode_entry["en"] if mode_entry else ""
+    mode_zh = mode_entry["zh-CN"] if mode_entry else ""
 
     instrumental = bool(recipe.get("instrumental", True))
     vocal = recipe.get("vocal_style") or {}
@@ -995,10 +1414,14 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
 
     mixing = [str(x).strip() for x in (recipe.get("mixing_post") or []) if str(x).strip()]
 
-    # Build 6-layer English production prompt
+    # Build 7-layer English production prompt (Genre -> Mode/Motif -> 5-Role Instrumentation -> Emotion -> Arc -> Scene -> Mix)
     en_parts: list[str] = [style_en]
+    if mode_en:
+        en_parts.append(f"in {mode_en}")
     if not instrumental and vocal_en:
         en_parts.append(f"featuring {vocal_en}")
+    if motif_en:
+        en_parts.append(f"built around a {motif_en}")
     inst_clauses: list[str] = []
     if lead:
         inst_clauses.append(f"led by {', '.join(lead)}")
@@ -1038,6 +1461,10 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
         zh_inst_bits.append(f"氛围质感：{'、'.join(_to_zh_term(x) for x in texture)}")
 
     zh_parts: list[str] = [style_zh]
+    if mode_zh:
+        zh_parts.append(f"调式色彩：{mode_zh}")
+    if motif_zh:
+        zh_parts.append(f"旋律动机：{motif_zh}")
     if not instrumental and vocal_zh:
         zh_parts.append(f"人声设定：{vocal_zh}")
     if zh_inst_bits:
@@ -1096,12 +1523,13 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
         "active_prompt": active_caption,
         "prompt_lang": prompt_lang,
         "compiled_lyrics": compiled_lyrics,
+        "warnings": validate_recipe_integrity(recipe),
         "engine_options": engine_options,
     }
 
 
 def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any]:
-    """Return all 36 presets (with precompiled en/zh prompts), categories, editable palettes, and any local QA/samples."""
+    """Return all 36 presets (with precompiled en/zh prompts), categories, ensemble kits, palettes, and local QA/samples."""
     import json
     from pathlib import Path
 
@@ -1153,6 +1581,7 @@ def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any
     return {
         "count": len(presets_out),
         "categories": MUSICIAN_CATEGORIES,
+        "ensembles": ENSEMBLE_KITS,
         "palettes": MUSICIAN_PALETTES,
         "presets": presets_out,
     }

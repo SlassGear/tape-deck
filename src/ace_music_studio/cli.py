@@ -369,6 +369,12 @@ def _build_musician_overrides(args: argparse.Namespace) -> dict[str, Any]:
         ov["atmosphere"] = {"en": args.atmosphere, "zh-CN": args.atmosphere}
     if getattr(args, "style", None):
         ov["style"] = {"en": args.style, "zh-CN": args.style}
+    if getattr(args, "motif", None):
+        ov["motif"] = {"en": args.motif, "zh-CN": args.motif}
+    if getattr(args, "mode", None):
+        ov["mode_flavor"] = args.mode
+    if getattr(args, "ensemble", None):
+        ov["ensemble_id"] = args.ensemble
     if getattr(args, "lead", None):
         ov.setdefault("instruments", {})["lead"] = [s.strip() for s in args.lead.split(",") if s.strip()]
     if getattr(args, "harmony", None):
@@ -642,6 +648,9 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--seed", type=int, default=None)
         sp.add_argument("--language", default=None, help="Vocal language code (en, zh, ja)")
         sp.add_argument("--style", default=None)
+        sp.add_argument("--motif", default=None, help="Melodic motif / contour pattern")
+        sp.add_argument("--mode", default=None, help="Modal harmony flavor (ionian, aeolian, dorian, mixolydian, lydian, pentatonic, harmonic-minor, phrygian)")
+        sp.add_argument("--ensemble", default=None, help="Ensemble kit ID (e.g. nes-2a03-chip, symphony-orchestra)")
         sp.add_argument("--lead", default=None, help="Comma-separated lead instruments")
         sp.add_argument("--harmony", default=None, help="Comma-separated harmony instruments")
         sp.add_argument("--bass", default=None, help="Comma-separated bass instruments")

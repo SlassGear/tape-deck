@@ -35,20 +35,23 @@ Done when you have chosen the closest preset ID from [references/presets.md](ref
 
 ### Step 3 — Customize & Preview Bilingual Compilation
 
-Override any musical dimension with CLI flags or `--recipe-json`, and inspect the compiled English and Simplified Chinese prompts before rendering audio:
+Override any musical dimension with CLI flags (`--ensemble`, `--mode`, `--motif`, `--bpm`, `--key`, `--lead`, `--mixing`, etc.) or `--recipe-json`, and inspect the compiled English and Simplified Chinese prompts (plus real-time conflict warnings) before rendering audio:
 ```bash
 ./acemusic-cli musician compile \
   --preset 08-lofi-tokyo-rain \
   --lang en \
+  --ensemble lofi-tape-rig \
   --bpm 72 \
   --key "D minor" \
+  --mode dorian \
+  --motif "sparse intimate 3-note breathing motif" \
   --duration 30 \
   --lead "warm felt upright piano" \
   --mixing "gentle tape wow-and-flutter,vintage spring reverb" \
   --lock-plan \
   --json
 ```
-Done when `compiled.prompt_en`, `compiled.prompt_zh`, and `compiled.engine_options` match the user's musical intent.
+Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero `error` conflicts), and `compiled.engine_options` match the user's musical intent.
 
 **Control rules (source-verified for ACE-Music-V1-Flash):**
 - Always pass `--bpm`, `--key`, `--meter`, and `-d/--duration` as explicit flags so they hard-inject into the engine's YAML Plan.

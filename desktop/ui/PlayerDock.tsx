@@ -29,11 +29,13 @@ interface PlayerDockProps {
   onToggleLoop: () => void;
 }
 
+const SPECTRUM_WEIGHTS = [0.35, 0.58, 0.82, 0.96, 0.75, 0.92, 0.68, 0.88, 0.72, 0.55, 0.8, 0.62, 0.45, 0.3];
+
 function fmtTime(sec: number): string {
-  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  if (!Number.isFinite(sec) || sec < 0) return '00:00';
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
+  return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
 export function PlayerDock({
@@ -57,16 +59,17 @@ export function PlayerDock({
   return (
     <footer
       data-testid="player-dock"
-      className="flex shrink-0 items-center gap-4 border-t border-slate-200 bg-white/95 px-5 py-2.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95"
+      className="flex shrink-0 items-center gap-4 border-t border-slate-200 bg-white/95 px-5 py-2.5 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95"
     >
-      {/* Track info */}
+      {/* Track info + Active Medallion */}
       <div className="flex w-64 shrink-0 items-center gap-3 min-w-0">
         <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ring-1 ring-white/15"
           style={{
             background: current
-              ? `linear-gradient(135deg, ${accent}, #6366f1)`
-              : 'linear-gradient(135deg, #334155, #1e293b)',
+              ? `linear-gradient(135deg, ${accent}, #4f46e5)`
+              : 'linear-gradient(135deg, #1e293b, #0f172a)',
+            boxShadow: playing ? `0 0 16px ${accent}55` : undefined,
           }}
         >
           {playing ? (
@@ -80,16 +83,16 @@ export function PlayerDock({
           )}
         </div>
         <div className="min-w-0">
-          <div className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100" data-testid="player-title">
+          <div className="truncate text-xs font-bold text-slate-900 dark:text-slate-100" data-testid="player-title">
             {current ? current.title : t('player.idleTitle')}
           </div>
-          <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="truncate font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
             {current ? current.subtitle : t('player.idleSub')}
           </div>
         </div>
       </div>
 
-      {/* Transport controls */}
+      {/* DAW Transport Controls */}
       <div className="flex items-center gap-1.5">
         <button
           type="button"
@@ -105,7 +108,11 @@ export function PlayerDock({
           data-testid="btn-dock-play"
           onClick={onTogglePlay}
           disabled={!current}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-500 text-white shadow-sm transition hover:bg-sky-400 disabled:opacity-40"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-white shadow-sm transition hover:brightness-110 disabled:opacity-40"
+          style={{
+            background: `linear-gradient(135deg, ${accent}, #2563eb)`,
+            boxShadow: current ? `0 0 12px ${accent}44` : undefined,
+          }}
           aria-label="Play or Pause"
         >
           {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
@@ -134,9 +141,25 @@ export function PlayerDock({
         )}
       </div>
 
-      {/* Seekbar */}
-      <div className="flex flex-1 items-center gap-2.5">
-        <span className="w-9 text-right font-mono text-[11px] text-slate-500 dark:text-slate-400">
+      {/* Hardware LCD Seekbar + Mini LED Spectrum */}
+      <div className="flex flex-1 items-center gap-3">
+        <div className="daw-lcd hidden items-end gap-0.5 rounded-lg px-2 py-1.5 sm:flex" aria-hidden="true">
+          {SPECTRUM_WEIGHTS.map((w, i) => (
+            <span
+              key={i}
+              className={`w-1 rounded-xs transition-all ${playing ? 'daw-vu-bar' : ''}`}
+              style={{
+                height: `${Math.round((playing ? w : 0.16) * 20)}px`,
+                backgroundColor: i > 10 ? '#f59e0b' : accent,
+                opacity: playing ? 0.92 : 0.25,
+                animationDelay: `${(i * 65) % 600}ms`,
+                animationDuration: `${0.75 + (i % 4) * 0.14}s`,
+              }}
+            />
+          ))}
+        </div>
+
+        <span className="daw-lcd rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-sky-300">
           {fmtTime(currentTime)}
         </span>
         <input
@@ -149,7 +172,7 @@ export function PlayerDock({
           onChange={e => onSeek(parseFloat(e.target.value))}
           className="h-1.5 flex-1 cursor-pointer accent-sky-500 disabled:opacity-40"
         />
-        <span className="w-9 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+        <span className="daw-lcd rounded-md px-2 py-0.5 font-mono text-[11px] text-slate-400">
           {fmtTime(duration)}
         </span>
       </div>
@@ -159,33 +182,34 @@ export function PlayerDock({
         <button
           type="button"
           onClick={onToggleLoop}
-          title={t('player.loop')}
           className={`rounded-lg p-1.5 transition ${
             loop
-              ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
-              : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
+              : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
           }`}
+          title={t('player.loop')}
         >
           <Repeat className="h-4 w-4" />
         </button>
-        <div className="flex w-24 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onVolume(volume > 0 ? 0 : 0.9)}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-          >
-            {volume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.02}
-            value={volume}
-            onChange={e => onVolume(parseFloat(e.target.value))}
-            className="h-1.5 w-16 cursor-pointer accent-sky-500"
-          />
-        </div>
+
+        <button
+          type="button"
+          onClick={() => onVolume(volume > 0 ? 0 : 0.9)}
+          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+          aria-label="Mute"
+        >
+          {volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.02}
+          value={volume}
+          onChange={e => onVolume(parseFloat(e.target.value))}
+          className="h-1.5 w-20 cursor-pointer accent-sky-500"
+          aria-label="Volume"
+        />
       </div>
     </footer>
   );

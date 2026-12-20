@@ -231,15 +231,23 @@ test('US-5: Guided Musician Mode wizard with 36 presets, structured editing & li
     await page.getByTestId('musician-cat-orchestral-cinema').click();
     await expect(page.getByTestId('musician-preset-13-orchestra-epic-symphony')).toBeVisible();
 
-    // Load preset into wizard (moves to Step 2 Instruments)
+    // Load preset into wizard (moves to Step 2 Linked Ensemble & 5-Channel DAW Rack)
     await page.getByTestId('musician-preset-13-orchestra-epic-symphony').getByRole('button').last().click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
+    await expect(page.getByTestId('musician-ensemble-symphony-orchestra')).toBeVisible();
     await page.waitForTimeout(200);
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-musician-instruments-zh-dark.png') });
     }
 
-    // Toggle compiled prompt to Simplified Chinese & inspect Step 5 Mixing
+    // Test smart Ensemble Linking: switch to NES 2A03 8-bit Kit & apply full ensemble kit
+    await page.getByTestId('musician-ensemble-nes-2a03-chip').click();
+    await page.getByTestId('musician-apply-kit').click();
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/NES square-wave lead/i, { timeout: 10_000 });
+
+    // Switch back to Symphony kit and toggle compiled prompt to Simplified Chinese & inspect Step 5 Master FX
+    await page.getByTestId('musician-ensemble-symphony-orchestra').click();
+    await page.getByTestId('musician-apply-kit').click();
     await page.getByTestId('musician-lang-zh').click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText('主奏：', { timeout: 10_000 });
     await page.getByTestId('musician-step-5').click();
@@ -248,10 +256,13 @@ test('US-5: Guided Musician Mode wizard with 36 presets, structured editing & li
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-musician-mixing-zh-dark.png') });
     }
 
-    // Switch UI to English and capture Step 3 Theory & Sections
+    // Switch UI to English and capture Step 3 Theory, Modal Harmony, Motif & Visual DAW Timeline
     await page.getByTestId('btn-toggle-locale').click();
     await page.getByTestId('musician-step-3').click();
+    await expect(page.getByTestId('musician-timeline-bar')).toBeVisible();
+    await page.getByTestId('musician-mode-dorian').click();
     await page.getByTestId('musician-lang-en').click();
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/Dorian mode/i, { timeout: 10_000 });
     await page.waitForTimeout(200);
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10-musician-theory-en-dark.png') });

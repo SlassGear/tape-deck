@@ -24,6 +24,9 @@ All `acemusic-cli musician` subcommands accept `--json` for machine-readable out
 | `-d, --duration` | `30` | Target duration in seconds (`30` = single DiT window) |
 | `--seed` | `7101` | Deterministic seed |
 | `--style` | `"Atmospheric synthwave"` | Override core genre/style phrase |
+| `--ensemble` | `nes-2a03-chip`, `symphony-orchestra`, `lofi-tape-rig`, `guofeng-folk-ensemble`, `analog-synth-rig`, `snes-16bit-rpg`, `pop-rock-band`, `jazz-acoustic-salon` | Linked ensemble / hardware channel rack ID |
+| `--mode` | `ionian`, `aeolian`, `dorian`, `mixolydian`, `lydian`, `pentatonic`, `harmonic-minor`, `phrygian` | Modal harmony color flavor |
+| `--motif` | `"rapid staccato 16th-note baroque arpeggio motif"` | Melodic motif & contour phrasing |
 | `--lead` | `"solo violin,bamboo dizi flute"` | Comma-separated lead instruments |
 | `--harmony` | `"lush analog Juno synth pads"` | Comma-separated harmony/pad instruments |
 | `--bass` | `"walking upright double bass"` | Comma-separated bass instruments |

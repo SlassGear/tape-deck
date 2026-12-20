@@ -20,14 +20,16 @@ sys.path.insert(0, str(ROOT / "src"))
 from ace_music_studio.catalog import TemplateLibrary, parse_library_index, sha256_file
 from ace_music_studio.constants import APP_VERSION, LIBRARY_SCHEMA, LIBRARY_SCHEMA_VERSION
 from ace_music_studio.musician import (
+    ENSEMBLE_KITS,
     MUSICIAN_CATEGORIES,
     MUSICIAN_PRESETS,
     PRESET_BY_ID,
     apply_recipe_overrides,
     compile_musician_recipe,
     get_musician_catalog,
+    validate_recipe_integrity,
 )
-from ace_music_studio.qa import evaluate_track
+from ace_music_studio.qa import audit_music_options_catalog, evaluate_track
 from ace_music_studio.worker import StudioWorker, _generate_fixture_wav
 
 
@@ -275,6 +277,26 @@ class MusicianModeTests(unittest.TestCase):
                 },
             )
             self.assertGreaterEqual(ev["total_score"], 90.0)
+
+    def test_tier1_catalog_option_audit_and_conflict_guard(self) -> None:
+        audit = audit_music_options_catalog()
+        self.assertTrue(audit["passed"], f"Catalog audit failed: {audit['errors']} | {audit['warnings']}")
+        self.assertEqual(audit["ensemble_count"], 8)
+        self.assertEqual(audit["preset_count"], 36)
+        self.assertGreaterEqual(audit["score"], 95.0)
+
+        # Verify real conflict detection works (dry 8-bit + cathedral reverb + drumless + rock drums)
+        bad_recipe = apply_recipe_overrides(
+            PRESET_BY_ID["01-8bit-virtuoso"],
+            {
+                "instruments": {"rhythm": ["no drums, drumless free-flowing ambience", "driving energetic rock drums"]},
+                "mixing_post": ["authentic dry console chip acoustics", "cavernous cathedral hall reverb"],
+            },
+        )
+        warns = validate_recipe_integrity(bad_recipe)
+        codes = {w["code"] for w in warns}
+        self.assertIn("rhythm_conflict", codes)
+        self.assertIn("reverb_conflict", codes)
 
 
 if __name__ == "__main__":

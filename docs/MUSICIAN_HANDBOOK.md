@@ -186,3 +186,46 @@
 | 配器浑浊糊成一团 | 同时塞了太多互相抢频段的乐器（如失真吉他 + 密集钢琴 + 铜管齐奏） | 遵循 5 角色分层，Lead 仅保留 1–2 个主角，其余作为 Harmony/Texture 退后 |
 | 氛围音乐却冒出重鼓点 | 模型默认倾向给常见风格补鼓点 | 明确写 `no drums, no percussion, drumless ambient soundscape` |
 | 中文歌词唱得太赶 | 单行字数过多超过该时长可唱容量 | 每行控制在 7–14 字，或适当拉长 `--duration` |
+
+
+---
+
+## 七、进阶编曲技法：乐团声道关联、旋律动机与调式色彩（DAW 最佳实践）
+
+结合游戏配乐编排与现代文生音乐最佳实践，**ACE Music Studio 游戏音乐 DAW 工作台**内置三项高阶控制机制：
+
+### 1. 硬件声道 ↔ 交响乐团 5 声部映射（8 套智能联动编制）
+
+经典红白机 **NES 2A03** 的 5 声道限制与全编制交响乐团的分层原则完全同构——在工作台选择任意编制后，5 个通道会自动切换专业标签、优先置顶「原生匹配」乐器并标注跨界融合：
+
+| DAW 通道 | NES 2A03 8-bit 芯片声道 | 全编制交响管弦乐团 | 东方国风民乐合奏 |
+| --- | --- | --- | --- |
+| **CH1 主奏 (Lead)** | Pulse 1 方波主奏 | 第一小提琴 / 史诗圆号 | 古筝 / 竹笛 / 尺八 |
+| **CH2 和声 (Harmony)** | Pulse 2 快速琶音 | 连奏弦乐群 / 中提琴 / 竖琴 | 二胡 / 拨弦和声 |
+| **CH3 低音 (Bass)** | Triangle 纯三角波低音 | 低音提琴 / 大号 | 大阮 / 低音大提琴 |
+| **CH4 节奏 (Rhythm)** | Noise 噪声通道复古鼓 | 定音鼓 / 交响大鼓 | 木鱼 / 编钟 / 轻太鼓 |
+| **CH5 质感 (Texture)** | DPCM 高音点缀 | 钢片琴 / 电影低频铺垫 | 风铃 / 水墨留白余韵 |
+
+### 2. 旋律与动机控制（Melody & Motif Contour）
+
+避免空洞形容词（如 *"good melody"*），直接指定音符轮廓、织体密度与留白节奏：
+- **高频驱动型**：`rapid staccato 16th-note baroque arpeggio motif`（高速 16 分跳音巴洛克琶音）、`hypnotic repeating 4-bar ostinato motif`（四小节循环固定音型）。
+- **留白呼吸型**：`sparse intimate 3-note breathing motif`（稀疏留白三音呼吸动机）、`lyrical pentatonic call-and-response phrasing`（五声问答式抒情乐句）。
+- **宏大叙事型**：`heroic ascending fifth fanfare motif`（上行纯五度英雄号角主题）、`soaring wide-interval cinematic cantabile melody`（宽音程电影歌唱性长旋律）。
+
+### 3. 调式色彩（Modal Harmony）
+
+在硬约束 `keyscale` 之外叠加调式色彩，精准塑造作品的情感基因：
+- `Ionian / Aeolian`：标准自然大调 / 自然小调
+- `Dorian`：微甜英雄感，适合冒险 / 爵士 / 复古合成器
+- `Mixolydian`：温暖律动，适合 Lofi / 公路摇滚
+- `Lydian`：梦幻漂浮，适合奇幻 / 科幻 / 疗愈
+- `Eastern Pentatonic`：东方五声古韵，适合国风 / 和风
+- `Harmonic Minor / Phrygian`：戏剧暗黑压迫，适合 Boss 战与悬疑配乐
+
+---
+
+## 八、全项目质检与验收体系
+
+- 四层质检规范与 6 维控制力评分方法：[QA_METHODOLOGY.md](QA_METHODOLOGY.md)
+- 最新 36 预设与 6 维控制消融实测报告：[QA_REPORT.md](QA_REPORT.md)

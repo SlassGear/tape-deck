@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
-  Disc3,
+  Link2,
   Loader2,
   Music2,
   Pause,
@@ -20,11 +22,13 @@ import {
   X,
 } from 'lucide-react';
 import { pickLocalized } from './i18n';
+import { DawIcon } from './icons';
 import type {
   AppState,
   ComposerDraft,
   Locale,
   MusicianCompiledResult,
+  MusicianEnsembleKit,
   MusicianPaletteOption,
   MusicianPreset,
   MusicianSection,
@@ -49,20 +53,22 @@ const KEY_OPTIONS = [
 ];
 
 const TEMPO_CHIPS = [
-  { bpm: 64, zh: '64 禅意慢板', en: '64 Zen' },
-  { bpm: 78, zh: '78 Lofi 放松', en: '78 Lo-fi' },
-  { bpm: 96, zh: '96 爵士/民谣', en: '96 Groove' },
-  { bpm: 118, zh: '118 现代流行', en: '118 Pop' },
-  { bpm: 132, zh: '132 像素冒险', en: '132 Retro' },
-  { bpm: 154, zh: '154 高燃战斗', en: '154 Boss' },
+  { bpm: 64, zh: '64 禅意', en: '64 Zen' },
+  { bpm: 78, zh: '78 Lofi', en: '78 Lo-fi' },
+  { bpm: 96, zh: '96 爵士', en: '96 Groove' },
+  { bpm: 118, zh: '118 流行', en: '118 Pop' },
+  { bpm: 132, zh: '132 像素', en: '132 Retro' },
+  { bpm: 154, zh: '154 Boss', en: '154 Boss' },
 ];
 
 const DURATION_CHIPS = [
-  { sec: 30, zh: '30s (单窗极速)', en: '30s (1-win)' },
-  { sec: 45, zh: '45s (标准)', en: '45s' },
-  { sec: 60, zh: '60s (双窗)', en: '60s' },
-  { sec: 90, zh: '90s (完整段落)', en: '90s' },
+  { sec: 30, zh: '30s 单窗无接缝', en: '30s (1-Win)' },
+  { sec: 45, zh: '45s 标准', en: '45s' },
+  { sec: 60, zh: '60s 双窗', en: '60s' },
+  { sec: 90, zh: '90s 完整', en: '90s' },
 ];
+
+const TIMELINE_COLORS = ['#38bdf8', '#22c55e', '#a855f7', '#f59e0b', '#f43f5e', '#14b8a6'];
 
 type RoleKey = 'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture';
 
@@ -84,6 +90,7 @@ export function MusicianModeView({
   const catalog = state.musician;
   const presets = catalog?.presets || [];
   const categories = catalog?.categories || [];
+  const ensembles = catalog?.ensembles || [];
   const palettes = catalog?.palettes;
 
   const [step, setStep] = useState<number>(1);
@@ -93,6 +100,7 @@ export function MusicianModeView({
   const [promptLang, setPromptLang] = useState<'en' | 'zh-CN'>('en');
   const [format, setFormat] = useState<'mp3' | 'flac' | 'wav'>('mp3');
   const [sampler, setSampler] = useState<string>('midpoint');
+  const [nativeFilter, setNativeFilter] = useState<boolean>(false);
   const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
   const [compiled, setCompiled] = useState<MusicianCompiledResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -103,7 +111,6 @@ export function MusicianModeView({
     }
   }, [presets, recipe]);
 
-  // Live compile recipe through Python backend so UI always matches CLI/Skill output 1:1
   useEffect(() => {
     if (!recipe) return;
     let alive = true;
@@ -117,19 +124,25 @@ export function MusicianModeView({
           if (alive) setCompiled(res);
         })
         .catch(() => {});
-    }, 90);
+    }, 80);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
   }, [recipe, promptLang]);
 
+  const ensembleById = useMemo(() => {
+    const map = new Map<string, MusicianEnsembleKit>();
+    for (const e of ensembles) map.set(e.id, e);
+    return map;
+  }, [ensembles]);
+
   const filteredPresets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return presets.filter(p => {
       if (activeCategory !== 'all' && p.category !== activeCategory) return false;
       if (!q) return true;
-      const hay = `${p.id} ${p.name['zh-CN']} ${p.name.en} ${p.summary['zh-CN']} ${p.summary.en} ${p.style['zh-CN']} ${p.style.en} ${p.keyscale} ${p.bpm}`.toLowerCase();
+      const hay = `${p.id} ${p.name['zh-CN']} ${p.name.en} ${p.summary['zh-CN']} ${p.summary.en} ${p.style['zh-CN']} ${p.style.en} ${p.keyscale} ${p.bpm} ${p.mode_flavor || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }, [presets, activeCategory, search]);
@@ -150,10 +163,16 @@ export function MusicianModeView({
     return (
       <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
         <Loader2 className="mr-2 h-4 w-4 animate-spin text-sky-500" />
-        <span>Loading Musician Mode…</span>
+        <span>Loading Game-Audio DAW…</span>
       </div>
     );
   }
+
+  const activeEnsemble =
+    (recipe.ensemble_id && ensembleById.get(recipe.ensemble_id)) || ensembles[0] || null;
+  const activeAccent = activeEnsemble?.accent || recipe.accent || '#38bdf8';
+  const beatDurationSec = Math.max(0.3, Math.min(1.5, 60 / Math.max(40, recipe.bpm || 100)));
+  const warnings = compiled?.warnings || [];
 
   const steps = [
     { id: 1, label: t('musician.step1') },
@@ -171,6 +190,30 @@ export function MusicianModeView({
   function selectPreset(p: MusicianPreset, goNext = false) {
     setRecipe(clonePreset(p));
     if (goNext) setStep(2);
+  }
+
+  function applyEnsembleKit(kit: MusicianEnsembleKit) {
+    setRecipe(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        ensemble_id: kit.id,
+        accent: kit.accent,
+        instruments: {
+          lead: [...kit.kit_instruments.lead],
+          harmony: [...kit.kit_instruments.harmony],
+          bass: [...kit.kit_instruments.bass],
+          rhythm: [...kit.kit_instruments.rhythm],
+          texture: [...kit.kit_instruments.texture],
+        },
+        mixing_post: [...kit.recommended_mixing],
+      };
+    });
+  }
+
+  function isNativeToEnsemble(opt: MusicianPaletteOption, ensId?: string): boolean {
+    if (!ensId || !opt.ensembles || opt.ensembles.length === 0) return false;
+    return opt.ensembles.includes(ensId);
   }
 
   function toggleRoleTag(role: RoleKey, tag: string) {
@@ -291,174 +334,298 @@ export function MusicianModeView({
     }
   }
 
-  function renderPaletteChoice(
-    option: MusicianPaletteOption,
-    selected: boolean,
-    onClick: () => void,
-    testId?: string
-  ) {
-    return (
-      <button
-        key={option.en}
-        type="button"
-        data-testid={testId}
-        onClick={onClick}
-        className={`rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition ${
-          selected
-            ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200'
-            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-600'
-        }`}
-      >
-        {locale === 'zh-CN' ? option['zh-CN'] : option.en}
-      </button>
-    );
-  }
-
-  const roleDefs: Array<{ key: RoleKey; label: string }> = [
-    { key: 'lead', label: t('musician.roleLead') },
-    { key: 'harmony', label: t('musician.roleHarmony') },
-    { key: 'bass', label: t('musician.roleBass') },
-    { key: 'rhythm', label: t('musician.roleRhythm') },
-    { key: 'texture', label: t('musician.roleTexture') },
+  const roleDefs: Array<{ key: RoleKey; fallbackLabel: string; color: string }> = [
+    { key: 'lead', fallbackLabel: t('musician.roleLead'), color: '#38bdf8' },
+    { key: 'harmony', fallbackLabel: t('musician.roleHarmony'), color: '#a855f7' },
+    { key: 'bass', fallbackLabel: t('musician.roleBass'), color: '#22c55e' },
+    { key: 'rhythm', fallbackLabel: t('musician.roleRhythm'), color: '#f59e0b' },
+    { key: 'texture', fallbackLabel: t('musician.roleTexture'), color: '#f43f5e' },
   ];
 
+  const activeModeLabel =
+    palettes?.mode_flavors?.find(m => m.id === recipe.mode_flavor)?.id.toUpperCase() || 'IONIAN';
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="musician-view">
-      {/* Header & Guided 5-Step Wizard Bar */}
-      <div className="shrink-0 border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-900/70">
+    <div
+      className="daw-grid-bg flex min-h-0 flex-1 flex-col overflow-hidden"
+      data-testid="musician-view"
+      style={{
+        backgroundImage: `radial-gradient(ellipse 68% 36% at 24% 0%, ${activeAccent}1a, transparent 70%)`,
+      }}
+    >
+      {/* Top Game-Audio DAW Hardware Console Header */}
+      <div className="shrink-0 border-b border-slate-200/80 bg-white/90 px-5 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Wand2 className="h-4 w-4 text-amber-500" />
-              <h1 className="text-sm font-bold tracking-tight">{t('musician.title')}</h1>
-              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300">
-                {presets.length} Presets
-              </span>
+          {/* Left: Active Preset & Linked Ensemble Identity */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md ring-1 ring-white/20"
+              style={{
+                background: `linear-gradient(135deg, ${activeAccent}, #1e293b)`,
+                boxShadow: `0 0 18px ${activeAccent}44`,
+              }}
+            >
+              <DawIcon name={recipe.icon || activeEnsemble?.icon || 'music'} className="h-5 w-5" />
             </div>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t('musician.subtitle')}</p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-sm font-extrabold tracking-tight">{t('musician.title')}</h1>
+                {activeEnsemble && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-bold"
+                    style={{
+                      borderColor: `${activeAccent}55`,
+                      backgroundColor: `${activeAccent}18`,
+                      color: activeAccent,
+                    }}
+                  >
+                    <Link2 className="h-3 w-3" />
+                    <span>{pickLocalized(activeEnsemble.name, locale)}</span>
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-[11.5px] text-slate-500 dark:text-slate-400">
+                {t('musician.subtitle')}
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {steps.map(s => (
-              <button
-                key={s.id}
-                type="button"
-                data-testid={`musician-step-${s.id}`}
-                onClick={() => setStep(s.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                  step === s.id
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : s.id < step
-                      ? 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
+          {/* Center-Right: Hardware LCD Telemetry Strip (Pulsing at exact BPM!) */}
+          <div className="daw-lcd flex items-center gap-3 rounded-xl px-3.5 py-1.5 font-mono text-[11px] text-slate-200">
+            <div className="flex items-center gap-1.5">
+              <span
+                className="daw-beat-led h-2.5 w-2.5 rounded-full"
+                style={{
+                  backgroundColor: activeAccent,
+                  boxShadow: `0 0 8px ${activeAccent}`,
+                  animationDuration: `${beatDurationSec}s`,
+                }}
+              />
+              <span className="font-bold text-white">{recipe.bpm}</span>
+              <span className="text-[9.5px] text-slate-400">BPM</span>
+            </div>
+            <span className="h-3.5 w-px bg-slate-700" />
+            <div>
+              <span className="font-bold text-sky-300">{recipe.keyscale}</span>
+              <span className="ml-1.5 rounded bg-slate-800 px-1 py-0.5 text-[9.5px] text-amber-300">
+                {activeModeLabel}
+              </span>
+            </div>
+            <span className="h-3.5 w-px bg-slate-700" />
+            <span className="font-semibold text-emerald-300">
+              {recipe.timesignature === 6 ? '6/8' : `${recipe.timesignature}/4`}
+            </span>
+            <span className="h-3.5 w-px bg-slate-700" />
+            <span className="text-slate-300">{recipe.duration}s</span>
           </div>
+        </div>
+
+        {/* DAW Signal-Flow 5-Step Console Stepper */}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {steps.map((s, idx) => {
+            const active = step === s.id;
+            const passed = s.id < step;
+            return (
+              <React.Fragment key={s.id}>
+                <button
+                  type="button"
+                  data-testid={`musician-step-${s.id}`}
+                  onClick={() => setStep(s.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-bold tracking-tight transition ${
+                    active
+                      ? 'border-transparent text-white shadow-sm'
+                      : passed
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'border-slate-200 bg-slate-100/80 text-slate-600 hover:bg-slate-200 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700'
+                  }`}
+                  style={
+                    active
+                      ? {
+                          background: `linear-gradient(135deg, ${activeAccent}, #2563eb)`,
+                          boxShadow: `0 0 14px ${activeAccent}44`,
+                        }
+                      : undefined
+                  }
+                >
+                  <span>{s.label}</span>
+                </button>
+                {idx < steps.length - 1 && (
+                  <span className="text-[10px] font-mono text-slate-400 dark:text-slate-600">→</span>
+                )}
+              </React.Fragment>
+            );
+          })}
         </div>
       </div>
 
-      {/* Main Split Workspace: Left Wizard Step + Right Live Recipe Compiler */}
+      {/* Main Split Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Scrollable Wizard Area */}
+        {/* Left Scrollable DAW Stage */}
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          {/* STEP 1: 36 Presets Browser */}
+          {/* STEP 1: Icon-Tagged Category Rack + 36 Presets Soundbank */}
           {step === 1 && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="musician-cat-all"
-                    onClick={() => setActiveCategory('all')}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      activeCategory === 'all'
-                        ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {t('musician.catAll')}
-                  </button>
-                  {categories.map(cat => (
+            <div key="step-1" className="daw-stage-enter space-y-4">
+              {/* 6-Category Styled Icon Selector Strip */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="musician-cat-all"
+                  onClick={() => setActiveCategory('all')}
+                  className={`daw-card-hover flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition ${
+                    activeCategory === 'all'
+                      ? 'border-sky-500 bg-sky-500/15 text-sky-900 shadow-xs dark:text-white'
+                      : 'border-slate-200 bg-white/90 text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300'
+                  }`}
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-500/20 text-sky-500">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </span>
+                  <div>
+                    <div className="whitespace-nowrap text-[11.5px] font-bold">{t('musician.catAll')}</div>
+                    <div className="font-mono text-[9px] text-slate-400">ALL BANK</div>
+                  </div>
+                </button>
+
+                {categories.map(cat => {
+                  const active = activeCategory === cat.key;
+                  return (
                     <button
                       key={cat.key}
                       type="button"
                       data-testid={`musician-cat-${cat.key}`}
                       onClick={() => setActiveCategory(cat.key)}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                        activeCategory === cat.key
-                          ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                      className={`daw-card-hover flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition ${
+                        active
+                          ? 'text-slate-900 shadow-xs dark:text-white'
+                          : 'border-slate-200 bg-white/90 text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300'
                       }`}
+                      style={
+                        active
+                          ? {
+                              borderColor: cat.accent,
+                              backgroundColor: `${cat.accent}1f`,
+                              boxShadow: `0 0 14px ${cat.accent}2a`,
+                            }
+                          : undefined
+                      }
                     >
-                      {pickLocalized(cat.name, locale)}
+                      <span
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
+                        style={{ backgroundColor: `${cat.accent}24`, color: cat.accent }}
+                      >
+                        <DawIcon name={cat.icon} className="h-3.5 w-3.5" />
+                      </span>
+                      <div>
+                        <div className="whitespace-nowrap text-[11.5px] font-bold">{pickLocalized(cat.name, locale)}</div>
+                        <div className="font-mono text-[9px] text-slate-400">{cat.daw_badge || '6 PRESETS'}</div>
+                      </div>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
+              </div>
 
-                <div className="relative w-64">
-                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              {/* Search Bar + Counter */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
                   <input
                     type="text"
                     data-testid="musician-search"
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                     placeholder={t('musician.searchPlaceholder')}
-                    className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-900"
+                    className="w-full rounded-xl border border-slate-200 bg-white/95 py-2 pl-9 pr-3 text-xs outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900/90"
                   />
                 </div>
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  BANK: {filteredPresets.length} / {presets.length} PATCHES
+                </span>
               </div>
 
+              {/* 36 Styled Preset Patch Cards */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="musician-preset-grid">
                 {filteredPresets.map(p => {
                   const isSelected = recipe.id === p.id;
                   const isPlayingThis = currentPlayable?.id === `musician:${p.id}` && playing;
+                  const ens = p.ensemble_id ? ensembleById.get(p.ensemble_id) : null;
                   return (
                     <div
                       key={p.id}
                       data-testid={`musician-preset-${p.id}`}
-                      className={`flex flex-col justify-between rounded-xl border p-3.5 transition ${
+                      className={`daw-rack-panel daw-card-hover flex flex-col justify-between rounded-xl border p-3.5 ${
                         isSelected
-                          ? 'border-sky-500 bg-sky-500/5 ring-1 ring-sky-500/40 dark:bg-sky-500/10'
-                          : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-slate-700'
+                          ? 'bg-white dark:bg-slate-900/95'
+                          : 'border-slate-200 bg-white/90 hover:border-slate-300 dark:border-slate-800/90 dark:bg-slate-900/70 dark:hover:border-slate-700'
                       }`}
+                      style={
+                        isSelected
+                          ? {
+                              borderColor: p.accent,
+                              boxShadow: `0 0 0 1px ${p.accent}66, 0 8px 24px ${p.accent}22`,
+                            }
+                          : undefined
+                      }
                     >
                       <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-bold">{pickLocalized(p.name, locale)}</div>
-                            <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {/* Card Top Accent Strip + Medallion Icon */}
+                        <div className="flex items-start gap-2.5">
+                          <div
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+                            style={{
+                              background: `linear-gradient(135deg, ${p.accent}, #1e293b)`,
+                              boxShadow: `0 0 12px ${p.accent}33`,
+                            }}
+                          >
+                            <DawIcon name={p.icon} className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-1.5">
+                              <div className="truncate text-xs font-extrabold">{pickLocalized(p.name, locale)}</div>
+                              {p.qa_score != null && (
+                                <span className="shrink-0 rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                  QA {p.qa_score}
+                                </span>
+                              )}
+                            </div>
+                            <div className="truncate text-[10.5px] text-slate-500 dark:text-slate-400">
                               {locale === 'zh-CN' ? p.name.en : p.name['zh-CN']}
                             </div>
                           </div>
-                          {p.qa_score != null && (
-                            <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
-                              QA {p.qa_score}
-                            </span>
-                          )}
                         </div>
+
                         <p className="mt-2 line-clamp-2 text-[11.5px] leading-relaxed text-slate-600 dark:text-slate-300">
                           {pickLocalized(p.summary, locale)}
                         </p>
-                        <div className="mt-2.5 flex flex-wrap gap-1 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{p.bpm} BPM</span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{p.keyscale}</span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{p.timesignature === 6 ? '6/8' : `${p.timesignature}/4`}</span>
-                          <span
-                            className={`rounded px-1.5 py-0.5 ${
-                              p.instrumental
-                                ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300'
-                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-300'
-                            }`}
-                          >
-                            {p.instrumental ? t('studio.modeInstrumental') : `${t('studio.modeVocal')} (${p.language})`}
+
+                        {/* Linked Ensemble + Mode + Hardware Specs */}
+                        <div className="mt-2.5 flex flex-wrap gap-1 font-mono text-[10px] font-semibold">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-sky-300">
+                            {p.bpm} BPM
                           </span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-violet-300">
+                            {p.keyscale}
+                          </span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {p.timesignature === 6 ? '6/8' : `${p.timesignature}/4`}
+                          </span>
+                          {ens && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5"
+                              style={{ backgroundColor: `${ens.accent}18`, color: ens.accent }}
+                            >
+                              <Link2 className="h-2.5 w-2.5" />
+                              <span>{ens.id.split('-')[0].toUpperCase()}</span>
+                            </span>
+                          )}
+                          {!p.instrumental && (
+                            <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-600 dark:text-rose-300">
+                              VOCAL ({p.language.toUpperCase()})
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      <div className="mt-3 flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
                         {p.sample_audio_path && (
                           <button
                             type="button"
@@ -474,7 +641,7 @@ export function MusicianModeView({
                                 sampleQueue
                               )
                             }
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                           >
                             {isPlayingThis ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
                             <span>{t('musician.audition')}</span>
@@ -483,11 +650,12 @@ export function MusicianModeView({
                         <button
                           type="button"
                           onClick={() => selectPreset(p, true)}
-                          className={`ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                          className={`ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                             isSelected
-                              ? 'bg-sky-600 text-white'
+                              ? 'text-white'
                               : 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-sky-500/20 dark:text-sky-200 dark:hover:bg-sky-500/30'
                           }`}
+                          style={isSelected ? { backgroundColor: p.accent } : undefined}
                         >
                           {isSelected ? <Check className="h-3 w-3" /> : <Sliders className="h-3 w-3" />}
                           <span>{isSelected ? t('musician.selected') : t('musician.selectEdit')}</span>
@@ -500,78 +668,224 @@ export function MusicianModeView({
             </div>
           )}
 
-          {/* STEP 2: 5-Role Instrumentation Workbench */}
+          {/* STEP 2: 8 Linked Ensemble Kits + 5-Channel DAW Mixer Rack */}
           {step === 2 && palettes && (
-            <div className="space-y-4">
-              {roleDefs.map(({ key, label }) => {
-                const activeList = recipe.instruments[key];
-                const options = palettes.instruments[key] || [];
-                return (
-                  <section
-                    key={key}
-                    className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60"
-                  >
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
-                        {label}
-                      </h3>
-                      <span className="text-[11px] text-slate-400">{activeList.length} selected</span>
-                    </div>
+            <div key="step-2" className="daw-stage-enter space-y-4">
+              {/* Linked Ensemble Selector (Orchestra <-> Strings/Brass, 8-bit <-> NES 2A03 Channels!) */}
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Link2 className="h-4 w-4" style={{ color: activeAccent }} />
+                    <h3 className="text-xs font-extrabold tracking-tight">{t('musician.ensembleTitle')}</h3>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNativeFilter(f => !f)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        nativeFilter
+                          ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200'
+                          : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {nativeFilter ? t('musician.showNativeOnly') : t('musician.showAllInstruments')}
+                    </button>
+                    {activeEnsemble && (
+                      <button
+                        type="button"
+                        data-testid="musician-apply-kit"
+                        onClick={() => applyEnsembleKit(activeEnsemble)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition hover:brightness-110"
+                        style={{ backgroundColor: activeEnsemble.accent }}
+                      >
+                        <Wand2 className="h-3 w-3" />
+                        <span>{t('musician.applyEnsembleKit')}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-                    {/* Active Chips */}
-                    <div className="mb-3 flex flex-wrap gap-1.5">
-                      {activeList.map(item => (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  {ensembles.map(ens => {
+                    const selected = activeEnsemble?.id === ens.id;
+                    return (
+                      <button
+                        key={ens.id}
+                        type="button"
+                        data-testid={`musician-ensemble-${ens.id}`}
+                        onClick={() => setRecipe({ ...recipe, ensemble_id: ens.id, accent: ens.accent })}
+                        className={`daw-card-hover flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${
+                          selected
+                            ? 'bg-slate-50 dark:bg-slate-950/90'
+                            : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-slate-700'
+                        }`}
+                        style={
+                          selected
+                            ? {
+                                borderColor: ens.accent,
+                                boxShadow: `0 0 0 1px ${ens.accent}55, 0 4px 16px ${ens.accent}22`,
+                              }
+                            : undefined
+                        }
+                      >
                         <span
-                          key={item}
-                          className="inline-flex items-center gap-1 rounded-full bg-sky-600 px-2.5 py-1 text-[11.5px] font-semibold text-white"
+                          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white"
+                          style={{ backgroundColor: ens.accent }}
                         >
-                          <span>{item}</span>
-                          <button
-                            type="button"
-                            onClick={() => toggleRoleTag(key, item)}
-                            className="rounded-full p-0.5 hover:bg-white/20"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
+                          <DawIcon name={ens.icon} className="h-4 w-4" />
                         </span>
-                      ))}
-                      <input
-                        type="text"
-                        value={customInputs[key] || ''}
-                        onChange={e => setCustomInputs(prev => ({ ...prev, [key]: e.target.value }))}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            addCustomRoleTag(key);
-                          }
-                        }}
-                        placeholder={t('musician.addCustom')}
-                        className="min-w-[180px] flex-1 rounded-full border border-dashed border-slate-300 bg-transparent px-3 py-1 text-xs outline-none focus:border-sky-500 dark:border-slate-700"
-                      />
-                    </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-[11.5px] font-bold">{pickLocalized(ens.name, locale)}</div>
+                          <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                            {pickLocalized(ens.desc, locale)}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-                    {/* Curated Palette */}
-                    <div className="flex flex-wrap gap-1.5">
-                      {options.map(opt =>
-                        renderPaletteChoice(opt, activeList.includes(opt.en), () => toggleRoleTag(key, opt.en))
-                      )}
-                    </div>
-                  </section>
-                );
-              })}
+              {/* 5-Channel DAW Mixer Rack (Dynamically labeled per active Ensemble!) */}
+              <div className="space-y-3">
+                {roleDefs.map(({ key, fallbackLabel, color }, chIdx) => {
+                  const activeList = recipe.instruments[key];
+                  const channelTitle = activeEnsemble
+                    ? pickLocalized(activeEnsemble.channel_labels[key], locale)
+                    : fallbackLabel;
+                  const allOptions = palettes.instruments[key] || [];
+                  const sortedOptions = [...allOptions].sort((a, b) => {
+                    const an = isNativeToEnsemble(a, activeEnsemble?.id) ? 0 : 1;
+                    const bn = isNativeToEnsemble(b, activeEnsemble?.id) ? 0 : 1;
+                    return an - bn;
+                  });
+                  const visibleOptions = nativeFilter
+                    ? sortedOptions.filter(o => isNativeToEnsemble(o, activeEnsemble?.id))
+                    : sortedOptions;
+
+                  return (
+                    <section
+                      key={key}
+                      className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-3.5 dark:border-slate-800 dark:bg-slate-900/75"
+                    >
+                      <div className="mb-2.5 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          {/* Active Channel LED */}
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{
+                              backgroundColor: activeList.length > 0 ? color : '#475569',
+                              boxShadow: activeList.length > 0 ? `0 0 8px ${color}` : undefined,
+                            }}
+                          />
+                          <span className="font-mono text-xs font-extrabold tracking-wide text-slate-800 dark:text-slate-100">
+                            {channelTitle}
+                          </span>
+                          {/* Animated Mini VU Meter Strip */}
+                          <div className="flex h-3.5 items-end gap-0.5 rounded bg-slate-900/80 px-1.5 py-0.5">
+                            {[0.45, 0.85, 0.62, 0.95, 0.52, 0.78].map((h, i) => (
+                              <span
+                                key={i}
+                                className={`w-0.5 rounded-xs ${activeList.length > 0 ? 'daw-vu-bar' : ''}`}
+                                style={{
+                                  height: `${Math.round((activeList.length > 0 ? h : 0.2) * 10)}px`,
+                                  backgroundColor: activeList.length > 0 ? color : '#334155',
+                                  animationDelay: `${(chIdx * 110 + i * 75) % 600}ms`,
+                                }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <span className="font-mono text-[10.5px] text-slate-400">
+                          {activeList.length} ACTIVE
+                        </span>
+                      </div>
+
+                      {/* Active Instrument Chips (tagged Native vs Cross-Genre Fusion!) */}
+                      <div className="mb-2.5 flex flex-wrap gap-1.5">
+                        {activeList.map(item => {
+                          const matchOpt = allOptions.find(o => o.en.toLowerCase() === item.toLowerCase());
+                          const native = matchOpt ? isNativeToEnsemble(matchOpt, activeEnsemble?.id) : false;
+                          return (
+                            <span
+                              key={item}
+                              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-bold text-white shadow-xs"
+                              style={{ backgroundColor: color }}
+                            >
+                              <span>{item}</span>
+                              {matchOpt && (
+                                <span className="rounded bg-black/25 px-1 py-0.2 text-[9.5px] font-mono">
+                                  {native ? t('musician.nativeFit') : t('musician.crossFusion')}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => toggleRoleTag(key, item)}
+                                className="rounded-full p-0.5 hover:bg-white/20"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                        <input
+                          type="text"
+                          value={customInputs[key] || ''}
+                          onChange={e => setCustomInputs(prev => ({ ...prev, [key]: e.target.value }))}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              addCustomRoleTag(key);
+                            }
+                          }}
+                          placeholder={t('musician.addCustom')}
+                          className="min-w-[170px] flex-1 rounded-lg border border-dashed border-slate-300 bg-transparent px-2.5 py-1 text-xs outline-none focus:border-sky-500 dark:border-slate-700"
+                        />
+                      </div>
+
+                      {/* Smart Sorted Instrument Palette (Native Ensemble Instruments Highlighted First!) */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {visibleOptions.map(opt => {
+                          const selected = activeList.includes(opt.en);
+                          const native = isNativeToEnsemble(opt, activeEnsemble?.id);
+                          return (
+                            <button
+                              key={opt.en}
+                              type="button"
+                              onClick={() => toggleRoleTag(key, opt.en)}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                                selected
+                                  ? 'border-sky-500 bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                                  : native
+                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400'
+                              }`}
+                            >
+                              {native && (
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: activeAccent }}
+                                />
+                              )}
+                              <span>{locale === 'zh-CN' ? opt['zh-CN'] : opt.en}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
             </div>
           )}
 
-          {/* STEP 3: Hard Music Theory & Section Arrangement Builder */}
+          {/* STEP 3: Hard Music Theory, Modal Harmony, Melody/Motif & Visual Arrangement Timeline */}
           {step === 3 && (
-            <div className="space-y-4">
-              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
-                <h3 className="mb-3 text-xs font-bold text-slate-800 dark:text-slate-100">
-                  {t('musician.hardParamsTitle')}
-                </h3>
-
+            <div key="step-3" className="daw-stage-enter space-y-4">
+              {/* Hard Theory Parameters */}
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+                <h3 className="mb-3 text-xs font-extrabold">{t('musician.hardParamsTitle')}</h3>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {/* BPM */}
                   <div>
                     <div className="flex items-center justify-between text-xs font-semibold">
                       <span>{t('studio.bpm')}</span>
@@ -591,7 +905,7 @@ export function MusicianModeView({
                           key={c.bpm}
                           type="button"
                           onClick={() => setRecipe({ ...recipe, bpm: c.bpm })}
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                          className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
                             recipe.bpm === c.bpm
                               ? 'bg-sky-600 text-white'
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
@@ -603,14 +917,13 @@ export function MusicianModeView({
                     </div>
                   </div>
 
-                  {/* Key & Meter */}
                   <div className="space-y-3">
                     <div>
                       <label className="block text-xs font-semibold">{t('studio.key')}</label>
                       <select
                         value={recipe.keyscale}
                         onChange={e => setRecipe({ ...recipe, keyscale: e.target.value })}
-                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono dark:border-slate-700 dark:bg-slate-950"
                       >
                         {KEY_OPTIONS.map(k => (
                           <option key={k} value={k}>
@@ -627,7 +940,7 @@ export function MusicianModeView({
                             key={m}
                             type="button"
                             onClick={() => setRecipe({ ...recipe, timesignature: m })}
-                            className={`flex-1 rounded-lg border py-1 text-xs font-semibold ${
+                            className={`flex-1 rounded-lg border py-1 font-mono text-xs font-bold ${
                               recipe.timesignature === m
                                 ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200'
                                 : 'border-slate-200 dark:border-slate-700'
@@ -640,7 +953,6 @@ export function MusicianModeView({
                     </div>
                   </div>
 
-                  {/* Duration */}
                   <div>
                     <div className="flex items-center justify-between text-xs font-semibold">
                       <span>{t('studio.duration')}</span>
@@ -661,7 +973,7 @@ export function MusicianModeView({
                           key={c.sec}
                           type="button"
                           onClick={() => setRecipe({ ...recipe, duration: c.sec })}
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                          className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
                             recipe.duration === c.sec
                               ? 'bg-sky-600 text-white'
                               : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
@@ -673,7 +985,6 @@ export function MusicianModeView({
                     </div>
                   </div>
 
-                  {/* Instrumental vs Vocal */}
                   <div className="space-y-2">
                     <label className="block text-xs font-semibold">
                       {t('studio.modeInstrumental')} / {t('studio.modeVocal')}
@@ -737,12 +1048,88 @@ export function MusicianModeView({
                 </div>
               </section>
 
-              {/* Section Structure Editor */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
+              {/* NEW: Modal Harmony Color + Melody & Motif Control */}
+              {palettes?.mode_flavors && palettes?.motifs && (
+                <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80 space-y-4">
+                  <div>
+                    <h3 className="mb-2 text-xs font-extrabold">{t('musician.modeFlavorLabel')}</h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {palettes.mode_flavors.map(m => {
+                        const selected = recipe.mode_flavor === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            data-testid={`musician-mode-${m.id}`}
+                            onClick={() => setRecipe({ ...recipe, mode_flavor: m.id })}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              selected
+                                ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300'
+                            }`}
+                          >
+                            {locale === 'zh-CN' ? m['zh-CN'] : m.en}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="mb-2 text-xs font-extrabold">{t('musician.motifLabel')}</h3>
+                    <input
+                      type="text"
+                      value={
+                        recipe.motif
+                          ? locale === 'zh-CN'
+                            ? recipe.motif['zh-CN']
+                            : recipe.motif.en
+                          : ''
+                      }
+                      onChange={e =>
+                        setRecipe({
+                          ...recipe,
+                          motif: {
+                            en: locale === 'en' ? e.target.value : recipe.motif?.en || e.target.value,
+                            'zh-CN': locale === 'zh-CN' ? e.target.value : recipe.motif?.['zh-CN'] || e.target.value,
+                          },
+                        })
+                      }
+                      className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {palettes.motifs.map(opt => {
+                        const selected = recipe.motif?.en === opt.en;
+                        const native = isNativeToEnsemble(opt, activeEnsemble?.id);
+                        return (
+                          <button
+                            key={opt.en}
+                            type="button"
+                            onClick={() =>
+                              setRecipe({ ...recipe, motif: { en: opt.en, 'zh-CN': opt['zh-CN'] } })
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                              selected
+                                ? 'border-sky-500 bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                                : native
+                                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                                  : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400'
+                            }`}
+                          >
+                            {native && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+                            <span>{locale === 'zh-CN' ? opt['zh-CN'] : opt.en}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Visual DAW Arrangement Timeline + Editable Sections */}
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
                 <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                    {t('musician.sectionsTitle')}
-                  </h3>
+                  <h3 className="text-xs font-extrabold">{t('musician.timelineTitle')}</h3>
                   <button
                     type="button"
                     onClick={addSection}
@@ -753,18 +1140,44 @@ export function MusicianModeView({
                   </button>
                 </div>
 
-                <div className="space-y-2.5">
+                {/* Proportional Visual Track Blocks */}
+                <div className="daw-lcd mb-3 flex gap-1.5 rounded-xl p-2" data-testid="musician-timeline-bar">
+                  {recipe.sections.map((sec, idx) => {
+                    const col = TIMELINE_COLORS[idx % TIMELINE_COLORS.length];
+                    return (
+                      <div
+                        key={`tl-${idx}`}
+                        className="flex-1 rounded-lg border px-2 py-1.5 min-w-0"
+                        style={{
+                          borderColor: `${col}66`,
+                          backgroundColor: `${col}1c`,
+                        }}
+                      >
+                        <div className="truncate font-mono text-[10.5px] font-extrabold" style={{ color: col }}>
+                          {idx + 1}. {sec.tag}
+                        </div>
+                        <div className="truncate text-[9.5px] text-slate-300">{sec.cue || '—'}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-2">
                   {recipe.sections.map((sec, idx) => (
                     <div
                       key={`${sec.tag}-${idx}`}
-                      className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950/60"
+                      className="rounded-lg border border-slate-200 bg-slate-50/90 p-2.5 dark:border-slate-800 dark:bg-slate-950/60"
                     >
                       <div className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: TIMELINE_COLORS[idx % TIMELINE_COLORS.length] }}
+                        />
                         <input
                           type="text"
                           value={sec.tag}
                           onChange={e => updateSection(idx, { tag: e.target.value })}
-                          className="w-28 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+                          className="w-28 rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
                         />
                         <input
                           type="text"
@@ -797,12 +1210,11 @@ export function MusicianModeView({
             </div>
           )}
 
-          {/* STEP 4: Emotion, Dynamic Arc & Atmosphere */}
+          {/* STEP 4: Emotion, Dynamic Arc & Stage Atmosphere */}
           {step === 4 && palettes && (
-            <div className="space-y-4">
-              {/* Style */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
-                <label className="mb-1.5 block text-xs font-bold">{t('musician.styleLabel')}</label>
+            <div key="step-4" className="daw-stage-enter space-y-4">
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+                <label className="mb-1.5 block text-xs font-extrabold">{t('musician.styleLabel')}</label>
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                   <input
                     type="text"
@@ -821,87 +1233,115 @@ export function MusicianModeView({
                 </div>
               </section>
 
-              {/* Emotion */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
-                <label className="mb-1.5 block text-xs font-bold">{t('musician.emotionLabel')}</label>
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+                <label className="mb-1.5 block text-xs font-extrabold">{t('musician.emotionLabel')}</label>
                 <input
                   type="text"
                   value={locale === 'zh-CN' ? recipe.emotion['zh-CN'] : recipe.emotion.en}
-                  onChange={e =>
-                    setRecipe({
-                      ...recipe,
-                      emotion: { ...recipe.emotion, [locale]: e.target.value },
-                    })
-                  }
+                  onChange={e => setRecipe({ ...recipe, emotion: { ...recipe.emotion, [locale]: e.target.value } })}
                   className="mb-2.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
                 <div className="flex flex-wrap gap-1.5">
-                  {palettes.emotions.map(opt =>
-                    renderPaletteChoice(opt, recipe.emotion.en === opt.en, () =>
-                      setRecipe({ ...recipe, emotion: { en: opt.en, 'zh-CN': opt['zh-CN'] } })
-                    )
-                  )}
+                  {palettes.emotions.map(opt => (
+                    <button
+                      key={opt.en}
+                      type="button"
+                      onClick={() => setRecipe({ ...recipe, emotion: { en: opt.en, 'zh-CN': opt['zh-CN'] } })}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        recipe.emotion.en === opt.en
+                          ? 'border-sky-500 bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                          : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300'
+                      }`}
+                    >
+                      {locale === 'zh-CN' ? opt['zh-CN'] : opt.en}
+                    </button>
+                  ))}
                 </div>
               </section>
 
-              {/* Dynamic Arc */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
-                <label className="mb-1.5 block text-xs font-bold">{t('musician.arcLabel')}</label>
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+                <label className="mb-1.5 block text-xs font-extrabold">{t('musician.arcLabel')}</label>
                 <input
                   type="text"
                   value={locale === 'zh-CN' ? recipe.dynamic_arc['zh-CN'] : recipe.dynamic_arc.en}
                   onChange={e =>
-                    setRecipe({
-                      ...recipe,
-                      dynamic_arc: { ...recipe.dynamic_arc, [locale]: e.target.value },
-                    })
+                    setRecipe({ ...recipe, dynamic_arc: { ...recipe.dynamic_arc, [locale]: e.target.value } })
                   }
                   className="mb-2.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
                 <div className="flex flex-wrap gap-1.5">
-                  {palettes.dynamic_arcs.map(opt =>
-                    renderPaletteChoice(opt, recipe.dynamic_arc.en === opt.en, () =>
-                      setRecipe({ ...recipe, dynamic_arc: { en: opt.en, 'zh-CN': opt['zh-CN'] } })
-                    )
-                  )}
+                  {palettes.dynamic_arcs.map(opt => (
+                    <button
+                      key={opt.en}
+                      type="button"
+                      onClick={() => setRecipe({ ...recipe, dynamic_arc: { en: opt.en, 'zh-CN': opt['zh-CN'] } })}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        recipe.dynamic_arc.en === opt.en
+                          ? 'border-sky-500 bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                          : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300'
+                      }`}
+                    >
+                      {locale === 'zh-CN' ? opt['zh-CN'] : opt.en}
+                    </button>
+                  ))}
                 </div>
               </section>
 
-              {/* Atmosphere */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
-                <label className="mb-1.5 block text-xs font-bold">{t('musician.atmoLabel')}</label>
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+                <label className="mb-1.5 block text-xs font-extrabold">{t('musician.atmoLabel')}</label>
                 <input
                   type="text"
                   value={locale === 'zh-CN' ? recipe.atmosphere['zh-CN'] : recipe.atmosphere.en}
                   onChange={e =>
-                    setRecipe({
-                      ...recipe,
-                      atmosphere: { ...recipe.atmosphere, [locale]: e.target.value },
-                    })
+                    setRecipe({ ...recipe, atmosphere: { ...recipe.atmosphere, [locale]: e.target.value } })
                   }
                   className="mb-2.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
                 <div className="flex flex-wrap gap-1.5">
-                  {palettes.atmospheres.map(opt =>
-                    renderPaletteChoice(opt, recipe.atmosphere.en === opt.en, () =>
-                      setRecipe({ ...recipe, atmosphere: { en: opt.en, 'zh-CN': opt['zh-CN'] } })
-                    )
-                  )}
+                  {palettes.atmospheres.map(opt => (
+                    <button
+                      key={opt.en}
+                      type="button"
+                      onClick={() => setRecipe({ ...recipe, atmosphere: { en: opt.en, 'zh-CN': opt['zh-CN'] } })}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        recipe.atmosphere.en === opt.en
+                          ? 'border-sky-500 bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                          : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300'
+                      }`}
+                    >
+                      {locale === 'zh-CN' ? opt['zh-CN'] : opt.en}
+                    </button>
+                  ))}
                 </div>
               </section>
             </div>
           )}
 
-          {/* STEP 5: Mixing / Post-Production & Advanced Engine Options */}
+          {/* STEP 5: Master Mixing FX Rack + Ensemble Sync + Advanced Engine Controls */}
           {step === 5 && palettes && (
-            <div className="space-y-4">
-              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
-                <h3 className="mb-2.5 text-xs font-bold">{t('musician.mixingTitle')}</h3>
+            <div key="step-5" className="daw-stage-enter space-y-4">
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold">{t('musician.mixingTitle')}</h3>
+                  {activeEnsemble && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRecipe({ ...recipe, mixing_post: [...activeEnsemble.recommended_mixing] })
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-500/20 dark:text-violet-300"
+                    >
+                      <Link2 className="h-3 w-3" />
+                      <span>{t('musician.syncEnsembleMix')}</span>
+                    </button>
+                  )}
+                </div>
+
                 <div className="mb-3 flex flex-wrap gap-1.5">
                   {recipe.mixing_post.map(tag => (
                     <span
                       key={tag}
-                      className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-2.5 py-1 text-[11.5px] font-semibold text-white"
+                      className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1 text-[11.5px] font-bold text-white"
                     >
                       <span>{tag}</span>
                       <button
@@ -924,18 +1364,43 @@ export function MusicianModeView({
                       }
                     }}
                     placeholder={t('musician.addCustom')}
-                    className="min-w-[180px] flex-1 rounded-full border border-dashed border-slate-300 bg-transparent px-3 py-1 text-xs outline-none focus:border-violet-500 dark:border-slate-700"
+                    className="min-w-[180px] flex-1 rounded-lg border border-dashed border-slate-300 bg-transparent px-3 py-1 text-xs outline-none focus:border-violet-500 dark:border-slate-700"
                   />
                 </div>
+
                 <div className="flex flex-wrap gap-1.5">
-                  {palettes.mixing_post.map(opt =>
-                    renderPaletteChoice(opt, recipe.mixing_post.includes(opt.en), () => toggleMixingTag(opt.en))
-                  )}
+                  {[...palettes.mixing_post]
+                    .sort(
+                      (a, b) =>
+                        (isNativeToEnsemble(a, activeEnsemble?.id) ? 0 : 1) -
+                        (isNativeToEnsemble(b, activeEnsemble?.id) ? 0 : 1)
+                    )
+                    .map(opt => {
+                      const selected = recipe.mixing_post.includes(opt.en);
+                      const native = isNativeToEnsemble(opt, activeEnsemble?.id);
+                      return (
+                        <button
+                          key={opt.en}
+                          type="button"
+                          onClick={() => toggleMixingTag(opt.en)}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                            selected
+                              ? 'border-violet-500 bg-violet-500/20 text-violet-800 dark:text-violet-200'
+                              : native
+                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                                : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400'
+                          }`}
+                        >
+                          {native && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+                          <span>{locale === 'zh-CN' ? opt['zh-CN'] : opt.en}</span>
+                        </button>
+                      );
+                    })}
                 </div>
               </section>
 
-              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60">
-                <h3 className="mb-3 text-xs font-bold">{t('musician.engineAdv')}</h3>
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+                <h3 className="mb-3 text-xs font-extrabold">{t('musician.engineAdv')}</h3>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-500">{t('studio.format')}</label>
@@ -968,7 +1433,7 @@ export function MusicianModeView({
                       type="number"
                       value={recipe.seed || ''}
                       onChange={e => setRecipe({ ...recipe, seed: Number(e.target.value) || 0 })}
-                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
                     />
                   </div>
                 </div>
@@ -1003,7 +1468,7 @@ export function MusicianModeView({
               type="button"
               disabled={step === 1}
               onClick={() => setStep(s => Math.max(1, s - 1))}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-40 dark:border-slate-700"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               <span>{t('musician.prevStep')}</span>
@@ -1031,27 +1496,56 @@ export function MusicianModeView({
           </div>
         </div>
 
-        {/* Right Persistent Live Bilingual Compiler & Action Panel */}
-        <aside className="flex w-[380px] shrink-0 flex-col border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/70">
+        {/* Right Persistent Master Output & Bilingual Compiler Console */}
+        <aside className="flex w-[388px] shrink-0 flex-col border-l border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-950/90">
           <div className="border-b border-slate-200 p-4 dark:border-slate-800">
-            <div className="flex items-start gap-2 min-w-0">
-              <Disc3 className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white"
+                style={{ backgroundColor: activeAccent }}
+              >
+                <DawIcon name={recipe.icon} className="h-4 w-4" />
+              </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-bold">{pickLocalized(recipe.name, locale)}</div>
+                <div className="truncate text-xs font-extrabold">{pickLocalized(recipe.name, locale)}</div>
                 <div className="truncate font-mono text-[10.5px] text-slate-400">{recipe.id}</div>
               </div>
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-              <span className="rounded-md bg-sky-500/10 px-2 py-0.5 text-sky-700 dark:text-sky-300">{recipe.bpm} BPM</span>
-              <span className="rounded-md bg-violet-500/10 px-2 py-0.5 text-violet-700 dark:text-violet-300">{recipe.keyscale}</span>
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{recipe.timesignature === 6 ? '6/8' : `${recipe.timesignature}/4`}</span>
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{recipe.duration}s</span>
+
+            {/* Real-time Recipe Integrity Guard Badge */}
+            <div
+              className={`mt-2.5 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+                warnings.length === 0
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+              }`}
+            >
+              {warnings.length === 0 ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('musician.integrityOk')}</span>
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('musician.integrityWarn', { count: warnings.length })}</span>
+                </>
+              )}
             </div>
+            {warnings.length > 0 && (
+              <ul className="mt-1.5 space-y-1 text-[10.5px] text-amber-700 dark:text-amber-300">
+                {warnings.map((w, i) => (
+                  <li key={i} className="leading-snug">
+                    • {locale === 'zh-CN' ? w['zh-CN'] : w.en}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold">{t('musician.livePreview')}</span>
+              <span className="text-xs font-extrabold">{t('musician.livePreview')}</span>
               <div className="inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px] dark:border-slate-700">
                 <button
                   type="button"
@@ -1078,15 +1572,15 @@ export function MusicianModeView({
 
             <div
               data-testid="musician-compiled-prompt"
-              className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+              className="daw-lcd rounded-xl p-3 text-xs leading-relaxed text-slate-200"
             >
               {activePrompt}
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-500">
+              <span className="font-mono text-[11px] font-semibold text-slate-500">
                 <Music2 className="mr-1 inline h-3 w-3" />
-                [Section Cues / Lyrics]
+                [SECTION CUES / LYRICS]
               </span>
               <button
                 type="button"
@@ -1101,7 +1595,7 @@ export function MusicianModeView({
               </button>
             </div>
 
-            <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+            <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300">
               {activeLyrics || '[Instrumental]'}
             </pre>
           </div>
@@ -1112,7 +1606,11 @@ export function MusicianModeView({
               data-testid="musician-generate-btn"
               disabled={submitting || state.busy}
               onClick={handleDirectGenerate}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:from-sky-500 hover:to-indigo-500 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:brightness-110 disabled:opacity-50"
+              style={{
+                background: `linear-gradient(135deg, ${activeAccent}, #2563eb)`,
+                boxShadow: `0 4px 18px ${activeAccent}40`,
+              }}
             >
               {submitting || state.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
               <span>{t('musician.generateNow')}</span>

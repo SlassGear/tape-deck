@@ -176,6 +176,44 @@ export interface JobRecord {
 export interface MusicianPaletteOption {
   en: string;
   'zh-CN': string;
+  ensembles?: string[];
+  conflicts_with?: string[];
+}
+
+export interface MusicianModeOption {
+  id: string;
+  en: string;
+  'zh-CN': string;
+}
+
+export interface MusicianEnsembleKit {
+  id: string;
+  icon: string;
+  accent: string;
+  name: LocalizedText;
+  desc: LocalizedText;
+  channel_labels: {
+    lead: LocalizedText;
+    harmony: LocalizedText;
+    bass: LocalizedText;
+    rhythm: LocalizedText;
+    texture: LocalizedText;
+  };
+  kit_instruments: {
+    lead: string[];
+    harmony: string[];
+    bass: string[];
+    rhythm: string[];
+    texture: string[];
+  };
+  recommended_mixing: string[];
+}
+
+export interface MusicianWarning {
+  code: string;
+  severity: 'warn' | 'error';
+  'zh-CN': string;
+  en: string;
 }
 
 export interface MusicianSection {
@@ -187,10 +225,14 @@ export interface MusicianSection {
 export interface MusicianPreset {
   id: string;
   category: string;
+  icon?: string;
+  ensemble_id?: string;
   name: LocalizedText;
   summary: LocalizedText;
   accent: string;
   style: LocalizedText;
+  motif?: LocalizedText;
+  mode_flavor?: string;
   instruments: {
     lead: string[];
     harmony: string[];
@@ -227,9 +269,14 @@ export interface MusicianCatalog {
   count: number;
   categories: Array<{
     key: string;
+    icon?: string;
+    daw_badge?: string;
+    default_ensemble?: string;
     name: LocalizedText;
+    subtitle?: LocalizedText;
     accent: string;
   }>;
+  ensembles?: MusicianEnsembleKit[];
   palettes: {
     instruments: {
       lead: MusicianPaletteOption[];
@@ -238,6 +285,8 @@ export interface MusicianCatalog {
       rhythm: MusicianPaletteOption[];
       texture: MusicianPaletteOption[];
     };
+    motifs?: MusicianPaletteOption[];
+    mode_flavors?: MusicianModeOption[];
     emotions: MusicianPaletteOption[];
     dynamic_arcs: MusicianPaletteOption[];
     atmospheres: MusicianPaletteOption[];
@@ -252,6 +301,7 @@ export interface MusicianCompiledResult {
   active_prompt: string;
   prompt_lang: 'en' | 'zh-CN';
   compiled_lyrics: string;
+  warnings?: MusicianWarning[];
   engine_options: Record<string, unknown>;
 }
 
