@@ -76,7 +76,7 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Invalid entry kind for {eid}: {kind!r}")
 
     variant = row.get("variant", "custom")
-    if variant not in ("generic", "ambient", "custom", "vocal"):
+    if variant not in ("generic", "ambient", "custom", "vocal", "sfx"):
         raise ValueError(f"Invalid variant for {eid}: {variant!r}")
 
     genre_key = str(row.get("genre_key", "other")).strip() or "other"
@@ -103,7 +103,11 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
         "prompt": prompt,
         "lyrics": lyrics,
         "instrumental": bool(row.get("instrumental", not bool(lyrics.strip()))),
-        "duration": int(row.get("duration", 30)),
+        "duration": (
+            round(float(row["duration"]), 2)
+            if (row.get("duration") is not None and float(row["duration"]) < 15.0)
+            else int(round(float(row.get("duration", 30))))
+        ),
         "bpm": int(row["bpm"]) if row.get("bpm") is not None else None,
         "keyscale": str(row["keyscale"]) if row.get("keyscale") else None,
         "timesignature": int(row.get("timesignature", 4)),

@@ -9,6 +9,15 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from .catalog_v4 import (
+    BLUEPRINT_BY_ID,
+    INSTRUMENT_FAMILIES,
+    STARTER_COMBOS,
+    STRUCTURE_BLUEPRINTS,
+    analyze_structure_duration_fit,
+    apply_v4_catalog_upgrades,
+)
+
 MUSICIAN_CATEGORIES: list[dict[str, Any]] = [
     {
         "key": "game-retro",
@@ -1294,6 +1303,16 @@ for _p in MUSICIAN_PRESETS:
     _p["motif"] = {"en": _motif_en, "zh-CN": _MOTIF_ZH_BY_EN.get(_motif_en.lower(), _motif_en)}
     _p["mode_flavor"] = _meta.get("mode_flavor", "ionian")
 
+# Apply V4 upgrades: 7th SFX category, 9th SFX rack, 82+ family-tagged blocks, 48 presets (36 full-form music + 12 SFX)
+apply_v4_catalog_upgrades(
+    MUSICIAN_CATEGORIES,
+    ENSEMBLE_KITS,
+    MUSICIAN_PALETTES,
+    MUSICIAN_PRESETS,
+    PRESET_BY_ID,
+    ENSEMBLE_BY_ID,
+)
+
 
 def _build_en_to_zh_map() -> dict[str, str]:
     mapping: dict[str, str] = {}
@@ -1539,7 +1558,10 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
         en_parts.append(f"evoking {atmo_en}")
     if mixing:
         en_parts.append(f"production featuring {', '.join(mixing)}")
-    if instrumental:
+    is_sfx = str(recipe.get("creation_mode") or "").lower() == "sfx"
+    if is_sfx:
+        en_parts.append("sound effect only, no musical melody or rhythm loop")
+    elif instrumental:
         en_parts.append("instrumental")
     prompt_en = ". ".join(p.rstrip(". ") for p in en_parts if p) + "."
 
@@ -1575,7 +1597,9 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
         zh_parts.append(f"氛围场景：{atmo_zh}")
     if mixing:
         zh_parts.append(f"后期混音质感：{'、'.join(_to_zh_term(x) for x in mixing)}")
-    if instrumental:
+    if is_sfx:
+        zh_parts.append("纯游戏/影视音效设计（无背景旋律与循环鼓点）")
+    elif instrumental:
         zh_parts.append("纯音乐（无人声）")
     prompt_zh = "；".join(p.rstrip("；。 ") for p in zh_parts if p) + "。"
 
@@ -1596,22 +1620,27 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     bpm = int(recipe["bpm"]) if recipe.get("bpm") not in (None, "") else None
     keyscale = str(recipe.get("keyscale") or "").strip() or None
     timesignature = int(recipe.get("timesignature") or 4)
-    duration = int(recipe.get("duration") or 30)
+    dur_raw = recipe.get("duration")
+    if dur_raw not in (None, "", 0):
+        d_f = max(1.0, min(600.0, float(dur_raw)))
+        duration: float | int | None = round(d_f, 2) if d_f < 15.0 else int(round(d_f))
+    else:
+        duration = None
     seed = int(recipe["seed"]) if recipe.get("seed") not in (None, "") else None
     language = str(recipe.get("language") or "").strip() or None
 
     engine_options: dict[str, Any] = {
         "caption": active_caption,
-        "lyrics": compiled_lyrics,
+        "lyrics": "" if is_sfx else compiled_lyrics,
         "duration": duration,
-        "bpm": bpm,
-        "keyscale": keyscale,
+        "bpm": None if is_sfx else bpm,
+        "keyscale": None if is_sfx else keyscale,
         "timesignature": timesignature,
         "seed": seed,
-        "language": None if instrumental else language,
-        "abc": bool(recipe.get("abc", False)),
+        "language": None if (instrumental or is_sfx) else language,
+        "abc": False if is_sfx else bool(recipe.get("abc", False)),
     }
-    if recipe.get("lock_plan_caption"):
+    if is_sfx or recipe.get("lock_plan_caption"):
         engine_options["plan_caption"] = active_caption
         engine_options["plan_caption_prompt"] = True
 
@@ -1715,9 +1744,14 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
 
     style = preset.get("style") or {}
     vocal = preset.get("vocal_style") or {}
+    cmode = str(preset.get("creation_mode") or ("instrumental" if preset.get("instrumental", True) else "vocal"))
+    is_sfx = cmode == "sfx"
+    dur_p = preset.get("duration")
+    dur_val = round(float(dur_p), 2) if (dur_p not in (None, "") and float(dur_p) < 15.0) else (int(round(float(dur_p))) if dur_p not in (None, "") else 60)
     return {
         "name": str((preset.get("name") or {}).get("zh-CN") or preset.get("id") or "Custom Track"),
         "basePresetId": preset.get("id"),
+        "creationMode": cmode,
         "icon": preset.get("icon", "music"),
         "accent": preset.get("accent", "#38bdf8"),
         "freePrompt": str(preset.get("user_direction") or ""),
@@ -1725,16 +1759,16 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
         "styleZh": str(style.get("zh-CN") or style.get("en") or ""),
         "globalBlocks": blocks,
         "stages": stages,
-        "bpm": preset.get("bpm"),
-        "keyscale": str(preset.get("keyscale") or ""),
+        "bpm": None if is_sfx else preset.get("bpm"),
+        "keyscale": "" if is_sfx else str(preset.get("keyscale") or ""),
         "timesignature": int(preset.get("timesignature") or 4),
-        "duration": int(preset.get("duration") or 30),
-        "instrumental": bool(preset.get("instrumental", True)),
+        "duration": dur_val,
+        "instrumental": True if is_sfx else bool(preset.get("instrumental", True)),
         "vocalStyle": str(vocal.get("en") or vocal.get("zh-CN") or ""),
         "language": str(preset.get("language") or ""),
         "seed": str(preset.get("seed") or ""),
-        "abc": bool(preset.get("abc", False)),
-        "lockPlanCaption": bool(preset.get("lock_plan_caption", False)),
+        "abc": False if is_sfx else bool(preset.get("abc", False)),
+        "lockPlanCaption": True if is_sfx else bool(preset.get("lock_plan_caption", False)),
         "musicTemperature": float(preset.get("music_temperature") or 1.0),
         "loopPenalty": float(preset.get("loop_penalty") or 1.2),
         "cfgScale": float(preset.get("cfg_scale") or 1.0),
@@ -1743,9 +1777,10 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
         "score": str(preset.get("score") or ""),
         "scoreSemitones": int(preset.get("score_semitones") or 0),
         "scoreOctaves": int(preset.get("score_octaves") or 0),
-        "format": "mp3",
-        "takeCount": 2,
-        "takeStrategy": "safe-vs-creative",
+        "format": "wav" if is_sfx else "mp3",
+        "takeCount": 4 if is_sfx else 2,
+        "takeStrategy": "twin-seeds" if is_sfx else "safe-vs-creative",
+        "sfxPost": {"trimSilence": True, "fadeEdges": True, "normalize": True},
     }
 
 
@@ -1880,14 +1915,26 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     )
 
     bpm_raw = comp.get("bpm")
-    bpm = int(bpm_raw) if bpm_raw not in (None, "") else None
-    keyscale = str(comp.get("keyscale") or "").strip() or None
+    creation_mode = str(comp.get("creationMode") or comp.get("creation_mode") or "").strip().lower()
+    if creation_mode not in ("instrumental", "vocal", "sfx"):
+        creation_mode = "instrumental" if instrumental else "vocal"
+    is_sfx = creation_mode == "sfx"
+    if is_sfx:
+        instrumental = True
+        abc = False
+        lock_plan = True
+    bpm = None if is_sfx else (int(bpm_raw) if bpm_raw not in (None, "") else None)
+    keyscale = None if is_sfx else (str(comp.get("keyscale") or "").strip() or None)
     timesignature = int(comp.get("timesignature") or 4)
     duration_raw = comp.get("duration")
-    duration = max(10, min(600, int(duration_raw))) if duration_raw not in (None, "", 0) else None
+    if duration_raw not in (None, "", 0):
+        d_f = max(1.0, min(600.0, float(duration_raw)))
+        duration: float | int | None = round(d_f, 2) if d_f < 15.0 else int(round(d_f))
+    else:
+        duration = None
     seed_raw = comp.get("seed")
     seed = int(seed_raw) if seed_raw not in (None, "") else None
-    language = str(comp.get("language") or "").strip() or None
+    language = None if is_sfx else (str(comp.get("language") or "").strip() or None)
 
     if not has_modular_content:
         prompt_en = free_prompt
@@ -1918,7 +1965,8 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
                 style_zh = f"{style_zh}（融合{'、'.join(extra_zh)}）"
 
         recipe_bridge: dict[str, Any] = {
-            "style": {"en": style_en or "Custom modular studio arrangement", "zh-CN": style_zh or "自定义模块化编曲"},
+            "creation_mode": creation_mode,
+            "style": {"en": style_en or ("Custom game/film sound effect" if is_sfx else "Custom modular studio arrangement"), "zh-CN": style_zh or ("自定义游戏/影视音效" if is_sfx else "自定义模块化编曲")},
             "user_direction": free_prompt,
             "mode_flavor": modes[0] if modes else "",
             "motif": {"en": ", ".join(motifs_en), "zh-CN": "、".join(motifs_zh)} if motifs_en else {},
@@ -1992,13 +2040,15 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         if comp.get("scoreOctaves"):
             engine_options["score_octaves"] = int(comp["scoreOctaves"])
 
+    structure_health = analyze_structure_duration_fit(comp)
     return {
         "prompt_en": prompt_en,
         "prompt_zh": prompt_zh,
         "active_prompt": active_caption,
         "prompt_lang": prompt_lang,
-        "compiled_lyrics": compiled_lyrics,
+        "compiled_lyrics": "" if is_sfx else compiled_lyrics,
         "warnings": warnings,
+        "structure_health": structure_health,
         "engine_options": engine_options,
     }
 
@@ -2057,6 +2107,9 @@ def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any
         "count": len(presets_out),
         "categories": MUSICIAN_CATEGORIES,
         "ensembles": ENSEMBLE_KITS,
+        "families": INSTRUMENT_FAMILIES,
+        "blueprints": STRUCTURE_BLUEPRINTS,
+        "starter_combos": STARTER_COMBOS,
         "macros": VARIATION_MACROS,
         "palettes": MUSICIAN_PALETTES,
         "presets": presets_out,

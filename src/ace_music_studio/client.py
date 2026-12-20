@@ -672,8 +672,7 @@ class AceMusicManager:
             payload["seed"] = seed
         if language:
             payload["language"] = language
-        if abc:
-            payload["abc"] = True
+        payload["abc"] = bool(abc)
         if plan_caption:
             payload["plan_caption"] = plan_caption
             if plan_caption_prompt:

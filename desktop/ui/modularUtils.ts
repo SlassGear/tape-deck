@@ -1,6 +1,7 @@
 import { pickLocalized } from './i18n';
 import type {
   BlockKind,
+  CreationMode,
   LibraryEntry,
   Locale,
   ModularComposition,
@@ -9,6 +10,8 @@ import type {
   MusicianCatalog,
   MusicianPreset,
   MusicianVariationMacro,
+  StarterCombo,
+  StructureBlueprint,
   TrackRecord,
 } from './types';
 
@@ -34,6 +37,7 @@ export function createEmptyComposition(): ModularComposition {
   return {
     name: '',
     basePresetId: null,
+    creationMode: 'instrumental',
     icon: 'sparkles',
     accent: '#38bdf8',
     freePrompt: '',
@@ -43,13 +47,15 @@ export function createEmptyComposition(): ModularComposition {
     stages: [
       { id: makeUid('stg'), tag: 'Intro', enabled: true, blocks: [], customCue: '', lyrics: '' },
       { id: makeUid('stg'), tag: 'Theme A', enabled: true, blocks: [], customCue: '', lyrics: '' },
-      { id: makeUid('stg'), tag: 'Chorus', enabled: true, blocks: [], customCue: '', lyrics: '' },
+      { id: makeUid('stg'), tag: 'Theme B', enabled: true, blocks: [], customCue: '', lyrics: '' },
+      { id: makeUid('stg'), tag: 'Bridge', enabled: true, blocks: [], customCue: '', lyrics: '' },
+      { id: makeUid('stg'), tag: 'Theme A Reprise', enabled: true, blocks: [], customCue: '', lyrics: '' },
       { id: makeUid('stg'), tag: 'Outro', enabled: true, blocks: [], customCue: '', lyrics: '' },
     ],
     bpm: null,
     keyscale: '',
     timesignature: 4,
-    duration: 60,
+    duration: 75,
     instrumental: true,
     vocalStyle: '',
     language: '',
@@ -67,6 +73,7 @@ export function createEmptyComposition(): ModularComposition {
     format: 'mp3',
     takeCount: 2,
     takeStrategy: 'safe-vs-creative',
+    sfxPost: { trimSilence: true, fadeEdges: true, normalize: true },
   };
 }
 
@@ -177,9 +184,13 @@ export function presetToModular(
     lyrics: sec.lyrics || '',
   }));
 
+  const cmode: CreationMode =
+    preset.creation_mode || (preset.instrumental ? 'instrumental' : 'vocal');
+  const isSfx = cmode === 'sfx';
   return {
     name: pickLocalized(preset.name, locale),
     basePresetId: preset.id,
+    creationMode: cmode,
     icon: preset.icon || 'music',
     accent: preset.accent || '#38bdf8',
     freePrompt: preset.user_direction || '',
@@ -187,16 +198,16 @@ export function presetToModular(
     styleZh: preset.style['zh-CN'] || preset.style.en || '',
     globalBlocks: blocks,
     stages: stages.length > 0 ? stages : createEmptyComposition().stages,
-    bpm: preset.bpm || null,
-    keyscale: preset.keyscale || '',
+    bpm: isSfx ? null : preset.bpm || null,
+    keyscale: isSfx ? '' : preset.keyscale || '',
     timesignature: preset.timesignature || 4,
-    duration: preserveDuration !== undefined ? preserveDuration : (preset.duration || 60),
-    instrumental: preset.instrumental,
+    duration: preserveDuration !== undefined ? preserveDuration : preset.duration || (isSfx ? 3 : 75),
+    instrumental: isSfx ? true : preset.instrumental,
     vocalStyle: preset.vocal_style?.en || preset.vocal_style?.['zh-CN'] || '',
-    language: preset.language || '',
+    language: isSfx ? '' : preset.language || '',
     seed: preset.seed ? String(preset.seed) : '',
-    abc: Boolean(preset.abc),
-    lockPlanCaption: Boolean(preset.lock_plan_caption),
+    abc: isSfx ? false : Boolean(preset.abc),
+    lockPlanCaption: isSfx ? true : Boolean(preset.lock_plan_caption),
     musicTemperature: preset.music_temperature ?? 1.0,
     loopPenalty: preset.loop_penalty ?? 1.2,
     cfgScale: preset.cfg_scale ?? 1.0,
@@ -205,9 +216,71 @@ export function presetToModular(
     score: preset.score || '',
     scoreSemitones: preset.score_semitones || 0,
     scoreOctaves: preset.score_octaves || 0,
-    format: 'mp3',
-    takeCount: 2,
-    takeStrategy: 'safe-vs-creative',
+    format: isSfx ? 'wav' : 'mp3',
+    takeCount: isSfx ? 4 : 2,
+    takeStrategy: isSfx ? 'twin-seeds' : 'safe-vs-creative',
+    sfxPost: { trimSilence: true, fadeEdges: true, normalize: true },
+  };
+}
+
+export function applyBlueprintToComposition(
+  current: ModularComposition,
+  blueprint: StructureBlueprint
+): ModularComposition {
+  const isSfx = blueprint.mode === 'sfx';
+  const prevByTag = new Map<string, ModularStage>();
+  for (const s of current.stages) {
+    const key = s.tag.trim().toLowerCase();
+    if (!prevByTag.has(key)) prevByTag.set(key, s);
+  }
+  const nextStages: ModularStage[] = blueprint.stages.map(tpl => {
+    const prev = prevByTag.get(tpl.tag.trim().toLowerCase());
+    return {
+      id: makeUid('stg'),
+      tag: tpl.tag,
+      enabled: true,
+      blocks: prev?.blocks ? [...prev.blocks] : [],
+      customCue: prev?.customCue?.trim() ? prev.customCue : tpl.cue,
+      lyrics: prev?.lyrics?.trim() ? prev.lyrics : tpl.lyrics,
+    };
+  });
+  return {
+    ...current,
+    creationMode: isSfx ? 'sfx' : current.creationMode === 'sfx' ? blueprint.mode : current.creationMode || blueprint.mode,
+    instrumental: isSfx ? true : blueprint.mode === 'vocal' ? false : current.instrumental,
+    duration: blueprint.recommended_duration,
+    stages: nextStages,
+    abc: isSfx ? false : current.abc,
+    lockPlanCaption: isSfx ? true : current.lockPlanCaption,
+    format: isSfx ? 'wav' : current.format,
+    takeCount: isSfx ? 4 : current.takeCount,
+    bpm: isSfx ? null : current.bpm,
+    keyscale: isSfx ? '' : current.keyscale,
+  };
+}
+
+export function applyStarterCombo(
+  combo: StarterCombo,
+  catalog: MusicianCatalog,
+  locale: Locale
+): ModularComposition | null {
+  const base = catalog.presets.find(p => p.id === combo.base_preset_id);
+  if (!base) return null;
+  let comp = presetToModular(base, catalog, locale, combo.duration);
+  if (combo.mashup_preset_id) {
+    const extra = catalog.presets.find(p => p.id === combo.mashup_preset_id);
+    if (extra) {
+      comp = mergePresetIntoComposition(comp, extra, catalog, locale);
+    }
+  }
+  const bp = catalog.blueprints?.find(b => b.id === combo.blueprint_id);
+  if (bp && base.creation_mode !== 'sfx' && !base.sections?.some(s => s.lyrics?.trim())) {
+    comp = applyBlueprintToComposition(comp, bp);
+  }
+  return {
+    ...comp,
+    name: pickLocalized(combo.name, locale),
+    duration: combo.duration,
   };
 }
 
@@ -354,20 +427,30 @@ export function parseLyricsIntoStages(rawLyrics: string): ModularStage[] {
 
 export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): ModularComposition {
   const base = createEmptyComposition();
+  const isSfx = entry.genre_key === 'sfx-game-film' || (entry.duration != null && entry.duration <= 10);
   const isZh = /[\u4e00-\u9fff]/.test(entry.lyrics || '');
   return {
     ...base,
     name: pickLocalized(entry.title, locale),
     basePresetId: entry.id,
+    creationMode: isSfx ? 'sfx' : entry.instrumental ? 'instrumental' : 'vocal',
     accent: entry.accent || '#38bdf8',
     freePrompt: entry.prompt,
-    bpm: entry.bpm ?? null,
-    keyscale: entry.keyscale || '',
+    bpm: isSfx ? null : entry.bpm ?? null,
+    keyscale: isSfx ? '' : entry.keyscale || '',
     timesignature: entry.timesignature || 4,
-    duration: entry.duration || 60,
-    instrumental: entry.instrumental,
-    language: entry.instrumental ? '' : isZh ? 'zh' : 'en',
-    stages: entry.lyrics?.trim() ? parseLyricsIntoStages(entry.lyrics) : base.stages,
+    duration: entry.duration || (isSfx ? 3 : 75),
+    instrumental: isSfx ? true : entry.instrumental,
+    language: isSfx || entry.instrumental ? '' : isZh ? 'zh' : 'en',
+    abc: isSfx ? false : false,
+    lockPlanCaption: isSfx,
+    format: isSfx ? 'wav' : 'mp3',
+    takeCount: isSfx ? 4 : 2,
+    stages: isSfx
+      ? [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: '', lyrics: '' }]
+      : entry.lyrics?.trim()
+        ? parseLyricsIntoStages(entry.lyrics)
+        : base.stages,
   };
 }
 

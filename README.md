@@ -13,11 +13,11 @@
 
 <p align="center">
   <img src="docs/screenshots/07-modular-studio-zh-dark.png" alt="Unified Modular Drag-and-Drop Studio" width="49%" />
-  <img src="docs/screenshots/08-modular-stage-blocks-zh-dark.png" alt="Per-Stage Blocks & Bypass" width="49%" />
+  <img src="docs/screenshots/12-modular-sfx-mode-zh-dark.png" alt="Game & Film SFX Fast Mode" width="49%" />
 </p>
 <p align="center">
+  <img src="docs/screenshots/13-library-sfx-zh-dark.png" alt="Game & Film SFX Showcase Library" width="49%" />
   <img src="docs/screenshots/11-studio-dual-take-zh.png" alt="Suno-style Dual-Take A/B Compare & Custom Presets" width="49%" />
-  <img src="docs/screenshots/02-library-zh-dark.png" alt="Templates & Showcase Library" width="49%" />
 </p>
 
 ---
@@ -29,11 +29,10 @@
 
 ### 核心特性
 
-- **一体化模块化拖拽「音乐工坊」（V3 DAW 架构）**：将自由工坊与音乐家模式深度融合为统一的三栏工作台——左侧可折叠**模块积木抽屉**（预设/自定义预设、8 大乐团与 57 项乐器、调式/动机/变体宏、情感与 16 种混音工艺、高级引擎控制），中间为**自由提示词 + 全局模块槽 + 分曲式阶段（Intro / Theme A / Chorus / Outro）自由拖放拼装画布**，支持**单积木 Bypass 静音**、**多乐团混搭**、**拖动曲式卡片重排**、**保存「我的自定义预设」**以及**收起抽屉进入极简自由模式**；右侧集成实时双语编译预览、冲突质检护栏与 **Suno 式默认 ×2 双候选 A/B 瞬切与锁种子微调**（详见 [模块化设计方案](docs/MODULAR_STUDIO_DESIGN.md) 与 [创意融合设计](docs/CUSTOM_DIRECTION_DESIGN.md)）。
-- **36 种专业预设 + 6 轴实测质检（98.4/100）+ AI Skill**：涵盖游戏复古、Lofi、交响管弦、流行摇滚/中英人声、爵士民谣原声、国风与电子氛围共 **36 种**结构化预设，一键展开为可任意拆改/混搭的模块化积木，并附完整 [专业音乐人提示词教学手册](docs/MUSICIAN_HANDBOOK.md)、[36 预设 + 6 轴实测质检报告](docs/QA_REPORT.md) 与标准 [AI Agent Skill](skills/ace-music-studio/SKILL.md)。
-- **完整人声歌词与多语种控制**：支持纯音乐 / 人声歌词一键切换，提供显式演唱语种选择（`zh` / `en` / `ja` / `ko` / 自动）、中英日三语歌词骨架一键填入，以及分段演唱指令（`[Verse 1]`、`[Chorus]`）与器乐积木混合编排。
-- **开箱即用的 8 大风格 × 双提示词案例库（无需显卡可离线试听）**：内置 **8-bit 游戏 BGM、Lofi 音乐、赛博朋克合成器波、史诗电影管弦乐、爵士咖啡馆、国风古韵器乐、原声民谣指弹、深空电子氛围** 共 16 首真实 48 kHz 立体声实测曲目，支持**通用提示词 vs 定制氛围提示词 A/B 同时间点瞬切对比**，另附精选模板并支持从 `slassgear.com` 在线更新。
-- **一键本地部署与离线包支持**：自动检测 NVIDIA 显卡并推荐精度（RTX 4070 SUPER 12GB 实测 INT8 流式模式生成 30 秒音乐仅需 17–27 秒），内置 Hugging Face / ModelScope 与清华 PyPI 镜像源切换，支持导入 Windows 离线包原地挂载权重。
+- **一体化模块化拖拽「音乐工坊」（V4 DAW 架构）**：将自由工坊、音乐家编曲与游戏/影视音效制作深度融合为统一的三栏工作台——左侧可折叠**模块积木抽屉 V4**（**48 套专业预设** + 我的自定义预设 + **8 组一键跨界组合配方**、**7 大音色家族 × 9 大机架 × 82+ 乐器与音效积木**、**8 套专业曲式蓝图**含现代流行双副歌+Bridge / 动漫摇滚 / 游戏循环 / 史诗交响 / 电子双 Drop / SFX、变体宏与 22 种混音/SFX 工艺）；中间为**纯音乐 / 人声歌词 / 游戏影视音效 SFX 三态切换** + 自由提示词 + **时长↔段落智能预警修复条** + 全局/分阶段拖拽拼装画布；右侧集成实时双语编译与 **Suno 式 ×2/×4 多候选 A/B 瞬切**。
+- **游戏与影视音效（SFX & Foley）极速工作流**：修复底层 `abc: false` 显式透传并锁定提示词，实测 `1.5s–5.5s` 短音效在 RTX 4070 SUPER 仅需 **3.4–5.0 秒**出声；内置 **12 套专业 SFX 预设**（8-Bit 升级、科幻 UI、RPG 成就、剑刃格挡、重击、爆炸、奇幻魔法、激光、传送门、好莱坞预告片 Braam、悬疑 Riser、高速 Whoosh），支持 `1.0–10.0s` 精细滑块、默认 `×4` 变体连抽、**自动静音裁切 + 零点防爆音淡入淡出 + `-1 dBFS` 峰值归一化**与 WAV 直出，并提供独立 CLI 命令 `./acemusic-cli sfx`。
+- **48 套预设 + 6 轴实测质检（98.62/100）+ 30 首真实离线案例库**：所有 36 套音乐预设已按类型升级至合理时长（60s–135s）与完整 6–10 段曲式结构（含完整双副歌 + Bridge 中英歌词）；内置 **30 首真实 48 kHz 立体声可离线试听案例**（8 大风格 60s–90s A/B 对比 + 2 首 120s 双副歌+Bridge 中英人声示范 + 12 首游戏/影视 SFX），另附完整 [专业音乐人提示词教学手册](docs/MUSICIAN_HANDBOOK.md)、[48 预设实测质检报告](docs/QA_REPORT.md) 与 [AI Agent Skill](skills/ace-music-studio/SKILL.md)。
+- **一键本地部署与离线包支持**：自动检测 NVIDIA 显卡并推荐精度，内置 Hugging Face / ModelScope 与清华 PyPI 镜像源切换，支持导入 Windows 离线包原地挂载权重。
 - **完整双语与明暗主题**：原生支持简体中文与英语即时切换，提供深色工作室 / 浅色明亮 / 跟随系统三种主题。
 - **桌面端与 CLI 共用引擎**：安装包内置独立免安装命令行入口 `ace-music-studio`（源码目录内可直接运行 `./acemusic-cli`），方便脚本与批处理调用。
 
@@ -64,12 +63,16 @@
 ./acemusic-cli gen --preset lofi-chill --ambient -d 45 --seed 42 -o outputs/tracks/lofi.flac
 ./acemusic-cli gen "Warm jazz piano trio, brushed drums, instrumental" --bpm 92 --key "B♭ major" --abc -o outputs/tracks/jazz.mp3
 
-# 音乐家模式（36 预设列表、双语编译、自定义编配生成、100 分制质检）
+# 音乐家模式（48 预设列表、双语编译、自定义编配生成、100 分制质检）
 ./acemusic-cli musician presets
 ./acemusic-cli musician show 01-8bit-virtuoso
 ./acemusic-cli musician compile --preset 08-lofi-tokyo-rain --bpm 72 --key "D minor" --lang zh-CN --json
 ./acemusic-cli musician gen --preset 13-orchestra-epic-symphony --lock-plan -o outputs/tracks/symphony.mp3
-./acemusic-cli musician qa --presets 01-8bit-virtuoso,07-lofi-study-classic --skip-existing
+./acemusic-cli musician qa --presets 01-8bit-virtuoso,46-sfx-cinema-boom-braam --skip-existing
+
+# 游戏与影视音效 SFX 极速生成（自动裁静音 + 防爆音淡入淡出 + -1 dBFS 峰值归一化）
+./acemusic-cli sfx --preset 40-sfx-sword-blade-clash --takes 4 -f wav
+./acemusic-cli sfx "Massive Hollywood trailer sub-bass impact boom, no melody" -d 4.0 -o outputs/sfx/boom.wav
 ```
 
 ### AI Agent Skill 集成

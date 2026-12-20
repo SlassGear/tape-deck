@@ -2,21 +2,21 @@
 
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（本地 RTX 4070 SUPER GPU 实测）
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md)
-- **生成时间**：`2026-12-20 11:32:50`
-- **项目综合验收得分**：**98.39 / 100**（门槛 ≥ 90 分：**通过 PASS**）
-- **Tier 1 · 乐器/乐团/选项库静态质检**：**100.0 / 100**（57 乐器选项 · 8 乐团套件 · 10 动机 · 8 调式 · 16 混音工艺 · 0 冲突）
+- **生成时间**：`2026-12-20 15:43:32`
+- **项目综合验收得分**：**98.62 / 100**（门槛 ≥ 90 分：**通过 PASS**）
+- **Tier 1 · 乐器/乐团/选项库静态质检**：**100.0 / 100**（82 乐器与音效积木 · 9 乐团机架 · 8 曲式蓝图 · 7 音色家族 · 22 混音工艺 · 0 冲突）
 - **Tier 2 · 6 维提示词控制力专项打分**：**99.68 / 100**（通过率 **6/6**）
-- **Tier 3 · 36 预设实测音频均分**：**97.0 / 100**（最低分 93.5，通过率 **36/36**）
+- **Tier 3 · 48 预设实测音频均分（36 音乐 + 12 SFX）**：**97.47 / 100**（最低分 93.0，通过率 **48/48**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
 
 | 检查项 | 结果 |
 | --- | --- |
-| 6 Categories + Icons + Default Ensembles | **PASS** |
-| 8 Ensemble Racks × 5-Channel Native Coverage | **PASS** |
-| Bilingual & Link Integrity (57 instruments, 10 motifs, 8 modes, 16 FX) | **PASS** |
-| 36 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
-| 36 Presets V3 Modular Lossless Expansion & Compilation | **PASS** |
+| 7 Categories + Icons + Default Ensembles | **PASS** |
+| 9 Ensemble Racks × 5-Channel Native Coverage | **PASS** |
+| Bilingual & Link Integrity (82 instruments, 10 motifs, 8 modes, 22 FX) | **PASS** |
+| 48 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
+| 48 Presets V4 Modular Expansion & Structure-Duration Fit (8 Blueprints, 7 Families, 8 Combos) | **PASS** |
 
 ## 二、Tier 2：提示词 6 维控制力与有效性打分矩阵
 
@@ -29,9 +29,9 @@
 | 轴 5 · 速度与拍号控制力 (72 vs 140 BPM & 3/4 华尔兹) | **PASS** | **98.9** | Plan BPM locked 72 vs 140 (onset 2.52 vs 2.84 Hz); Waltz meter locked 3/4 |
 | 轴 6 · 氛围混音、双语提示词与中英人声分离 | **PASS** | **99.2** | Dry 8-bit W=0.0854 vs Space W=0.4893; Bilingual 8-bit zh=99.0/en=99.7; Vocals EN=en/ZH=zh |
 
-## 三、Tier 3：36 种预设实测质检明细（含频谱质心 & 音阶色度）
+## 三、Tier 3：48 种预设实测质检明细（36 音乐 + 12 游戏/影视 SFX）
 
-| # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/30 | 工程/25 | 语义/25 | 声学/20 | 实测特征 (RMS / 质心 / 宽场 / Onset) |
+| # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/时长 | 工程/声能 | 语义/频谱 | 声学/包络 | 实测特征 (RMS / 质心 / 宽场 / Onset) |
 | --- | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
 | 01 | `01-8bit-virtuoso` | 8-bit 演奏家 · 红白机冒险 | `nes-2a03-chip` | 132 / C major | 30.02s | **100.0** | S | 30.0 | 25.0 | 25.0 | 20.0 | -18.13 dBFS / 2560.2 Hz / W=0.0386 / 3.9 Hz |
 | 02 | `02-8bit-twilight-town` | 8-bit 像素 RPG · 黄昏小镇 | `nes-2a03-chip` | 108 / G major | 30.02s | **94.2** | A | 30.0 | 25.0 | 20.7 | 18.5 | -17.74 dBFS / 2065.3 Hz / W=0.0937 / 3.83 Hz |
@@ -52,8 +52,8 @@
 | 17 | `17-chamber-string-quartet` | 温情室内弦乐四重奏 | `symphony-orchestra` | 76 / G major | 30.02s | **96.0** | S | 30.0 | 25.0 | 22.5 | 18.5 | -19.28 dBFS / 1739.4 Hz / W=0.3588 / 3.63 Hz |
 | 18 | `18-scifi-interstellar-organ` | 科幻星际 · 管风琴与铜管 | `symphony-orchestra` | 78 / A minor | 30.02s | **96.5** | S | 30.0 | 25.0 | 23.0 | 18.5 | -18.51 dBFS / 788.2 Hz / W=0.6132 / 3.76 Hz |
 | 19 | `19-modern-pop-groove` | 现代流行音乐 · 明快律动 | `pop-rock-band` | 118 / A major | 29.78s | **97.6** | S | 30.0 | 25.0 | 22.6 | 20.0 | -18.65 dBFS / 3082.7 Hz / W=0.1712 / 3.36 Hz |
-| 20 | `20-synthpop-vocal-en` | 霓虹合成器流行 · 英文女声 | `pop-rock-band` | 118 / A major | 34.56s | **98.7** | S | 30.0 | 25.0 | 23.7 | 20.0 | -19.26 dBFS / 3156.1 Hz / W=0.1363 / 2.34 Hz |
-| 21 | `21-guofeng-vocal-zh` | 中文国风抒情 · 温柔女声 | `guofeng-folk-ensemble` | 76 / G major | 35.04s | **97.4** | S | 30.0 | 25.0 | 22.4 | 20.0 | -18.61 dBFS / 859.1 Hz / W=0.1214 / 1.51 Hz |
+| 20 | `20-synthpop-vocal-en` | 霓虹合成器流行 · 英文女声 | `pop-rock-band` | 118 / A major | 120.02s | **98.5** | S | 30.0 | 25.0 | 23.5 | 20.0 | -18.4 dBFS / 2549.2 Hz / W=0.083 / 2.67 Hz |
+| 21 | `21-guofeng-vocal-zh` | 中文国风抒情 · 温柔女声 | `guofeng-folk-ensemble` | 76 / G major | 120.02s | **98.2** | S | 30.0 | 25.0 | 23.2 | 20.0 | -18.76 dBFS / 1811.1 Hz / W=0.1536 / 2.47 Hz |
 | 22 | `22-indie-rock-drive` | 复古独立摇滚 · 公路驾驶 | `pop-rock-band` | 128 / E major | 30.02s | **98.1** | S | 30.0 | 25.0 | 23.1 | 20.0 | -18.27 dBFS / 2013.6 Hz / W=0.0451 / 2.56 Hz |
 | 23 | `23-anime-pop-punk` | 热血动漫 OP · 流行朋克 | `pop-rock-band` | 166 / D major | 30.02s | **95.6** | S | 30.0 | 25.0 | 20.6 | 20.0 | -18.7 dBFS / 3109.1 Hz / W=0.0795 / 4.16 Hz |
 | 24 | `24-smooth-rnb-night` | 丝滑 R&B · 都市微醺夜曲 | `pop-rock-band` | 84 / F# minor | 30.02s | **96.7** | S | 30.0 | 25.0 | 21.7 | 20.0 | -17.47 dBFS / 1609.7 Hz / W=0.0683 / 2.3 Hz |
@@ -69,6 +69,18 @@
 | 34 | `34-cyberpunk-synthwave` | 赛博朋克 · 霓虹合成器波 | `analog-synth-rig` | 108 / D minor | 30.02s | **96.8** | S | 30.0 | 25.0 | 21.8 | 20.0 | -17.63 dBFS / 2417.3 Hz / W=0.1694 / 4.73 Hz |
 | 35 | `35-melodic-deep-house` | 旋律 Deep House · 午夜律动 | `analog-synth-rig` | 122 / C minor | 30.02s | **93.5** | A | 30.0 | 25.0 | 23.0 | 15.5 | -16.83 dBFS / 1825.3 Hz / W=0.0482 / 3.73 Hz |
 | 36 | `36-space-ambient-drift` | 无重力深空 · 宇宙电子声景 | `analog-synth-rig` | 60 / E minor | 30.02s | **93.8** | A | 30.0 | 25.0 | 23.3 | 15.5 | -16.71 dBFS / 549.4 Hz / W=0.2219 / 1.23 Hz |
+| 37 | `37-sfx-8bit-coin-levelup` | 8-Bit 金币拾取 / 升级提示音 | `sfx-foley-rack` | SFX / SFX | 1.81s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -18.3 dBFS / 3669.0 Hz / W=0.5 / 0.0 Hz |
+| 38 | `38-sfx-scifi-ui-confirm` | 科幻全息 UI 确认提示音 | `sfx-foley-rack` | SFX / SFX | 1.48s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -17.5 dBFS / 3721.0 Hz / W=0.5 / 0.0 Hz |
+| 39 | `39-sfx-rpg-achievement` | RPG 成就解锁 / 任务完成短号角 | `sfx-foley-rack` | SFX / SFX | 2.43s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -20.9 dBFS / 3868.0 Hz / W=0.5 / 0.0 Hz |
+| 40 | `40-sfx-sword-blade-clash` | 冷兵器剑刃交锋 / 格挡音效 | `sfx-foley-rack` | SFX / SFX | 1.02s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -19.6 dBFS / 3885.0 Hz / W=0.5 / 0.0 Hz |
+| 41 | `41-sfx-heavy-combat-hit` | 重拳击打 / 钝器命中重音 | `sfx-foley-rack` | SFX / SFX | 2.0s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -10.4 dBFS / 87.0 Hz / W=0.5 / 0.0 Hz |
+| 42 | `42-sfx-explosion-blast` | 剧烈爆炸冲击波与碎屑飞溅 | `sfx-foley-rack` | SFX / SFX | 4.0s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -15.6 dBFS / 676.0 Hz / W=0.5 / 0.0 Hz |
+| 43 | `43-sfx-magic-spell-cast` | 奇幻 RPG 奥术施法与水晶闪耀 | `sfx-foley-rack` | SFX / SFX | 3.48s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -20.3 dBFS / 3759.0 Hz / W=0.5 / 0.0 Hz |
+| 44 | `44-sfx-laser-plasma-shot` | 科幻激光 / 等离子武器发射 | `sfx-foley-rack` | SFX / SFX | 2.0s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -15.6 dBFS / 6523.0 Hz / W=0.5 / 0.0 Hz |
+| 45 | `45-sfx-portal-powerup` | 时空传送门开启 / 能量充能 | `sfx-foley-rack` | SFX / SFX | 4.48s | **93.0** | A | 25.0 | 25.0 | 25.0 | 18.0 | -17.5 dBFS / 1107.0 Hz / W=0.5 / 0.0 Hz |
+| 46 | `46-sfx-cinema-boom-braam` | 好莱坞预告片低音重击 Braam | `sfx-foley-rack` | SFX / SFX | 4.0s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -16.2 dBFS / 1110.0 Hz / W=0.5 / 0.0 Hz |
+| 47 | `47-sfx-horror-tension-riser` | 悬疑恐怖推进 Riser + 骤停 | `sfx-foley-rack` | SFX / SFX | 4.38s | **93.0** | A | 25.0 | 25.0 | 25.0 | 18.0 | -14.5 dBFS / 218.0 Hz / W=0.5 / 0.0 Hz |
+| 48 | `48-sfx-whoosh-transition` | 高速镜头切换风声 Whoosh | `sfx-foley-rack` | SFX / SFX | 2.48s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -17.5 dBFS / 2166.0 Hz / W=0.5 / 0.0 Hz |
 
 ## 四、双语试听与回归命令
 

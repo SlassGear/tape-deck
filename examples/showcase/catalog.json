@@ -5,7 +5,7 @@
   "entries": [
     {
       "id": "01-8bit-bgm-generic",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 1,
       "genre_key": "8bit-bgm",
@@ -30,36 +30,36 @@
         "Pixel RPG"
       ],
       "prompt": "Classic upbeat 8-bit chiptune video game background music with NES square wave lead melody, bouncy triangle wave bassline, fast arpeggiated chords, and crisp retro noise percussion, playful adventure energy, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - crisp NES square-wave pickup]\n\n[Theme A - catchy primary 8-bit melody, triangle bass]\n\n[Theme B - playful countermelody and fast arpeggios]\n\n[Bridge - brief atmospheric key shift]\n\n[Theme A Reprise - full layered 8-bit climax]\n\n[Outro - clean loop turnaround]",
       "instrumental": true,
-      "duration": 45,
+      "duration": 60,
       "bpm": 128,
       "keyscale": "C major",
       "timesignature": 4,
       "seed": 4211,
-      "elapsed_seconds": 19.5,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 27.4,
+      "duration_seconds": 59.0,
       "plan": {
-        "caption": "An energetic chiptune track driven by classic 8-bit sounds. The song kicks off with punchy square wave arpeggios and a driving pulse-wave bassline over a crisp noise channel drum pattern. Melodic lead lines, crafted from pulse wave synths, deliver catchy hooks throughout. The arrangement progresses through distinct sections, including an expressive melodic theme that functions like a vocal line, followed by a high-energy section featuring rapid-fire synth runs reminiscent of classic video game music. A brief atmospheric bridge provides contrast before launching into another powerful melodic statement and culminating in a dynamic build-up using layered synths and accelerating rhythms, ending abruptly after a final chordal flourish.",
+        "caption": "An energetic chiptune track driven by classic 8-bit sounds. The song kicks off with punchy square wave arpeggios and a driving pulse-wave bassline over a crisp noise channel drum pattern. Melodic phrases, crafted from pulse wave synths, weave through fast-paced runs and expressive pitch bends reminiscent of vintage video game soundtracks. A brief atmospheric breakdown introduces shimmering synth pads before launching into an intense section featuring rapid-fire melodic sequences that emulate shredding guitar solos. The arrangement is dynamic and propulsive, ending on its core loop after reprising the main theme for a powerful finish.",
         "bpm": 128,
         "keyscale": "C major",
         "timesignature": "4",
-        "duration": 30,
-        "language": "unknown"
+        "duration": 60,
+        "language": "zxx"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "8a42cfc93c8360293938f607789361f238894fc56293f6e4f482972245f6afbe",
-        "size": 721196,
+        "sha256": "93bcbbaa787dc9b5f1b5ef51b3f926fc74091b28ee2ab078dd8da37d9750b8c7",
+        "size": 1181324,
         "format": "mp3",
-        "path": "/assets/music/8a42cfc93c8360293938f607789361f238894fc56293f6e4f482972245f6afbe.mp3",
+        "path": "/assets/music/93bcbbaa787dc9b5f1b5ef51b3f926fc74091b28ee2ab078dd8da37d9750b8c7.mp3",
         "filename": "01_8bit-bgm_generic.mp3"
       }
     },
     {
       "id": "01-8bit-bgm-ambient",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 1,
       "genre_key": "8bit-bgm",
@@ -85,36 +85,36 @@
         "Atmospheric"
       ],
       "prompt": "Nostalgic twilight 8-bit pixel RPG town theme, gentle shimmering pulse-wave arpeggios drifting over a warm triangle wave bass and soft filtered chiptune pads, delicate bell-like high chip plucks evoking lantern-lit cobblestone streets at dusk, spacious subtle retro reverb, calm wistful atmospheric game ambience, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - crisp NES square-wave pickup]\n\n[Theme A - catchy primary 8-bit melody, triangle bass]\n\n[Theme B - playful countermelody and fast arpeggios]\n\n[Bridge - brief atmospheric key shift]\n\n[Theme A Reprise - full layered 8-bit climax]\n\n[Outro - clean loop turnaround]",
       "instrumental": true,
-      "duration": 45,
+      "duration": 60,
       "bpm": 114,
       "keyscale": "C major",
       "timesignature": 4,
       "seed": 4212,
-      "elapsed_seconds": 26.79,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 26.29,
+      "duration_seconds": 59.92,
       "plan": {
-        "caption": "A gentle, nostalgic instrumental track built on layers of clean, digital sounds reminiscent of classic video game music or chiptune. The song opens with shimmering synth bell arpeggios over soft pads before introducing a light electronic drum beat and a smooth, rounded synth bassline that provides a steady groove. The arrangement evolves through various sections featuring bright keyboard melodies, lush chord progressions played on an electric piano-style patch, and brief melodic solos from different synths. The production is spacious and polished, utilizing generous reverb to create a dreamy, atmospheric quality perfect for background listening. A notable shift occurs midway when new key changes introduces a slightly more triumphant feel before returning to its core relaxing theme.",
+        "caption": "A gentle, nostalgic instrumental track built on layers of clean, digital sounds reminiscent of classic video game music or chiptune. The song opens with shimmering synth bell arpeggios over soft pads before introducing a light electronic drum beat and a smooth, rounded synth bassline that provides a steady groove. The arrangement evolves through various sections featuring plucky lead synths playing melodic lines, alongside twinkling keyboard chords and brief, expressive solos from a synthesized vocal-like instrument. The production is spacious and polished, utilizing reverb to create an atmospheric and dreamy quality perfect for background listening. A notable shift occurs midway when new chord progressions and faster melodic runs take over, adding dynamic energy before returning to the initial serene theme for its conclusion.",
         "bpm": 114,
         "keyscale": "C major",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 60,
         "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "819f2fe6e839fd723c2762a5edb1dcda643fe8bffdc049668901b21765dc0683",
-        "size": 721196,
+        "sha256": "9d2a5cd409a4ab9d49d61211e9f24935be6b90f006d5e134de46a79f030f0e4e",
+        "size": 1199564,
         "format": "mp3",
-        "path": "/assets/music/819f2fe6e839fd723c2762a5edb1dcda643fe8bffdc049668901b21765dc0683.mp3",
+        "path": "/assets/music/9d2a5cd409a4ab9d49d61211e9f24935be6b90f006d5e134de46a79f030f0e4e.mp3",
         "filename": "01_8bit-bgm_ambient.mp3"
       }
     },
     {
       "id": "02-lofi-chill-generic",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 2,
       "genre_key": "lofi-chill",
@@ -139,36 +139,36 @@
         "Vinyl"
       ],
       "prompt": "Chill lo-fi hip hop instrumental beat with warm dusty Rhodes electric piano jazz chords, mellow boom-bap drums, soft vinyl crackle, and smooth rounded bass, relaxed study vibe, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - warm vinyl crackle and dusty Rhodes chords]\n\n[Theme A - relaxed boom-bap groove and mellow melody]\n\n[Solo Variation - expressive jazz electric piano solo]\n\n[Bridge - stripped-back dreamy chords and rain ambience]\n\n[Theme A Reprise - warm full lo-fi groove return]\n\n[Outro - gentle tape fade]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 78,
       "keyscale": "F major",
       "timesignature": 4,
       "seed": 4221,
-      "elapsed_seconds": 17.13,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 32.93,
+      "duration_seconds": 75.0,
       "plan": {
-        "caption": "A chill, instrumental lo-fi hip-hop track with strong neo-soul influences. The arrangement is built around clean, jazzy electric guitar chords that provide both harmony and melodic fills. A warm Rhodes-style electric piano adds texture with gentle comping and brief melodic runs, all underpinned by a smooth, round bassline and a relaxed drum groove characterized by a soft kick and snappy snare. The production has an intimate quality, enhanced by subtle vinyl crackle textures throughout, creating a laid-back and introspective atmosphere perfect for studying or relaxing.",
+        "caption": "A chill, instrumental lo-fi hip-hop track with strong neo-soul influences. The arrangement is built around clean, jazzy electric guitar chords that provide both harmony and melodic fills. A warm-toned bass guitar lays down a smooth, grooving foundation alongside a relaxed, steady drum beat characteristic of boom-bap rhythm. The production has an intimate, slightly vintage quality, subtly enhanced with vinyl crackle textures at key moments to create a laid-back, study-friendly atmosphere. The structure evolves through distinct sections, including breakdowns where the drums drop out for more introspective moments before returning to the main head-nodding groove.",
         "bpm": 78,
         "keyscale": "F major",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 75,
         "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "13a947785ca63f91276af67563ffd33bce95c12221c6c78863cc5aceca28d62d",
-        "size": 721196,
+        "sha256": "05ae6273a6a5a31e3052121bf9feb2e837bf0ceb52ab0f70b19ee83faefb84f0",
+        "size": 1501004,
         "format": "mp3",
-        "path": "/assets/music/13a947785ca63f91276af67563ffd33bce95c12221c6c78863cc5aceca28d62d.mp3",
+        "path": "/assets/music/05ae6273a6a5a31e3052121bf9feb2e837bf0ceb52ab0f70b19ee83faefb84f0.mp3",
         "filename": "02_lofi-chill_generic.mp3"
       }
     },
     {
       "id": "02-lofi-chill-ambient",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 2,
       "genre_key": "lofi-chill",
@@ -194,36 +194,36 @@
         "Atmospheric"
       ],
       "prompt": "Late-night rain-drenched Tokyo window lo-fi ambient beat, distant muffled Rhodes maj7 voicings steeped in gentle tape wow-and-flutter and warm spring reverb, feather-light brushed dusty snare and hushed sub pulse, soft rain-like vinyl hiss and dreamy nocturnal haze, deeply meditative late-night atmosphere, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - warm vinyl crackle and dusty Rhodes chords]\n\n[Theme A - relaxed boom-bap groove and mellow melody]\n\n[Solo Variation - expressive jazz electric piano solo]\n\n[Bridge - stripped-back dreamy chords and rain ambience]\n\n[Theme A Reprise - warm full lo-fi groove return]\n\n[Outro - gentle tape fade]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 64,
       "keyscale": "F major",
       "timesignature": 4,
       "seed": 4222,
-      "elapsed_seconds": 18.59,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 32.65,
+      "duration_seconds": 75.0,
       "plan": {
-        "caption": "A gentle lo-fi hip-hop instrumental featuring a soft, felt-like piano playing contemplative chords over a steady, brushed drum loop with subtle vinyl crackle. A warm sub-bass provides a deep foundation while atmospheric synth pads swell gently in the background. The arrangement evolves through delicate melodic phrases on an electric guitar or Rhodes-style keyboard that drifts between chordal textures and simple lead lines. The mood is calm, introspective, and slightly melancholic, perfect for studying or relaxation, culminating in a gradual slowdown before fading into silence.",
+        "caption": "A dreamy lo-fi instrumental opens with gentle piano chords filtered through vinyl crackle and tape hiss. A clean electric guitar enters, weaving melodic lines over lush synth pads that create an atmospheric soundscape. The arrangement gradually builds with the introduction of a soft electronic drum beat featuring brushed snares and a steady hi-hat pattern, alongside delicate glockenspiel-like arpeggios adding texture to the melody. The track maintains a calm, introspective mood throughout its progression before deconstructing into a more sparse section highlighting individual instruments, eventually fading out on lingering ambient tones.",
         "bpm": 64,
         "keyscale": "F major",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 75,
         "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "ca5959f43f21e3ebb4c950d1c274ca4d43a70099570f2419f8b9259a07ef7530",
-        "size": 721196,
+        "sha256": "fcd9277bf0defa3eb091707a96be8d75dd1d286c02a0f27d8266e50491b13c24",
+        "size": 1501004,
         "format": "mp3",
-        "path": "/assets/music/ca5959f43f21e3ebb4c950d1c274ca4d43a70099570f2419f8b9259a07ef7530.mp3",
+        "path": "/assets/music/fcd9277bf0defa3eb091707a96be8d75dd1d286c02a0f27d8266e50491b13c24.mp3",
         "filename": "02_lofi-chill_ambient.mp3"
       }
     },
     {
       "id": "03-cyberpunk-synthwave-generic",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 3,
       "genre_key": "cyberpunk-synthwave",
@@ -248,36 +248,36 @@
         "Dreamwave"
       ],
       "prompt": "Retro 1980s synthwave electronic instrumental with analog sawtooth arpeggios, punchy gated-reverb snare drums, driving pulsing synth bass, and soaring bright lead synthesizer, energetic neon night drive, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro Beat - pulsing analog bass and gated drums]\n\n[Build-Up 1 - sweeping filter sawtooth arpeggios]\n\n[Drop 1 - soaring neon synth lead over driving 80s beat]\n\n[Breakdown Bridge - atmospheric midnight pad interlude]\n\n[Build-Up 2 - rising arpeggio tension swell]\n\n[Final Drop - full-energy cyberpunk climax]\n\n[Outro - sleek neon tail]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 90,
       "bpm": 108,
       "keyscale": "D minor",
       "timesignature": 4,
       "seed": 4231,
-      "elapsed_seconds": 23.52,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 38.91,
+      "duration_seconds": 90.0,
       "plan": {
-        "caption": "An energetic synthwave track driven by powerful electronic drums featuring prominent gated reverb on the snare. The song opens with layered synthesizer arpeggios before launching into a driving four-on-the-floor beat anchored by an octave-jumping synth bassline. The arrangement is dense with multiple layers of bright, soaring lead synths carrying anthemic melodies, supported by lush atmospheric pads that fill out the harmony. The structure includes dynamic builds using filter sweeps and risers leading to high-energy melodic sections, followed by brief breakdowns where arpeggiated textures take focus before the main groove returns for a final climactic push.",
+        "caption": "An energetic synthwave track driven by powerful electronic drums featuring prominent gated reverb on the snare. The song opens with layered synthesizer arpeggios before launching into a driving four-on-the-floor beat anchored by an octave-jumping synth bassline. The arrangement is dense with multiple layers of bright lead synths carrying soaring melodies, atmospheric pads providing harmonic depth, and rapid-fire sequenced patterns filling the sonic space. A brief breakdown introduces chiptune-style arpeggios that build tension before slamming back into the main propulsive theme for a climactic finish.",
         "bpm": 108,
         "keyscale": "D minor",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 90,
         "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "068b678daa467a520995044c1e3e82f83127bc30d6cd89eabffd911f027c82f8",
-        "size": 721196,
+        "sha256": "52147e9df7a4cda96830d0b127aaba492bdcb86cc6e2c6625141b47aad739b98",
+        "size": 1801004,
         "format": "mp3",
-        "path": "/assets/music/068b678daa467a520995044c1e3e82f83127bc30d6cd89eabffd911f027c82f8.mp3",
+        "path": "/assets/music/52147e9df7a4cda96830d0b127aaba492bdcb86cc6e2c6625141b47aad739b98.mp3",
         "filename": "03_cyberpunk-synthwave_generic.mp3"
       }
     },
     {
       "id": "03-cyberpunk-synthwave-ambient",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 3,
       "genre_key": "cyberpunk-synthwave",
@@ -303,36 +303,36 @@
         "Atmospheric"
       ],
       "prompt": "Rain-slicked neon midnight cyberpunk dreamwave, lush slow-breathing analog Juno pads drifting through cavernous hall reverb, warm tape-saturated sub bass swells, distant hypnotic arpeggio pulses and restrained deep electronic kick, hazy noir sci-fi metropolis atmosphere, cinematic nocturnal ambience, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro Beat - pulsing analog bass and gated drums]\n\n[Build-Up 1 - sweeping filter sawtooth arpeggios]\n\n[Drop 1 - soaring neon synth lead over driving 80s beat]\n\n[Breakdown Bridge - atmospheric midnight pad interlude]\n\n[Build-Up 2 - rising arpeggio tension swell]\n\n[Final Drop - full-energy cyberpunk climax]\n\n[Outro - sleek neon tail]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 90,
       "bpm": 94,
       "keyscale": "D minor",
       "timesignature": 4,
       "seed": 4232,
-      "elapsed_seconds": 26.44,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 38.74,
+      "duration_seconds": 90.0,
       "plan": {
         "caption": "An epic synthwave track that opens with an extended atmospheric intro built on evolving arpeggiated synths and cinematic pads, creating a sense of grand scale. At 0:45, a powerful four-on-the-floor drum machine beat kicks in, driving the piece forward alongside a pulsing saw-wave bassline. The arrangement features soaring lead synth melodies drenched in reverb and delay, building towards more intense sections where layered synthesizers create a rich wall of sound. A brief breakdown around two minutes strips back to ambient textures before rebuilding into a final climactic section featuring choir-like synth pads for added grandeur, eventually fading out on its core melodic motifs.",
         "bpm": 94,
         "keyscale": "D minor",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 90,
         "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "cc1f4cb8754aa52d75a9e3ee0d2583792ccfacb8510a703cbc0479b7e93a28b3",
-        "size": 721196,
+        "sha256": "d0a69a3bfe2a330d81ad08970bca847dcb1f3be8574d82fa72c4c57d2d7b9b73",
+        "size": 1801004,
         "format": "mp3",
-        "path": "/assets/music/cc1f4cb8754aa52d75a9e3ee0d2583792ccfacb8510a703cbc0479b7e93a28b3.mp3",
+        "path": "/assets/music/d0a69a3bfe2a330d81ad08970bca847dcb1f3be8574d82fa72c4c57d2d7b9b73.mp3",
         "filename": "03_cyberpunk-synthwave_ambient.mp3"
       }
     },
     {
       "id": "04-cinematic-orchestral-generic",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 4,
       "genre_key": "cinematic-orchestral",
@@ -357,36 +357,36 @@
         "Cinematic"
       ],
       "prompt": "Epic cinematic orchestral film soundtrack with sweeping string sections, heroic French horn and brass fanfare, resonant timpani drums, and grand dramatic crescendos, wide concert hall mix, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Atmospheric Intro - sparse low strings and distant horn]\n\n[Motif A - heroic French horn theme with warm cellos]\n\n[Development - swelling brass, sweeping violins, timpani]\n\n[Quiet Breakdown - tender solo cello reflection]\n\n[Grand Climax - full symphony fortissimo climax]\n\n[Coda - receding concert hall resonance]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 90,
       "bpm": 84,
       "keyscale": "A minor",
       "timesignature": 4,
       "seed": 4241,
-      "elapsed_seconds": 18.32,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 39.31,
+      "duration_seconds": 89.24,
       "plan": {
-        "caption": "An epic, cinematic orchestral piece that opens with an atmospheric string melody before erupting into a heroic fanfare led by powerful brass sections and thunderous percussion including timpani and snare drums. The arrangement is dense and dynamic, featuring soaring melodic lines traded between strings and horns over driving ostinatos. A brief, delicate interlude showcases woodwinds and harp-like arpeggios, offering a moment of contrast before the music builds again to a massive crescendo. The track concludes abruptly after a final, triumphant chordal statement followed by a short, reflective coda of fading strings and woodwinds.",
+        "caption": "An epic, cinematic orchestral piece that opens with an atmospheric string melody before erupting into a heroic fanfare led by powerful brass sections and thunderous percussion including timpani and snare drums. The arrangement is dense and dynamic, featuring soaring melodic lines traded between strings and horns over driving ostinatos. A brief, delicate interlude showcases woodwinds and harp-like arpeggios, offering a moment of contrast before the music builds again to a massive crescendo. The track concludes abruptly after a final, triumphant chordal statement followed by a short, reflective coda of chimes fading into silence.",
         "bpm": 84,
         "keyscale": "A minor",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 90,
         "language": "zxx"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "49738136c42129908067208e21da0d171ed7a1dfabde629551a0c01564b357d2",
-        "size": 721196,
+        "sha256": "f04b0c41ef4298fb3f88057c4b446ffb525420463baf00b0a5bd42da424f677a",
+        "size": 1786124,
         "format": "mp3",
-        "path": "/assets/music/49738136c42129908067208e21da0d171ed7a1dfabde629551a0c01564b357d2.mp3",
+        "path": "/assets/music/f04b0c41ef4298fb3f88057c4b446ffb525420463baf00b0a5bd42da424f677a.mp3",
         "filename": "04_cinematic-orchestral_generic.mp3"
       }
     },
     {
       "id": "04-cinematic-orchestral-ambient",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 4,
       "genre_key": "cinematic-orchestral",
@@ -412,36 +412,36 @@
         "Atmospheric"
       ],
       "prompt": "Vast ethereal Nordic mountain-mist orchestral ambience, slowly blooming low cellos and shimmering sul-tasto high violins, distant solitary French horn calls echoing across a snow-veiled valley, delicate celesta droplets and expansive warm hall resonance, serene awe-inspiring atmospheric cinema score, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Atmospheric Intro - sparse low strings and distant horn]\n\n[Motif A - heroic French horn theme with warm cellos]\n\n[Development - swelling brass, sweeping violins, timpani]\n\n[Quiet Breakdown - tender solo cello reflection]\n\n[Grand Climax - full symphony fortissimo climax]\n\n[Coda - receding concert hall resonance]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 90,
       "bpm": 70,
       "keyscale": "A minor",
       "timesignature": 4,
       "seed": 4242,
-      "elapsed_seconds": 19.09,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 37.43,
+      "duration_seconds": 89.32,
       "plan": {
         "caption": "A sweeping orchestral piece opens with delicate piano arpeggios dancing over lush string pads before swelling into an epic theme led by soaring French horns and full string sections. The arrangement builds through dynamic swells and heroic brass fanfares, creating a grand, cinematic soundscape reminiscent of a fantasy film score. A brief, contemplative interlude featuring pizzicato strings provides a momentary respite before launching into another powerful crescendo with dramatic cymbal crashes and timpani rolls. The track reaches several emotional peaks where triumphant melodies soar above the driving rhythm section, eventually resolving to a gentle outro that echoes the initial piano motif accompanied by twinkling chimes fading to silence.",
         "bpm": 70,
         "keyscale": "A minor",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 90,
         "language": "zxx"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "c279027b6af10241fd73ab3f5528748669408414e506f3bc9f5b4efcbd9f5848",
-        "size": 721196,
+        "sha256": "11a4d7f95e49b5f403d46d70e142952e41a08265e0aca05a70e65b609286d5eb",
+        "size": 1787564,
         "format": "mp3",
-        "path": "/assets/music/c279027b6af10241fd73ab3f5528748669408414e506f3bc9f5b4efcbd9f5848.mp3",
+        "path": "/assets/music/11a4d7f95e49b5f403d46d70e142952e41a08265e0aca05a70e65b609286d5eb.mp3",
         "filename": "04_cinematic-orchestral_ambient.mp3"
       }
     },
     {
       "id": "05-cafe-jazz-generic",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 5,
       "genre_key": "cafe-jazz",
@@ -466,36 +466,36 @@
         "Nocturnal"
       ],
       "prompt": "Smooth café jazz trio instrumental featuring warm acoustic grand piano chords and melodic improvisation, steady walking upright double bass, and soft brushed snare drums, cozy swing groove, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - warm upright bass and brushed snare pickup]\n\n[Theme A - smooth café jazz piano and mellow horn]\n\n[Solo Variation - swinging acoustic piano improvisation]\n\n[Bridge - intimate stripped-back chordal turn]\n\n[Theme A Reprise - relaxed trio head return]\n\n[Outro - gentle jazz cadence]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 92,
       "keyscale": "B♭ major",
       "timesignature": 4,
       "seed": 4251,
-      "elapsed_seconds": 16.74,
-      "duration_seconds": 29.36,
+      "elapsed_seconds": 32.36,
+      "duration_seconds": 74.96,
       "plan": {
         "caption": "An upbeat instrumental jazz trio performance featuring an acoustic piano leading with melodic improvisations over sophisticated chord progressions. A warm upright bass provides a walking foundation while a drummer uses brushes to maintain a light swing rhythm on the cymbals and snare. The piece has a relaxed yet lively feel, characteristic of classic lounge or cool jazz, culminating in a final sustained chord that rings out before resolving into silence.",
         "bpm": 92,
         "keyscale": "B♭ major",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 75,
         "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "bd917e905f9fe0d7a26b0ea041bd4f86125682d5d01f7dc75064be0b41de4553",
-        "size": 706220,
+        "sha256": "c48be2df8b4652dde0853a377347af961c6323c60ae367bb6d6c99ec41dfae62",
+        "size": 1500524,
         "format": "mp3",
-        "path": "/assets/music/bd917e905f9fe0d7a26b0ea041bd4f86125682d5d01f7dc75064be0b41de4553.mp3",
+        "path": "/assets/music/c48be2df8b4652dde0853a377347af961c6323c60ae367bb6d6c99ec41dfae62.mp3",
         "filename": "05_cafe-jazz_generic.mp3"
       }
     },
     {
       "id": "05-cafe-jazz-ambient",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 5,
       "genre_key": "cafe-jazz",
@@ -521,36 +521,36 @@
         "Atmospheric"
       ],
       "prompt": "Midnight candlelit rainy bistro ambient cool jazz, sparse introspective felt-piano and warm Rhodes voicings floating over slow breathing upright bass harmonics, whisper-soft cymbal swells and gentle brushed ride shimmer, intimate vintage tube-mic room ambience, smoky tranquil late-night mood, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - warm upright bass and brushed snare pickup]\n\n[Theme A - smooth café jazz piano and mellow horn]\n\n[Solo Variation - swinging acoustic piano improvisation]\n\n[Bridge - intimate stripped-back chordal turn]\n\n[Theme A Reprise - relaxed trio head return]\n\n[Outro - gentle jazz cadence]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 78,
       "keyscale": "B♭ major",
       "timesignature": 4,
       "seed": 4252,
-      "elapsed_seconds": 23.33,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 32.37,
+      "duration_seconds": 74.96,
       "plan": {
-        "caption": "An intimate and contemplative solo piano piece with a gentle, slightly melancholic character. The performance is expressive, utilizing delicate arpeggios, thoughtful chord progressions, and lyrical melodic lines that explore a range of musical ideas with a flexible tempo (rubato). A subtle room reverb adds warmth and space to the recording, highlighting its dynamic shifts from soft introspection to moments of greater emotional weight before resolving into a quiet conclusion.",
+        "caption": "An intimate and contemplative solo piano piece with a gentle, slightly melancholic character. The performance is expressive, utilizing delicate arpeggios, thoughtful chord progressions, and lyrical melodic lines that flow seamlessly from one musical idea to the next. A subtle, spacious reverb envelops the instrument, enhancing its introspective and peaceful atmosphere without any other accompaniment. The tempo is slow, rubato, and gracefully decelerates, creating a wistful and cinematic soundscape perfect for quiet reflection or background music before concluding on a final, resolving arpeggio.",
         "bpm": 78,
         "keyscale": "B♭ major",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 75,
         "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "d95ea8d6fdda7c5e03d83a0c3b4d5ef3b437b9df659fe0d7cd124d0b4a76501c",
-        "size": 721196,
+        "sha256": "da7ac3b5a9137c3515999c03297e79781fdb45e7fd1122c5c3aebd5c17b15e3b",
+        "size": 1500524,
         "format": "mp3",
-        "path": "/assets/music/d95ea8d6fdda7c5e03d83a0c3b4d5ef3b437b9df659fe0d7cd124d0b4a76501c.mp3",
+        "path": "/assets/music/da7ac3b5a9137c3515999c03297e79781fdb45e7fd1122c5c3aebd5c17b15e3b.mp3",
         "filename": "05_cafe-jazz_ambient.mp3"
       }
     },
     {
       "id": "06-guofeng-traditional-generic",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 6,
       "genre_key": "guofeng-traditional",
@@ -575,36 +575,36 @@
         "Zen"
       ],
       "prompt": "Traditional Chinese instrumental guofeng music with expressive plucked guzheng arpeggios, clear bamboo dizi flute melody, gentle lyrical erhu strings, and light wooden percussion, graceful classical eastern mood, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - flowing guzheng arpeggio and airy bamboo flute]\n\n[Theme A - graceful pentatonic dizi flute melody]\n\n[Solo Variation - expressive singing erhu dialogue]\n\n[Bridge - quiet misty courtyard harmonic interlude]\n\n[Theme A Reprise - fuller guzheng, dizi, erhu ensemble]\n\n[Outro - lingering pentatonic fade]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 90,
       "bpm": 76,
       "keyscale": "D major",
       "timesignature": 4,
       "seed": 4261,
-      "elapsed_seconds": 18.13,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 38.07,
+      "duration_seconds": 89.4,
       "plan": {
-        "caption": "An evocative instrumental piece rooted in traditional Chinese music. It opens with an expressive solo guzheng performing melodic runs full of characteristic pitch bends and vibrato. A dizi bamboo flute soon joins, weaving counter-melodies around the zither's arpeggiated chords. The arrangement gradually builds into a grand, cinematic soundscape supported by lush string pads and orchestral percussion that adds weight and drama. The track moves through dynamic sections, from intimate duets between the flute and guzheng to powerful climaxes where all elements swell together before resolving back to a delicate, fading conclusion on the final notes of the zither.",
+        "caption": "An evocative instrumental piece rooted in traditional Chinese music. It opens with an expressive solo guzheng performing melodic runs full of characteristic pitch bends and vibrato. A dizi bamboo flute soon joins, weaving counter-melodies around the zither's arpeggiated chords. The arrangement gradually builds into a grand, cinematic soundscape supported by lush string pads and orchestral percussion that adds weight and drama. The track moves through dynamic sections, from intimate moments featuring just the guzheng to powerful, sweeping passages where all instruments unite for an epic climax before gracefully fading out on a final, resonant guzheng chord.",
         "bpm": 76,
         "keyscale": "D major",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 90,
         "language": "zxx"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "b679551a8b41b8f7411d562c5df6302b77562554cfb10d4885374573279a8a0e",
-        "size": 721196,
+        "sha256": "e469b5586b3c255e666ec9c41105b0c0cea65b3b5d6195b420c51a20b13247f8",
+        "size": 1789004,
         "format": "mp3",
-        "path": "/assets/music/b679551a8b41b8f7411d562c5df6302b77562554cfb10d4885374573279a8a0e.mp3",
+        "path": "/assets/music/e469b5586b3c255e666ec9c41105b0c0cea65b3b5d6195b420c51a20b13247f8.mp3",
         "filename": "06_guofeng-traditional_generic.mp3"
       }
     },
     {
       "id": "06-guofeng-traditional-ambient",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 6,
       "genre_key": "guofeng-traditional",
@@ -630,35 +630,36 @@
         "Atmospheric"
       ],
       "prompt": "Misty Jiangnan bamboo courtyard ambient guofeng, unhurried resonant guzheng harmonics decaying naturally into temple hall reverb, breathy airy xiao flute phrases weaving gently over a warm low cello drone and delicate wind-chime ripples, serene ink-wash painting atmosphere at dawn, contemplative ambience, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - flowing guzheng arpeggio and airy bamboo flute]\n\n[Theme A - graceful pentatonic dizi flute melody]\n\n[Solo Variation - expressive singing erhu dialogue]\n\n[Bridge - quiet misty courtyard harmonic interlude]\n\n[Theme A Reprise - fuller guzheng, dizi, erhu ensemble]\n\n[Outro - lingering pentatonic fade]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 90,
       "bpm": 62,
       "keyscale": "D major",
       "timesignature": 4,
       "seed": 4262,
-      "elapsed_seconds": 19.2,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 37.39,
+      "duration_seconds": 89.96,
       "plan": {
-        "caption": "An evocative and cinematic instrumental piece rooted in traditional Chinese music. The arrangement opens with an atmospheric soundscape featuring a breathy dizi flute playing expressive melodies over shimmering guzheng arpeggios and spacious synth pads soaked in reverb. A soulful erhu enters, its voice-like timbre rich with vibrato and glissando, carrying poignant melodic lines that weave around the guzheng's intricate plucking patterns. The composition builds dynamically through layered instrumentation rather than percussion, creating swells of intensity where the erhu soars emotionally. A brief rhythmic interlude introduces what sounds like hand drums before transitioning into more complex sections showcasing virtuosic runs on both the guzheng and flute. The track concludes by gracefully returning to its serene opening theme, fading out with lingering notes from the instruments.",
+        "caption": "An evocative and cinematic instrumental piece rooted in traditional Chinese music. The arrangement opens with an atmospheric soundscape featuring a breathy dizi flute playing expressive melodies over shimmering guzheng arpeggios and spacious synth pads. A mournful cello soon joins, adding depth and emotional weight to the composition. The track builds through layered instrumentation, incorporating subtle percussion that evolves into a steady beat alongside more defined melodic themes from both the flute and zither. The middle section features virtuosic interplay between fast-paced plucked string passages and soaring flute lines before transitioning back to a gentler theme and fading out on lingering zither notes.",
         "bpm": 62,
         "keyscale": "D major",
         "timesignature": "4",
-        "duration": 30
+        "duration": 90,
+        "language": "zxx"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "fa3f25ad2a31bf5e1cc5c167553b40078059af0568dbda77d89c7a32f0920a4c",
-        "size": 721196,
+        "sha256": "7213aeb830811a4c59b223e434f8062c30ef4dddea5f776702ab3d572fb3e767",
+        "size": 1800524,
         "format": "mp3",
-        "path": "/assets/music/fa3f25ad2a31bf5e1cc5c167553b40078059af0568dbda77d89c7a32f0920a4c.mp3",
+        "path": "/assets/music/7213aeb830811a4c59b223e434f8062c30ef4dddea5f776702ab3d572fb3e767.mp3",
         "filename": "06_guofeng-traditional_ambient.mp3"
       }
     },
     {
       "id": "07-acoustic-folk-generic",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 7,
       "genre_key": "acoustic-folk",
@@ -683,36 +684,36 @@
         "Warm"
       ],
       "prompt": "Warm acoustic indie folk instrumental with crisp fingerpicked steel-string guitar, gentle mandolin counterpoint, soft shaker rhythm, and warm acoustic bass, bright earthy organic studio mix, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - warm fingerpicked acoustic guitar motif]\n\n[Theme A - inviting folk melody with light shaker]\n\n[Solo Variation - bright acoustic guitar & mandolin interplay]\n\n[Bridge - intimate stripped-back acoustic breath]\n\n[Theme A Reprise - warm full cabin folk return]\n\n[Outro - natural wooden ring-out]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 96,
       "keyscale": "G major",
       "timesignature": 4,
       "seed": 4271,
-      "elapsed_seconds": 24.45,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 33.79,
+      "duration_seconds": 74.72,
       "plan": {
-        "caption": "A bright and uplifting instrumental piece driven entirely by layered acoustic guitars with a clean, warm tone. The arrangement features intricate fingerpicking that weaves together melodic lines and chordal harmonies, creating an interlocking texture reminiscent of American folk or Americana styles. A subtle percussive element is created by tapping on the body of the guitar, providing a gentle rhythmic pulse. The song flows through distinct sections, starting with a catchy introductory riff, moving into fuller chorus-like passages where lead melodies soar over arpeggiated chords, before gracefully deconstructing back to its core motifs for a thoughtful conclusion ending on resonant final notes.",
+        "caption": "A bright and uplifting instrumental piece driven entirely by layered acoustic guitars with a clean, warm tone. The arrangement features intricate fingerpicking that weaves together melodic lines and chordal harmonies, creating an interlocking texture reminiscent of American folk or Americana styles. A subtle percussive element is created by tapping on the body of the guitar, providing a gentle rhythmic pulse. The song flows through distinct sections, starting with a catchy introductory riff, moving into fuller chorus-like passages where lead melodies soar over arpeggiated chords, before gracefully deconstructing back to its core motifs for a quiet, reflective outro.",
         "bpm": 96,
         "keyscale": "G major",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 75,
         "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "39951ec7f66cb1d17862cd5d3f559d1000e8093a73e94b1daa1d2f72792df89f",
-        "size": 721196,
+        "sha256": "419728cac9de90ce8b41af1e26e6d1ff1a58eeeadbeccc5de9925c119edb3e01",
+        "size": 1495724,
         "format": "mp3",
-        "path": "/assets/music/39951ec7f66cb1d17862cd5d3f559d1000e8093a73e94b1daa1d2f72792df89f.mp3",
+        "path": "/assets/music/419728cac9de90ce8b41af1e26e6d1ff1a58eeeadbeccc5de9925c119edb3e01.mp3",
         "filename": "07_acoustic-folk_generic.mp3"
       }
     },
     {
       "id": "07-acoustic-folk-ambient",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 7,
       "genre_key": "acoustic-folk",
@@ -738,36 +739,36 @@
         "Atmospheric"
       ],
       "prompt": "Golden-hour forest cabin atmospheric acoustic folk, intimate close-miked nylon and steel fingerstyle guitar bathed in sunlit natural wooden room bloom, soft swelling ambient pad undertones and distant airy harmonium drone, delicate fret warmth, peaceful restorative nature atmosphere, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Intro - warm fingerpicked acoustic guitar motif]\n\n[Theme A - inviting folk melody with light shaker]\n\n[Solo Variation - bright acoustic guitar & mandolin interplay]\n\n[Bridge - intimate stripped-back acoustic breath]\n\n[Theme A Reprise - warm full cabin folk return]\n\n[Outro - natural wooden ring-out]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 82,
       "keyscale": "G major",
       "timesignature": 4,
       "seed": 4272,
-      "elapsed_seconds": 21.65,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 32.42,
+      "duration_seconds": 74.92,
       "plan": {
-        "caption": "A solo acoustic guitar instrumental featuring an intricate fingerstyle performance on nylon strings. The piece unfolds with delicate arpeggios and melodic phrases played with a clean, warm tone and bathed in a gentle reverb that creates a sense of space. The arrangement builds through layered sections, incorporating percussive taps on the guitar body for rhythmic texture. A brief section introduces more complex harmonic voicings before returning to the main theme. Towards the end, subtle electronic elements emerge, including what sounds like synthesized pads or reversed textures, adding atmospheric depth beneath the continued guitar work. The track concludes with decelerating arpeggios fading into silence.",
+        "caption": "A solo acoustic guitar instrumental featuring an intricate fingerstyle performance on nylon strings. The piece unfolds with delicate arpeggios and melodic phrases played with a clean, warm tone and bathed in a gentle reverb that creates a sense of space. The arrangement builds through layered sections, incorporating percussive taps on the guitar body for rhythmic texture. A brief section introduces more complex harmonic voicings before returning to the main theme. Towards the end, subtle electronic elements emerge, including what sounds like synthesized pads or reversed textures alongside what sounds like processed vocal-like samples, adding a modern layer to the otherwise organic feel before fading out into atmospheric silence.",
         "bpm": 82,
         "keyscale": "G major",
         "timesignature": "4",
-        "duration": 30,
+        "duration": 75,
         "language": "zxx"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "03337076aea29c4ad572fbe2aea56937c054645ff47a522924c58571926885dd",
-        "size": 721196,
+        "sha256": "20d41194602a6b03bec942f6d54e55609e292bcb5cc90a1be41c07f80ebd3391",
+        "size": 1499564,
         "format": "mp3",
-        "path": "/assets/music/03337076aea29c4ad572fbe2aea56937c054645ff47a522924c58571926885dd.mp3",
+        "path": "/assets/music/20d41194602a6b03bec942f6d54e55609e292bcb5cc90a1be41c07f80ebd3391.mp3",
         "filename": "07_acoustic-folk_ambient.mp3"
       }
     },
     {
       "id": "08-space-ambient-generic",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 8,
       "genre_key": "space-ambient",
@@ -792,36 +793,36 @@
         "Cosmic"
       ],
       "prompt": "Relaxing ambient electronic instrumental music with soft evolving synthesizer pads, gentle crystalline melodic chimes, subtle warm bass pulse, and wide dreamy stereo reverb, calm floating mood, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Atmospheric Intro - deep cosmic sub-harmonic drone]\n\n[Theme A - slow morphing granular glass-pad harmonies]\n\n[Development - shimmering celestial starlight arpeggios]\n\n[Quiet Breakdown - weightless infinite orbital stillness]\n\n[Grand Climax - expansive warm nebula harmonic bloom]\n\n[Coda - tranquil fade into deep space]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 90,
       "bpm": 68,
       "keyscale": "E minor",
       "timesignature": 4,
       "seed": 4281,
-      "elapsed_seconds": 25.42,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 38.18,
+      "duration_seconds": 90.0,
       "plan": {
-        "caption": "An atmospheric and meditative electronic track begins with shimmering synth pads and delicate arpeggiated melodies floating over subtle reversed textures. A gentle piano motif introduces a steady downtempo groove driven by soft kicks, snaps, and shaker-like hi-hats. The arrangement builds through layers of lush synths and evolving melodic motifs, creating an introspective soundscape rich with reverb and delay. The song progresses into more dynamic sections featuring prominent chord progressions and layered lead lines before gracefully deconstructing back to its ambient roots for a peaceful fade-out on lingering synth notes and chimes.",
+        "caption": "An ethereal ambient soundscape opens with shimmering synth pads and delicate bell-like arpeggios floating over spacious reverb tails. A gentle piano melody emerges before a soft electronic beat establishes a calm groove driven by a steady kick drum and crisp hi-hats. The arrangement builds through layers of lush synthesizers and evolving melodic motifs, creating an introspective yet hopeful atmosphere characteristic of chillwave or downtempo electronica. The track progresses dynamically, featuring breakdowns where the beat recedes to highlight its atmospheric core before rebuilding for a fuller, more emotionally resonant section towards the end. It concludes by dissolving back into initial ambient textures.",
         "bpm": 68,
         "keyscale": "E minor",
         "timesignature": "4",
-        "duration": 30,
-        "language": "zxx"
+        "duration": 90,
+        "language": "unknown"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "1b9341727936abc8396c85ab9dbe2913755016f795352cfff6fab732d60bc24b",
-        "size": 721196,
+        "sha256": "ee9dce5747d5e7f6efa366e6456ab711b3fc24834170760607c784e1cdda1d21",
+        "size": 1801004,
         "format": "mp3",
-        "path": "/assets/music/1b9341727936abc8396c85ab9dbe2913755016f795352cfff6fab732d60bc24b.mp3",
+        "path": "/assets/music/ee9dce5747d5e7f6efa366e6456ab711b3fc24834170760607c784e1cdda1d21.mp3",
         "filename": "08_space-ambient_generic.mp3"
       }
     },
     {
       "id": "08-space-ambient-ambient",
-      "revision": 1,
+      "revision": 2,
       "kind": "showcase",
       "genre_index": 8,
       "genre_key": "space-ambient",
@@ -847,30 +848,787 @@
         "Atmospheric"
       ],
       "prompt": "Weightless deep-space orbital drift ambient soundscape, glacial granular glass-pad harmonies slowly morphing over warm analog sub-harmonic drones, crystalline micro-arpeggio starlight textures suspended in infinite cathedral-like stereo space, no percussion, pure immersive cosmic stillness, instrumental.",
-      "lyrics": "",
+      "lyrics": "[Atmospheric Intro - deep cosmic sub-harmonic drone]\n\n[Theme A - slow morphing granular glass-pad harmonies]\n\n[Development - shimmering celestial starlight arpeggios]\n\n[Quiet Breakdown - weightless infinite orbital stillness]\n\n[Grand Climax - expansive warm nebula harmonic bloom]\n\n[Coda - tranquil fade into deep space]",
       "instrumental": true,
-      "duration": 30,
+      "duration": 90,
       "bpm": 60,
       "keyscale": "E minor",
       "timesignature": 4,
       "seed": 4282,
-      "elapsed_seconds": 25.6,
-      "duration_seconds": 30.0,
+      "elapsed_seconds": 37.97,
+      "duration_seconds": 89.72,
       "plan": {
-        "caption": "An atmospheric electronic track opens with crystalline synth arpeggios echoing through a cavernous reverb over lush, evolving pads that create an underwater feeling. A deep sub-bass provides a gentle pulse before a downtempo drum machine beat enters around one minute, establishing a steady, introspective groove reminiscent of chillwave or lo-fi hip-hop. The arrangement builds progressively layering melodic synths until it transitions into a more intense section driven by faster hi-hats and a prominent bassline. The piece concludes with a gradual deconstruction, stripping back to its core ambient elements which then fade out completely.",
+        "caption": "An atmospheric electronic track opens with crystalline synth arpeggios echoing through a cavernous reverb over lush, evolving pads that create an underwater feeling. A deep sub-bass provides a gentle pulse before a downtempo drum machine beat enters around one minute, establishing a steady, chillwave groove underpinned by melodic piano chords and bell-like tones. The arrangement builds subtly until it shifts into a more energetic section featuring driving four-on-the-floor kick drums and crisp hi-hats. This propels the track forward until a brief ambient breakdown strips away the rhythm, leaving only shimmering pads which then fade to conclude the piece abruptly.",
         "bpm": 60,
         "keyscale": "E minor",
         "timesignature": "4",
-        "duration": 30
+        "duration": 90,
+        "language": "zxx"
       },
       "author": "ACE Music Studio",
       "license": "MIT / ACE Music Community License",
       "audio": {
-        "sha256": "3d9b7653124afa2f0fe00dc13d55cc1d55849a1bd456e35db6bcb02b3c1ec39e",
-        "size": 721196,
+        "sha256": "d53f9953dfb7f2534fd3656ebb85293ed0afa33ad4d12393f6883993de39d91c",
+        "size": 1795724,
         "format": "mp3",
-        "path": "/assets/music/3d9b7653124afa2f0fe00dc13d55cc1d55849a1bd456e35db6bcb02b3c1ec39e.mp3",
+        "path": "/assets/music/d53f9953dfb7f2534fd3656ebb85293ed0afa33ad4d12393f6883993de39d91c.mp3",
         "filename": "08_space-ambient_ambient.mp3"
+      }
+    },
+    {
+      "id": "09-vocal-synthpop-en",
+      "revision": 2,
+      "kind": "showcase",
+      "genre_index": 9,
+      "genre_key": "vocal-synthpop-en",
+      "genre": {
+        "zh-CN": "英文完整双副歌流行",
+        "en": "Full EN Synth-Pop Vocal"
+      },
+      "title": {
+        "zh-CN": "霓虹合成器流行 · 英文女声 · 120s 双副歌+Bridge 完整示范",
+        "en": "Neon Synth-Pop · English Female Vocal · 120s Dual-Chorus + Bridge"
+      },
+      "summary": {
+        "zh-CN": "带完整英文歌词与段落标签的现代合成器流行女声，副歌饱满和声叠录。",
+        "en": "Sparkling modern synth-pop song with expressive English female vocals and stacked chorus harmonies."
+      },
+      "accent": "#ec4899",
+      "variant": "vocal",
+      "tags": [
+        "Vocal",
+        "120s",
+        "2× Chorus + Bridge",
+        "EN"
+      ],
+      "prompt": "Modern sparkling synth-pop song with bright expressive female lead vocal. in bright Ionian major tonality. featuring bright expressive female pop lead vocal with lush stacked chorus harmonies. built around a catchy syncopated melodic hook riff. led by soaring analog synth lead, layered with bright stacked synth chords, anchored by pulsing 1980s Moog synth bass, with clean modern pop drum kit, textured with crystalline micro-arpeggio starlight. uplifting, romantic, sparkling, and nostalgic mood. clean intimate verse lifting into wide stacked-harmony chorus. evoking modern sparkling night-drive coastal skyline. production featuring polished radio-ready pop mastering, tight sidechain compression groove, lush studio plate reverb.",
+      "lyrics": "[Intro - shimmering analog Juno synth arpeggio, soft electronic kick]\n\n[Verse 1 - expressive intimate lead vocal, warm pulsing bass]\nCity lights are melting into silver rain\nEvery midnight echo softly calls your name\nReflections dancing on the avenue tonight\nChasing silhouettes beneath the neon light\n\n[Pre-Chorus - rising synth pads, building electronic snare]\nHold my hand before the skyline fades away\nWe are brighter than the dawn of yesterday\n\n[Chorus 1 - full-band synth-pop lift, stacked vocal harmonies]\nStay with me until the neon fades to gold\nDancing on the skyline, never growing old\nHeartbeats racing in the electric summer night\nRunning with the starlight till the morning light\n\n[Verse 2 - groovier synth bassline, crisp hi-hat counter-rhythm]\nStatic on the radio begins to clear\nEvery distant dream is suddenly right here\nWindows down along the glowing coastal road\nWriting futures in a melody we own\n\n[Pre-Chorus - lifted percussion build and bright arpeggio sweep]\nHold my hand before the skyline fades away\nNothing left to fear when you are here to stay\n\n[Chorus 2 - wider high-energy chorus with punchy drums]\nStay with me until the neon fades to gold\nDancing on the skyline, never growing old\nHeartbeats racing in the electric summer night\nRunning with the starlight till the morning light\n\n[Bridge - stripped-back dreamy pad breakdown, intimate falsetto lift]\nEven if the city sleeps beneath the tide\nI will keep this burning frequency alive\nTurn the volume up and watch the shadows break\n\n[Final Chorus - soaring climactic final chorus with ad-libs and lush wide synths]\nStay with me until the neon fades to gold\nDancing on the skyline, never growing old\nHeartbeats racing in the electric summer night\nRunning with the starlight till the morning light\n\n[Outro - glittering synth arpeggio fading smoothly into warm reverb]",
+      "instrumental": false,
+      "duration": 120,
+      "bpm": 118,
+      "keyscale": "A major",
+      "timesignature": 4,
+      "seed": 7402,
+      "elapsed_seconds": 56.48,
+      "duration_seconds": 120.0,
+      "plan": {
+        "caption": "An anthemic synth-pop track driven by classic 80s production elements. The song opens with shimmering arpeggiated synths and ethereal female vocal ad-libs before launching into a driving four-on-the-floor beat powered by a punchy drum machine featuring prominent gated reverb on the snare. A thick, pulsating synth bassline anchors layers of bright lead synths and atmospheric pads that create an expansive soundscape. The powerful female lead vocal soars over the mix, enhanced with lush layered harmonies and spacious delay during the epic chorus. The arrangement builds dynamically from verses to pre-choruses and climactic choruses, culminating in a reflective bridge where the instrumentation thins out for emotional emphasis before returning to full energy for a final, fading outro.",
+        "bpm": 118,
+        "keyscale": "A major",
+        "timesignature": "4",
+        "duration": 120,
+        "language": "en"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "5ac916cdf7529db0f5e041c500df7fa736155bdaabbd113c599a1217c442fed8",
+        "size": 2401004,
+        "format": "mp3",
+        "path": "/assets/music/5ac916cdf7529db0f5e041c500df7fa736155bdaabbd113c599a1217c442fed8.mp3",
+        "filename": "09-vocal-synthpop-en.mp3"
+      }
+    },
+    {
+      "id": "10-vocal-guofeng-zh",
+      "revision": 2,
+      "kind": "showcase",
+      "genre_index": 10,
+      "genre_key": "vocal-guofeng-zh",
+      "genre": {
+        "zh-CN": "中文完整双副歌国风",
+        "en": "Full ZH Guofeng Vocal"
+      },
+      "title": {
+        "zh-CN": "中文国风抒情 · 温柔女声 · 120s 双副歌+Bridge 完整示范",
+        "en": "Mandarin Guofeng Ballad · Female Vocal · 120s Dual-Chorus + Bridge"
+      },
+      "summary": {
+        "zh-CN": "中式古风抒情流行女声，古筝竹笛交织弦乐，附完整中文分段歌词。",
+        "en": "Tender Mandarin Chinese guofeng pop ballad with clear female vocals, guzheng, flute, and strings."
+      },
+      "accent": "#fb7185",
+      "variant": "vocal",
+      "tags": [
+        "Vocal",
+        "120s",
+        "2× Chorus + Bridge",
+        "ZH"
+      ],
+      "prompt": "Modern Chinese guofeng pop ballad with clear tender Mandarin female vocal. in graceful eastern pentatonic scale. featuring clear tender Mandarin female lead vocal, intimate phrasing with emotional chorus swell. built around a lyrical pentatonic call-and-response phrasing. led by plucked guzheng melody, bamboo dizi flute, layered with sweeping legato string ensemble, anchored by warm acoustic fretless bass, with soft modern acoustic ballad percussion, textured with subtle wind-chime ripples. tender, poetic, bittersweet, and graceful mood. intimate sparse guzheng verse swelling smoothly into emotional full-strings chorus. evoking misty Jiangnan stone-paved alley in gentle spring rain. production featuring lush studio plate reverb, polished radio-ready pop mastering, wide cinematic stereo panorama.",
+      "lyrics": "[Intro - flowing guzheng arpeggio, airy bamboo dizi flute]\n\n[Verse 1 - tender poetic Mandarin vocal with light guzheng accompaniment]\n青石巷口细雨落江南\n纸伞微斜映月色如烟\n长街灯火摇曳旧时船\n一曲清笛吹散几度寒\n\n[Pre-Chorus - swelling erhu counter-melody and warm strings]\n风起云散谁在渡口盼\n墨色未干心事寄云端\n\n[Chorus 1 - soaring emotional vocal with sweeping strings and soft percussion]\n长风万里吹不散流年\n一纸墨香寄语到天边\n纵然山水相隔千万重\n月明之时仍在旧窗前\n\n[Verse 2 - delicate guzheng and pipa rhythmic interplay]\n画桥柳岸霜雪染衣衫\n孤灯照影提笔写平安\n茶烟袅袅浮生半日闲\n梦里重逢仍是少年颜\n\n[Pre-Chorus - bamboo flute soaring fill leading into second climax]\n潮来潮往岁月未曾慢\n唯有此心如初不曾换\n\n[Chorus 2 - fuller layered strings, erhu harmony and resonant drums]\n长风万里吹不散流年\n一纸墨香寄语到天边\n纵然山水相隔千万重\n月明之时仍在旧窗前\n\n[Bridge - intimate stripped-back solo guzheng and whispered vocal turn]\n若问归期何处听雨声\n灯火阑珊处为你留一盏\n\n[Final Chorus - grand cinematic guofeng climax with full strings and soaring vocal]\n长风万里吹不散流年\n一纸墨香寄语到天边\n纵然山水相隔千万重\n月明之时仍在旧窗前\n\n[Outro - solitary bamboo flute and lingering guzheng harmonic fade]",
+      "instrumental": false,
+      "duration": 120,
+      "bpm": 76,
+      "keyscale": "G major",
+      "timesignature": 4,
+      "seed": 7403,
+      "elapsed_seconds": 54.35,
+      "duration_seconds": 120.0,
+      "plan": {
+        "caption": "An atmospheric intro opens with an ethereal female vocalise over delicate guzheng arpeggios and spacious synth pads, creating a cinematic feel. A clear, emotive female lead vocal enters for the verse, maintaining the gentle ballad atmosphere alongside piano chords and light percussion. The track builds into a powerful C-pop rock chorus where driving drums, soaring layered vocals drenched in reverb, and swelling string synths create an epic soundscape. An expressive erhu solo follows, weaving through traditional Chinese instrumentation before transitioning back to another verse-chorus cycle. The song concludes with a quiet breakdown featuring whispered vocals and sparse guzheng, followed by one final anthemic chorus that fades out on lingering guzheng notes.",
+        "bpm": 76,
+        "keyscale": "G major",
+        "timesignature": "4",
+        "duration": 120,
+        "language": "zh"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "bceb149a8269eb440fd02ca107dd747c16112200dcf006dcf0f3f649e76c3f96",
+        "size": 2401004,
+        "format": "mp3",
+        "path": "/assets/music/bceb149a8269eb440fd02ca107dd747c16112200dcf006dcf0f3f649e76c3f96.mp3",
+        "filename": "10-vocal-guofeng-zh.mp3"
+      }
+    },
+    {
+      "id": "37-sfx-8bit-coin-levelup",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "8-Bit 金币拾取 / 升级提示音",
+        "en": "8-Bit Coin Pickup & Level-Up SFX"
+      },
+      "summary": {
+        "zh-CN": "2 秒经典红白机风格升级/吃金币清脆方波琶音提示音，适合像素与独立游戏 UI。",
+        "en": "2s crisp NES retro square-wave coin & level-up arpeggio stinger for pixel and indie games."
+      },
+      "accent": "#22c55e",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "UI-CHIME",
+        "2.0s",
+        "Game/Film"
+      ],
+      "prompt": "Retro 8-bit NES video game coin pickup and level-up chime sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by retro 8-bit coin & level-up arpeggio stinger, layered with sparkling high chiptune chimes, with single isolated one-shot SFX trigger, no rhythm loop. bright, rewarding, and crisp mood. instant ascending arpeggio burst resolving cleanly. evoking classic pixel game item pickup and level-up UI cue. production featuring dry close-mic game-ready foley recording, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 2.0,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9101,
+      "elapsed_seconds": 3.75,
+      "duration_seconds": 1.81,
+      "plan": {
+        "caption": "Retro 8-bit NES video game coin pickup and level-up chime sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by retro 8-bit coin & level-up arpeggio stinger, layered with sparkling high chiptune chimes, with single isolated one-shot SFX trigger, no rhythm loop. bright, rewarding, and crisp mood. instant ascending arpeggio burst resolving cleanly. evoking classic pixel game item pickup and level-up UI cue. production featuring dry close-mic game-ready foley recording, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 167,
+        "keyscale": "A♭ major",
+        "timesignature": "4",
+        "duration": 2,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "cf0a461c45f591986583977e088410e6de675e0bc0ba179fa757f6bc99f47326",
+        "size": 37484,
+        "format": "mp3",
+        "path": "/assets/music/cf0a461c45f591986583977e088410e6de675e0bc0ba179fa757f6bc99f47326.mp3",
+        "filename": "37-sfx-8bit-coin-levelup.mp3"
+      }
+    },
+    {
+      "id": "38-sfx-scifi-ui-confirm",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "科幻全息 UI 确认提示音",
+        "en": "Sci-Fi Holographic UI Confirm Ping"
+      },
+      "summary": {
+        "zh-CN": "1.5 秒极简玻璃质感科幻界面点击确认音，干爽零拖尾，可直接导入 Unity/Unreal。",
+        "en": "1.5s minimalist futuristic glass holographic UI confirm ping, dry and game-engine ready."
+      },
+      "accent": "#38bdf8",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "UI-CHIME",
+        "1.5s",
+        "Game/Film"
+      ],
+      "prompt": "Futuristic sci-fi holographic UI button confirm chime sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crisp glassy holographic UI ping chime, with single isolated one-shot SFX trigger, no rhythm loop. clean, sleek, high-tech minimalist mood. ultra-short crisp glassy ping transient with clean decay. evoking sci-fi HUD menu click and confirmation interface. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 1.5,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9102,
+      "elapsed_seconds": 3.7,
+      "duration_seconds": 1.48,
+      "plan": {
+        "caption": "Futuristic sci-fi holographic UI button confirm chime sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crisp glassy holographic UI ping chime, with single isolated one-shot SFX trigger, no rhythm loop. clean, sleek, high-tech minimalist mood. ultra-short crisp glassy ping transient with clean decay. evoking sci-fi HUD menu click and confirmation interface. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 125,
+        "keyscale": "G# minor",
+        "timesignature": "4",
+        "duration": 1.5,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "e89bf1f53c06410ec92850fc0e8b04ec4c783cb3cd482498c7b92e42a2a68755",
+        "size": 30764,
+        "format": "mp3",
+        "path": "/assets/music/e89bf1f53c06410ec92850fc0e8b04ec4c783cb3cd482498c7b92e42a2a68755.mp3",
+        "filename": "38-sfx-scifi-ui-confirm.mp3"
+      }
+    },
+    {
+      "id": "39-sfx-rpg-achievement",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "RPG 成就解锁 / 任务完成短号角",
+        "en": "RPG Achievement & Quest Complete Fanfare"
+      },
+      "summary": {
+        "zh-CN": "3.5 秒奇幻 RPG 任务达成/稀有宝箱开启的华丽短号角与竖琴闪耀提示音。",
+        "en": "3.5s fantasy RPG quest-complete & treasure-unlock brass and crystalline chime fanfare."
+      },
+      "accent": "#eab308",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "UI-CHIME",
+        "3.5s",
+        "Game/Film"
+      ],
+      "prompt": "Fantasy RPG achievement unlocked and treasure fanfare sound cue. in bright Ionian major tonality. built around a single isolated sound design cue. led by heroic French horn fanfare, layered with sparkling crystalline arcane chime burst, with single isolated one-shot SFX trigger, no rhythm loop, textured with delicate celesta bell droplets. triumphant, sparkling, and rewarding mood. bright heroic flourish blooming into shimmering bell tail. evoking RPG rare loot unlock and quest complete stinger. production featuring ultra-fast sharp attack transient with clean tail decay, lush studio plate reverb. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 3.5,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9103,
+      "elapsed_seconds": 3.79,
+      "duration_seconds": 2.43,
+      "plan": {
+        "caption": "Fantasy RPG achievement unlocked and treasure fanfare sound cue. in bright Ionian major tonality. built around a single isolated sound design cue. led by heroic French horn fanfare, layered with sparkling crystalline arcane chime burst, with single isolated one-shot SFX trigger, no rhythm loop, textured with delicate celesta bell droplets. triumphant, sparkling, and rewarding mood. bright heroic flourish blooming into shimmering bell tail. evoking RPG rare loot unlock and quest complete stinger. production featuring ultra-fast sharp attack transient with clean tail decay, lush studio plate reverb. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 176,
+        "keyscale": "B♭ major",
+        "timesignature": "4",
+        "duration": 3.5,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "df852552b9724cc348b06e3cabc0d0291d549e4a0bb370f1a1fd4f9018bd270c",
+        "size": 49964,
+        "format": "mp3",
+        "path": "/assets/music/df852552b9724cc348b06e3cabc0d0291d549e4a0bb370f1a1fd4f9018bd270c.mp3",
+        "filename": "39-sfx-rpg-achievement.mp3"
+      }
+    },
+    {
+      "id": "40-sfx-sword-blade-clash",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "冷兵器剑刃交锋 / 格挡音效",
+        "en": "Steel Sword Blade Clash & Parry SFX"
+      },
+      "summary": {
+        "zh-CN": "2 秒锐利金属钢剑碰撞格挡拟音，包含瞬间破风起音与高频钢刃振鸣衰减。",
+        "en": "2s sharp metallic steel sword blade clash and parry foley impact with bright ringing decay."
+      },
+      "accent": "#f97316",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "BLADE",
+        "2.0s",
+        "Game/Film"
+      ],
+      "prompt": "Sharp metallic steel sword blade clash and parry impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sharp metallic steel blade impact transient, layered with metallic ringing sword overtone sustain, with single isolated one-shot SFX trigger, no rhythm loop. sharp, metallic, intense combat strike mood. instant fierce steel clash transient decaying smoothly into silence. evoking close-range melee combat sword parry foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, high-definition metallic upper-harmonic clarity. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 2.0,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9104,
+      "elapsed_seconds": 3.73,
+      "duration_seconds": 1.02,
+      "plan": {
+        "caption": "Sharp metallic steel sword blade clash and parry impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sharp metallic steel blade impact transient, layered with metallic ringing sword overtone sustain, with single isolated one-shot SFX trigger, no rhythm loop. sharp, metallic, intense combat strike mood. instant fierce steel clash transient decaying smoothly into silence. evoking close-range melee combat sword parry foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, high-definition metallic upper-harmonic clarity. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 111,
+        "keyscale": "A♭ major",
+        "timesignature": "4",
+        "duration": 2,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "af8da9d30195edca8de43a7efcb867464a68c17256933cf86e420dc8bce15977",
+        "size": 21644,
+        "format": "mp3",
+        "path": "/assets/music/af8da9d30195edca8de43a7efcb867464a68c17256933cf86e420dc8bce15977.mp3",
+        "filename": "40-sfx-sword-blade-clash.mp3"
+      }
+    },
+    {
+      "id": "41-sfx-heavy-combat-hit",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "重拳击打 / 钝器命中重音",
+        "en": "Heavy Melee Punch & Body Hit SFX"
+      },
+      "summary": {
+        "zh-CN": "2 秒拳拳到肉的电影级重击闷响，扎实超低频冲击与皮革破风质感。",
+        "en": "2s visceral cinematic body punch and heavy melee hit thud with tight low-end sub punch."
+      },
+      "accent": "#ef4444",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "IMPACT",
+        "2.0s",
+        "Game/Film"
+      ],
+      "prompt": "Heavy visceral cinematic melee punch and blunt impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by deep visceral body punch low-end thud, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. heavy, visceral, impactful force mood. instant punchy low-end hit transient with tight short decay. evoking fighting game heavy hit and action film combat foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 2.0,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9105,
+      "elapsed_seconds": 3.71,
+      "duration_seconds": 2.0,
+      "plan": {
+        "caption": "Heavy visceral cinematic melee punch and blunt impact sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by deep visceral body punch low-end thud, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. heavy, visceral, impactful force mood. instant punchy low-end hit transient with tight short decay. evoking fighting game heavy hit and action film combat foley. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 94,
+        "keyscale": "E♭ major",
+        "timesignature": "4",
+        "duration": 2,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392",
+        "size": 41324,
+        "format": "mp3",
+        "path": "/assets/music/8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392.mp3",
+        "filename": "41-sfx-heavy-combat-hit.mp3"
+      }
+    },
+    {
+      "id": "42-sfx-explosion-blast",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "剧烈爆炸冲击波与碎屑飞溅",
+        "en": "Cinematic Explosion Blast & Debris SFX"
+      },
+      "summary": {
+        "zh-CN": "4 秒震撼影视与战争游戏爆炸冲击波，包含瞬间爆燃超低音与随后散落的碎屑轰鸣。",
+        "en": "4s thunderous cinematic explosion shockwave blast with deep sub punch and scattering debris tail."
+      },
+      "accent": "#dc2626",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "SUB-BOOM",
+        "4.0s",
+        "Game/Film"
+      ],
+      "prompt": "Massive cinematic explosion shockwave blast and debris sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by explosive shockwave blast burst with debris scatter, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with distant thunder rumble & heavy raindrop ambience. explosive, earth-shaking, powerful mood. massive initial blast transient roaring into dark debris rumble tail. evoking action film blast and game artillery explosion foley. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 4.0,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9106,
+      "elapsed_seconds": 4.38,
+      "duration_seconds": 4.0,
+      "plan": {
+        "caption": "Massive cinematic explosion shockwave blast and debris sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by explosive shockwave blast burst with debris scatter, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with distant thunder rumble & heavy raindrop ambience. explosive, earth-shaking, powerful mood. massive initial blast transient roaring into dark debris rumble tail. evoking action film blast and game artillery explosion foley. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 103,
+        "keyscale": "A♭ major",
+        "timesignature": "4",
+        "duration": 4,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e",
+        "size": 81164,
+        "format": "mp3",
+        "path": "/assets/music/fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e.mp3",
+        "filename": "42-sfx-explosion-blast.mp3"
+      }
+    },
+    {
+      "id": "43-sfx-magic-spell-cast",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "奇幻 RPG 奥术施法与水晶闪耀",
+        "en": "Fantasy Arcane Magic Spell Cast SFX"
+      },
+      "summary": {
+        "zh-CN": "3.5 秒奇幻 RPG 魔法释放音效，璀璨水晶风铃能量汇集并空灵绽放。",
+        "en": "3.5s fantasy RPG arcane magic spell cast with sparkling crystal shimmer and airy burst."
+      },
+      "accent": "#a855f7",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "MAGIC",
+        "3.5s",
+        "Game/Film"
+      ],
+      "prompt": "Fantasy RPG arcane magic spell cast and crystalline shimmer sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sparkling crystalline arcane chime burst, layered with delicate celesta bell droplets, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. mystical, sparkling, ethereal, magical mood. airy swirl gathering into sparkling arcane chime burst and shimmer decay. evoking fantasy game spell casting and enchantment audio cue. production featuring zero music melody, pure sound effect design, lush studio plate reverb, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 3.5,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9107,
+      "elapsed_seconds": 4.4,
+      "duration_seconds": 3.48,
+      "plan": {
+        "caption": "Fantasy RPG arcane magic spell cast and crystalline shimmer sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sparkling crystalline arcane chime burst, layered with delicate celesta bell droplets, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. mystical, sparkling, ethereal, magical mood. airy swirl gathering into sparkling arcane chime burst and shimmer decay. evoking fantasy game spell casting and enchantment audio cue. production featuring zero music melody, pure sound effect design, lush studio plate reverb, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 150,
+        "keyscale": "G# minor",
+        "timesignature": "4",
+        "duration": 3.5,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "bd28b2e943977ab93b3fe88dbc6a917db837fbec6022aa44c71a9f4088c76804",
+        "size": 70604,
+        "format": "mp3",
+        "path": "/assets/music/bd28b2e943977ab93b3fe88dbc6a917db837fbec6022aa44c71a9f4088c76804.mp3",
+        "filename": "43-sfx-magic-spell-cast.mp3"
+      }
+    },
+    {
+      "id": "44-sfx-laser-plasma-shot",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "科幻激光 / 等离子武器发射",
+        "en": "Sci-Fi Laser & Plasma Shot SFX"
+      },
+      "summary": {
+        "zh-CN": "2 秒高能科幻激光与等离子脉冲射击音效，锐利高频下行扫频加电弧尾韵。",
+        "en": "2s high-energy sci-fi laser plasma blaster shot with sharp pitch sweep and electric zing."
+      },
+      "accent": "#06b6d4",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "BLADE",
+        "2.0s",
+        "Game/Film"
+      ],
+      "prompt": "High-energy sci-fi laser plasma blaster weapon shot sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by high-energy sci-fi laser plasma zap burst, anchored by reese distorted cyber sub-bass growl, with single isolated one-shot SFX trigger, no rhythm loop, textured with crackling electric plasma arc & portal hum. energetic, electric, razor-sharp sci-fi mood. instant laser discharge zip with crisp electric plasma tail. evoking sci-fi shooter plasma rifle and laser fire SFX. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 2.0,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9108,
+      "elapsed_seconds": 3.76,
+      "duration_seconds": 2.0,
+      "plan": {
+        "caption": "High-energy sci-fi laser plasma blaster weapon shot sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by high-energy sci-fi laser plasma zap burst, anchored by reese distorted cyber sub-bass growl, with single isolated one-shot SFX trigger, no rhythm loop, textured with crackling electric plasma arc & portal hum. energetic, electric, razor-sharp sci-fi mood. instant laser discharge zip with crisp electric plasma tail. evoking sci-fi shooter plasma rifle and laser fire SFX. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 188,
+        "keyscale": "A♭ major",
+        "timesignature": "4",
+        "duration": 2,
+        "language": "unknown"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "901011e34d719d980e757504889320eab57fd00e87bcda8b4fcd23bda6f7a2b4",
+        "size": 41324,
+        "format": "mp3",
+        "path": "/assets/music/901011e34d719d980e757504889320eab57fd00e87bcda8b4fcd23bda6f7a2b4.mp3",
+        "filename": "44-sfx-laser-plasma-shot.mp3"
+      }
+    },
+    {
+      "id": "45-sfx-portal-powerup",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "时空传送门开启 / 能量充能",
+        "en": "Sci-Fi Portal Open & Energy Charge SFX"
+      },
+      "summary": {
+        "zh-CN": "4.5 秒由低频嗡鸣逐步充能攀升至能量爆发的传送门/机甲启动音效。",
+        "en": "4.5s energy power-up and dimensional portal ignition swelling from low hum to glowing surge."
+      },
+      "accent": "#6366f1",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "RISER",
+        "4.5s",
+        "Game/Film"
+      ],
+      "prompt": "Dimensional sci-fi portal ignition and energy reactor power-up sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crackling electric plasma arc & portal hum, layered with sparkling crystalline arcane chime burst, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. charging, futuristic, awe-inspiring mood. swelling low energy hum rising steadily into resonant portal opening burst. evoking dimensional portal opening and sci-fi power charge cue. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 4.5,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9109,
+      "elapsed_seconds": 5.0,
+      "duration_seconds": 4.48,
+      "plan": {
+        "caption": "Dimensional sci-fi portal ignition and energy reactor power-up sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by crackling electric plasma arc & portal hum, layered with sparkling crystalline arcane chime burst, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. charging, futuristic, awe-inspiring mood. swelling low energy hum rising steadily into resonant portal opening burst. evoking dimensional portal opening and sci-fi power charge cue. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 94,
+        "keyscale": "E major",
+        "timesignature": "4",
+        "duration": 4.5,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1",
+        "size": 90764,
+        "format": "mp3",
+        "path": "/assets/music/1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1.mp3",
+        "filename": "45-sfx-portal-powerup.mp3"
+      }
+    },
+    {
+      "id": "46-sfx-cinema-boom-braam",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "好莱坞预告片低音重击 Braam",
+        "en": "Hollywood Trailer Sub-Bass Boom & Braam"
+      },
+      "summary": {
+        "zh-CN": "4 秒震撼大银幕预告片重击与低音铜管 Braam，实测频谱低频饱满、电影感拉满。",
+        "en": "4s massive Hollywood movie trailer sub-bass impact boom and dark brass braam hit."
+      },
+      "accent": "#f43f5e",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "SUB-BOOM",
+        "4.0s",
+        "Game/Film"
+      ],
+      "prompt": "Cinematic Hollywood movie trailer sub-bass impact boom and dark brass braam sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by massive cinematic sub-bass impact boom, layered with dark cinematic brass braam resonance body, anchored by deep orchestral contrabass & tuba, with single isolated one-shot SFX trigger, no rhythm loop. colossal, dramatic, dark epic trailer weight mood. colossal low-end impact hit igniting dark brass braam decaying in vast hall. evoking movie trailer title drop and colossal boss reveal hit. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 4.0,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9110,
+      "elapsed_seconds": 4.39,
+      "duration_seconds": 4.0,
+      "plan": {
+        "caption": "Cinematic Hollywood movie trailer sub-bass impact boom and dark brass braam sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by massive cinematic sub-bass impact boom, layered with dark cinematic brass braam resonance body, anchored by deep orchestral contrabass & tuba, with single isolated one-shot SFX trigger, no rhythm loop. colossal, dramatic, dark epic trailer weight mood. colossal low-end impact hit igniting dark brass braam decaying in vast hall. evoking movie trailer title drop and colossal boss reveal hit. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 97,
+        "keyscale": "E♭ major",
+        "timesignature": "4",
+        "duration": 4,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "0201fa143ffa37af27f8192639f09f777c7fec0fe523f363554258a96058c9fd",
+        "size": 81164,
+        "format": "mp3",
+        "path": "/assets/music/0201fa143ffa37af27f8192639f09f777c7fec0fe523f363554258a96058c9fd.mp3",
+        "filename": "46-sfx-cinema-boom-braam.mp3"
+      }
+    },
+    {
+      "id": "47-sfx-horror-tension-riser",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "悬疑恐怖推进 Riser + 骤停",
+        "en": "Horror & Thriller Tension Riser Sweep"
+      },
+      "summary": {
+        "zh-CN": "5.5 秒电影级悬疑恐怖张力推升 Riser，低沉震动叠加滤波气浪步步逼近至窒息骤停。",
+        "en": "5.5s chilling cinematic horror tension riser swelling from dark sub rumble to sharp breath-stopping cutoff."
+      },
+      "accent": "#7c3aed",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "RISER",
+        "5.5s",
+        "Game/Film"
+      ],
+      "prompt": "Cinematic horror thriller tension riser swelling smoothly into sharp cutoff transition sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by ascending filtered noise tension riser whoosh, layered with dark cinematic brass braam resonance body, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. chilling, suspenseful, mounting dread mood. quiet eerie sub rumble ascending relentlessly to tense wind sweep cutoff. evoking horror jump-scare build-up and thriller scene cut riser. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 5.5,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9111,
+      "elapsed_seconds": 4.44,
+      "duration_seconds": 4.38,
+      "plan": {
+        "caption": "Cinematic horror thriller tension riser swelling smoothly into sharp cutoff transition sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by ascending filtered noise tension riser whoosh, layered with dark cinematic brass braam resonance body, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop. chilling, suspenseful, mounting dread mood. quiet eerie sub rumble ascending relentlessly to tense wind sweep cutoff. evoking horror jump-scare build-up and thriller scene cut riser. production featuring zero music melody, pure sound effect design, cinematic IMAX sub-bass weight and dark hall tail. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 130,
+        "keyscale": "C major",
+        "timesignature": "4",
+        "duration": 5.5,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "5e02cf142dd618b7dd66357972926d0d0cc048568970faa6352329732145d653",
+        "size": 88844,
+        "format": "mp3",
+        "path": "/assets/music/5e02cf142dd618b7dd66357972926d0d0cc048568970faa6352329732145d653.mp3",
+        "filename": "47-sfx-horror-tension-riser.mp3"
+      }
+    },
+    {
+      "id": "48-sfx-whoosh-transition",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 11,
+      "genre_key": "sfx-game-film",
+      "genre": {
+        "zh-CN": "游戏与影视音效 SFX",
+        "en": "Game & Film SFX"
+      },
+      "title": {
+        "zh-CN": "高速镜头切换风声 Whoosh",
+        "en": "Fast Cinematic Whoosh Scene Transition"
+      },
+      "summary": {
+        "zh-CN": "2.5 秒利落高速破风转场 Whoosh，适合短视频剪辑、UI 飞入动效与电影快切。",
+        "en": "2.5s sleek aerodynamic fast whoosh sweep for video edits, motion graphics, and cinematic cuts."
+      },
+      "accent": "#14b8a6",
+      "variant": "sfx",
+      "tags": [
+        "SFX",
+        "IMPACT",
+        "2.5s",
+        "Game/Film"
+      ],
+      "prompt": "Fast sleek cinematic aerodynamic wind whoosh scene transition sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sharp aerodynamic whoosh sweep transient, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. fast, sleek, kinetic, clean motion mood. swift accelerating air sweep peaking sharply at center and vanishing cleanly. evoking video editing wipe transition and motion graphics whoosh. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+      "lyrics": "",
+      "instrumental": true,
+      "duration": 2.5,
+      "bpm": null,
+      "keyscale": "",
+      "timesignature": 4,
+      "seed": 9112,
+      "elapsed_seconds": 3.73,
+      "duration_seconds": 2.48,
+      "plan": {
+        "caption": "Fast sleek cinematic aerodynamic wind whoosh scene transition sound effect. in bright Ionian major tonality. built around a single isolated sound design cue. led by sharp aerodynamic whoosh sweep transient, anchored by massive cinematic sub-bass impact boom, with single isolated one-shot SFX trigger, no rhythm loop, textured with ascending filtered noise tension riser whoosh. fast, sleek, kinetic, clean motion mood. swift accelerating air sweep peaking sharply at center and vanishing cleanly. evoking video editing wipe transition and motion graphics whoosh. production featuring dry close-mic game-ready foley recording, zero music melody, pure sound effect design, ultra-fast sharp attack transient with clean tail decay. sound effect only, no musical melody or rhythm loop.",
+        "bpm": 143,
+        "keyscale": "E♭ major",
+        "timesignature": "4",
+        "duration": 2.5,
+        "language": "zxx"
+      },
+      "author": "ACE Music Studio",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "37547aa513cec79d7b472421a8d4f42eb4318ba76fe687fd950eaadc11e6e33b",
+        "size": 50924,
+        "format": "mp3",
+        "path": "/assets/music/37547aa513cec79d7b472421a8d4f42eb4318ba76fe687fd950eaadc11e6e33b.mp3",
+        "filename": "48-sfx-whoosh-transition.mp3"
       }
     },
     {
@@ -900,9 +1658,9 @@
         "118 BPM"
       ],
       "prompt": "Modern sparkling synth-pop with bright expressive female lead vocals, lush stacked chorus harmonies, punchy sidechained kick and crisp snare, warm analog bassline, shimmering arpeggiated synths, polished radio mix.",
-      "lyrics": "[Intro - Shimmering Synth Arpeggio, Soft Kick]\n\n[Verse 1 - Bright Female Vocal, Warm Bass]\nCity lights are melting into silver rain\nEvery midnight echo calls your name\n\n[Chorus - Full Synth-Pop Arrangement, Stacked Harmonies]\nStay with me until the neon fades to gold\nDancing on the skyline, never growing old\n\n[Outro - Synth Tail Fades]",
+      "lyrics": "[Intro - shimmering analog Juno synth arpeggio, soft electronic kick]\n\n[Verse 1 - expressive intimate lead vocal, warm pulsing bass]\nCity lights are melting into silver rain\nEvery midnight echo softly calls your name\nReflections dancing on the avenue tonight\nChasing silhouettes beneath the neon light\n\n[Pre-Chorus - rising synth pads, building electronic snare]\nHold my hand before the skyline fades away\nWe are brighter than the dawn of yesterday\n\n[Chorus 1 - full-band synth-pop lift, stacked vocal harmonies]\nStay with me until the neon fades to gold\nDancing on the skyline, never growing old\nHeartbeats racing in the electric summer night\nRunning with the starlight till the morning light\n\n[Verse 2 - groovier synth bassline, crisp hi-hat counter-rhythm]\nStatic on the radio begins to clear\nEvery distant dream is suddenly right here\nWindows down along the glowing coastal road\nWriting futures in a melody we own\n\n[Pre-Chorus - lifted percussion build and bright arpeggio sweep]\nHold my hand before the skyline fades away\nNothing left to fear when you are here to stay\n\n[Chorus 2 - wider high-energy chorus with punchy drums]\nStay with me until the neon fades to gold\nDancing on the skyline, never growing old\nHeartbeats racing in the electric summer night\nRunning with the starlight till the morning light\n\n[Bridge - stripped-back dreamy pad breakdown, intimate falsetto lift]\nEven if the city sleeps beneath the tide\nI will keep this burning frequency alive\nTurn the volume up and watch the shadows break\n\n[Final Chorus - soaring climactic final chorus with ad-libs and lush wide synths]\nStay with me until the neon fades to gold\nDancing on the skyline, never growing old\nHeartbeats racing in the electric summer night\nRunning with the starlight till the morning light\n\n[Outro - glittering synth arpeggio fading smoothly into warm reverb]",
       "instrumental": false,
-      "duration": 45,
+      "duration": 120,
       "bpm": 118,
       "keyscale": "A major",
       "timesignature": 4,
@@ -937,9 +1695,9 @@
         "Ballad"
       ],
       "prompt": "Gentle Chinese guofeng pop ballad, clear tender Mandarin female vocal, delicate guzheng arpeggios, soft bamboo dizi flute fills, warm strings and subtle modern acoustic drums, cinematic emotional atmosphere.",
-      "lyrics": "[Intro - Guzheng and Bamboo Flute]\n\n[Verse 1 - Tender Female Vocal, Sparse Guzheng]\n青石小巷细雨轻落屋檐\n一盏灯火照亮旧日诗篇\n\n[Chorus - Full Strings, Emotional Female Vocal]\n风过竹林吹散几度流年\n清歌一曲留驻山水之间\n\n[Outro - Solo Flute Fades]",
+      "lyrics": "[Intro - flowing guzheng arpeggio, airy bamboo dizi flute]\n\n[Verse 1 - tender poetic Mandarin vocal with light guzheng accompaniment]\n青石巷口细雨落江南\n纸伞微斜映月色如烟\n长街灯火摇曳旧时船\n一曲清笛吹散几度寒\n\n[Pre-Chorus - swelling erhu counter-melody and warm strings]\n风起云散谁在渡口盼\n墨色未干心事寄云端\n\n[Chorus 1 - soaring emotional vocal with sweeping strings and soft percussion]\n长风万里吹不散流年\n一纸墨香寄语到天边\n纵然山水相隔千万重\n月明之时仍在旧窗前\n\n[Verse 2 - delicate guzheng and pipa rhythmic interplay]\n画桥柳岸霜雪染衣衫\n孤灯照影提笔写平安\n茶烟袅袅浮生半日闲\n梦里重逢仍是少年颜\n\n[Pre-Chorus - bamboo flute soaring fill leading into second climax]\n潮来潮往岁月未曾慢\n唯有此心如初不曾换\n\n[Chorus 2 - fuller layered strings, erhu harmony and resonant drums]\n长风万里吹不散流年\n一纸墨香寄语到天边\n纵然山水相隔千万重\n月明之时仍在旧窗前\n\n[Bridge - intimate stripped-back solo guzheng and whispered vocal turn]\n若问归期何处听雨声\n灯火阑珊处为你留一盏\n\n[Final Chorus - grand cinematic guofeng climax with full strings and soaring vocal]\n长风万里吹不散流年\n一纸墨香寄语到天边\n纵然山水相隔千万重\n月明之时仍在旧窗前\n\n[Outro - solitary bamboo flute and lingering guzheng harmonic fade]",
       "instrumental": false,
-      "duration": 45,
+      "duration": 120,
       "bpm": 76,
       "keyscale": "G major",
       "timesignature": 4,
@@ -976,7 +1734,7 @@
       "prompt": "Intense high-energy 8-bit NES boss battle chiptune music, rapid dual square-wave lead harmonies, driving galloping triangle bass, frantic minor-key arpeggios, snappy noise channel snare and hi-hat rolls, heroic urgent video game tension, instrumental.",
       "lyrics": "",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 152,
       "keyscale": "E minor",
       "timesignature": 4,
@@ -1013,7 +1771,7 @@
       "prompt": "Warm sunlit Brazilian bossa nova instrumental, syncopated nylon-string acoustic guitar chords, soft rim-click percussion and gentle shaker groove, smooth upright bass, mellow Rhodes electric piano melody, breezy seaside café mood, instrumental.",
       "lyrics": "",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 112,
       "keyscale": "F major",
       "timesignature": 4,
@@ -1050,7 +1808,7 @@
       "prompt": "Intimate minimalist solo felt upright piano, close-miked soft hammer tone with gentle mechanical warmth, tender melancholic Neo-classical arpeggios and spacious sustained chords, warm natural wooden room resonance, peaceful cinematic mood, instrumental.",
       "lyrics": "",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 72,
       "keyscale": "D major",
       "timesignature": 3,
@@ -1087,7 +1845,7 @@
       "prompt": "Smooth melodic deep house electronic instrumental, warm punchy four-on-the-floor kick drum, crisp shuffled hi-hats, deep rolling sub bassline, filtered analog pluck chords with lush stereo delay and atmospheric pad swells, modern club mix, instrumental.",
       "lyrics": "",
       "instrumental": true,
-      "duration": 30,
+      "duration": 75,
       "bpm": 122,
       "keyscale": "C minor",
       "timesignature": 4,

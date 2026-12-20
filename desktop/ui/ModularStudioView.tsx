@@ -30,12 +30,15 @@ import {
   Trash2,
   Unlock,
   X,
+  Zap,
 } from 'lucide-react';
 import { pickLocalized } from './i18n';
 import { DawIcon } from './icons';
 import { ModuleDock, type NewBlockTemplate } from './ModuleDock';
 import {
+  applyBlueprintToComposition,
   applyMacroToComposition,
+  applyStarterCombo,
   BLOCK_KIND_COLORS,
   createEmptyComposition,
   makeUid,
@@ -98,12 +101,42 @@ const LYRICS_SKELETONS: Array<{ id: 'zh' | 'en' | 'ja'; labelKey: string; lang: 
 [Verse 1 - Tender Vocal, Sparse Accompaniment]
 夜风轻拂过安静的窗台
 远处灯火像星辰慢慢铺开
+旧时光在琴键上轻声徘徊
+谁的笑颜仍留在回忆之外
 
-[Chorus - Full Band Swell, Emotional Vocal]
+[Pre-Chorus - Rising Strings, Building Pulse]
+心跳随夜色一点点加速起来
+听见风把远方的思念吹开
+
+[Chorus 1 - Full Band Swell, Emotional Vocal]
 把所有未说完的心事唱给未来
 在旋律里重逢不再怕人海徘徊
+纵然长夜漫漫星河也会盛开
+为你点亮这一刻永恒的光彩
 
-[Outro - Soft Fade]`,
+[Verse 2 - Warm Groove, Added Counter-Melody]
+街角微雨落下模糊了站台
+耳机里循环着熟悉的节拍
+穿过人潮向着黎明奔跑而来
+每一次转身都有你在等待
+
+[Chorus 2 - Wider Arrangement, Layered Harmonies]
+把所有未说完的心事唱给未来
+在旋律里重逢不再怕人海徘徊
+纵然长夜漫漫星河也会盛开
+为你点亮这一刻永恒的光彩
+
+[Bridge - Stripped-Back Piano & Intimate Vocal Turn]
+就算风雪遮住了前行的路牌
+我也愿意为你跨越千山万海
+
+[Final Chorus - Soaring Climax, Full Band]
+把所有未说完的心事唱给未来
+在旋律里重逢不再怕人海徘徊
+纵然长夜漫漫星河也会盛开
+为你点亮这一刻永恒的光彩
+
+[Outro - Soft Piano Fade]`,
   },
   {
     id: 'en',
@@ -114,12 +147,42 @@ const LYRICS_SKELETONS: Array<{ id: 'zh' | 'en' | 'ja'; labelKey: string; lang: 
 [Verse 1 - Expressive Lead Vocal, Warm Bass]
 City lights are melting into silver rain
 Every midnight echo softly calls your name
+Reflections dancing on the avenue tonight
+Chasing silhouettes beneath the neon light
 
-[Chorus - Full Arrangement, Stacked Harmonies]
+[Pre-Chorus - Rising Pads, Building Snare]
+Hold my hand before the skyline fades away
+We are brighter than the dawn of yesterday
+
+[Chorus 1 - Full Arrangement, Stacked Harmonies]
 Stay with me until the neon fades to gold
 Dancing on the skyline, never growing old
+Heartbeats racing in the electric summer night
+Running with the starlight till the morning light
 
-[Outro - Clean Tail]`,
+[Verse 2 - Groovier Bassline, Crisp Hi-Hats]
+Static on the radio begins to clear
+Every distant dream is suddenly right here
+Windows down along the glowing coastal road
+Writing futures in a melody we own
+
+[Chorus 2 - Wider High-Energy Lift]
+Stay with me until the neon fades to gold
+Dancing on the skyline, never growing old
+Heartbeats racing in the electric summer night
+Running with the starlight till the morning light
+
+[Bridge - Stripped-Back Dreamy Pads, Intimate Lift]
+Even if the city sleeps beneath the tide
+I will keep this burning frequency alive
+
+[Final Chorus - Soaring Peak with Ad-Libs]
+Stay with me until the neon fades to gold
+Dancing on the skyline, never growing old
+Heartbeats racing in the electric summer night
+Running with the starlight till the morning light
+
+[Outro - Clean Shimmering Tail]`,
   },
   {
     id: 'ja',
@@ -130,8 +193,34 @@ Dancing on the skyline, never growing old
 [Verse 1 - Clear Vocal, Driving Rhythm]
 青い空の向こうへ走り出すよ
 胸の奥で鳴り響くメロディー
+昨日までの迷いを風に預けて
+新しい朝が今始まるから
 
-[Chorus - Explosive Band, Soaring Vocal]
+[Pre-Chorus - Ascending Chords, Snare Fill]
+誰にも止められない鼓動のスピード
+この声よ遠くまで届いてゆけ
+
+[Chorus 1 - Explosive Band, Soaring Vocal]
+止まらない夢を抱きしめたまま
+光の先へ今すぐ飛び立とう
+涙の跡さえ輝きに変えて
+僕らの物語はここから続く
+
+[Verse 2 - Tight Band Pocket, Sparkling Synth]
+交差点を抜けて見上げた星空
+同じ願いをずっと描いていた
+
+[Chorus 2 - Full Power Rock Chorus]
+止まらない夢を抱きしめたまま
+光の先へ今すぐ飛び立とう
+涙の跡さえ輝きに変えて
+僕らの物語はここから続く
+
+[Bridge - Half-Time Guitar Breakdown]
+たとえ遠く離れてしまっても
+この歌が二人を繋いでいる
+
+[Final Chorus - Maximum Energy Finale]
 止まらない夢を抱きしめたまま
 光の先へ今すぐ飛び立とう
 
@@ -378,7 +467,12 @@ export function ModularStudioView({
 
     if (data.source === 'preset' && typeof data.presetId === 'string' && catalog) {
       const p = catalog.presets.find(x => x.id === data.presetId);
-      if (p) setComposition(presetToModular(p, catalog, locale, lockDuration ? composition.duration : undefined));
+      if (p) {
+        const incomingIsSfx = p.creation_mode === 'sfx';
+        const curIsSfx = composition.creationMode === 'sfx';
+        const keepDur = lockDuration && incomingIsSfx === curIsSfx ? composition.duration : undefined;
+        setComposition(presetToModular(p, catalog, locale, keepDur));
+      }
       return;
     }
     if (data.source === 'dock' && data.block) {
@@ -495,23 +589,33 @@ export function ModularStudioView({
     setSubmitting(true);
     try {
       const opts = compiled?.engine_options || {};
+      const cmode = composition.creationMode || (composition.instrumental ? 'instrumental' : 'vocal');
+      const isSfx = cmode === 'sfx';
       const title =
         composition.name.trim() ||
         composition.freePrompt.trim().slice(0, 42) ||
-        'Modular Studio Track';
+        (isSfx ? 'SFX Asset' : 'Modular Studio Track');
       const prompt = String(opts.caption || activePrompt || composition.freePrompt).trim();
       const payload: Record<string, unknown> = {
         title,
         prompt,
-        lyrics: String(opts.lyrics ?? activeLyrics),
+        lyrics: isSfx ? '' : String(opts.lyrics ?? activeLyrics),
+        creation_mode: cmode,
+        sfx_post: isSfx
+          ? {
+              trim_silence: composition.sfxPost?.trimSilence ?? true,
+              fade_edges: composition.sfxPost?.fadeEdges ?? true,
+              normalize: composition.sfxPost?.normalize ?? true,
+            }
+          : undefined,
         duration: composition.duration,
-        bpm: composition.bpm || null,
-        keyscale: composition.keyscale || null,
+        bpm: isSfx ? null : composition.bpm || null,
+        keyscale: isSfx ? null : composition.keyscale || null,
         timesignature: composition.timesignature || 4,
-        language: composition.instrumental ? null : composition.language || null,
+        language: isSfx || composition.instrumental ? null : composition.language || null,
         format: composition.format,
         seed: composition.seed ? Number(composition.seed) : null,
-        abc: composition.abc,
+        abc: isSfx ? false : composition.abc,
         sampler: composition.sampler,
         steps: composition.steps,
         sampling: {
@@ -519,16 +623,16 @@ export function ModularStudioView({
           plan: { temperature: Math.max(0.5, Math.min(1.4, composition.musicTemperature)) },
         },
         cfg_scale: composition.cfgScale > 1.0 ? composition.cfgScale : null,
-        score: composition.score.trim() || null,
+        score: isSfx ? null : composition.score.trim() || null,
         score_semitones: composition.scoreSemitones || null,
         score_octaves: composition.scoreOctaves || null,
         user_direction: composition.freePrompt.trim(),
         take_count: composition.takeCount,
-        take_strategy: composition.takeStrategy,
-        genre_key: composition.basePresetId || 'modular',
+        take_strategy: isSfx ? 'twin-seeds' : composition.takeStrategy,
+        genre_key: isSfx ? 'sfx-game-film' : composition.basePresetId || 'modular',
         template_id: composition.basePresetId || null,
       };
-      if (composition.lockPlanCaption && prompt) {
+      if ((isSfx || composition.lockPlanCaption) && prompt) {
         payload.plan_caption = prompt;
         payload.plan_caption_prompt = true;
       }
@@ -744,14 +848,22 @@ export function ModularStudioView({
             currentPlayable={currentPlayable}
             playing={playing}
             onPlayItem={onPlayItem}
-            onLoadPreset={p =>
-              setComposition(presetToModular(p, catalog, locale, lockDuration ? composition.duration : undefined))
-            }
+            onLoadPreset={p => {
+              const incomingIsSfx = p.creation_mode === 'sfx';
+              const curIsSfx = composition.creationMode === 'sfx';
+              const keepDur = lockDuration && incomingIsSfx === curIsSfx ? composition.duration : undefined;
+              setComposition(presetToModular(p, catalog, locale, keepDur));
+            }}
             onMashupPreset={p => setComposition(prev => mergePresetIntoComposition(prev, p, catalog, locale))}
             onLoadCustomPreset={cp => setComposition({ ...cp.composition, id: cp.id })}
             onDeleteCustomPreset={onDeleteCustomPreset}
             onInsertBlock={(tpl, target) => insertBlock(tpl, target)}
             onApplyMacro={m => setComposition(prev => applyMacroToComposition(prev, m, catalog))}
+            onApplyBlueprint={bp => setComposition(prev => applyBlueprintToComposition(prev, bp))}
+            onApplyCombo={combo => {
+              const next = applyStarterCombo(combo, catalog, locale);
+              if (next) setComposition(next);
+            }}
             onUpdateComposition={setComposition}
           />
         )}
@@ -783,9 +895,23 @@ export function ModularStudioView({
                 <button
                   type="button"
                   data-testid="btn-mode-instrumental"
-                  onClick={() => setComposition(prev => ({ ...prev, instrumental: true }))}
+                  onClick={() =>
+                    setComposition(prev => {
+                      const wasSfx = prev.creationMode === 'sfx';
+                      return {
+                        ...prev,
+                        creationMode: 'instrumental',
+                        instrumental: true,
+                        duration: wasSfx ? 75 : prev.duration,
+                        format: wasSfx ? 'mp3' : prev.format,
+                        takeCount: wasSfx ? 2 : prev.takeCount,
+                        takeStrategy: wasSfx ? 'safe-vs-creative' : prev.takeStrategy,
+                        stages: wasSfx ? createEmptyComposition().stages : prev.stages,
+                      };
+                    })
+                  }
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-bold transition ${
-                    composition.instrumental
+                    composition.creationMode !== 'sfx' && composition.instrumental
                       ? 'bg-white text-slate-900 shadow-xs dark:bg-sky-600 dark:text-white'
                       : 'text-slate-500'
                   }`}
@@ -796,9 +922,21 @@ export function ModularStudioView({
                 <button
                   type="button"
                   data-testid="btn-mode-vocal"
-                  onClick={() => setComposition(prev => ({ ...prev, instrumental: false }))}
+                  onClick={() =>
+                    setComposition(prev => {
+                      const wasSfx = prev.creationMode === 'sfx';
+                      return {
+                        ...prev,
+                        creationMode: 'vocal',
+                        instrumental: false,
+                        duration: wasSfx ? 120 : prev.duration,
+                        format: wasSfx ? 'mp3' : prev.format,
+                        takeCount: wasSfx ? 2 : prev.takeCount,
+                      };
+                    })
+                  }
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-bold transition ${
-                    !composition.instrumental
+                    composition.creationMode !== 'sfx' && !composition.instrumental
                       ? 'bg-white text-slate-900 shadow-xs dark:bg-rose-600 dark:text-white'
                       : 'text-slate-500'
                   }`}
@@ -806,8 +944,53 @@ export function ModularStudioView({
                   <Mic className="h-3 w-3" />
                   <span>{t('studio.modeVocal')}</span>
                 </button>
+                <button
+                  type="button"
+                  data-testid="btn-mode-sfx"
+                  onClick={() =>
+                    setComposition(prev => ({
+                      ...prev,
+                      creationMode: 'sfx',
+                      instrumental: true,
+                      duration: prev.duration != null && prev.duration <= 10 ? prev.duration : 3.0,
+                      bpm: null,
+                      keyscale: '',
+                      abc: false,
+                      lockPlanCaption: true,
+                      format: 'wav',
+                      takeCount: 4,
+                      takeStrategy: 'twin-seeds',
+                      sfxPost: prev.sfxPost || { trimSilence: true, fadeEdges: true, normalize: true },
+                      stages:
+                        prev.stages.length <= 2
+                          ? prev.stages
+                          : [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: 'single crisp one-shot sound effect burst with clean decay', lyrics: '' }],
+                    }))
+                  }
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-bold transition ${
+                    composition.creationMode === 'sfx'
+                      ? 'bg-white text-orange-700 shadow-xs dark:bg-orange-600 dark:text-white'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  <Zap className="h-3 w-3" />
+                  <span>{t('studio.modeSfx')}</span>
+                </button>
               </div>
             </div>
+
+            {composition.creationMode === 'sfx' && (
+              <div
+                data-testid="sfx-mode-banner"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-400/35 bg-orange-500/[0.07] px-3 py-1.5 text-[11px] font-semibold text-orange-700 dark:text-orange-300"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Zap className="h-3.5 w-3.5" />
+                  {t('studio.sfxModeBadge')}
+                </span>
+                <span className="font-mono text-[10px] opacity-85">WAV · ×{composition.takeCount} · ~3.5s/take</span>
+              </div>
+            )}
 
             <textarea
               rows={2}
@@ -834,7 +1017,7 @@ export function ModularStudioView({
                         setComposition(prev => ({
                           ...prev,
                           language: sk.lang,
-                          duration: prev.duration == null ? null : Math.max(prev.duration, 60),
+                          duration: prev.duration == null ? null : Math.max(prev.duration, 120),
                           stages: parseLyricsIntoStages(sk.text),
                         }))
                       }
@@ -918,82 +1101,123 @@ export function ModularStudioView({
                 </div>
               </div>
               <div>
-                <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold text-slate-500">
-                  <span>{t('studio.duration')}</span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      data-testid="btn-lock-duration"
-                      onClick={() => setLockDuration(v => !v)}
-                      title={t('studio.lockDurationTip')}
-                      className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] font-bold transition ${
-                        lockDuration
-                          ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
-                          : 'bg-slate-100 text-slate-400 hover:text-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {lockDuration ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
-                      <span>{t('studio.lockDuration')}</span>
-                    </button>
+                <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold text-slate-500 whitespace-nowrap">
+                  <span className="shrink-0">{t('studio.duration')}</span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {composition.creationMode !== 'sfx' && (
+                      <button
+                        type="button"
+                        data-testid="btn-lock-duration"
+                        onClick={() => setLockDuration(v => !v)}
+                        title={t('studio.lockDurationTip')}
+                        className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] font-bold transition whitespace-nowrap ${
+                          lockDuration
+                            ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
+                            : 'bg-slate-100 text-slate-400 hover:text-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {lockDuration ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
+                        <span>{t('studio.lockDuration')}</span>
+                      </button>
+                    )}
                     <span
                       data-testid="label-duration-value"
                       className={`font-mono font-bold ${
-                        composition.duration == null ? 'text-amber-500' : 'text-sky-500'
+                        composition.creationMode === 'sfx'
+                          ? 'text-orange-500'
+                          : composition.duration == null
+                            ? 'text-amber-500'
+                            : 'text-sky-500'
                       }`}
                     >
                       {composition.duration == null ? t('studio.durationAuto') : `${composition.duration}s`}
                     </span>
                   </div>
                 </div>
-                <input
-                  type="range"
-                  data-testid="slider-duration"
-                  min={15}
-                  max={300}
-                  step={5}
-                  value={composition.duration ?? 60}
-                  onChange={e => setComposition(prev => ({ ...prev, duration: Number(e.target.value) }))}
-                  className={`mt-1.5 w-full accent-sky-500 ${composition.duration == null ? 'opacity-50' : ''}`}
-                />
+                {composition.creationMode === 'sfx' ? (
+                  <input
+                    type="range"
+                    data-testid="slider-duration"
+                    min={1.0}
+                    max={10.0}
+                    step={0.5}
+                    value={Math.min(10, Math.max(1, composition.duration ?? 3.0))}
+                    onChange={e => setComposition(prev => ({ ...prev, duration: parseFloat(e.target.value) }))}
+                    className="mt-1.5 w-full accent-orange-500"
+                  />
+                ) : (
+                  <input
+                    type="range"
+                    data-testid="slider-duration"
+                    min={15}
+                    max={300}
+                    step={5}
+                    value={composition.duration ?? 75}
+                    onChange={e => setComposition(prev => ({ ...prev, duration: Number(e.target.value) }))}
+                    className={`mt-1.5 w-full accent-sky-500 ${composition.duration == null ? 'opacity-50' : ''}`}
+                  />
+                )}
               </div>
             </div>
 
-            {/* Quick Duration Presets + Auto Mode */}
+            {/* Quick Duration Presets + Auto Mode (adapts to Music vs SFX mode) */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800/80">
-              <div className="flex flex-wrap items-center gap-1">
-                <button
-                  type="button"
-                  data-testid="btn-dur-auto"
-                  onClick={() => setComposition(prev => ({ ...prev, duration: null }))}
-                  title={t('studio.durationAutoHint')}
-                  className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold transition ${
-                    composition.duration == null
-                      ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                      : 'border-slate-200 text-slate-500 hover:border-amber-400 dark:border-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  {t('studio.durationAuto')}
-                </button>
-                {[30, 60, 90, 120, 180, 300].map(sec => (
-                  <button
-                    key={sec}
-                    type="button"
-                    data-testid={`btn-dur-${sec}`}
-                    onClick={() => setComposition(prev => ({ ...prev, duration: sec }))}
-                    className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
-                      composition.duration === sec
-                        ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200'
-                        : 'border-slate-200 text-slate-500 hover:border-sky-400 dark:border-slate-800 dark:text-slate-400'
-                    }`}
-                  >
-                    {sec >= 60 && sec % 60 === 0 ? `${sec / 60}m` : `${sec}s`}
-                  </button>
-                ))}
-              </div>
-              {composition.duration == null && (
-                <span className="text-[10.5px] text-amber-600 dark:text-amber-300">
-                  {t('studio.durationAutoHint')}
-                </span>
+              {composition.creationMode === 'sfx' ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  {[1.5, 2, 3, 4, 6, 8].map(sec => (
+                    <button
+                      key={sec}
+                      type="button"
+                      data-testid={`btn-sfx-dur-${String(sec).replace('.', '_')}`}
+                      onClick={() => setComposition(prev => ({ ...prev, duration: sec }))}
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                        composition.duration === sec
+                          ? 'border-orange-500 bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                          : 'border-slate-200 text-slate-500 hover:border-orange-400 dark:border-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {sec}s
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      data-testid="btn-dur-auto"
+                      onClick={() => setComposition(prev => ({ ...prev, duration: null }))}
+                      title={t('studio.durationAutoHint')}
+                      className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold transition ${
+                        composition.duration == null
+                          ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'border-slate-200 text-slate-500 hover:border-amber-400 dark:border-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {t('studio.durationAuto')}
+                    </button>
+                    {[30, 60, 90, 120, 180, 300].map(sec => (
+                      <button
+                        key={sec}
+                        type="button"
+                        data-testid={`btn-dur-${sec}`}
+                        onClick={() => setComposition(prev => ({ ...prev, duration: sec }))}
+                        className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                          composition.duration === sec
+                            ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200'
+                            : 'border-slate-200 text-slate-500 hover:border-sky-400 dark:border-slate-800 dark:text-slate-400'
+                        }`}
+                      >
+                        {sec >= 60 && sec % 60 === 0 ? `${sec / 60}m` : `${sec}s`}
+                      </button>
+                    ))}
+                  </div>
+                  {composition.duration == null && (
+                    <span className="text-[10.5px] text-amber-600 dark:text-amber-300">
+                      {t('studio.durationAutoHint')}
+                    </span>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -1049,6 +1273,49 @@ export function ModularStudioView({
                 <span>{t('musician.addSection')}</span>
               </button>
             </div>
+
+            {/* Duration <-> Structure Real-Time Health Guard */}
+            {compiled?.structure_health && compiled.structure_health.status !== 'ok' && (
+              <div
+                data-testid="structure-health-bar"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200"
+              >
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                  <span>{compiled.structure_health[locale]}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {catalog?.blueprints?.find(b => b.id === compiled.structure_health?.suggested_blueprint_id) && (
+                    <button
+                      type="button"
+                      data-testid="btn-apply-suggested-blueprint"
+                      onClick={() => {
+                        const bp = catalog.blueprints?.find(
+                          b => b.id === compiled.structure_health?.suggested_blueprint_id
+                        );
+                        if (bp) setComposition(prev => applyBlueprintToComposition(prev, bp));
+                      }}
+                      className="rounded-md bg-amber-500 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-amber-400"
+                    >
+                      {t('studio.applyBlueprint')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="btn-sync-recommended-duration"
+                    onClick={() =>
+                      setComposition(prev => ({
+                        ...prev,
+                        duration: compiled.structure_health?.recommended_duration ?? prev.duration,
+                      }))
+                    }
+                    className="rounded-md border border-amber-500/40 bg-white/80 px-2 py-1 text-[10.5px] font-bold text-amber-800 hover:bg-amber-100 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-slate-800"
+                  >
+                    {t('studio.syncRecDuration', { sec: compiled.structure_health.recommended_duration })}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Proportional Visual DAW Timeline Bar */}
             <div className="daw-lcd flex gap-1.5 rounded-xl p-2" data-testid="musician-timeline-bar">

@@ -17,16 +17,21 @@ from .client import AceMusicManager
 from .musician import (
     ENSEMBLE_BY_ID,
     ENSEMBLE_KITS,
+    INSTRUMENT_FAMILIES,
     MUSICIAN_CATEGORIES,
     MUSICIAN_PALETTES,
     MUSICIAN_PRESETS,
     PRESET_BY_ID,
+    STARTER_COMBOS,
+    STRUCTURE_BLUEPRINTS,
+    analyze_structure_duration_fit,
     apply_recipe_overrides,
     compile_modular_composition,
     compile_musician_recipe,
     preset_to_modular,
     validate_recipe_integrity,
 )
+from .sfx import evaluate_sfx_track, process_sfx_audio
 
 # Normalized synonyms for semantic plan.caption scoring (English & Chinese cross-match)
 _CONCEPT_SYNONYMS: dict[str, set[str]] = {
@@ -83,8 +88,8 @@ def audit_music_options_catalog() -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
 
-    # 1. Categories & Icons (6 categories)
-    cat_ok = len(MUSICIAN_CATEGORIES) == 6
+    # 1. Categories & Icons (7 categories including Game & Film SFX)
+    cat_ok = len(MUSICIAN_CATEGORIES) == 7
     for c in MUSICIAN_CATEGORIES:
         if not c.get("name", {}).get("zh-CN") or not c.get("name", {}).get("en"):
             errors.append(f"Category {c.get('key')} missing bilingual name")
@@ -92,7 +97,7 @@ def audit_music_options_catalog() -> dict[str, Any]:
             errors.append(f"Category {c.get('key')} has invalid icon: {c.get('icon')}")
         if c.get("default_ensemble") not in ENSEMBLE_BY_ID:
             errors.append(f"Category {c.get('key')} references unknown ensemble: {c.get('default_ensemble')}")
-    checks.append({"name": "6 Categories + Icons + Default Ensembles", "passed": cat_ok and not errors})
+    checks.append({"name": f"{len(MUSICIAN_CATEGORIES)} Categories + Icons + Default Ensembles", "passed": cat_ok and not errors})
 
     # 2. Ensembles & Native Role Coverage (8 ensembles x 5 roles)
     ens_errors: list[str] = []
@@ -137,9 +142,10 @@ def audit_music_options_catalog() -> dict[str, Any]:
         "passed": len(pal_errors) == 0,
     })
 
-    # 4. All 36 Presets Integrity, Icons, Bilingual Compile & Zero Contradictions
+    # 4. All 48 Presets Integrity, Icons, Bilingual Compile, Structure-Duration Fit & Zero Contradictions
     preset_errors: list[str] = []
     modular_errors: list[str] = []
+    structure_errors: list[str] = []
     for p in MUSICIAN_PRESETS:
         pid = p["id"]
         if p.get("icon") not in _VALID_ICONS:
@@ -155,7 +161,7 @@ def audit_music_options_catalog() -> dict[str, Any]:
                 preset_errors.append(f"Preset {pid} conflict: {w['en']}")
             else:
                 warnings.append(f"Preset {pid}: {w['en']}")
-        # V3 Modular equivalence check
+        # V3/V4 Modular equivalence + structure-duration fit check
         mod = preset_to_modular(p)
         mc_en = compile_modular_composition(mod, prompt_lang="en")
         mc_zh = compile_modular_composition(mod, prompt_lang="zh-CN")
@@ -169,10 +175,14 @@ def audit_music_options_catalog() -> dict[str, Any]:
             or po_mod.get("duration") != po_old.get("duration")
         ):
             modular_errors.append(f"Preset {pid} modular metadata mismatch")
+        sh = analyze_structure_duration_fit(mod)
+        if sh["status"] != "ok":
+            structure_errors.append(f"Preset {pid} structure/duration mismatch: {sh['en']}")
     errors.extend(preset_errors)
     errors.extend(modular_errors)
-    checks.append({"name": "36 Presets Compilation, Icons & Zero Conflict Guard", "passed": len(preset_errors) == 0})
-    checks.append({"name": "36 Presets V3 Modular Lossless Expansion & Compilation", "passed": len(modular_errors) == 0})
+    errors.extend(structure_errors)
+    checks.append({"name": f"{len(MUSICIAN_PRESETS)} Presets Compilation, Icons & Zero Conflict Guard", "passed": len(preset_errors) == 0})
+    checks.append({"name": f"{len(MUSICIAN_PRESETS)} Presets V4 Modular Expansion & Structure-Duration Fit ({len(STRUCTURE_BLUEPRINTS)} Blueprints, {len(INSTRUMENT_FAMILIES)} Families, {len(STARTER_COMBOS)} Combos)", "passed": len(modular_errors) == 0 and len(structure_errors) == 0})
 
     score = max(0.0, round(100.0 - 15.0 * len(errors) - 1.0 * len(warnings), 1))
     return {
@@ -180,6 +190,9 @@ def audit_music_options_catalog() -> dict[str, Any]:
         "passed": len(errors) == 0 and score >= 95.0,
         "instrument_option_count": inst_total,
         "ensemble_count": len(ENSEMBLE_KITS),
+        "family_count": len(INSTRUMENT_FAMILIES),
+        "blueprint_count": len(STRUCTURE_BLUEPRINTS),
+        "starter_combo_count": len(STARTER_COMBOS),
         "motif_count": len(MUSICIAN_PALETTES["motifs"]),
         "mode_count": len(MUSICIAN_PALETTES["mode_flavors"]),
         "mixing_count": len(MUSICIAN_PALETTES["mixing_post"]),
@@ -528,7 +541,7 @@ def evaluate_track(
         s_meter = 0.0
         issues.append(f"Meter mismatch: requested {req_meter}, planned {plan_meter}")
 
-    target_dur = float(recipe.get("duration") or 30)
+    target_dur = float(plan.get("duration") or recipe.get("duration") or 30)
     actual_dur = float(audio.get("duration_seconds") or meta.get("duration_seconds") or 0.0)
     dur_err = abs(actual_dur - target_dur)
     if dur_err <= 2.5:
@@ -1011,19 +1024,21 @@ def run_musician_qa_suite(
 
     for idx, preset in enumerate(targets, start=1):
         pid = preset["id"]
+        is_sfx = preset.get("creation_mode") == "sfx"
         prompt_lang = "zh-CN" if preset.get("language") == "zh" else "en"
         compiled = compile_musician_recipe(preset, prompt_lang=prompt_lang)
         opts = compiled["engine_options"]
-        audio_path = out_dir / f"{pid}.mp3"
+        audio_ext = "wav" if is_sfx else "mp3"
+        audio_path = out_dir / f"{pid}.{audio_ext}"
         meta_path = audio_path.with_suffix(".meta.json")
 
         if skip_existing and audio_path.is_file() and audio_path.stat().st_size > 1024 and meta_path.is_file():
             if progress_cb:
-                progress_cb(f"[{idx}/{len(targets)}] RE-EVAL existing {pid}.mp3")
+                progress_cb(f"[{idx}/{len(targets)}] RE-EVAL existing {audio_path.name}")
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
         else:
             if progress_cb:
-                progress_cb(f"[{idx}/{len(targets)}] Generating {pid} ({preset['bpm']} BPM, {preset['keyscale']}, {preset['duration']}s) ...")
+                progress_cb(f"[{idx}/{len(targets)}] Generating {pid} ({preset.get('bpm')} BPM, {preset.get('keyscale')}, {preset['duration']}s) ...")
             res = mgr.generate(
                 caption=opts["caption"],
                 output_path=audio_path,
@@ -1037,13 +1052,15 @@ def run_musician_qa_suite(
                 abc=opts["abc"],
                 plan_caption=opts.get("plan_caption"),
                 plan_caption_prompt=bool(opts.get("plan_caption_prompt", False)),
-                audio_format="mp3",
+                audio_format=audio_ext,
                 auto_start=True,
                 save_metadata=True,
             )
+            if is_sfx:
+                process_sfx_audio(res.output_path, trim_silence=True, fade_edges=True, normalize=True)
             meta = res.to_dict()
 
-        ev = evaluate_track(preset, audio_path, meta)
+        ev = evaluate_sfx_track(preset, audio_path, meta) if is_sfx else evaluate_track(preset, audio_path, meta)
         ev["prompt_en"] = compiled["prompt_en"]
         ev["prompt_zh"] = compiled["prompt_zh"]
         ev["compiled_lyrics"] = compiled["compiled_lyrics"]
@@ -1113,9 +1130,9 @@ def write_qa_markdown_report(summary: dict[str, Any], dest: Path) -> None:
         f"- **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md)",
         f"- **生成时间**：`{summary['generated_at']}`",
         f"- **项目综合验收得分**：**{summary['overall_score']} / 100**（门槛 ≥ 90 分：**{'通过 PASS' if summary['passed_90_gate'] else '需优化 FAIL'}**）",
-        f"- **Tier 1 · 乐器/乐团/选项库静态质检**：**{ca.get('score', 100)} / 100**（{ca.get('instrument_option_count', 57)} 乐器选项 · {ca.get('ensemble_count', 8)} 乐团套件 · {ca.get('motif_count', 10)} 动机 · {ca.get('mode_count', 8)} 调式 · {ca.get('mixing_count', 16)} 混音工艺 · 0 冲突）",
+        f"- **Tier 1 · 乐器/乐团/选项库静态质检**：**{ca.get('score', 100)} / 100**（{ca.get('instrument_option_count', 82)} 乐器与音效积木 · {ca.get('ensemble_count', 9)} 乐团机架 · {ca.get('blueprint_count', 8)} 曲式蓝图 · {ca.get('family_count', 7)} 音色家族 · {ca.get('mixing_count', 22)} 混音工艺 · 0 冲突）",
         f"- **Tier 2 · 6 维提示词控制力专项打分**：**{summary.get('ablation_avg_score', '-')} / 100**（通过率 **{summary.get('ablation_pass_count', 0)}/{summary.get('ablation_count', 0)}**）",
-        f"- **Tier 3 · 36 预设实测音频均分**：**{summary['preset_avg_score']} / 100**（最低分 {summary['preset_min_score']}，通过率 **{summary['preset_pass_count']}/{summary['preset_count']}**）",
+        f"- **Tier 3 · {summary['preset_count']} 预设实测音频均分（36 音乐 + 12 SFX）**：**{summary['preset_avg_score']} / 100**（最低分 {summary['preset_min_score']}，通过率 **{summary['preset_pass_count']}/{summary['preset_count']}**）",
         "",
         "## 一、Tier 1：乐器、乐团关联与音乐选项静态质检",
         "",
@@ -1139,24 +1156,25 @@ def write_qa_markdown_report(summary: dict[str, Any], dest: Path) -> None:
 
     lines += [
         "",
-        "## 三、Tier 3：36 种预设实测质检明细（含频谱质心 & 音阶色度）",
+        f"## 三、Tier 3：{summary['preset_count']} 种预设实测质检明细（36 音乐 + 12 游戏/影视 SFX）",
         "",
-        "| # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/30 | 工程/25 | 语义/25 | 声学/20 | 实测特征 (RMS / 质心 / 宽场 / Onset) |",
+        "| # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/时长 | 工程/声能 | 语义/频谱 | 声学/包络 | 实测特征 (RMS / 质心 / 宽场 / Onset) |",
         "| --- | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |",
     ]
 
     for idx, r in enumerate(summary["presets"], start=1):
         b = r["breakdown"]
-        am = r["audio_metrics"]
-        name_zh = r.get("name", {}).get("zh-CN", r["id"])
-        req = r["requested"]
+        am = r.get("audio_metrics") or {}
+        raw_name = r.get("name")
+        name_zh = raw_name.get("zh-CN", r["id"]) if isinstance(raw_name, dict) else str(raw_name or r["id"])
+        req = r.get("requested") or {}
         metric_str = (
             f"{am.get('rms_dbfs')} dBFS / {am.get('spectral_centroid_hz')} Hz / W={am.get('stereo_width')} / {am.get('onset_density_hz')} Hz"
             if am.get("valid")
             else "invalid"
         )
         lines.append(
-            f"| {idx:02d} | `{r['id']}` | {name_zh} | `{r.get('ensemble_id', '-')}` | {req['bpm']} / {req['keyscale']} | "
+            f"| {idx:02d} | `{r['id']}` | {name_zh} | `{r.get('ensemble_id', '-')}` | {req.get('bpm') or 'SFX'} / {req.get('keyscale') or '-'} | "
             f"{am.get('duration_seconds', '-')}s | **{r['total_score']}** | {r['grade']} | "
             f"{b['plan_adherence']} | {b['audio_fidelity']} | {b['semantic_alignment']} | {b['acoustic_profile']} | {metric_str} |"
         )

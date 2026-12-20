@@ -29,6 +29,7 @@ from .musician import (
     compile_musician_recipe,
     get_musician_catalog,
 )
+from .sfx import process_sfx_audio
 
 
 def _slugify(text: str, max_len: int = 36) -> str:
@@ -500,16 +501,24 @@ class StudioWorker:
                 raise AceMusicError("Prompt description cannot be empty")
             title = str(params.get("title") or "").strip() or prompt[:48]
             lyrics = str(params.get("lyrics") or "")
+            creation_mode = str(params.get("creation_mode") or "").strip().lower()
+            if creation_mode not in ("instrumental", "vocal", "sfx"):
+                creation_mode = "instrumental"
+            sfx_post = params.get("sfx_post") if isinstance(params.get("sfx_post"), dict) else {}
             duration_raw = params.get("duration")
-            duration = max(10, min(600, int(duration_raw))) if duration_raw not in (None, "", 0) else None
+            if duration_raw not in (None, "", 0):
+                d_val = max(1.0, min(600.0, float(duration_raw)))
+                duration: float | int | None = round(d_val, 2) if d_val < 15.0 else int(round(d_val))
+            else:
+                duration = None
             bpm = int(params["bpm"]) if params.get("bpm") not in (None, "") else None
             keyscale = str(params.get("keyscale") or "").strip() or None
             timesignature = int(params.get("timesignature") or 4)
             base_seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
             language = str(params.get("language") or "").strip() or None
-            abc = bool(params.get("abc", False))
-            plan_caption = str(params.get("plan_caption") or "").strip() or None
-            plan_caption_prompt = bool(params.get("plan_caption_prompt", False))
+            abc = False if creation_mode == "sfx" else bool(params.get("abc", False))
+            plan_caption = str(params.get("plan_caption") or "").strip() or (prompt if creation_mode == "sfx" else None)
+            plan_caption_prompt = True if creation_mode == "sfx" else bool(params.get("plan_caption_prompt", False))
             sampler = str(params.get("sampler") or "").strip() or None
             steps = int(params["steps"]) if params.get("steps") not in (None, "") else None
             sampling = params.get("sampling") if isinstance(params.get("sampling"), dict) else None
@@ -553,7 +562,7 @@ class StudioWorker:
                 take_plan_lock = plan_caption_prompt
                 variant_tag = "twin"
 
-                if take_count > 1 and take_strategy == "safe-vs-creative":
+                if take_count > 1 and take_strategy == "safe-vs-creative" and creation_mode != "sfx":
                     if idx % 2 == 0:
                         variant_tag = "safe"
                         take_plan_cap = take_plan_cap or prompt
@@ -603,8 +612,18 @@ class StudioWorker:
                     )
                     time.sleep(0.25)
                     actual_dur = _generate_fixture_wav(
-                        out_path, duration=min(fixture_target, 4), bpm=bpm or 108, variant=cfg["idx"]
+                        out_path, duration=min(float(fixture_target), 4.0), bpm=bpm or 108, variant=cfg["idx"]
                     )
+                    sfx_dsp_info: dict[str, Any] | None = None
+                    if creation_mode == "sfx":
+                        sfx_dsp_info = process_sfx_audio(
+                            out_path,
+                            trim_silence=bool(sfx_post.get("trim_silence", True)),
+                            fade_edges=bool(sfx_post.get("fade_edges", True)),
+                            normalize=bool(sfx_post.get("normalize", True)),
+                        )
+                        if sfx_dsp_info.get("processed") and sfx_dsp_info.get("final_duration"):
+                            actual_dur = float(sfx_dsp_info["final_duration"])
                     elapsed = time.monotonic() - t0
                     return {
                         "id": track_id,
@@ -614,6 +633,8 @@ class StudioWorker:
                         "take_label": cfg["label"],
                         "take_variant": cfg["variant"],
                         "take_strategy": take_strategy,
+                        "creation_mode": creation_mode,
+                        "sfx_dsp": sfx_dsp_info,
                         "user_direction": user_direction,
                         "title": take_title,
                         "base_title": title,
@@ -691,6 +712,17 @@ class StudioWorker:
                     event_cb=on_event,
                     cancel_event=cancel,
                 )
+                sfx_dsp_info_live: dict[str, Any] | None = None
+                final_dur_sec = res.duration_seconds
+                if creation_mode == "sfx":
+                    sfx_dsp_info_live = process_sfx_audio(
+                        res.output_path,
+                        trim_silence=bool(sfx_post.get("trim_silence", True)),
+                        fade_edges=bool(sfx_post.get("fade_edges", True)),
+                        normalize=bool(sfx_post.get("normalize", True)),
+                    )
+                    if sfx_dsp_info_live.get("processed") and sfx_dsp_info_live.get("final_duration"):
+                        final_dur_sec = float(sfx_dsp_info_live["final_duration"])
                 return {
                     "id": track_id,
                     "batch_id": batch_id,
@@ -699,24 +731,26 @@ class StudioWorker:
                     "take_label": cfg["label"],
                     "take_variant": cfg["variant"],
                     "take_strategy": take_strategy,
+                    "creation_mode": creation_mode,
+                    "sfx_dsp": sfx_dsp_info_live,
                     "user_direction": user_direction,
                     "session_id": res.session_id,
                     "title": take_title,
                     "base_title": title,
                     "prompt": prompt,
                     "lyrics": lyrics,
-                    "instrumental": not bool(lyrics.strip()) or all(
+                    "instrumental": True if creation_mode == "sfx" else (not bool(lyrics.strip()) or all(
                         ln.strip().startswith("[") and ln.strip().endswith("]")
                         for ln in lyrics.splitlines()
                         if ln.strip()
-                    ),
+                    )),
                     "genre_key": genre_key,
                     "template_id": template_id,
                     "audio_path": str(res.output_path),
                     "filename": res.output_path.name,
                     "format": res.audio_format,
-                    "duration": duration or (int(round(res.duration_seconds)) if res.duration_seconds else res.plan.get("duration")),
-                    "duration_seconds": res.duration_seconds,
+                    "duration": duration or (round(final_dur_sec, 2) if final_dur_sec else res.plan.get("duration")),
+                    "duration_seconds": final_dur_sec,
                     "elapsed_seconds": round(res.elapsed_seconds, 2),
                     "bpm": res.plan.get("bpm") or bpm,
                     "keyscale": res.plan.get("keyscale") or keyscale,

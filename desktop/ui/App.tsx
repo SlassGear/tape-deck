@@ -93,7 +93,7 @@ export function App() {
   // Seed default canvas once with flagship 8-bit preset so user sees live modular blocks immediately
   useEffect(() => {
     if (!initializedPreset && state?.musician?.presets?.length) {
-      setComposition(presetToModular(state.musician.presets[0], state.musician, prefs.locale, 60));
+      setComposition(presetToModular(state.musician.presets[0], state.musician, prefs.locale));
       setInitializedPreset(true);
     }
   }, [initializedPreset, state?.musician, prefs.locale]);

@@ -64,7 +64,7 @@ export interface LibraryEntry {
   title: LocalizedText;
   summary: LocalizedText;
   accent: string;
-  variant: 'generic' | 'ambient' | 'custom' | 'vocal';
+  variant: 'generic' | 'ambient' | 'custom' | 'vocal' | 'sfx';
   tags: string[];
   prompt: string;
   lyrics: string;
@@ -186,6 +186,57 @@ export interface MusicianPaletteOption {
   'zh-CN': string;
   ensembles?: string[];
   conflicts_with?: string[];
+  family?: string;
+}
+
+export type CreationMode = 'instrumental' | 'vocal' | 'sfx';
+
+export interface SfxPostOptions {
+  trimSilence: boolean;
+  fadeEdges: boolean;
+  normalize: boolean;
+}
+
+export interface InstrumentFamily {
+  id: string;
+  icon: string;
+  accent: string;
+  name: LocalizedText;
+}
+
+export interface StructureBlueprint {
+  id: string;
+  mode: CreationMode;
+  icon: string;
+  accent: string;
+  name: LocalizedText;
+  summary: LocalizedText;
+  recommended_duration: number;
+  min_duration: number;
+  max_duration: number;
+  stages: Array<{ tag: string; cue: string; lyrics: string }>;
+}
+
+export interface StarterCombo {
+  id: string;
+  icon: string;
+  accent: string;
+  name: LocalizedText;
+  summary: LocalizedText;
+  base_preset_id: string;
+  mashup_preset_id?: string | null;
+  blueprint_id: string;
+  duration: number;
+}
+
+export interface StructureHealth {
+  status: 'ok' | 'too_long_for_structure' | 'too_short_for_structure' | 'sfx_too_long' | 'music_too_short';
+  recommended_min: number;
+  recommended_max: number;
+  recommended_duration: number;
+  suggested_blueprint_id: string;
+  'zh-CN': string;
+  en: string;
 }
 
 export interface MusicianModeOption {
@@ -249,6 +300,8 @@ export interface MusicianVariationMacro {
 export interface MusicianPreset {
   id: string;
   category: string;
+  creation_mode?: CreationMode;
+  sfx_profile?: string;
   icon?: string;
   ensemble_id?: string;
   name: LocalizedText;
@@ -308,6 +361,9 @@ export interface MusicianCatalog {
     accent: string;
   }>;
   ensembles?: MusicianEnsembleKit[];
+  families?: InstrumentFamily[];
+  blueprints?: StructureBlueprint[];
+  starter_combos?: StarterCombo[];
   macros?: MusicianVariationMacro[];
   custom_presets?: CustomModularPreset[];
   palettes: {
@@ -364,6 +420,7 @@ export interface ModularComposition {
   id?: string;
   name: string;
   basePresetId?: string | null;
+  creationMode?: CreationMode;
   icon?: string;
   accent?: string;
   freePrompt: string;
@@ -392,6 +449,7 @@ export interface ModularComposition {
   format: 'mp3' | 'flac' | 'wav';
   takeCount: 1 | 2 | 4;
   takeStrategy: 'twin-seeds' | 'safe-vs-creative';
+  sfxPost?: SfxPostOptions;
 }
 
 export interface CustomModularPreset {
@@ -411,6 +469,7 @@ export interface MusicianCompiledResult {
   prompt_lang: 'en' | 'zh-CN';
   compiled_lyrics: string;
   warnings?: MusicianWarning[];
+  structure_health?: StructureHealth;
   engine_options: Record<string, unknown>;
 }
 

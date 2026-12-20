@@ -60,6 +60,15 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     await expect(page.getByTestId('library-card-01-8bit-bgm-generic')).toBeVisible();
     await expect(page.getByTestId('library-card-01-8bit-bgm-ambient')).toBeVisible();
 
+    // Verify new Game & Film SFX Showcase tab (12 real SFX samples) & screenshot
+    await page.getByTestId('btn-view-sfx').click();
+    await expect(page.getByTestId('library-sfx-grid')).toBeVisible();
+    await expect(page.getByTestId('library-card-46-sfx-cinema-boom-braam')).toBeVisible();
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '13-library-sfx-zh-dark.png') });
+    }
+    await page.getByTestId('btn-view-compare').click();
+
     // Audition real 8-bit showcase and test A/B instant swap
     await page.getByTestId('btn-play-lib-01-8bit-bgm-generic').click();
     await expect(page.getByTestId('player-title')).toContainText('8-bit');
@@ -221,14 +230,14 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
       await page.getByTestId('btn-toggle-locale').click();
     }
 
-    // Unified Studio is the landing view with Module Dock open and default 60s duration
+    // Unified Studio is the landing view with Module Dock open and authentic 75s game-BGM duration
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('module-dock')).toBeVisible();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('60s');
+    await expect(page.getByTestId('lcd-duration')).toHaveText('75s');
     await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
-    await expect(page.getByTestId('musician-preset-36-space-ambient-drift')).toBeVisible();
+    await expect(page.getByTestId('musician-preset-46-sfx-cinema-boom-braam')).toBeVisible();
 
-    // Test quick duration pills (120s, Auto, 300s) & lock-duration preservation across preset switch
+    // Test quick duration pills (120s, Auto, 90s) & lock-duration preservation across music preset switch
     await page.getByTestId('btn-dur-120').click();
     await expect(page.getByTestId('lcd-duration')).toHaveText('120s');
 
@@ -240,9 +249,14 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
     await expect(page.getByTestId('musician-timeline-bar')).toBeVisible();
 
-    // Also verify Auto duration pill toggles LCD to AUTO, then set back to 90s for screenshot
+    // Verify Auto duration pill toggles LCD to AUTO, then 300s triggers Structure-Duration Health Bar!
     await page.getByTestId('btn-dur-auto').click();
     await expect(page.getByTestId('lcd-duration')).toHaveText('AUTO');
+    await page.getByTestId('btn-dur-300').click();
+    await expect(page.getByTestId('structure-health-bar')).toBeVisible({ timeout: 10_000 });
+    // One-click apply suggested Form Blueprint resolves mismatch
+    await page.getByTestId('btn-apply-suggested-blueprint').click();
+    await expect(page.getByTestId('structure-health-bar')).toBeHidden({ timeout: 10_000 });
     await page.getByTestId('btn-dur-90').click();
     await expect(page.getByTestId('lcd-duration')).toHaveText('90s');
     await page.waitForTimeout(200);
@@ -250,17 +264,19 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-modular-studio-zh-dark.png') });
     }
 
-    // Switch Dock to Ensembles & Instruments: mashup NES 8-bit Chip into Global AND insert an instrument into Stage 0 (Intro)
+    // Switch Dock to Ensembles & Instruments: verify 7 Sound Families filter + mashup NES 8-bit Chip
     await page.getByTestId('dock-tab-instruments').click();
+    await expect(page.getByTestId('dock-family-filter')).toBeVisible();
+    await page.getByTestId('dock-family-sfx-foley').click();
+    await expect(page.getByTestId('dock-inst-lead-0')).toBeVisible();
+    await page.getByTestId('dock-family-all').click();
     await page.getByTestId('dock-ens-nes-2a03-chip-add-global').click();
     await expect(page.getByTestId('global-drop-zone')).toContainText(/8-Bit|NES/i, { timeout: 10_000 });
 
-    // Select Stage 0 (Intro) and add a lead instrument directly into Stage 0 + also test drag-and-drop into Stage 0
+    // Select Stage 0 (Intro) and add a lead instrument directly into Stage 0 + drag-and-drop into Stage 1
     await page.getByTestId('stage-drop-zone-0').click();
     await page.getByTestId('dock-inst-lead-0-add-stage').click();
-    await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Intro -/i, { timeout: 10_000 });
-
-    // Simulate HTML5 drag-and-drop from Dock lead instrument 1 onto stage-drop-zone-1
+    await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Atmospheric Intro -/i, { timeout: 10_000 });
     await page.getByTestId('dock-inst-lead-1').dragTo(page.getByTestId('stage-drop-zone-1'));
     await page.waitForTimeout(180);
 
@@ -269,9 +285,14 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await firstBypassBtn.click();
     await expect(page.locator('.daw-block-muted').first()).toBeVisible();
 
-    // Add free-form custom direction + switch to Theory tab for Dorian mode & Epic Cinema macro
+    // Add free-form custom direction + switch to Theory/Blueprints tab -> apply Modern Pop 2x Chorus + Bridge blueprint
     await page.getByTestId('input-prompt').fill('雪夜古堡告别，开头孤独钢琴独奏，副歌转为史诗交响');
     await page.getByTestId('dock-tab-theory').click();
+    await expect(page.getByTestId('dock-blueprints-section')).toBeVisible();
+    await page.getByTestId('btn-blueprint-modern-pop-full').click();
+    await expect(page.getByTestId('lcd-duration')).toHaveText('135s');
+    await expect(page.getByTestId('musician-timeline-bar')).toContainText('Bridge');
+    await expect(page.getByTestId('musician-timeline-bar')).toContainText('Final Chorus');
     await page.getByTestId('musician-macro-epic-cinema').click();
     await page.getByTestId('dock-mode-dorian-add-global').click();
     await page.getByTestId('musician-lang-zh').click();
@@ -291,10 +312,25 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
       timeout: 10_000,
     });
 
-    // Switch to English UI & capture EN modular DAW view with custom preset
+    // Test Game & Film SFX Mode: load Hollywood Trailer Boom SFX preset (auto switches to SFX mode, 4s, x4 takes!)
+    await page.getByTestId('musician-cat-sfx-game-film').click();
+    await expect(page.getByTestId('musician-preset-46-sfx-cinema-boom-braam')).toBeVisible();
+    await page.getByTestId('btn-load-preset-46-sfx-cinema-boom-braam').click();
+    await expect(page.getByTestId('sfx-mode-banner')).toBeVisible();
+    await expect(page.getByTestId('lcd-duration')).toHaveText('4s');
+    await page.getByTestId('btn-sfx-dur-2').click();
+    await expect(page.getByTestId('lcd-duration')).toHaveText('2s');
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '12-modular-sfx-mode-zh-dark.png') });
+    }
+
+    // Switch back to Music preset, test EN view & compact dock & Suno x2 generation
+    await page.getByTestId('musician-cat-all').click();
+    await page.getByTestId('btn-load-preset-13-orchestra-epic-symphony').click();
     await page.getByTestId('btn-toggle-locale').click();
     await page.getByTestId('musician-lang-en').click();
-    await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/Dorian mode/i, { timeout: 10_000 });
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
     await page.waitForTimeout(200);
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-modular-custom-preset-en-dark.png') });

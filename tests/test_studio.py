@@ -44,7 +44,7 @@ class CatalogTests(unittest.TestCase):
         entries = parse_library_index(data)
         showcases = [e for e in entries if e["kind"] == "showcase"]
         templates = [e for e in entries if e["kind"] == "template"]
-        self.assertEqual(len(showcases), 16)
+        self.assertGreaterEqual(len(showcases), 30)
         self.assertGreaterEqual(len(templates), 6)
         for item in showcases:
             audio = item["audio"]
@@ -194,9 +194,9 @@ class WorkerAndCliTests(unittest.TestCase):
 
 class MusicianModeTests(unittest.TestCase):
     def test_36_presets_structure_and_bilingual_compilation(self) -> None:
-        self.assertEqual(len(MUSICIAN_CATEGORIES), 6)
-        self.assertEqual(len(MUSICIAN_PRESETS), 36)
-        self.assertEqual(len(PRESET_BY_ID), 36)
+        self.assertEqual(len(MUSICIAN_CATEGORIES), 7)
+        self.assertEqual(len(MUSICIAN_PRESETS), 48)
+        self.assertEqual(len(PRESET_BY_ID), 48)
 
         counts: dict[str, int] = {}
         for p in MUSICIAN_PRESETS:
@@ -206,10 +206,11 @@ class MusicianModeTests(unittest.TestCase):
             self.assertTrue(len(c_en["prompt_en"]) > 40, p["id"])
             self.assertTrue(len(c_zh["prompt_zh"]) > 30, p["id"])
             self.assertEqual(c_en["engine_options"]["bpm"], p["bpm"])
-            self.assertEqual(c_en["engine_options"]["keyscale"], p["keyscale"])
+            self.assertEqual(c_en["engine_options"]["keyscale"], p["keyscale"] or None)
             self.assertTrue(c_en["compiled_lyrics"].startswith("["), p["id"])
         for cat in MUSICIAN_CATEGORIES:
-            self.assertEqual(counts.get(cat["key"]), 6, cat["key"])
+            expected_n = 12 if cat["key"] == "sfx-game-film" else 6
+            self.assertEqual(counts.get(cat["key"]), expected_n, cat["key"])
 
     def test_overrides_lock_plan_and_cli_musician(self) -> None:
         base = PRESET_BY_ID["01-8bit-virtuoso"]
@@ -254,7 +255,10 @@ class MusicianModeTests(unittest.TestCase):
                 fixture_mode=True,
             )
             st = worker.handle("state", {})
-            self.assertEqual(st["musician"]["count"], 36)
+            self.assertEqual(st["musician"]["count"], 48)
+            self.assertEqual(len(st["musician"]["blueprints"]), 8)
+            self.assertEqual(len(st["musician"]["families"]), 7)
+            self.assertEqual(len(st["musician"]["starter_combos"]), 8)
             res = worker.handle(
                 "musician.compile",
                 {"recipe": PRESET_BY_ID["13-orchestra-epic-symphony"], "prompt_lang": "en"},
@@ -284,8 +288,9 @@ class MusicianModeTests(unittest.TestCase):
     def test_tier1_catalog_option_audit_and_conflict_guard(self) -> None:
         audit = audit_music_options_catalog()
         self.assertTrue(audit["passed"], f"Catalog audit failed: {audit['errors']} | {audit['warnings']}")
-        self.assertEqual(audit["ensemble_count"], 8)
-        self.assertEqual(audit["preset_count"], 36)
+        self.assertEqual(audit["ensemble_count"], 9)
+        self.assertEqual(audit["preset_count"], 48)
+        self.assertGreaterEqual(audit["instrument_option_count"], 80)
         self.assertGreaterEqual(audit["score"], 95.0)
 
         # Verify real conflict detection works (dry 8-bit + cathedral reverb + drumless + rock drums)
@@ -649,6 +654,97 @@ class MusicianModeTests(unittest.TestCase):
                     self.assertGreaterEqual(state["events_calls"], 5)
                 finally:
                     httpd.shutdown()
+
+    def test_v4_blueprints_structure_health_sfx_dsp_and_explicit_abc_false(self) -> None:
+        from ace_music_studio.musician import STRUCTURE_BLUEPRINTS, analyze_structure_duration_fit
+        from ace_music_studio.sfx import evaluate_sfx_track, process_sfx_audio
+
+        # 1. Modern vocal preset has full 10-stage dual-Chorus + Bridge structure (135s)
+        pop_zh = PRESET_BY_ID["21-guofeng-vocal-zh"]
+        tags = [s["tag"] for s in pop_zh["sections"]]
+        self.assertEqual(pop_zh["duration"], 135)
+        self.assertIn("Chorus 1", tags)
+        self.assertIn("Chorus 2", tags)
+        self.assertIn("Bridge", tags)
+        self.assertIn("Final Chorus", tags)
+        self.assertEqual(analyze_structure_duration_fit(preset_to_modular(pop_zh))["status"], "ok")
+
+        # 2. Structure-duration mismatch detection triggers on 150s with only 3 stages
+        mismatch = analyze_structure_duration_fit({
+            "creationMode": "vocal",
+            "duration": 150,
+            "stages": [
+                {"tag": "Intro", "enabled": True, "lyrics": ""},
+                {"tag": "Verse 1", "enabled": True, "lyrics": "line 1\nline 2"},
+                {"tag": "Outro", "enabled": True, "lyrics": ""},
+            ],
+        })
+        self.assertEqual(mismatch["status"], "too_long_for_structure")
+        self.assertEqual(mismatch["suggested_blueprint_id"], "modern-pop-full")
+        self.assertEqual(len(STRUCTURE_BLUEPRINTS), 8)
+
+        # 3. SFX preset compilation forces abc=False & lock_plan_caption=True
+        sfx_p = PRESET_BY_ID["46-sfx-cinema-boom-braam"]
+        sfx_mod = preset_to_modular(sfx_p)
+        sfx_c = compile_modular_composition(sfx_mod, prompt_lang="en")
+        self.assertFalse(sfx_c["engine_options"]["abc"])
+        self.assertTrue(sfx_c["engine_options"]["plan_caption_prompt"])
+        self.assertEqual(sfx_c["engine_options"]["duration"], 4.0)
+        self.assertIsNone(sfx_c["engine_options"]["bpm"])
+
+        # 4. SFX DSP silence trim + fade + peak normalize + evaluator
+        with tempfile.TemporaryDirectory(prefix="ace-sfx-dsp-") as tmp:
+            tmp_path = Path(tmp)
+            raw_wav = tmp_path / "padded_sfx.wav"
+            # Build WAV with 0.5s silence + 1.0s tone + 0.5s silence at low amplitude
+            import array, math, wave
+            sr = 24000
+            samples = array.array("h")
+            for _ in range(int(sr * 0.5)):
+                samples.extend((0, 0))
+            for i in range(int(sr * 1.0)):
+                v = int(4000 * math.sin(2 * math.pi * 440.0 * i / sr))
+                samples.extend((v, v))
+            for _ in range(int(sr * 0.5)):
+                samples.extend((0, 0))
+            with wave.open(str(raw_wav), "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(samples.tobytes())
+
+            dsp = process_sfx_audio(raw_wav, trim_silence=True, fade_edges=True, normalize=True)
+            self.assertTrue(dsp["processed"])
+            self.assertLess(dsp["final_duration"], 1.35)
+            self.assertGreater(dsp["trimmed_ms"], 600.0)
+            self.assertGreater(dsp["peak_db"], -2.0)
+
+            ev = evaluate_sfx_track(sfx_p, raw_wav)
+            self.assertGreaterEqual(ev["total_score"], 90.0)
+            self.assertTrue(ev["passed"])
+
+            # 5. StudioWorker SFX mode x4 generation in fixture mode
+            worker = StudioWorker(home_dir=tmp_path / "home", fixture_mode=True)
+            worker.handle(
+                "track.generate",
+                {
+                    "title": "Sword Clash SFX",
+                    "prompt": "Sharp metallic steel sword blade clash impact SFX",
+                    "creation_mode": "sfx",
+                    "duration": 2.0,
+                    "take_count": 4,
+                    "sfx_post": {"trim_silence": True, "fade_edges": True, "normalize": True},
+                },
+            )
+            deadline = time.time() + 15.0
+            while time.time() < deadline:
+                st = worker.handle("state", {})
+                if len(st["tracks"]) >= 4:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(len(st["tracks"]), 4)
+            self.assertEqual(st["tracks"][0]["creation_mode"], "sfx")
+            self.assertTrue(st["tracks"][0]["sfx_dsp"]["processed"])
 
 
 if __name__ == "__main__":

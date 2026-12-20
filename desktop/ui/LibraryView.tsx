@@ -39,7 +39,7 @@ export function LibraryView({
   onRefreshLibrary,
   onCopyNotice,
 }: LibraryViewProps) {
-  const [viewMode, setViewMode] = useState<'compare' | 'all'>('compare');
+  const [viewMode, setViewMode] = useState<'compare' | 'sfx' | 'all'>('compare');
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -99,10 +99,16 @@ export function LibraryView({
     () =>
       entries.filter(
         e =>
-          e.kind === 'template' &&
+          (e.kind === 'template' || (e.kind === 'showcase' && e.variant === 'vocal')) &&
+          e.genre_key !== 'sfx-game-film' &&
           (selectedGenre === 'all' || e.genre_key === selectedGenre)
       ),
     [entries, selectedGenre]
+  );
+
+  const sfxEntries = useMemo(
+    () => entries.filter(e => e.genre_key === 'sfx-game-film' || e.variant === 'sfx'),
+    [entries]
   );
 
   const filteredAll = useMemo(
@@ -130,14 +136,18 @@ export function LibraryView({
           ? t('library.badgeAmbient')
           : entry.variant === 'vocal'
             ? t('library.badgeVocal')
-            : t('library.badgeCustom');
+            : entry.variant === 'sfx'
+              ? 'SFX'
+              : t('library.badgeCustom');
 
     const badgeStyle =
       entry.variant === 'generic'
         ? 'border-sky-400/40 bg-sky-500/15 text-sky-700 dark:text-sky-300'
         : entry.variant === 'ambient'
           ? 'border-violet-400/40 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-          : entry.variant === 'vocal'
+          : entry.variant === 'sfx'
+            ? 'border-orange-400/40 bg-orange-500/15 text-orange-700 dark:text-orange-300'
+            : entry.variant === 'vocal'
             ? 'border-rose-400/40 bg-rose-500/15 text-rose-700 dark:text-rose-300'
             : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
 
@@ -316,6 +326,18 @@ export function LibraryView({
             </button>
             <button
               type="button"
+              data-testid="btn-view-sfx"
+              onClick={() => setViewMode('sfx')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                viewMode === 'sfx'
+                  ? 'bg-orange-500 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              {t('library.viewSfx')} ({sfxEntries.length})
+            </button>
+            <button
+              type="button"
               data-testid="btn-view-all"
               onClick={() => setViewMode('all')}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
@@ -410,6 +432,10 @@ export function LibraryView({
               </div>
             </section>
           )}
+        </div>
+      ) : viewMode === 'sfx' ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="library-sfx-grid">
+          {sfxEntries.map(e => renderEntryCard(e))}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

@@ -573,6 +573,62 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     return 2
 
 
+def _cmd_sfx(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    from .sfx import process_sfx_audio
+
+    caption = (args.prompt or "").strip()
+    dur = args.duration
+    slug = "sfx"
+    if args.preset:
+        if args.preset not in PRESET_BY_ID:
+            raise AceMusicError(f"Unknown SFX preset '{args.preset}'. Run `acemusic-cli musician presets --category sfx-game-film`.")
+        preset = PRESET_BY_ID[args.preset]
+        compiled = compile_musician_recipe(preset, prompt_lang="en")
+        if not caption:
+            caption = compiled["prompt_en"]
+        if dur is None:
+            dur = float(preset.get("duration") or 3.0)
+        slug = preset["id"]
+    if not caption:
+        raise AceMusicError("Provide an SFX prompt or --preset <id>.")
+    dur = max(1.0, min(10.0, float(dur if dur is not None else 3.0)))
+
+    fmt = args.format or "wav"
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    base_out = Path(args.output).expanduser().resolve() if args.output else (mgr.paths.outputs_dir / "sfx" / f"{ts}_{slug}.{fmt}")
+    takes = int(args.takes or 1)
+    outputs = []
+    for idx in range(takes):
+        out_path = base_out if takes == 1 else base_out.with_name(f"{base_out.stem}_v{idx + 1}{base_out.suffix}")
+        seed = (args.seed + 101 * idx) if args.seed is not None else None
+        res = mgr.generate(
+            caption=caption,
+            output_path=out_path,
+            duration=dur,
+            seed=seed,
+            abc=False,
+            plan_caption=caption,
+            plan_caption_prompt=True,
+            audio_format=fmt,
+            auto_start=not args.no_autostart,
+            save_metadata=True,
+        )
+        dsp = process_sfx_audio(
+            res.output_path,
+            trim_silence=not args.no_trim,
+            fade_edges=True,
+            normalize=not args.no_normalize,
+        )
+        outputs.append({"output_path": str(res.output_path), "seed": res.seed, "elapsed_seconds": round(res.elapsed_seconds, 2), "dsp": dsp})
+
+    if args.json:
+        print(json.dumps({"takes": outputs}, ensure_ascii=False, indent=2))
+    else:
+        for item in outputs:
+            print(f"[SFX] {item['output_path']} (seed={item['seed']}, {item['elapsed_seconds']}s, final={item['dsp'].get('final_duration')}s)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="acemusic-cli",
@@ -695,7 +751,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--bpm", type=int, default=None)
         sp.add_argument("--key", default=None, help='Musical key, e.g. "D minor"')
         sp.add_argument("--meter", type=int, default=None, help="Beats per bar (3, 4, 6)")
-        sp.add_argument("-d", "--duration", type=int, default=None)
+        sp.add_argument("-d", "--duration", type=float, default=None)
         sp.add_argument("--seed", type=int, default=None)
         sp.add_argument("--language", default=None, help="Vocal language code (en, zh, ja)")
         sp.add_argument("--style", default=None)
@@ -747,6 +803,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_mq.add_argument("--html", default=None, help="Interactive QA review HTML path (default: review/musician_qa.html)")
     p_mq.add_argument("--json", action="store_true")
 
+    # Quick Game & Film SFX generator subcommand
+    p_sfx = sub.add_parser("sfx", help="Generate short Game & Film Sound Effects (1.0s-10.0s) with DSP trim & normalize")
+    p_sfx.add_argument("prompt", nargs="?", default=None, help="SFX description (or omit when using --preset)")
+    p_sfx.add_argument("--preset", default=None, help="SFX preset ID (e.g. 37-sfx-8bit-coin-levelup, 46-sfx-cinema-boom-braam)")
+    p_sfx.add_argument("-d", "--duration", type=float, default=None, help="Duration in seconds (1.0-10.0)")
+    p_sfx.add_argument("--takes", type=int, choices=(1, 2, 4), default=1, help="Number of SFX variations to generate")
+    p_sfx.add_argument("--seed", type=int, default=None)
+    p_sfx.add_argument("--no-trim", action="store_true", help="Skip automatic leading/trailing silence trim")
+    p_sfx.add_argument("--no-normalize", action="store_true", help="Skip -1 dBFS peak normalization")
+    p_sfx.add_argument("-f", "--format", choices=("wav", "mp3", "flac"), default="wav")
+    p_sfx.add_argument("-o", "--output", default=None, help="Output audio path")
+    p_sfx.add_argument("--no-autostart", action="store_true")
+    p_sfx.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -773,6 +843,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_review(mgr, args)
         if args.command == "musician":
             return _cmd_musician(mgr, args)
+        if args.command == "sfx":
+            return _cmd_sfx(mgr, args)
         parser.print_help()
         return 2
     except AceMusicError as exc:
