@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { Badge, Button, Card, SegmentedTabs, cn } from './components/ui';
 import { pickLocalized } from './i18n';
 import type { AppState, LibraryEntry, Locale, PlayableItem } from './types';
 
@@ -108,13 +109,18 @@ export function LibraryView({
   );
 
   const sfxEntries = useMemo(
-    () => entries.filter(e => e.genre_key === 'sfx-cinema-film' || e.genre_key === 'sfx-game-film' || e.variant === 'sfx'),
+    () =>
+      entries.filter(
+        e =>
+          e.genre_key === 'sfx-cinema-film' ||
+          e.genre_key === 'sfx-game-film' ||
+          e.variant === 'sfx'
+      ),
     [entries]
   );
 
   const filteredAll = useMemo(
-    () =>
-      entries.filter(e => selectedGenre === 'all' || e.genre_key === selectedGenre),
+    () => entries.filter(e => selectedGenre === 'all' || e.genre_key === selectedGenre),
     [entries, selectedGenre]
   );
 
@@ -141,16 +147,16 @@ export function LibraryView({
               ? 'SFX'
               : t('library.badgeCustom');
 
-    const badgeStyle =
+    const badgeAccentClass =
       entry.variant === 'generic'
-        ? 'border-sky-400/40 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+        ? 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400'
         : entry.variant === 'ambient'
-          ? 'border-violet-400/40 bg-violet-500/15 text-violet-700 dark:text-violet-300'
+          ? 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-400'
           : entry.variant === 'sfx'
-            ? 'border-orange-400/40 bg-orange-500/15 text-orange-700 dark:text-orange-300'
+            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
             : entry.variant === 'vocal'
-            ? 'border-rose-400/40 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-            : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+              ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400'
+              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
 
     const dur = entry.duration_seconds ?? entry.duration;
     const rtf =
@@ -159,48 +165,63 @@ export function LibraryView({
         : null;
 
     return (
-      <article
+      <Card
         key={entry.id}
         data-testid={`library-card-${entry.id}`}
-        className={`flex flex-col gap-3 rounded-2xl border p-4 transition ${
+        className={cn(
+          'group flex flex-col gap-3 p-4 transition-all',
           isSelected
-            ? 'border-sky-500/60 bg-sky-50/40 shadow-sm dark:border-sky-500/50 dark:bg-sky-500/10'
-            : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700'
-        }`}
+            ? 'border-primary bg-accent/40 ring-1 ring-primary/15'
+            : 'hover:border-foreground/25 hover:shadow-sm'
+        )}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeStyle}`}>
+            <Badge variant="outline" className={cn('font-semibold', badgeAccentClass)}>
               {badgeLabel}
-            </span>
+            </Badge>
             {entry.audio && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300">
-                {entry.audio_ready ? <HardDrive className="h-3 w-3" /> : <CloudDownload className="h-3 w-3" />}
-                {entry.audio_ready ? t('library.badgeAudioReady') : t('library.badgeDownloadAudio')}
-              </span>
+              <Badge variant={entry.audio_ready ? 'success' : 'secondary'}>
+                {entry.audio_ready ? (
+                  <HardDrive className="h-3 w-3" />
+                ) : (
+                  <CloudDownload className="h-3 w-3" />
+                )}
+                <span>
+                  {entry.audio_ready
+                    ? t('library.badgeAudioReady')
+                    : t('library.badgeDownloadAudio')}
+                </span>
+              </Badge>
             )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
             {partner && partner.audio && (
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="xs"
                 data-testid={`btn-swap-${entry.id}`}
                 onClick={() => onPlayEntry(partner, -1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="h-7 px-2 text-[11px]"
               >
                 <ArrowLeftRight className="h-3 w-3" />
                 <span>A/B</span>
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="icon"
               onClick={() => copyPrompt(entry)}
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
               title={t('library.copyPrompt')}
             >
-              {copiedId === entry.id ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-            </button>
+              {copiedId === entry.id ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </Button>
           </div>
         </div>
 
@@ -211,78 +232,92 @@ export function LibraryView({
               type="button"
               data-testid={`btn-play-lib-${entry.id}`}
               onClick={() => onPlayEntry(entry)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-sm transition hover:brightness-110"
-              style={{ background: `linear-gradient(135deg, ${entry.accent}, #6366f1)` }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white shadow-xs transition-all hover:brightness-110 active:scale-[0.98] cursor-pointer"
+              style={{ backgroundColor: entry.accent }}
             >
               {isThisPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
             </button>
           ) : (
             <div
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white/90"
-              style={{ background: `linear-gradient(135deg, ${entry.accent}, #475569)` }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white/95 shadow-xs"
+              style={{ backgroundColor: entry.accent }}
             >
               <Sparkles className="h-4 w-4" />
             </div>
           )}
 
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 className="truncate text-sm font-semibold tracking-tight text-foreground">
               {pickLocalized(entry.title, locale)}
             </h3>
-            <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
               {pickLocalized(entry.summary, locale)}
             </p>
           </div>
         </div>
 
         {/* Prompt preview */}
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-2.5 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-300">
+        <div className="rounded-lg border border-border bg-muted/45 p-2.5 text-xs leading-relaxed text-foreground/90">
           {entry.prompt}
         </div>
 
-        {/* Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
-          {entry.bpm && <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{entry.bpm} BPM</span>}
-          {entry.keyscale && <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{entry.keyscale}</span>}
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{dur}s</span>
+        {/* Metadata chips */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {entry.bpm && (
+            <Badge variant="secondary" className="font-mono text-[10.5px]">
+              {entry.bpm} BPM
+            </Badge>
+          )}
+          {entry.keyscale && (
+            <Badge variant="secondary" className="font-mono text-[10.5px]">
+              {entry.keyscale}
+            </Badge>
+          )}
+          <Badge variant="secondary" className="font-mono text-[10.5px]">
+            {dur}s
+          </Badge>
           {entry.elapsed_seconds != null && (
-            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">
+            <Badge variant="success" className="font-mono text-[10.5px]">
               {t('library.genTime')} {entry.elapsed_seconds}s {rtf ? `(${rtf})` : ''}
-            </span>
+            </Badge>
           )}
         </div>
 
         {/* Collapsible AI Plan */}
         {entry.plan?.caption && (
-          <details className="rounded-lg border border-slate-200/70 bg-slate-50/70 px-2.5 py-1.5 text-[11.5px] text-slate-600 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
-            <summary className="cursor-pointer select-none font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+          <details className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-[11.5px] text-muted-foreground">
+            <summary className="cursor-pointer select-none font-medium text-muted-foreground transition-colors hover:text-foreground">
               {t('library.modelPlan')}
             </summary>
-            <p className="mt-1.5 leading-relaxed text-slate-700 dark:text-slate-300">{entry.plan.caption}</p>
+            <p className="mt-1.5 leading-relaxed text-foreground/90">{entry.plan.caption}</p>
           </details>
         )}
 
         {/* Primary Apply Template button */}
-        <button
-          type="button"
+        <Button
+          variant="default"
+          size="sm"
           data-testid={`btn-use-template-${entry.id}`}
           onClick={() => onUseTemplate(entry)}
-          className="mt-auto flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2 text-xs font-semibold text-white transition hover:bg-sky-600 dark:bg-slate-800 dark:hover:bg-sky-500"
+          className="mt-auto w-full"
         >
           <Sparkles className="h-3.5 w-3.5" />
           <span>{t('library.useTemplate')}</span>
-        </button>
-      </article>
+        </Button>
+      </Card>
     );
   }
 
   return (
-    <div data-testid="library-view" className="mx-auto w-full max-w-[1440px] flex-1 overflow-y-auto p-5">
+    <div
+      data-testid="library-view"
+      className="mx-auto w-full max-w-[1440px] flex-1 overflow-y-auto p-5"
+    >
       {/* Hero header */}
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-gradient-to-r from-sky-500/10 via-violet-500/10 to-white p-5 dark:border-slate-800 dark:from-sky-500/15 dark:via-violet-500/10 dark:to-slate-900">
+      <Card className="mb-5 flex flex-wrap items-end justify-between gap-4 p-5">
         <div className="max-w-2xl">
-          <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <Badge variant="outline">
               {state.library.status === 'refreshing' ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
               ) : state.library.status === 'ready' ? (
@@ -297,108 +332,112 @@ export function LibraryView({
                     ? `${t('library.sourceOnline')} · ${state.library.origin.replace(/^https?:\/\//, '')}`
                     : t('library.sourceOffline')}
               </span>
-            </span>
-            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            </Badge>
+            <span className="font-mono text-[11px] text-muted-foreground">
               {t('library.countLabel', {
                 total: entries.length,
                 audio: entries.filter(e => Boolean(e.audio)).length,
               })}
             </span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">{t('library.title')}</h1>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            {t('library.title')}
+          </h1>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
             {t('library.subtitle')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-950">
-            <button
-              type="button"
-              data-testid="btn-view-compare"
-              onClick={() => setViewMode('compare')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                viewMode === 'compare'
-                  ? 'bg-sky-500 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              {t('library.viewCompare')}
-            </button>
-            <button
-              type="button"
-              data-testid="btn-view-sfx"
-              onClick={() => setViewMode('sfx')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                viewMode === 'sfx'
-                  ? 'bg-orange-500 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              {t('library.viewSfx')} ({sfxEntries.length})
-            </button>
-            <button
-              type="button"
-              data-testid="btn-view-all"
-              onClick={() => setViewMode('all')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                viewMode === 'all'
-                  ? 'bg-sky-500 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              {t('library.viewAll')}
-            </button>
-          </div>
-          <button
-            type="button"
+          <SegmentedTabs
+            value={viewMode}
+            onValueChange={setViewMode}
+            items={[
+              {
+                value: 'compare',
+                label: t('library.viewCompare'),
+                testId: 'btn-view-compare',
+              },
+              {
+                value: 'sfx',
+                label: t('library.viewSfx'),
+                testId: 'btn-view-sfx',
+                badge: (
+                  <Badge variant="secondary" className="px-1.5 py-0 font-mono text-[10px]">
+                    {sfxEntries.length}
+                  </Badge>
+                ),
+              },
+              {
+                value: 'all',
+                label: t('library.viewAll'),
+                testId: 'btn-view-all',
+              },
+            ]}
+          />
+          <Button
+            variant="outline"
+            size="sm"
             data-testid="btn-refresh-library"
             onClick={onRefreshLibrary}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${state.library.status === 'refreshing' ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={cn(
+                'h-3.5 w-3.5',
+                state.library.status === 'refreshing' && 'animate-spin'
+              )}
+            />
             <span>{t('library.refresh')}</span>
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {/* Genre filter bar */}
       <div className="mb-5 flex flex-wrap gap-1.5">
         <button
           type="button"
           onClick={() => setSelectedGenre('all')}
-          className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+          className={cn(
+            'rounded-md border px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
             selectedGenre === 'all'
-              ? 'border-sky-500 bg-sky-500 text-white'
-              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-          }`}
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
+          )}
         >
           {t('library.genreAll')} ({entries.length})
         </button>
-        {genres.map(g => (
-          <button
-            key={g.key}
-            type="button"
-            data-testid={`filter-genre-${g.key}`}
-            onClick={() => setSelectedGenre(g.key)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-              selectedGenre === g.key
-                ? 'border-sky-500 bg-sky-500 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-            }`}
-          >
-            {g.label}
-          </button>
-        ))}
+        {genres.map(g => {
+          const active = selectedGenre === g.key;
+          return (
+            <button
+              key={g.key}
+              type="button"
+              data-testid={`filter-genre-${g.key}`}
+              onClick={() => setSelectedGenre(g.key)}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
+                active
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
+              )}
+            >
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: active ? 'currentColor' : g.accent }}
+              />
+              <span>{g.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Content */}
       {viewMode === 'compare' ? (
         <div className="space-y-6">
           {showcasePairs.map(pair => (
-            <section
+            <Card
               key={pair.genre_key}
-              className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50"
+              className="relative overflow-hidden bg-muted/30 p-4"
             >
               <div
                 className="absolute inset-y-0 left-0 w-1"
@@ -406,27 +445,29 @@ export function LibraryView({
               />
               <div className="mb-3 flex items-baseline gap-2.5 pl-2">
                 <span
-                  className="rounded-md px-2 py-0.5 font-mono text-xs font-bold text-white"
+                  className="rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-white"
                   style={{ backgroundColor: pair.accent }}
                 >
                   #{String(pair.genre_index).padStart(2, '0')}
                 </span>
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-semibold tracking-tight text-foreground">
                   {pair.genre_label}
                 </h2>
-                <span className="text-xs text-slate-500 dark:text-slate-400">{pair.genre_sub}</span>
+                <span className="text-xs text-muted-foreground">{pair.genre_sub}</span>
               </div>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {pair.generic && renderEntryCard(pair.generic, pair.ambient)}
                 {pair.ambient && renderEntryCard(pair.ambient, pair.generic)}
               </div>
-            </section>
+            </Card>
           ))}
 
           {extraTemplates.length > 0 && (
             <section className="pt-2">
-              <h2 className="mb-3 text-base font-bold text-slate-900 dark:text-slate-100">
-                {locale === 'zh-CN' ? '更多精选提示词模板（含人声歌词示例）' : 'More Curated Prompt Templates (Including Vocals)'}
+              <h2 className="mb-3 text-base font-semibold tracking-tight text-foreground">
+                {locale === 'zh-CN'
+                  ? '更多精选提示词模板（含人声歌词示例）'
+                  : 'More Curated Prompt Templates (Including Vocals)'}
               </h2>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {extraTemplates.map(e => renderEntryCard(e))}
@@ -435,7 +476,10 @@ export function LibraryView({
           )}
         </div>
       ) : viewMode === 'sfx' ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="library-sfx-grid">
+        <div
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+          data-testid="library-sfx-grid"
+        >
           {sfxEntries.map(e => renderEntryCard(e))}
         </div>
       ) : (

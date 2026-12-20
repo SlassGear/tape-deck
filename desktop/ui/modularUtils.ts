@@ -460,6 +460,10 @@ export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): Modu
 
 export function trackToModular(track: TrackRecord, lockSeed = false): ModularComposition {
   const base = createEmptyComposition();
+  const isSfx =
+    track.creation_mode === 'sfx' ||
+    track.genre_key === 'sfx' ||
+    (track.genre_key || '').startsWith('sfx-');
   const planLang = track.plan?.language;
   const validLang =
     planLang && planLang !== 'zxx' && planLang !== 'unknown' ? planLang : '';
@@ -469,17 +473,25 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
       ? `${track.base_title || track.title} (Seed ${track.seed})`
       : `${track.base_title || track.title} (Remix)`,
     basePresetId: track.template_id || null,
+    creationMode: isSfx ? 'sfx' : track.instrumental ? 'instrumental' : 'vocal',
     freePrompt: track.prompt,
-    bpm: track.bpm ?? null,
-    keyscale: track.keyscale || '',
+    bpm: isSfx ? null : track.bpm ?? null,
+    keyscale: isSfx ? '' : track.keyscale || '',
     timesignature: track.timesignature || 4,
-    duration: track.duration || 30,
-    instrumental: track.instrumental,
-    language: track.instrumental ? '' : validLang,
+    duration: track.duration || (isSfx ? 4 : 30),
+    instrumental: isSfx ? true : track.instrumental,
+    language: isSfx || track.instrumental ? '' : validLang,
     seed: lockSeed && track.seed != null ? String(track.seed) : '',
-    abc: Boolean(track.score_abc),
-    score: track.score_abc || '',
-    format: (track.format as 'mp3' | 'flac' | 'wav') || 'mp3',
-    stages: track.lyrics?.trim() ? parseLyricsIntoStages(track.lyrics) : base.stages,
+    abc: isSfx ? false : Boolean(track.score_abc),
+    lockPlanCaption: isSfx,
+    score: isSfx ? '' : track.score_abc || '',
+    format: (track.format as 'mp3' | 'flac' | 'wav') || (isSfx ? 'wav' : 'mp3'),
+    takeCount: isSfx ? 4 : 2,
+    takeStrategy: isSfx ? 'twin-seeds' : 'safe-vs-creative',
+    stages: isSfx
+      ? [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: '', lyrics: '' }]
+      : track.lyrics?.trim()
+        ? parseLyricsIntoStages(track.lyrics)
+        : base.stages,
   };
 }

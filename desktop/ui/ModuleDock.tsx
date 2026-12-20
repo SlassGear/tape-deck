@@ -4,19 +4,18 @@ import {
   Layers,
   Pause,
   Play,
-  Plus,
   Search,
-  Sliders,
   Sparkles,
   Star,
   Trash2,
   Wand2,
 } from 'lucide-react';
+import { Badge, cn } from './components/ui';
+import { DND_MIME_BLOCK, DND_MIME_PRESET, writeDndPayload } from './dndUtils';
 import { pickLocalized } from './i18n';
 import { DawIcon } from './icons';
 import { BLOCK_KIND_COLORS } from './modularUtils';
 import type {
-  BlockKind,
   CustomModularPreset,
   Locale,
   ModularComposition,
@@ -94,7 +93,10 @@ export function ModuleDock({
       .map(p => ({
         id: `musician:${p.id}`,
         title: pickLocalized(p.name, locale),
-        subtitle: p.creation_mode === 'sfx' ? `SFX · ${p.duration}s` : `${p.bpm} BPM · ${p.keyscale} · ${p.duration}s`,
+        subtitle:
+          p.creation_mode === 'sfx'
+            ? `SFX · ${p.duration}s`
+            : `${p.bpm} BPM · ${p.keyscale} · ${p.duration}s`,
         audioPath: p.sample_audio_path!,
         accent: p.accent,
       }));
@@ -123,10 +125,7 @@ export function ModuleDock({
   }
 
   function startBlockDrag(e: React.DragEvent, tpl: NewBlockTemplate) {
-    const payload = JSON.stringify({ source: 'dock', block: tpl });
-    e.dataTransfer.setData('application/x-ace-block', payload);
-    e.dataTransfer.setData('text/plain', payload);
-    e.dataTransfer.effectAllowed = 'copy';
+    writeDndPayload(e, DND_MIME_BLOCK, { source: 'dock', block: tpl }, 'copy');
   }
 
   function renderPaletteChip(
@@ -141,25 +140,27 @@ export function ModuleDock({
         data-testid={testId}
         draggable
         onDragStart={e => startBlockDrag(e, tpl)}
-        className={`group flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] transition cursor-grab active:cursor-grabbing ${
+        title={locale === 'zh-CN' ? '拖拽到轨道或点击添加' : 'Drag to rack or click to add'}
+        className={cn(
+          'group flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] transition-colors cursor-grab active:cursor-grabbing',
           native
-            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
-            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:border-slate-700'
-        }`}
+            ? 'border-emerald-500/40 bg-emerald-500/[0.08] text-foreground hover:border-emerald-500/60'
+            : 'border-border bg-card text-foreground hover:border-foreground/25 hover:bg-accent/50'
+        )}
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <GripVertical className="h-3 w-3 shrink-0 text-slate-400" />
+          <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground" />
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
           <span className="truncate font-medium">
             {locale === 'zh-CN' ? tpl.labelZh : tpl.labelEn}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-1 opacity-85 group-hover:opacity-100">
+        <div className="flex shrink-0 items-center gap-1 opacity-85 transition-opacity group-hover:opacity-100">
           <button
             type="button"
             data-testid={testId ? `${testId}-add-global` : undefined}
             onClick={() => onInsertBlock(tpl, 'global')}
-            className="rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-700 hover:bg-sky-500 hover:text-white dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-sky-600"
+            className="rounded-md border border-border bg-secondary px-1.5 py-0.5 text-[9.5px] font-semibold text-secondary-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground cursor-pointer"
             title={t('modular.addToGlobal')}
           >
             {t('modular.addToGlobal')}
@@ -168,7 +169,7 @@ export function ModuleDock({
             type="button"
             data-testid={testId ? `${testId}-add-stage` : undefined}
             onClick={() => onInsertBlock(tpl, 'stage')}
-            className="rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-bold text-violet-700 hover:bg-violet-600 hover:text-white dark:bg-slate-800 dark:text-violet-300 dark:hover:bg-violet-600"
+            className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[9.5px] font-semibold text-foreground transition-colors hover:border-foreground/30 hover:bg-accent cursor-pointer"
             title={`${t('modular.addToStage')} (${activeStageTag})`}
           >
             {t('modular.addToStage')}
@@ -194,54 +195,66 @@ export function ModuleDock({
     { key: 'texture', label: t('musician.roleTexture') },
   ];
 
+  const inputClass =
+    'w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20';
+
   return (
     <aside
       data-testid="module-dock"
-      className="flex w-[328px] shrink-0 flex-col border-r border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-950/90"
+      className="flex w-[328px] shrink-0 flex-col border-r border-border bg-card text-card-foreground"
     >
-      {/* Dock Tabs */}
-      <div className="shrink-0 border-b border-slate-200 p-2.5 dark:border-slate-800 space-y-2">
-        <div className="grid grid-cols-5 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
-          {tabs.map(tb => (
-            <button
-              key={tb.id}
-              type="button"
-              data-testid={`dock-tab-${tb.id}`}
-              onClick={() => setDockTab(tb.id)}
-              className={`rounded-lg py-1 text-[10.5px] font-bold transition ${
-                dockTab === tb.id
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-sky-600 dark:text-white'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              {tb.label}
-            </button>
-          ))}
+      {/* Dock Tabs + Search */}
+      <div className="shrink-0 space-y-2 border-b border-border p-2.5">
+        <div
+          role="tablist"
+          className="grid grid-cols-5 gap-0.5 rounded-lg border border-border bg-muted p-0.5"
+        >
+          {tabs.map(tb => {
+            const active = dockTab === tb.id;
+            return (
+              <button
+                key={tb.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`dock-tab-${tb.id}`}
+                onClick={() => setDockTab(tb.id)}
+                className={cn(
+                  'rounded-md py-1 text-[10.5px] font-medium transition-all cursor-pointer',
+                  active
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {tb.label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
           <input
             type="text"
             data-testid="dock-search"
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder={t('modular.searchDock')}
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-[11.5px] outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900"
+            className="w-full rounded-md border border-input bg-background py-1.5 pl-8 pr-2.5 text-[11.5px] text-foreground placeholder:text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
           />
         </div>
       </div>
 
       {/* Scrollable Palette Content */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-3">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {/* TAB 1: My Custom Presets + 36 Built-in Presets */}
         {dockTab === 'presets' && (
           <>
             {/* Custom Presets Section */}
             {filteredCustomPresets.length > 0 && (
               <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-600 dark:text-amber-400">
-                  <Star className="h-3.5 w-3.5 fill-current" />
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                  <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
                   <span>
                     {t('modular.myPresets')} ({filteredCustomPresets.length})
                   </span>
@@ -250,20 +263,20 @@ export function ModuleDock({
                   <div
                     key={cp.id}
                     data-testid={`custom-preset-${cp.id}`}
-                    className="rounded-xl border border-amber-500/35 bg-amber-500/5 p-2.5 dark:bg-amber-500/10"
+                    className="rounded-xl border border-border bg-muted/40 p-2.5 transition-colors hover:border-foreground/25"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white"
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white shadow-xs"
                           style={{ backgroundColor: cp.accent || '#f59e0b' }}
                         >
                           <DawIcon name={cp.icon || 'sparkles'} className="h-3.5 w-3.5" />
                         </span>
                         <div className="min-w-0">
-                          <div className="truncate text-xs font-bold">{cp.name}</div>
+                          <div className="truncate text-xs font-semibold text-foreground">{cp.name}</div>
                           {cp.summary && (
-                            <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                            <div className="truncate text-[10px] text-muted-foreground">
                               {cp.summary}
                             </div>
                           )}
@@ -273,16 +286,16 @@ export function ModuleDock({
                         <button
                           type="button"
                           onClick={() => onLoadCustomPreset(cp)}
-                          className="rounded-md bg-amber-600 px-2 py-0.5 text-[10.5px] font-bold text-white hover:bg-amber-500"
+                          className="rounded-md bg-primary px-2 py-1 text-[10.5px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
                         >
                           {t('modular.loadPreset')}
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeleteCustomPreset(cp.id)}
-                          className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
+                          className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive cursor-pointer"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
@@ -293,9 +306,12 @@ export function ModuleDock({
 
             {/* Collapsible 1-Click Starter Combos */}
             {catalog.starter_combos && catalog.starter_combos.length > 0 && !q && (
-              <details className="rounded-xl border border-sky-400/30 bg-sky-500/[0.05] p-2 dark:border-sky-500/25">
-                <summary className="cursor-pointer select-none text-[11px] font-extrabold text-sky-700 dark:text-sky-300">
-                  ✦ {t('modular.starterCombos')} ({catalog.starter_combos.length})
+              <details className="rounded-xl border border-border bg-muted/40 p-2.5">
+                <summary className="flex cursor-pointer select-none items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                  <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span>
+                    {t('modular.starterCombos')} ({catalog.starter_combos.length})
+                  </span>
                 </summary>
                 <div className="mt-2 space-y-1.5">
                   {catalog.starter_combos.map(combo => (
@@ -304,7 +320,7 @@ export function ModuleDock({
                       type="button"
                       data-testid={`btn-combo-${combo.id}`}
                       onClick={() => onApplyCombo(combo)}
-                      className="flex w-full items-center gap-2 rounded-lg border border-slate-200/80 bg-white px-2 py-1.5 text-left transition hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900/90"
+                      className="flex w-full items-center gap-2 rounded-lg border border-border bg-card px-2 py-1.5 text-left transition-colors hover:border-foreground/25 hover:bg-accent/50 cursor-pointer"
                     >
                       <span
                         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white"
@@ -313,10 +329,10 @@ export function ModuleDock({
                         <DawIcon name={combo.icon} className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[10.5px] font-extrabold">
+                        <div className="truncate text-[10.5px] font-semibold text-foreground">
                           {pickLocalized(combo.name, locale)}
                         </div>
-                        <div className="truncate text-[9.5px] text-slate-500 dark:text-slate-400">
+                        <div className="truncate text-[9.5px] text-muted-foreground">
                           {pickLocalized(combo.summary, locale)}
                         </div>
                       </div>
@@ -332,31 +348,42 @@ export function ModuleDock({
                 type="button"
                 data-testid="musician-cat-all"
                 onClick={() => setActiveCategory('all')}
-                className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
+                className={cn(
+                  'rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors cursor-pointer',
                   activeCategory === 'all'
-                    ? 'bg-sky-600 text-white'
-                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                }`}
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                )}
               >
-                {locale === 'zh-CN' ? `全部 ${catalog.presets.length} 种` : `All ${catalog.presets.length} Presets`}
+                {locale === 'zh-CN'
+                  ? `全部 ${catalog.presets.length} 种`
+                  : `All ${catalog.presets.length} Presets`}
               </button>
-              {catalog.categories.map(cat => (
-                <button
-                  key={cat.key}
-                  type="button"
-                  data-testid={`musician-cat-${cat.key}`}
-                  onClick={() => setActiveCategory(cat.key)}
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
-                    activeCategory === cat.key
-                      ? 'text-white'
-                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                  style={activeCategory === cat.key ? { backgroundColor: cat.accent } : undefined}
-                >
-                  <DawIcon name={cat.icon} className="h-3 w-3" />
-                  <span>{pickLocalized(cat.name, locale)}</span>
-                </button>
-              ))}
+              {catalog.categories.map(cat => {
+                const active = activeCategory === cat.key;
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    data-testid={`musician-cat-${cat.key}`}
+                    onClick={() => setActiveCategory(cat.key)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors cursor-pointer',
+                      active
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                    )}
+                  >
+                    <span
+                      className="inline-flex items-center"
+                      style={active ? undefined : { color: cat.accent }}
+                    >
+                      <DawIcon name={cat.icon} className="h-3 w-3" />
+                    </span>
+                    <span>{pickLocalized(cat.name, locale)}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* 36 Built-in Presets List */}
@@ -369,40 +396,42 @@ export function ModuleDock({
                     key={p.id}
                     data-testid={`musician-preset-${p.id}`}
                     draggable
-                    onDragStart={e => {
-                      const payload = JSON.stringify({ source: 'preset', presetId: p.id });
-                      e.dataTransfer.setData('application/x-ace-preset', payload);
-                      e.dataTransfer.setData('text/plain', payload);
-                      e.dataTransfer.effectAllowed = 'copy';
-                    }}
-                    className={`rounded-xl border p-2.5 transition cursor-grab active:cursor-grabbing ${
+                    onDragStart={e =>
+                      writeDndPayload(e, DND_MIME_PRESET, { source: 'preset', presetId: p.id }, 'copy')
+                    }
+                    title={locale === 'zh-CN' ? '拖拽加载预设，或点击下方按钮' : 'Drag to load preset, or use buttons below'}
+                    className={cn(
+                      'group rounded-xl border p-2.5 transition-all cursor-grab active:cursor-grabbing',
                       isSelected
-                        ? 'border-sky-500 bg-sky-500/10'
-                        : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-slate-700'
-                    }`}
+                        ? 'border-primary bg-accent/50 ring-1 ring-primary/15'
+                        : 'border-border bg-card hover:border-foreground/25 hover:bg-accent/30'
+                    )}
                   >
                     <div className="flex items-start gap-2">
+                      <GripVertical className="mt-1.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/45 transition-colors group-hover:text-muted-foreground" />
                       <span
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white shadow-xs"
                         style={{ backgroundColor: p.accent }}
                       >
                         <DawIcon name={p.icon} className="h-4 w-4" />
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <div className="truncate text-[11.5px] font-extrabold">{pickLocalized(p.name, locale)}</div>
+                          <div className="truncate text-[11.5px] font-semibold text-foreground">
+                            {pickLocalized(p.name, locale)}
+                          </div>
                           {p.qa_score != null && (
-                            <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-0.5 font-mono text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                            <Badge variant="success" className="shrink-0 px-1.5 py-0 font-mono text-[9.5px]">
                               {p.qa_score}
-                            </span>
+                            </Badge>
                           )}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap gap-1 font-mono text-[9.5px] text-slate-500 dark:text-slate-400">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-[9.5px] text-muted-foreground">
                           {p.creation_mode === 'sfx' ? (
                             <>
-                              <span className="rounded bg-orange-500/15 px-1 font-bold text-orange-600 dark:text-orange-300">
+                              <Badge variant="warning" className="px-1.5 py-0 text-[9.5px] font-mono">
                                 SFX · {p.duration}s
-                              </span>
+                              </Badge>
                               <span>· {p.sfx_profile || 'foley'}</span>
                             </>
                           ) : (
@@ -411,10 +440,15 @@ export function ModuleDock({
                               <span>·</span>
                               <span>{p.keyscale}</span>
                               <span>·</span>
-                              <span className="text-sky-600 dark:text-sky-400">{p.duration}s</span>
-                              <span>· {p.sections?.length || 4}{locale === 'zh-CN' ? '段' : 'st'}</span>
+                              <span className="font-medium text-foreground/80">{p.duration}s</span>
+                              <span>
+                                · {p.sections?.length || 4}
+                                {locale === 'zh-CN' ? '段' : 'st'}
+                              </span>
                               {!p.instrumental && (
-                                <span className="text-rose-500 font-bold">· VOCAL({p.language})</span>
+                                <span className="font-semibold text-rose-600 dark:text-rose-400">
+                                  · VOCAL({p.language})
+                                </span>
                               )}
                             </>
                           )}
@@ -422,7 +456,7 @@ export function ModuleDock({
                       </div>
                     </div>
 
-                    <div className="mt-2 flex items-center gap-1.5">
+                    <div className="mt-2 flex items-center gap-1.5 pl-5">
                       {p.sample_audio_path && (
                         <button
                           type="button"
@@ -431,14 +465,17 @@ export function ModuleDock({
                               {
                                 id: `musician:${p.id}`,
                                 title: pickLocalized(p.name, locale),
-                                subtitle: p.creation_mode === 'sfx' ? `SFX · ${p.duration}s` : `${p.bpm} BPM · ${p.keyscale} · ${p.duration}s`,
+                                subtitle:
+                                  p.creation_mode === 'sfx'
+                                    ? `SFX · ${p.duration}s`
+                                    : `${p.bpm} BPM · ${p.keyscale} · ${p.duration}s`,
                                 audioPath: p.sample_audio_path!,
                                 accent: p.accent,
                               },
                               sampleQueue
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[10.5px] font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-[10.5px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
                         >
                           {isPlayingThis ? <Pause className="h-2.5 w-2.5" /> : <Play className="h-2.5 w-2.5" />}
                           <span>{t('musician.audition')}</span>
@@ -448,7 +485,7 @@ export function ModuleDock({
                         type="button"
                         data-testid={`btn-load-preset-${p.id}`}
                         onClick={() => onLoadPreset(p)}
-                        className="ml-auto rounded-md bg-slate-900 px-2 py-0.5 text-[10.5px] font-bold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"
+                        className="ml-auto rounded-md bg-primary px-2.5 py-1 text-[10.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
                       >
                         {t('modular.loadPreset')}
                       </button>
@@ -456,7 +493,7 @@ export function ModuleDock({
                         type="button"
                         data-testid={`btn-mashup-preset-${p.id}`}
                         onClick={() => onMashupPreset(p)}
-                        className="rounded-md border border-violet-400/40 bg-violet-500/10 px-2 py-0.5 text-[10.5px] font-bold text-violet-700 hover:bg-violet-500/20 dark:text-violet-300"
+                        className="rounded-md border border-input bg-secondary px-2 py-1 text-[10.5px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
                       >
                         {t('modular.mashupPreset')}
                       </button>
@@ -477,38 +514,47 @@ export function ModuleDock({
                   type="button"
                   data-testid="dock-family-all"
                   onClick={() => setActiveFamily('all')}
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  className={cn(
+                    'rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer',
                     activeFamily === 'all'
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                  )}
                 >
                   {t('modular.familyAll')}
                 </button>
-                {catalog.families.map(fam => (
-                  <button
-                    key={fam.id}
-                    type="button"
-                    data-testid={`dock-family-${fam.id}`}
-                    onClick={() => setActiveFamily(fam.id)}
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      activeFamily === fam.id
-                        ? 'text-white'
-                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                    style={activeFamily === fam.id ? { backgroundColor: fam.accent } : undefined}
-                  >
-                    <DawIcon name={fam.icon} className="h-2.5 w-2.5" />
-                    <span>{pickLocalized(fam.name, locale)}</span>
-                  </button>
-                ))}
+                {catalog.families.map(fam => {
+                  const active = activeFamily === fam.id;
+                  return (
+                    <button
+                      key={fam.id}
+                      type="button"
+                      data-testid={`dock-family-${fam.id}`}
+                      onClick={() => setActiveFamily(fam.id)}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer',
+                        active
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                      )}
+                    >
+                      <span
+                        className="inline-flex items-center"
+                        style={active ? undefined : { color: fam.accent }}
+                      >
+                        <DawIcon name={fam.icon} className="h-2.5 w-2.5" />
+                      </span>
+                      <span>{pickLocalized(fam.name, locale)}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
             {catalog.ensembles && activeFamily === 'all' && (
               <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400">
-                  <Layers className="h-3.5 w-3.5" />
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                  <Layers className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>
                     {locale === 'zh-CN'
                       ? `${catalog.ensembles.length} 套乐团与音效机架（可跨界混搭）`
@@ -541,9 +587,9 @@ export function ModuleDock({
               if (items.length === 0) return null;
               return (
                 <div key={key} className="space-y-1">
-                  <div className="flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                     <span>{label}</span>
-                    <span className="font-mono text-[9.5px] opacity-70">{items.length}</span>
+                    <span className="font-mono text-[9.5px]">{items.length}</span>
                   </div>
                   {items.map((opt, idx) =>
                     renderPaletteChip(
@@ -570,17 +616,23 @@ export function ModuleDock({
           <div className="space-y-3">
             {catalog.blueprints && catalog.blueprints.length > 0 && (
               <div className="space-y-1.5" data-testid="dock-blueprints-section">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-sky-600 dark:text-sky-400">
-                  <Layers className="h-3.5 w-3.5" />
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                  <Layers className="h-3.5 w-3.5 text-muted-foreground" />
                   <span>{t('modular.blueprintsTitle')}</span>
                 </div>
                 <div className="space-y-1.5">
                   {catalog.blueprints
-                    .filter(bp => !q || `${bp.name['zh-CN']} ${bp.name.en} ${bp.summary['zh-CN']}`.toLowerCase().includes(q))
+                    .filter(
+                      bp =>
+                        !q ||
+                        `${bp.name['zh-CN']} ${bp.name.en} ${bp.summary['zh-CN']}`
+                          .toLowerCase()
+                          .includes(q)
+                    )
                     .map(bp => (
                       <div
                         key={bp.id}
-                        className="rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900/80"
+                        className="rounded-lg border border-border bg-card p-2 transition-colors hover:border-foreground/25"
                       >
                         <div className="flex items-center gap-2">
                           <span
@@ -590,11 +642,12 @@ export function ModuleDock({
                             <DawIcon name={bp.icon} className="h-3.5 w-3.5" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[11px] font-extrabold">
+                            <div className="truncate text-[11px] font-semibold text-foreground">
                               {pickLocalized(bp.name, locale)}
                             </div>
-                            <div className="truncate text-[9.5px] text-slate-500 dark:text-slate-400">
-                              {bp.stages.length}{locale === 'zh-CN' ? '段' : ' stages'} · {bp.recommended_duration}s ·{' '}
+                            <div className="truncate text-[9.5px] text-muted-foreground">
+                              {bp.stages.length}
+                              {locale === 'zh-CN' ? '段' : ' stages'} · {bp.recommended_duration}s ·{' '}
                               {pickLocalized(bp.summary, locale)}
                             </div>
                           </div>
@@ -602,7 +655,7 @@ export function ModuleDock({
                             type="button"
                             data-testid={`btn-blueprint-${bp.id}`}
                             onClick={() => onApplyBlueprint(bp)}
-                            className="shrink-0 rounded-md bg-sky-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-sky-500"
+                            className="shrink-0 rounded-md bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
                           >
                             {t('modular.applyBlueprintBtn')}
                           </button>
@@ -615,8 +668,8 @@ export function ModuleDock({
 
             {catalog.macros && catalog.macros.length > 0 && (
               <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-600 dark:text-amber-400">
-                  <Wand2 className="h-3.5 w-3.5" />
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                  <Wand2 className="h-3.5 w-3.5 text-muted-foreground" />
                   <span>{t('musician.macrosLabel')}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -627,7 +680,7 @@ export function ModuleDock({
                       data-testid={`musician-macro-${m.id}`}
                       onClick={() => onApplyMacro(m)}
                       title={pickLocalized(m.desc, locale)}
-                      className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-left text-[11px] font-bold hover:border-amber-400 dark:border-slate-800 dark:bg-slate-900"
+                      className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors hover:border-foreground/25 hover:bg-accent cursor-pointer"
                     >
                       <span style={{ color: m.accent }}>
                         <DawIcon name={m.icon} className="h-3.5 w-3.5" />
@@ -641,7 +694,7 @@ export function ModuleDock({
 
             {catalog.palettes.mode_flavors && (
               <div className="space-y-1">
-                <div className="text-[10.5px] font-extrabold uppercase text-slate-500">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {t('musician.modeFlavorLabel')}
                 </div>
                 {catalog.palettes.mode_flavors
@@ -664,7 +717,7 @@ export function ModuleDock({
 
             {catalog.palettes.motifs && (
               <div className="space-y-1">
-                <div className="text-[10.5px] font-extrabold uppercase text-slate-500">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {t('musician.motifLabel')}
                 </div>
                 {catalog.palettes.motifs
@@ -692,7 +745,7 @@ export function ModuleDock({
         {dockTab === 'moodfx' && (
           <div className="space-y-3">
             <div className="space-y-1">
-              <div className="text-[10.5px] font-extrabold uppercase text-violet-500">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t('musician.mixingTitle')}
               </div>
               {catalog.palettes.mixing_post
@@ -714,7 +767,7 @@ export function ModuleDock({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[10.5px] font-extrabold uppercase text-slate-500">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t('musician.emotionLabel')}
               </div>
               {catalog.palettes.emotions
@@ -735,7 +788,7 @@ export function ModuleDock({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[10.5px] font-extrabold uppercase text-slate-500">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t('musician.arcLabel')}
               </div>
               {catalog.palettes.dynamic_arcs
@@ -756,7 +809,7 @@ export function ModuleDock({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[10.5px] font-extrabold uppercase text-slate-500">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t('musician.atmoLabel')}
               </div>
               {catalog.palettes.atmospheres
@@ -781,10 +834,12 @@ export function ModuleDock({
         {/* TAB 5: Advanced Engine Controls (Creativity / Penalty / CFG / Quality / ABC Cover) */}
         {dockTab === 'engine' && (
           <div className="space-y-3 text-xs">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/70 space-y-2">
-              <div className="flex items-center justify-between font-bold">
+            <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-3">
+              <div className="flex items-center justify-between font-semibold text-foreground">
                 <span>{t('musician.creativityLabel')}</span>
-                <span className="font-mono text-sky-500">{composition.musicTemperature.toFixed(2)}</span>
+                <Badge variant="outline" className="font-mono text-[10.5px]">
+                  {composition.musicTemperature.toFixed(2)}
+                </Badge>
               </div>
               <input
                 type="range"
@@ -793,36 +848,47 @@ export function ModuleDock({
                 step={0.05}
                 value={composition.musicTemperature}
                 onChange={e =>
-                  onUpdateComposition(prev => ({ ...prev, musicTemperature: parseFloat(e.target.value) }))
+                  onUpdateComposition(prev => ({
+                    ...prev,
+                    musicTemperature: parseFloat(e.target.value),
+                  }))
                 }
-                className="w-full accent-sky-500"
+                className="w-full accent-primary"
               />
               <div className="flex gap-1">
                 {[
                   { v: 0.78, label: t('musician.creativityConservative') },
                   { v: 1.0, label: t('musician.creativityBalanced') },
                   { v: 1.18, label: t('musician.creativityExperimental') },
-                ].map(p => (
-                  <button
-                    key={p.v}
-                    type="button"
-                    onClick={() => onUpdateComposition(prev => ({ ...prev, musicTemperature: p.v }))}
-                    className={`flex-1 rounded py-0.5 text-[10px] font-bold ${
-                      Math.abs(composition.musicTemperature - p.v) < 0.03
-                        ? 'bg-sky-600 text-white'
-                        : 'bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+                ].map(p => {
+                  const active = Math.abs(composition.musicTemperature - p.v) < 0.03;
+                  return (
+                    <button
+                      key={p.v}
+                      type="button"
+                      onClick={() =>
+                        onUpdateComposition(prev => ({ ...prev, musicTemperature: p.v }))
+                      }
+                      className={cn(
+                        'flex-1 rounded-md border py-1 text-[10px] font-medium transition-colors cursor-pointer',
+                        active
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/70 space-y-2">
-              <div className="flex items-center justify-between font-bold">
+            <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-3">
+              <div className="flex items-center justify-between font-semibold text-foreground">
                 <span>{t('musician.penaltyLabel')}</span>
-                <span className="font-mono text-violet-500">{composition.loopPenalty.toFixed(2)}</span>
+                <Badge variant="outline" className="font-mono text-[10.5px]">
+                  {composition.loopPenalty.toFixed(2)}
+                </Badge>
               </div>
               <input
                 type="range"
@@ -831,37 +897,48 @@ export function ModuleDock({
                 step={0.05}
                 value={composition.loopPenalty}
                 onChange={e =>
-                  onUpdateComposition(prev => ({ ...prev, loopPenalty: parseFloat(e.target.value) }))
+                  onUpdateComposition(prev => ({
+                    ...prev,
+                    loopPenalty: parseFloat(e.target.value),
+                  }))
                 }
-                className="w-full accent-violet-500"
+                className="w-full accent-primary"
               />
               <div className="flex gap-1">
                 {[
                   { v: 1.05, label: t('musician.penaltyLoop') },
                   { v: 1.2, label: t('musician.penaltyBalanced') },
                   { v: 1.38, label: t('musician.penaltyVariety') },
-                ].map(p => (
-                  <button
-                    key={p.v}
-                    type="button"
-                    onClick={() => onUpdateComposition(prev => ({ ...prev, loopPenalty: p.v }))}
-                    className={`flex-1 rounded py-0.5 text-[10px] font-bold ${
-                      Math.abs(composition.loopPenalty - p.v) < 0.03
-                        ? 'bg-violet-600 text-white'
-                        : 'bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+                ].map(p => {
+                  const active = Math.abs(composition.loopPenalty - p.v) < 0.03;
+                  return (
+                    <button
+                      key={p.v}
+                      type="button"
+                      onClick={() =>
+                        onUpdateComposition(prev => ({ ...prev, loopPenalty: p.v }))
+                      }
+                      className={cn(
+                        'flex-1 rounded-md border py-1 text-[10px] font-medium transition-colors cursor-pointer',
+                        active
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/70 space-y-2.5">
+            <div className="space-y-2.5 rounded-xl border border-border bg-muted/40 p-3">
               <div>
-                <div className="flex items-center justify-between font-bold">
+                <div className="flex items-center justify-between font-semibold text-foreground">
                   <span>{t('musician.cfgLabel')}</span>
-                  <span className="font-mono text-amber-500">{composition.cfgScale.toFixed(1)}</span>
+                  <Badge variant="outline" className="font-mono text-[10.5px]">
+                    {composition.cfgScale.toFixed(1)}
+                  </Badge>
                 </div>
                 <input
                   type="range"
@@ -870,11 +947,14 @@ export function ModuleDock({
                   step={0.5}
                   value={composition.cfgScale}
                   onChange={e =>
-                    onUpdateComposition(prev => ({ ...prev, cfgScale: parseFloat(e.target.value) }))
+                    onUpdateComposition(prev => ({
+                      ...prev,
+                      cfgScale: parseFloat(e.target.value),
+                    }))
                   }
-                  className="mt-1 w-full accent-amber-500"
+                  className="mt-1.5 w-full accent-primary"
                 />
-                <p className="mt-0.5 text-[10px] text-slate-400">
+                <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
                   {locale === 'zh-CN'
                     ? 'V1-Flash 蒸馏模型固定使用 1.0；>1.0 仅适用于非 Flash 底座'
                     : 'V1-Flash distilled DiT requires 1.0; values >1.0 are for non-Flash models'}
@@ -882,30 +962,74 @@ export function ModuleDock({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-500">{t('musician.qualityLabel')}</label>
-                <select
-                  value={`${composition.sampler}:${composition.steps}`}
-                  onChange={e => {
-                    const [sm, st] = e.target.value.split(':');
-                    onUpdateComposition(prev => ({ ...prev, sampler: sm, steps: Number(st) }));
-                  }}
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-                >
-                  <option value="euler16:16">{t('musician.qualityFast')}</option>
-                  <option value="midpoint:16">{t('musician.qualityBalanced')}</option>
-                  <option value="euler50:32">{t('musician.qualityHigh')}</option>
-                </select>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                  {t('musician.qualityLabel')}
+                </label>
+                {(() => {
+                  const currentQuality = `${composition.sampler}:${composition.steps}`;
+                  const qualityPresets = [
+                    {
+                      value: 'ab3:15',
+                      label:
+                        locale === 'zh-CN'
+                          ? 'AB3 · 15 步（2× 极速）'
+                          : 'AB3 · 15 steps (2× Fast)',
+                    },
+                    { value: 'midpoint:16', label: t('musician.qualityBalanced') },
+                    { value: 'euler16:16', label: t('musician.qualityFast') },
+                    {
+                      value: 'euler50:50',
+                      label:
+                        locale === 'zh-CN'
+                          ? '精细 (euler50 · 50步)'
+                          : 'High Detail (euler50 · 50st)',
+                    },
+                  ];
+                  const hasPreset = qualityPresets.some(q => q.value === currentQuality);
+                  return (
+                    <select
+                      value={currentQuality}
+                      onChange={e => {
+                        const [sm, st] = e.target.value.split(':');
+                        onUpdateComposition(prev => ({
+                          ...prev,
+                          sampler: sm,
+                          steps: Number(st),
+                        }));
+                      }}
+                      className={inputClass}
+                    >
+                      {qualityPresets.map(q => (
+                        <option key={q.value} value={q.value}>
+                          {q.label}
+                        </option>
+                      ))}
+                      {!hasPreset && (
+                        <option value={currentQuality}>
+                          {`${composition.sampler} · ${composition.steps}${
+                            locale === 'zh-CN' ? ' 步 (自定义)' : ' steps (Custom)'
+                          }`}
+                        </option>
+                      )}
+                    </select>
+                  );
+                })()}
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500">{t('studio.format')}</label>
+                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                    {t('studio.format')}
+                  </label>
                   <select
                     value={composition.format}
                     onChange={e =>
-                      onUpdateComposition(prev => ({ ...prev, format: e.target.value as 'mp3' | 'flac' | 'wav' }))
+                      onUpdateComposition(prev => ({
+                        ...prev,
+                        format: e.target.value as 'mp3' | 'flac' | 'wav',
+                      }))
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className={inputClass}
                   >
                     <option value="mp3">MP3</option>
                     <option value="flac">FLAC</option>
@@ -913,36 +1037,46 @@ export function ModuleDock({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500">{t('studio.seed')}</label>
+                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                    {t('studio.seed')}
+                  </label>
                   <input
                     type="number"
                     value={composition.seed}
                     onChange={e => onUpdateComposition(prev => ({ ...prev, seed: e.target.value }))}
                     placeholder={t('studio.seedAuto')}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className={cn(inputClass, 'font-mono')}
                   />
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-[11.5px]">
+              <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-foreground">
                 <input
                   type="checkbox"
                   checked={composition.lockPlanCaption}
                   onChange={e =>
                     onUpdateComposition(prev => ({ ...prev, lockPlanCaption: e.target.checked }))
                   }
-                  className="rounded accent-sky-600"
+                  className="rounded border-input accent-primary"
                 />
                 <span>{t('musician.lockPlan')}</span>
               </label>
             </div>
 
             {/* SFX DSP Post-Processing Card */}
-            <div className="rounded-xl border border-orange-400/35 bg-orange-500/[0.06] p-3 space-y-2" data-testid="sfx-post-panel">
-              <div className="text-[11px] font-extrabold text-orange-600 dark:text-orange-300">
-                ⚡ {t('studio.sfxPostTitle')}
+            <div
+              className="space-y-2 rounded-xl border border-border bg-muted/40 p-3"
+              data-testid="sfx-post-panel"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-foreground">
+                  {t('studio.sfxPostTitle')}
+                </span>
+                <Badge variant="warning" className="text-[9.5px] font-mono">
+                  DSP
+                </Badge>
               </div>
-              <label className="flex items-center gap-2 text-[11px]">
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-foreground">
                 <input
                   type="checkbox"
                   checked={composition.sfxPost?.trimSilence ?? true}
@@ -956,11 +1090,11 @@ export function ModuleDock({
                       },
                     }))
                   }
-                  className="rounded accent-orange-500"
+                  className="rounded border-input accent-primary"
                 />
                 <span>{t('studio.sfxTrimSilence')}</span>
               </label>
-              <label className="flex items-center gap-2 text-[11px]">
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-foreground">
                 <input
                   type="checkbox"
                   checked={composition.sfxPost?.fadeEdges ?? true}
@@ -974,11 +1108,11 @@ export function ModuleDock({
                       },
                     }))
                   }
-                  className="rounded accent-orange-500"
+                  className="rounded border-input accent-primary"
                 />
                 <span>{t('studio.sfxFadeEdges')}</span>
               </label>
-              <label className="flex items-center gap-2 text-[11px]">
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-foreground">
                 <input
                   type="checkbox"
                   checked={composition.sfxPost?.normalize ?? true}
@@ -992,27 +1126,30 @@ export function ModuleDock({
                       },
                     }))
                   }
-                  className="rounded accent-orange-500"
+                  className="rounded border-input accent-primary"
                 />
                 <span>{t('studio.sfxNormalize')}</span>
               </label>
             </div>
 
             {/* ABC Cover & Transpose */}
-            <details className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/70">
-              <summary className="cursor-pointer font-bold">{t('musician.abcCoverTitle')}</summary>
-              <div className="mt-2 space-y-2">
+            <details className="rounded-xl border border-border bg-muted/40 p-3">
+              <summary className="cursor-pointer font-semibold text-foreground">
+                {t('musician.abcCoverTitle')}
+              </summary>
+              <div className="mt-2.5 space-y-2.5">
                 <textarea
                   rows={3}
                   value={composition.score}
                   onChange={e => onUpdateComposition(prev => ({ ...prev, score: e.target.value }))}
                   placeholder={t('musician.abcCoverPlaceholder')}
-                  className="w-full rounded-lg border border-slate-200 bg-white p-2 font-mono text-[10.5px] dark:border-slate-700 dark:bg-slate-950"
+                  className={cn(inputClass, 'font-mono text-[10.5px]')}
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-500">
-                      {t('musician.transposeLabel')}: {composition.scoreSemitones}
+                    <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+                      {t('musician.transposeLabel')}:{' '}
+                      <span className="font-mono text-foreground">{composition.scoreSemitones}</span>
                     </label>
                     <input
                       type="range"
@@ -1020,14 +1157,18 @@ export function ModuleDock({
                       max={12}
                       value={composition.scoreSemitones}
                       onChange={e =>
-                        onUpdateComposition(prev => ({ ...prev, scoreSemitones: Number(e.target.value) }))
+                        onUpdateComposition(prev => ({
+                          ...prev,
+                          scoreSemitones: Number(e.target.value),
+                        }))
                       }
-                      className="w-full accent-sky-500"
+                      className="w-full accent-primary"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-500">
-                      {t('musician.octaveLabel')}: {composition.scoreOctaves}
+                    <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+                      {t('musician.octaveLabel')}:{' '}
+                      <span className="font-mono text-foreground">{composition.scoreOctaves}</span>
                     </label>
                     <input
                       type="range"
@@ -1035,9 +1176,12 @@ export function ModuleDock({
                       max={2}
                       value={composition.scoreOctaves}
                       onChange={e =>
-                        onUpdateComposition(prev => ({ ...prev, scoreOctaves: Number(e.target.value) }))
+                        onUpdateComposition(prev => ({
+                          ...prev,
+                          scoreOctaves: Number(e.target.value),
+                        }))
                       }
-                      className="w-full accent-sky-500"
+                      className="w-full accent-primary"
                     />
                   </div>
                 </div>

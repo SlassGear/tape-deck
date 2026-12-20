@@ -12,12 +12,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/07-modular-studio-zh-dark.png" alt="Unified Modular Drag-and-Drop Studio" width="49%" />
-  <img src="docs/screenshots/12-modular-sfx-mode-zh-dark.png" alt="Film & Cinema SFX Fast Mode" width="49%" />
+  <img src="docs/screenshots/14-simple-studio-zh-dark.png" alt="Suno-style Simple Mode (ShadcnUI Dark)" width="49%" />
+  <img src="docs/screenshots/15-simple-studio-en-light.png" alt="Suno-style Simple Mode (ShadcnUI Light)" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/13-library-sfx-zh-dark.png" alt="Film & Cinema SFX Showcase Library" width="49%" />
-  <img src="docs/screenshots/11-studio-dual-take-zh.png" alt="Suno-style Dual-Take A/B Compare & Custom Presets" width="49%" />
+  <img src="docs/screenshots/07-modular-studio-zh-dark.png" alt="Pro Modular DAW Studio (ShadcnUI + DAW)" width="49%" />
+  <img src="docs/screenshots/16-knowledge-hub-zh-dark.png" alt="Built-in Music Knowledge Hub & Official Reference" width="49%" />
 </p>
 
 ---
@@ -29,7 +29,8 @@
 
 ### 核心特性
 
-- **一体化模块化拖拽「音乐工坊」（V4 DAW 架构）**：将自由工坊、音乐家编曲与影视音效制作深度融合为统一的三栏工作台——左侧可折叠**模块积木抽屉 V4**（**42 套专业预设** + 我的自定义预设 + **7 组一键跨界组合配方**、**7 大音色家族 × 9 大机架 × 79 个乐器与影视音效积木**、**8 套专业曲式蓝图**含现代流行双副歌+Bridge / 动漫摇滚 / 游戏循环 / 史诗交响 / 电子双 Drop / SFX、变体宏与 22 种混音/SFX 工艺）；中间为**纯音乐 / 人声歌词 / 影视音效 SFX 三态切换** + 自由提示词 + **时长↔段落智能预警修复条** + 全局/分阶段拖拽拼装画布；右侧集成实时双语编译与 **Suno 式 ×2/×4 多候选 A/B 瞬切**。
+- **ShadcnUI 默认风格 + DAW 特色组件 + 渐进式双模式（V5 架构）**：默认进入 **「简约创作（类 Suno 新手模式）」**——零乐理/参数门槛、支持案例速选试听、氛围卡与案例卡拖拽入画布（DND）及 `.txt`/`.lrc` 歌词文件拖放，一键生成 2 首 A/B 对比；顶部一键切换 **「专业工坊（模块化 DAW）」** 无缝共享状态，包含 42 套预设、7 大音色家族 × 9 大机架 × 79 积木、8 套曲式蓝图（含现代流行双副歌 + Bridge）、跨轨/同轨 DND 重排、拖出删除区与 `.abc` 乐谱拖放，并将高阶引擎采样参数（`midpoint` / `ab3` / `euler`、Steps、CFG、Temperature、Loop Penalty、Lock Plan、ABC）默认折叠隐藏。
+- **本地音乐创作知识聚合库 + 硬规范量化质检门禁**：沉淀完整 [知识聚合库](docs/knowledge/README.md)（含 [ACE-Music-V1-Flash 官方底层指南](docs/knowledge/01_ACE_MUSIC_V1_FLASH_OFFICIAL_GUIDE.md)、[乐理与编曲理论](docs/knowledge/02_MUSIC_THEORY_AND_ARRANGEMENT.md)、[6 大新手/专家用户故事](docs/knowledge/03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md) 与 [12 条权威原始出处](docs/knowledge/04_SOURCES_AND_CITATIONS.md)，并在客户端内置「知识与手册」页签随时查阅）；配套 [硬规范质检标准](docs/QA_SPEC.md) 与 `./acemusic-cli qa check-static / check-prompt / check-case` 自动化门禁，直接接入 Linux + Windows 2025 双平台 CI。
 - **影视音效（Film & Cinema SFX）极速工作流**：修复底层 `abc: false` 显式透传并锁定提示词，实测 `2.5s–5.5s` 短音效在 RTX 4070 SUPER 仅需 **3.7–4.5 秒**出声；内置 **6 套纯影视级 SFX 预设**（好莱坞预告片低音重击 Braam、悬疑恐怖推进 Riser、高速镜头切换风声 Whoosh、影视爆破冲击波、电影重击撞击声、科幻时空门开启能量涌动），支持 `1.0–10.0s` 精细滑块、默认 `×4` 变体连抽、**自动静音裁切 + 零点防爆音淡入淡出 + `-1 dBFS` 峰值归一化**与 WAV 直出，并提供独立 CLI 命令 `./acemusic-cli sfx`。
 - **42 套预设 + 6 轴实测质检（98.21/100）+ 24 首真实离线案例库**：所有 36 套音乐预设已按类型升级至合理时长（60s–135s）与完整 6–10 段曲式结构（含完整双副歌 + Bridge 中英歌词），且全部 42 套预设试听样本均已按 V4 完整时长实机重生成并通过质检；内置 **24 首真实 48 kHz 立体声可离线试听案例**（8 大风格 60s–90s A/B 对比 + 2 首 120s 双副歌+Bridge 中英人声示范 + 6 首纯影视音效 SFX），另附完整 [专业音乐人提示词教学手册](docs/MUSICIAN_HANDBOOK.md)、[42 预设实测质检报告](docs/QA_REPORT.md) 与 [AI Agent Skill](skills/ace-music-studio/SKILL.md)。
 - **一键本地部署与离线包支持**：自动检测 NVIDIA 显卡并推荐精度，内置 Hugging Face / ModelScope 与清华 PyPI 镜像源切换，支持导入 Windows 离线包原地挂载权重。
@@ -73,6 +74,11 @@
 # 影视音效 SFX 极速生成（自动裁静音 + 防爆音淡入淡出 + -1 dBFS 峰值归一化）
 ./acemusic-cli sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav
 ./acemusic-cli sfx "Massive Hollywood trailer sub-bass impact boom, no melody" -d 4.0 -o outputs/sfx/boom.wav
+
+# 硬规范质检门禁（零 GPU 静态门禁 / 提示词生成前预检 / 单案例 100 分制验收）
+./acemusic-cli qa check-static
+./acemusic-cli qa check-prompt "Warm lo-fi beats, dusty Rhodes piano, 78 BPM" -d 90
+./acemusic-cli qa check-case --id 01-8bit-bgm-generic --json
 ```
 
 ### AI Agent Skill 集成

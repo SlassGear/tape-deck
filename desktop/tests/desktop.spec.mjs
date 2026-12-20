@@ -33,6 +33,24 @@ function makeTempDir(prefix) {
   return { root, dir };
 }
 
+function safeCleanup(root) {
+  try {
+    rmSync(root, { recursive: true, force: true, maxRetries: 15, retryDelay: 250 });
+  } catch {
+    // Ignore transient Windows Chromium Crashpad locks after test completion
+  }
+}
+
+async function ensureZhLocale(page) {
+  const locBtn = page.getByTestId('btn-toggle-locale');
+  await expect(locBtn).toBeVisible();
+  const locBtnText = await locBtn.innerText();
+  if (locBtnText.includes('中文')) {
+    await locBtn.click();
+  }
+  await expect(locBtn).toContainText('EN');
+}
+
 test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply template & generate with ABC score', async () => {
   const { root, dir } = makeTempDir('ams-e2e-flow-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -46,13 +64,11 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
 
     const page = await app.firstWindow();
     await page.setViewportSize({ width: 1360, height: 860 });
-    await expect(page.getByTestId('studio-view')).toBeVisible();
+    // Default landing view is Beginner Simple Mode (Suno-style)
+    await expect(page.getByTestId('simple-studio-view')).toBeVisible();
 
     // Ensure Simplified Chinese for zh screenshots
-    const locBtnText = await page.getByTestId('btn-toggle-locale').innerText();
-    if (locBtnText.includes('中文')) {
-      await page.getByTestId('btn-toggle-locale').click();
-    }
+    await ensureZhLocale(page);
 
     // Open Templates & Showcase Library
     await page.getByTestId('nav-library').click();
@@ -80,8 +96,9 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     await page.getByTestId('btn-dock-swap-ab').click();
     await expect(page.getByTestId('player-title')).toContainText('8-bit');
 
-    // Apply 8-bit ambient template into Studio
+    // Apply 8-bit ambient template into Studio, switch to Pro Studio to enable ABC score & verify full flow
     await page.getByTestId('btn-use-template-01-8bit-bgm-ambient').click();
+    await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('input-prompt')).toHaveValue(/pixel RPG/i);
 
@@ -101,7 +118,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     }
   } finally {
     await app.close();
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    safeCleanup(root);
   }
 });
 
@@ -159,10 +176,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     await page.setViewportSize({ width: 1360, height: 860 });
 
     // Ensure Simplified Chinese first
-    const locBtnText = await page.getByTestId('btn-toggle-locale').innerText();
-    if (locBtnText.includes('中文')) {
-      await page.getByTestId('btn-toggle-locale').click();
-    }
+    await ensureZhLocale(page);
 
     // Switch to Library & trigger online refresh
     await page.getByTestId('nav-library').click();
@@ -199,6 +213,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     }
 
     await page.getByTestId('nav-studio').click();
+    await page.getByTestId('mode-switch-pro').click();
     await page.getByTestId('btn-mode-vocal').click();
     await page.getByTestId('btn-skeleton-en').click();
     await expect(page.getByTestId('select-vocal-language')).toHaveValue('en');
@@ -211,7 +226,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
   } finally {
     await app.close();
     server.close();
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    safeCleanup(root);
   }
 });
 
@@ -225,17 +240,32 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.setViewportSize({ width: 1360, height: 860 });
 
     // Ensure Simplified Chinese
-    const locBtnText = await page.getByTestId('btn-toggle-locale').innerText();
-    if (locBtnText.includes('中文')) {
-      await page.getByTestId('btn-toggle-locale').click();
-    }
+    await ensureZhLocale(page);
 
-    // Unified Studio is the landing view with Module Dock open and authentic 75s game-BGM duration
+    // Default launch is Simple Mode; switch to Pro DAW Studio to verify modular workflow
+    await expect(page.getByTestId('simple-studio-view')).toBeVisible();
+    await page.getByTestId('mode-switch-pro').click();
+
+    // Pro DAW Studio has Module Dock open, 75s duration, and Advanced Engine Params hidden by default
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('module-dock')).toBeVisible();
+    await expect(page.getByTestId('select-advanced-sampler')).toBeHidden();
     await expect(page.getByTestId('lcd-duration')).toHaveText('75s');
     await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
     await expect(page.getByTestId('musician-preset-37-sfx-cinema-boom-braam')).toBeVisible();
+
+    // Expand Advanced Engine Collapsible -> verify sampler / steps / lock-plan appear, then capture & collapse
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await expect(page.getByTestId('select-advanced-sampler')).toBeVisible();
+    await expect(page.getByTestId('chk-lock-plan-caption')).toBeVisible();
+    await page.getByTestId('select-advanced-sampler').selectOption('ab3');
+    await page.getByTestId('select-advanced-sampler').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '17-pro-advanced-open-zh-dark.png') });
+    }
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await expect(page.getByTestId('select-advanced-sampler')).toBeHidden();
 
     // Test quick duration pills (120s, Auto, 90s) & lock-duration preservation across music preset switch
     await page.getByTestId('btn-dur-120').click();
@@ -279,6 +309,10 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Atmospheric Intro -/i, { timeout: 10_000 });
     await page.getByTestId('dock-inst-lead-1').dragTo(page.getByTestId('stage-drop-zone-1'));
     await page.waitForTimeout(180);
+
+    // Test stage card drag-and-drop reorder (drag Stage 1 onto Stage 0)
+    await page.getByTestId('stage-drop-zone-1').dragTo(page.getByTestId('stage-drop-zone-0'));
+    await page.waitForTimeout(150);
 
     // Toggle Bypass on the first global block and verify muted styling applies
     const firstBypassBtn = page.locator('[data-testid^="block-bypass-"]').first();
@@ -360,6 +394,92 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     }
   } finally {
     await app.close();
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    safeCleanup(root);
+  }
+});
+
+test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops, Knowledge Hub & Light theme', async () => {
+  const { root, dir } = makeTempDir('ams-e2e-simple-');
+  mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+
+  try {
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1360, height: 860 });
+
+    // Ensure Simplified Chinese
+    await ensureZhLocale(page);
+
+    // 1. Opens directly in Simple Mode with zero Pro/ML clutter
+    await expect(page.getByTestId('simple-studio-view')).toBeVisible();
+    await expect(page.getByTestId('module-dock')).toBeHidden();
+    await expect(page.getByTestId('simple-drop-zone')).toBeVisible();
+
+    // 2. DND: Drag a Vibe chip into Simple Drop Zone
+    const dropZone = page.getByTestId('simple-drop-zone');
+    await page.getByTestId('simple-vibe-08-lofi-tokyo-rain').dragTo(dropZone, {
+      targetPosition: { x: 40, y: 20 },
+    });
+    const dropFeedback = page.getByTestId('simple-drop-feedback');
+    await expect(dropFeedback).toBeVisible({ timeout: 5_000 });
+    await expect(dropFeedback).toContainText(/Lofi|Lo-Fi|东京雨窗/i, { timeout: 5_000 });
+    const vibeFeedbackText = await dropFeedback.innerText();
+
+    // 3. DND: Drag an offline Showcase card from InspirationBar UP into the visible lower portion of Simple Drop Zone
+    const firstShowcase = page.locator('[data-testid^="inspiration-card-"]').first();
+    await expect(firstShowcase).toBeVisible();
+    await firstShowcase.scrollIntoViewIfNeeded();
+    const dzBox = await dropZone.boundingBox();
+    const dropY = dzBox ? Math.max(20, Math.floor(dzBox.height - 28)) : 20;
+    await firstShowcase.dragTo(dropZone, { targetPosition: { x: 80, y: dropY } });
+    await expect(dropFeedback).toBeVisible({ timeout: 5_000 });
+    await expect(dropFeedback).not.toHaveText(vibeFeedbackText, { timeout: 5_000 });
+    await expect(dropFeedback).toContainText(/8-bit|像素|RPG/i, { timeout: 5_000 });
+
+    // 4. Switch to Vocal mode -> lyrics box appears -> insert template -> generate 2 takes
+    await page.getByTestId('simple-mode-vocal').click();
+    await expect(page.getByTestId('simple-lyrics-panel')).toBeVisible();
+    await page.getByTestId('btn-simple-lyrics-template').click();
+    await expect(page.getByTestId('simple-lyrics-input')).toHaveValue(/\[Chorus/i);
+    await page.getByTestId('simple-prompt-input').fill('温暖治愈的夏日海边流行歌');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('simple-track-card-0')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('simple-track-card-1')).toBeVisible({ timeout: 25_000 });
+
+    await page.getByTestId('simple-studio-view').evaluate(el => {
+      el.scrollTop = 0;
+    });
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '14-simple-studio-zh-dark.png') });
+    }
+
+    // 5. Capture Simple Mode in Light theme + English
+    await page.getByTestId('btn-toggle-locale').click();
+    await page.getByTestId('btn-toggle-theme').click();
+    await page.getByTestId('simple-studio-view').evaluate(el => {
+      el.scrollTop = 0;
+    });
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '15-simple-studio-en-light.png') });
+    }
+    await page.getByTestId('btn-toggle-theme').click();
+    await page.getByTestId('btn-toggle-locale').click();
+
+    // 6. Open Knowledge Hub -> verify all 4 panels & jump from User Story to Pro Mode
+    await page.getByTestId('nav-knowledge').click();
+    await expect(page.getByTestId('knowledge-view')).toBeVisible();
+    await expect(page.getByTestId('knowledge-panel-stories')).toBeVisible();
+    await page.waitForTimeout(180);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '16-knowledge-hub-zh-dark.png') });
+    }
+    await page.getByTestId('btn-story-US-5').click();
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await expect(page.getByTestId('module-dock')).toBeVisible();
+  } finally {
+    await app.close();
+    safeCleanup(root);
   }
 });

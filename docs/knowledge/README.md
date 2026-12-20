@@ -1,0 +1,43 @@
+# ACE Music Studio 知识库（Knowledge Hub）
+
+> 面向 **ACE Music Studio V5**（基于本地 `ACE-Music/ACE-Music-V1-Flash` 引擎）的权威参考知识库。本目录与 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)（提示词六层实战教学）、[`docs/MODULAR_STUDIO_DESIGN.md`](../MODULAR_STUDIO_DESIGN.md)（模块化 DAW 架构设计）及 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)（四层质检体系）互补协同，同时由后端模块 [`src/ace_music_studio/knowledge.py`](../../src/ace_music_studio/knowledge.py) 提供结构化双语数据以驱动桌面端内嵌知识面板。
+
+---
+
+## 知识库目录导航
+
+| 文档 | 核心主题 | 适用人群 |
+| --- | --- | --- |
+| **[01 · ACE-Music-V1-Flash 官方引擎与参数权威指南](01_ACE_MUSIC_V1_FLASH_OFFICIAL_GUIDE.md)** | 官方三段式架构（Qwen3.5 2B Looped LM → 可选 ABC → 25 tok/s → DiT Flow Matching → 48 kHz 立体声解码器）、ODE 求解器 NFE 数学对比（`midpoint` / `ab3` / `euler16` / `euler50`）、三阶段采样默认值、Flash 蒸馏 `cfg_scale=1.0`、`plan_caption` 锁词、SFX `abc=False` 10× 提速与提示词/歌词契约 | 全体用户、进阶制作人、音频工程师 |
+| **[02 · 现代乐理、曲式编排、影视 SFX 与母带质检标准](02_MUSIC_THEORY_AND_ARRANGEMENT.md)** | 小节-秒数换算公式 `T = (4 × Bars × 60) / BPM`、六大流派时长与曲式映射、七大调式情绪矩阵、五频段配器与频谱遮蔽防治、影视 SFX 三段式包络（Attack / Body / Tail）与 DSP 管线、ITU-R BS.1770 响度与 FAD / CLAP AI 声学质检标准 | 编曲创作者、游戏音频师、影视剪辑师、QA 工程师 |
+| **[03 · 新手极简 vs 专业 DAW 交互设计与 6 大核心用户故事](03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md)** | Suno Simple vs Custom Mode 交互解构、NN/g 渐进式披露（Progressive Disclosure）两级法则在音频工作台的落地、新手与专业双层参数可见性矩阵，以及覆盖全链路的 `US-1` ~ `US-6` 完整用户故事 | 产品经理、UI/UX 设计师、前后端开发者、新老用户 |
+| **[04 · 权威参考来源与引用索引](04_SOURCES_AND_CITATIONS.md)** | 官方仓库与权重地址、声学响度国际标准（ITU-R BS.1770 / EBU R128 / Spotify / Apple Music）、AI 音频评测论文（FAD / CLAP）、UX 经典文献（NN/g）与记谱规范（ABC v2.1）的完整权威引用表 | 研究人员、合规审计与技术评审 |
+
+---
+
+## 快速上手路径（按角色）
+
+### 1. 纯新手（零乐理，30 秒出歌）
+1. 进入 **极简创作模式（Simple Mode）**，无需展开模块化积木或任何求解器参数。
+2. 用自然语言写清「场景 + 风格 + 情绪」（或直接到 **案例与预设库** 试听并拖入一首喜欢的作品）。
+3. 点击 **生成 2 首候选（Twin-Seeds A/B）**，在播放器中瞬切对比选出最满意的一首。
+4. 进阶阅读：[03 · 新手极简 vs 专业 DAW 交互设计（US-1 ~ US-3）](03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md)。
+
+### 2. 影视剪辑师 / 游戏音效师（极速 SFX 资产）
+1. 选择 `37`–`42` 号影视 SFX 预设（或使用 `./acemusic-cli sfx`）。
+2. 确保引擎参数 **`abc=False`**（跳过乐谱阶段，RTX 4070 SUPER 仅需约 `3.7–4.5s`）且 **`plan_caption_prompt=True`**（锁定声学描述不被 LM 改写为旋律音乐）。
+3. 自动通过内置 SFX DSP 管线（`-45 dBFS` 静音裁切、`5ms/35ms` 边缘微淡化、`-1 dBFS` 峰值归一化）直接导出可用素材。
+4. 进阶阅读：[02 · 影视 SFX 与拟音三段式包络与 DSP](02_MUSIC_THEORY_AND_ARRANGEMENT.md#四影视-sfx-与拟音设计三段式包络与-dsp-管线)。
+
+### 3. 专业作曲 / 音频工程师（模块化 DAW + 源码级精度）
+1. 展开 **模块化 DAW 工作台（Pro Mode）**，利用 5 声道频段分层机架（Lead / Harmony / Bass / Rhythm / Texture）与阶段级曲式积木精准控制每段配器进出。
+2. 结合小节-秒数公式 `T = (4 × Bars × 60) / BPM` 对齐目标时长与段落数量，按调式情绪矩阵定制色彩。
+3. 在引擎高级区按需切换求解器：`ab3`（16 NFE，约 2× 提速快速迭代）→ `midpoint`（32 NFE，默认高稳态母带）→ `euler50`（50 NFE，细腻高频纹理），并用 `seed` + `abc=True` 锁定并微调旋律。
+4. 进阶阅读：[01 · 官方引擎与求解器详解](01_ACE_MUSIC_V1_FLASH_OFFICIAL_GUIDE.md) 与 [02 · 乐理编配与质检标准](02_MUSIC_THEORY_AND_ARRANGEMENT.md)。
+
+---
+
+## 与代码库的同步关系
+
+- **桌面端知识弹窗 / API 数据源**：[`src/ace_music_studio/knowledge.py`](../../src/ace_music_studio/knowledge.py) 中的 `get_knowledge_payload()` 导出与本目录完全对齐的双语（`zh-CN` / `en`）JSON 结构（版本 `5.0`）。
+- **静态与声学 QA 验收**：详见 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md) 与最新实测报告 [`docs/QA_REPORT.md`](../QA_REPORT.md)（42 预设全员通过，综合分 98.21/100）。

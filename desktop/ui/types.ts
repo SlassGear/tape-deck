@@ -1,14 +1,93 @@
 export type Locale = 'zh-CN' | 'en';
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type StudioExperienceMode = 'simple' | 'pro';
 
 export interface Preferences {
   theme: ThemeMode;
   locale: Locale;
+  studioMode: StudioExperienceMode;
 }
 
 export interface LocalizedText {
   'zh-CN': string;
   en: string;
+}
+
+export interface LocalizedList {
+  'zh-CN': string[];
+  en: string[];
+}
+
+export interface KnowledgeQuickStartItem {
+  step: number;
+  title: LocalizedText;
+  summary: LocalizedText;
+  audience?: string;
+}
+
+export interface KnowledgeUserStory {
+  id: string;
+  tier?: string;
+  persona: LocalizedText;
+  goal: LocalizedText;
+  steps: LocalizedList;
+  recommended_mode: StudioExperienceMode;
+  preset_id?: string | null;
+}
+
+export interface KnowledgeAceParam {
+  key: string;
+  label: LocalizedText;
+  default_val: string | LocalizedText;
+  range: string | LocalizedText;
+  beginner_visible: boolean;
+  effect: LocalizedText;
+  tip: LocalizedText;
+}
+
+export interface KnowledgeModeGuide {
+  key: string;
+  name: LocalizedText;
+  formula: string;
+  mood: LocalizedText;
+  genres: LocalizedText;
+  prompt_tip: string;
+}
+
+export interface KnowledgeStructureGuide {
+  id: string;
+  name: LocalizedText;
+  duration: string;
+  sections: string;
+  flow: string;
+  best_for: LocalizedText;
+}
+
+export interface KnowledgeQaRule {
+  id: string;
+  title: LocalizedText;
+  threshold: string;
+  command: string;
+  detail: LocalizedText;
+}
+
+export interface KnowledgeSource {
+  id: string;
+  category?: string;
+  title: string;
+  url: string;
+  takeaway: LocalizedText;
+}
+
+export interface KnowledgePayload {
+  version: string;
+  quick_start: KnowledgeQuickStartItem[];
+  user_stories: KnowledgeUserStory[];
+  ace_params: KnowledgeAceParam[];
+  modes_guide: KnowledgeModeGuide[];
+  structure_guide: KnowledgeStructureGuide[];
+  qa_rules: KnowledgeQaRule[];
+  sources: KnowledgeSource[];
 }
 
 export interface PlanMetadata {
@@ -35,6 +114,7 @@ export interface TrackRecord {
   prompt: string;
   lyrics: string;
   instrumental: boolean;
+  creation_mode?: CreationMode;
   genre_key: string;
   template_id?: string | null;
   audio_path: string;
@@ -483,6 +563,7 @@ export interface AppState {
   tracks: TrackRecord[];
   library: LibraryState;
   musician?: MusicianCatalog;
+  knowledge?: KnowledgePayload;
   update?: {
     version: string;
     notes: string;

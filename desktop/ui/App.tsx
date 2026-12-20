@@ -1,21 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
+  BookOpen,
   CheckCircle2,
   Languages,
   Library,
   Loader2,
   Moon,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   TriangleAlert,
   X,
 } from 'lucide-react';
+import { Badge, Button, SegmentedTabs } from './components/ui';
+import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
 import { ModularStudioView } from './ModularStudioView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
+import { SimpleStudioView } from './SimpleStudioView';
 import { createTranslator, pickLocalized } from './i18n';
 import {
   createEmptyComposition,
@@ -27,17 +32,32 @@ import type {
   AppState,
   LibraryEntry,
   ModularComposition,
+  MusicianPreset,
   PlayableItem,
   Preferences,
+  StudioExperienceMode,
   TrackRecord,
 } from './types';
 
-type Tab = 'studio' | 'library' | 'settings';
+type TabKey = 'studio' | 'library' | 'knowledge' | 'settings';
+
+function normalizePrefs(raw?: Partial<Preferences> | null): Preferences {
+  return {
+    theme: raw?.theme === 'light' || raw?.theme === 'system' ? raw.theme : 'dark',
+    locale: raw?.locale === 'en' ? 'en' : 'zh-CN',
+    studioMode: raw?.studioMode === 'pro' ? 'pro' : 'simple',
+  };
+}
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
-  const [prefs, setPrefs] = useState<Preferences>({ theme: 'dark', locale: 'zh-CN' });
-  const [tab, setTab] = useState<Tab>('studio');
+  const [prefs, setPrefs] = useState<Preferences>({
+    theme: 'dark',
+    locale: 'zh-CN',
+    studioMode: 'simple',
+  });
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [tab, setTab] = useState<TabKey>('studio');
   const [composition, setComposition] = useState<ModularComposition>(() => createEmptyComposition());
   const [initializedPreset, setInitializedPreset] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -82,21 +102,28 @@ export function App() {
   }, [applyState]);
 
   useEffect(() => {
-    window.aceStudio.preferences().then(p => {
-      setPrefs(p);
-      document.documentElement.lang = p.locale;
-      applyThemeClass(p.theme);
-    });
+    window.aceStudio
+      .preferences()
+      .then(p => {
+        const next = normalizePrefs(p);
+        setPrefs(next);
+        document.documentElement.lang = next.locale;
+        applyThemeClass(next.theme);
+      })
+      .catch(() => {})
+      .finally(() => {
+        setPrefsLoaded(true);
+      });
     refresh().catch(err => setError(err instanceof Error ? err.message : String(err)));
   }, [applyThemeClass, refresh]);
 
-  // Seed default canvas once with flagship 8-bit preset so user sees live modular blocks immediately
+  // Seed default canvas once with flagship 8-bit preset after preferences finish loading so title uses real locale
   useEffect(() => {
-    if (!initializedPreset && state?.musician?.presets?.length) {
+    if (prefsLoaded && !initializedPreset && state?.musician?.presets?.length) {
       setComposition(presetToModular(state.musician.presets[0], state.musician, prefs.locale));
       setInitializedPreset(true);
     }
-  }, [initializedPreset, state?.musician, prefs.locale]);
+  }, [prefsLoaded, initializedPreset, state?.musician, prefs.locale]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -132,7 +159,8 @@ export function App() {
   }, [state !== null]);
 
   async function updatePrefs(change: Partial<Preferences>) {
-    const next = await window.aceStudio.preferences(change);
+    const raw = await window.aceStudio.preferences(change);
+    const next = normalizePrefs(raw);
     setPrefs(next);
     document.documentElement.lang = next.locale;
     applyThemeClass(next.theme);
@@ -171,6 +199,27 @@ export function App() {
       },
       { once: true }
     );
+  }
+
+  function handlePlayTrack(track: TrackRecord) {
+    if (!state) return;
+    const trackQueue: PlayableItem[] = state.tracks.map(tr => {
+      const partner = tr.batch_id
+        ? state.tracks.find(other => other.batch_id === tr.batch_id && other.id !== tr.id)
+        : undefined;
+      return {
+        id: `track:${tr.id}`,
+        title: tr.title,
+        subtitle: `${tr.bpm || '?'} BPM · ${tr.keyscale || 'Auto'} · seed ${tr.seed ?? '?'}`,
+        audioPath: tr.audio_path,
+        accent: '#18181b',
+        partnerId: partner ? `track:${partner.id}` : undefined,
+      };
+    });
+    const target = trackQueue.find(q => q.id === `track:${track.id}`);
+    if (target) {
+      playItem(target, trackQueue);
+    }
   }
 
   async function handlePlayLibraryEntry(entry: LibraryEntry, seekSeconds?: number) {
@@ -252,7 +301,7 @@ export function App() {
             title: tr.title,
             subtitle: `${tr.bpm || '?'} BPM · ${tr.keyscale || 'Auto'} · seed ${tr.seed ?? '?'}`,
             audioPath: tr.audio_path,
-            accent: '#38bdf8',
+            accent: '#18181b',
             partnerId: currentPlayable.id,
           },
           playQueue,
@@ -270,6 +319,19 @@ export function App() {
     playItem(playQueue[nextIdx], playQueue, 0);
   }
 
+  function handleLoadPreset(preset: MusicianPreset) {
+    const next = presetToModular(preset, state?.musician, prefs.locale);
+    setComposition(prev => ({
+      ...next,
+      freePrompt: prev.freePrompt.trim() ? prev.freePrompt : next.freePrompt,
+    }));
+  }
+
+  function handleApplyLibraryEntryInStudio(entry: LibraryEntry) {
+    setComposition(libraryEntryToModular(entry, prefs.locale));
+    showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }));
+  }
+
   function handleUseTemplate(entry: LibraryEntry) {
     setComposition(libraryEntryToModular(entry, prefs.locale));
     setTab('studio');
@@ -285,12 +347,21 @@ export function App() {
     );
   }
 
-  async function handleGenerate(payload: Record<string, unknown>, title: string) {
+  async function handleGenerate(payload: Record<string, unknown>, title?: string) {
+    const resolvedTitle = title || String(payload.title || 'Track');
     setError(null);
     try {
       const next = await window.aceStudio.call<AppState>('track.generate', payload);
       applyState(next);
-      showNotice(t('musician.startedGenNotice', { title }));
+      if (prefs.studioMode === 'simple') {
+        showNotice(
+          prefs.locale === 'zh-CN'
+            ? `已开始生成「${resolvedTitle}」`
+            : `Started generating "${resolvedTitle}"`
+        );
+      } else {
+        showNotice(t('musician.startedGenNotice', { title: resolvedTitle }));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -322,6 +393,27 @@ export function App() {
     }
   }
 
+  function handleToggleFavorite(id: string) {
+    window.aceStudio
+      .call<AppState>('track.favorite', { id })
+      .then(applyState)
+      .catch(e => setError(String(e)));
+  }
+
+  function handleRenameTrack(id: string, title: string) {
+    window.aceStudio
+      .call<AppState>('track.rename', { id, title })
+      .then(applyState)
+      .catch(e => setError(String(e)));
+  }
+
+  function handleDeleteTrack(id: string) {
+    window.aceStudio
+      .call<AppState>('track.delete', { id })
+      .then(applyState)
+      .catch(e => setError(String(e)));
+  }
+
   async function handleExport(track: TrackRecord) {
     const dest = await window.aceStudio.choose('saveAudio', { defaultName: track.filename });
     if (!dest) return;
@@ -338,8 +430,8 @@ export function App() {
 
   if (!state) {
     return (
-      <div className="flex h-screen items-center justify-center gap-2 text-sm text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
+      <div className="flex h-screen items-center justify-center gap-2 bg-background text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin text-foreground" />
         <span>{t('status.checking')}</span>
       </div>
     );
@@ -362,124 +454,140 @@ export function App() {
     (prefs.theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <audio ref={audioRef} preload="metadata" />
 
-      {/* Top Navigation Bar (Streamlined 3-Tab Unified Studio) */}
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+      {/* Top Navigation Bar (ShadcnUI Zinc 4-Tab Shell) */}
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-5 py-2.5">
         <div className="flex items-center gap-5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-500 text-white shadow-sm">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
               <AudioLines className="h-4 w-4" />
             </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-sm font-bold tracking-tight">{t('app.title')}</span>
-              <span className="font-mono text-[10.5px] text-slate-400">v{state.app_version}</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm font-bold tracking-tight text-foreground">
+                {t('app.title')}
+              </span>
+              <Badge variant="outline" className="font-mono text-[10px] text-muted-foreground">
+                v{state.app_version}
+              </Badge>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
-            <button
-              type="button"
-              data-testid="nav-studio"
-              onClick={() => setTab('studio')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                tab === 'studio'
-                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200 dark:bg-sky-500/15 dark:text-sky-200 dark:ring-sky-500/40'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-sky-500" />
-              <span>{t('nav.studio')}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="nav-library"
-              onClick={() => setTab('library')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                tab === 'library'
-                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200 dark:bg-violet-500/15 dark:text-violet-200 dark:ring-violet-500/40'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <Library className="h-3.5 w-3.5 text-violet-500" />
-              <span>{t('nav.library')}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="nav-settings"
-              onClick={() => setTab('settings')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                tab === 'settings'
-                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200 dark:bg-sky-500/15 dark:text-sky-200 dark:ring-sky-500/40'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <Settings className="h-3.5 w-3.5 text-slate-400" />
-              <span>{t('nav.settings')}</span>
-            </button>
+          <nav aria-label="Primary">
+            <SegmentedTabs<TabKey>
+              value={tab}
+              onValueChange={setTab}
+              items={[
+                {
+                  value: 'studio',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>{t('nav.studio')}</span>
+                    </span>
+                  ),
+                  testId: 'nav-studio',
+                },
+                {
+                  value: 'library',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Library className="h-3.5 w-3.5" />
+                      <span>{t('nav.library')}</span>
+                    </span>
+                  ),
+                  testId: 'nav-library',
+                },
+                {
+                  value: 'knowledge',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <BookOpen className="h-3.5 w-3.5" />
+                      <span>{t('nav.knowledge')}</span>
+                    </span>
+                  ),
+                  testId: 'nav-knowledge',
+                },
+                {
+                  value: 'settings',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Settings className="h-3.5 w-3.5" />
+                      <span>{t('nav.settings')}</span>
+                    </span>
+                  ),
+                  testId: 'nav-settings',
+                },
+              ]}
+            />
           </nav>
         </div>
 
         {/* Right Controls */}
         <div className="flex items-center gap-2">
           {runningJob && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-700 dark:text-sky-300">
+            <Badge variant="secondary" className="gap-1.5 py-1 pl-2.5 pr-1.5 text-xs">
               <Loader2 className="h-3 w-3 animate-spin" />
               <span>{t('status.running')}</span>
               <button
                 type="button"
-                onClick={() => window.aceStudio.call('job.cancel', { job_id: runningJob.id }).catch(() => {})}
-                className="rounded p-0.5 hover:bg-sky-500/20"
+                onClick={() =>
+                  window.aceStudio.call('job.cancel', { job_id: runningJob.id }).catch(() => {})
+                }
+                className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
                 title={t('status.cancel')}
               >
                 <X className="h-3 w-3" />
               </button>
-            </span>
+            </Badge>
           )}
 
           <button
             type="button"
             data-testid="btn-engine-status"
             onClick={() => setTab('settings')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
               engineReady
-                ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300'
-                : 'bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400'
+                : 'border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-amber-400'
             }`}
           >
-            {engineReady ? <CheckCircle2 className="h-3.5 w-3.5" /> : <TriangleAlert className="h-3.5 w-3.5" />}
+            {engineReady ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <TriangleAlert className="h-3.5 w-3.5" />
+            )}
             <span>{statusLabel}</span>
           </button>
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             data-testid="btn-toggle-locale"
             onClick={() => updatePrefs({ locale: prefs.locale === 'zh-CN' ? 'en' : 'zh-CN' })}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             title="Switch Language"
           >
             <Languages className="h-3.5 w-3.5" />
             <span>{prefs.locale === 'zh-CN' ? 'EN' : '中文'}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-7 w-7"
             data-testid="btn-toggle-theme"
             onClick={() => updatePrefs({ theme: isDarkActive ? 'light' : 'dark' })}
-            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             title="Toggle Theme"
           >
             {isDarkActive ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-          </button>
+          </Button>
         </div>
       </header>
 
       {/* Update Notice */}
       {state.update && (
-        <div className="flex shrink-0 items-center justify-between border-b border-indigo-200 bg-indigo-50 px-5 py-1.5 text-xs text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200">
+        <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/60 px-5 py-1.5 text-xs text-foreground">
           <span>
             {t('update.available', { version: state.update.version })}
             {state.update.notes ? ` — ${state.update.notes}` : ''}
@@ -487,7 +595,7 @@ export function App() {
           <button
             type="button"
             onClick={() => window.aceStudio.openExternal(state.update!.url)}
-            className="font-semibold underline"
+            className="font-semibold underline underline-offset-2 hover:text-muted-foreground cursor-pointer"
           >
             {t('update.download')}
           </button>
@@ -500,8 +608,8 @@ export function App() {
           data-testid={error ? 'banner-error' : 'banner-notice'}
           className={`flex shrink-0 items-center justify-between border-b px-5 py-2 text-xs ${
             error
-              ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200'
-              : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
+              ? 'border-destructive/30 bg-destructive/10 text-destructive'
+              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
           }`}
         >
           <span>{error || notice}</span>
@@ -511,7 +619,7 @@ export function App() {
               setNotice(null);
               setError(null);
             }}
-            className="rounded p-0.5 hover:bg-black/10"
+            className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -521,31 +629,89 @@ export function App() {
       {/* Main Content */}
       <main className="flex min-h-0 flex-1 overflow-hidden">
         {tab === 'studio' && (
-          <ModularStudioView
-            state={state}
-            locale={prefs.locale}
-            t={t}
-            composition={composition}
-            setComposition={setComposition}
-            currentPlayable={currentPlayable}
-            playing={playing}
-            onPlayItem={(item, queue, seek) => playItem(item, queue, seek)}
-            onGenerate={handleGenerate}
-            onSaveCustomPreset={handleSaveCustomPreset}
-            onDeleteCustomPreset={handleDeleteCustomPreset}
-            onGoLibrary={() => setTab('library')}
-            onGoSettings={() => setTab('settings')}
-            onFavorite={id =>
-              window.aceStudio.call<AppState>('track.favorite', { id }).then(applyState).catch(e => setError(String(e)))
-            }
-            onDeleteTrack={id =>
-              window.aceStudio.call<AppState>('track.delete', { id }).then(applyState).catch(e => setError(String(e)))
-            }
-            onExportTrack={handleExport}
-            onRemixTrack={handleRemix}
-            onNotice={showNotice}
-          />
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {/* Compact Progressive-Disclosure Mode Switcher (Simple vs Pro Studio) */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-card/70 px-5 py-2 backdrop-blur-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <SegmentedTabs<StudioExperienceMode>
+                  value={prefs.studioMode}
+                  onValueChange={nextMode => updatePrefs({ studioMode: nextMode })}
+                  items={[
+                    {
+                      value: 'simple',
+                      label: (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>{t('mode.simple')}</span>
+                        </span>
+                      ),
+                      testId: 'mode-switch-simple',
+                    },
+                    {
+                      value: 'pro',
+                      label: (
+                        <span className="inline-flex items-center gap-1.5">
+                          <SlidersHorizontal className="h-3.5 w-3.5" />
+                          <span>{t('mode.pro')}</span>
+                        </span>
+                      ),
+                      testId: 'mode-switch-pro',
+                    },
+                  ]}
+                />
+                <span className="hidden text-xs text-muted-foreground sm:inline">
+                  {prefs.studioMode === 'simple' ? t('mode.simpleDesc') : t('mode.proDesc')}
+                </span>
+              </div>
+            </div>
+
+            {prefs.studioMode === 'simple' ? (
+              <SimpleStudioView
+                state={state}
+                locale={prefs.locale}
+                t={t}
+                composition={composition}
+                onChangeComposition={setComposition}
+                onLoadPreset={handleLoadPreset}
+                onApplyLibraryEntry={handleApplyLibraryEntryInStudio}
+                onPlayLibraryEntry={entry => handlePlayLibraryEntry(entry)}
+                onGenerate={handleGenerate}
+                onOpenProMode={() => updatePrefs({ studioMode: 'pro' })}
+                onOpenLibrary={() => setTab('library')}
+                onOpenKnowledge={() => setTab('knowledge')}
+                onOpenSettings={() => setTab('settings')}
+                playingId={playing ? currentPlayable?.id || null : null}
+                onPlayTrack={handlePlayTrack}
+                onToggleFavorite={handleToggleFavorite}
+                onRenameTrack={handleRenameTrack}
+                onDeleteTrack={handleDeleteTrack}
+                onExportTrack={handleExport}
+              />
+            ) : (
+              <ModularStudioView
+                state={state}
+                locale={prefs.locale}
+                t={t}
+                composition={composition}
+                setComposition={setComposition}
+                currentPlayable={currentPlayable}
+                playing={playing}
+                onPlayItem={(item, queue, seek) => playItem(item, queue, seek)}
+                onGenerate={handleGenerate}
+                onSaveCustomPreset={handleSaveCustomPreset}
+                onDeleteCustomPreset={handleDeleteCustomPreset}
+                onGoLibrary={() => setTab('library')}
+                onGoSettings={() => setTab('settings')}
+                onFavorite={handleToggleFavorite}
+                onDeleteTrack={handleDeleteTrack}
+                onExportTrack={handleExport}
+                onRemixTrack={handleRemix}
+                onNotice={showNotice}
+              />
+            )}
+          </div>
         )}
+
         {tab === 'library' && (
           <LibraryView
             state={state}
@@ -564,6 +730,24 @@ export function App() {
             onCopyNotice={showNotice}
           />
         )}
+
+        {tab === 'knowledge' && (
+          <KnowledgeView
+            knowledge={state.knowledge}
+            locale={prefs.locale}
+            t={t}
+            onSelectStoryMode={(mode, presetId) => {
+              if (presetId) {
+                const p = state.musician?.presets.find(x => x.id === presetId);
+                if (p) setComposition(presetToModular(p, state.musician, prefs.locale));
+              }
+              updatePrefs({ studioMode: mode });
+              setTab('studio');
+            }}
+            onOpenExternal={url => window.aceStudio.openExternal(url)}
+          />
+        )}
+
         {tab === 'settings' && (
           <SettingsView
             state={state}

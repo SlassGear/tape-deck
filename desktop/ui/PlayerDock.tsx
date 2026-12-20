@@ -54,39 +54,44 @@ export function PlayerDock({
   onVolume,
   onToggleLoop,
 }: PlayerDockProps) {
-  const accent = current?.accent || '#38bdf8';
-
   return (
     <footer
       data-testid="player-dock"
-      className="flex shrink-0 items-center gap-4 border-t border-slate-200 bg-white/95 px-5 py-2.5 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95"
+      className="flex shrink-0 items-center gap-4 border-t border-border bg-card/95 px-5 py-2.5 text-foreground backdrop-blur"
     >
       {/* Track info + Active Medallion */}
-      <div className="flex w-64 shrink-0 items-center gap-3 min-w-0">
+      <div className="flex w-64 min-w-0 shrink-0 items-center gap-3">
         <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ring-1 ring-white/15"
-          style={{
-            background: current
-              ? `linear-gradient(135deg, ${accent}, #4f46e5)`
-              : 'linear-gradient(135deg, #1e293b, #0f172a)',
-            boxShadow: playing ? `0 0 16px ${accent}55` : undefined,
-          }}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+            current
+              ? 'border-primary/20 bg-primary text-primary-foreground shadow-xs'
+              : 'border-border bg-muted text-muted-foreground'
+          }`}
         >
           {playing ? (
             <div className="flex h-4 items-end gap-0.5">
-              <span className="eq-bar h-full w-1 rounded-full bg-white" style={{ animationDelay: '0ms' }} />
-              <span className="eq-bar h-full w-1 rounded-full bg-white" style={{ animationDelay: '180ms' }} />
-              <span className="eq-bar h-full w-1 rounded-full bg-white" style={{ animationDelay: '340ms' }} />
+              <span
+                className="eq-bar h-full w-1 rounded-full bg-primary-foreground"
+                style={{ animationDelay: '0ms' }}
+              />
+              <span
+                className="eq-bar h-full w-1 rounded-full bg-primary-foreground"
+                style={{ animationDelay: '180ms' }}
+              />
+              <span
+                className="eq-bar h-full w-1 rounded-full bg-primary-foreground"
+                style={{ animationDelay: '340ms' }}
+              />
             </div>
           ) : (
             <Music2 className="h-4 w-4" />
           )}
         </div>
         <div className="min-w-0">
-          <div className="truncate text-xs font-bold text-slate-900 dark:text-slate-100" data-testid="player-title">
+          <div className="truncate text-xs font-semibold text-foreground" data-testid="player-title">
             {current ? current.title : t('player.idleTitle')}
           </div>
-          <div className="truncate font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+          <div className="truncate font-mono text-[10.5px] text-muted-foreground">
             {current ? current.subtitle : t('player.idleSub')}
           </div>
         </div>
@@ -98,7 +103,7 @@ export function PlayerDock({
           type="button"
           onClick={onPrev}
           disabled={!current}
-          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-400 dark:hover:bg-slate-800"
+          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
           aria-label="Previous"
         >
           <SkipBack className="h-4 w-4" />
@@ -108,11 +113,7 @@ export function PlayerDock({
           data-testid="btn-dock-play"
           onClick={onTogglePlay}
           disabled={!current}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-white shadow-sm transition hover:brightness-110 disabled:opacity-40"
-          style={{
-            background: `linear-gradient(135deg, ${accent}, #2563eb)`,
-            boxShadow: current ? `0 0 12px ${accent}44` : undefined,
-          }}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs transition hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
           aria-label="Play or Pause"
         >
           {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
@@ -121,7 +122,7 @@ export function PlayerDock({
           type="button"
           onClick={onNext}
           disabled={!current}
-          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-35 dark:text-slate-400 dark:hover:bg-slate-800"
+          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
           aria-label="Next"
         >
           <SkipForward className="h-4 w-4" />
@@ -132,7 +133,7 @@ export function PlayerDock({
             type="button"
             data-testid="btn-dock-swap-ab"
             onClick={onSwapAB}
-            className="ml-1 inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-100 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-300 dark:hover:bg-violet-500/25"
+            className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
             title={t('player.swapAB')}
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
@@ -141,17 +142,20 @@ export function PlayerDock({
         )}
       </div>
 
-      {/* Hardware LCD Seekbar + Mini LED Spectrum */}
+      {/* Seekbar + Mini Spectrum + Monospace Time Readout */}
       <div className="flex flex-1 items-center gap-3">
-        <div className="daw-lcd hidden items-end gap-0.5 rounded-lg px-2 py-1.5 sm:flex" aria-hidden="true">
+        <div
+          className="daw-lcd hidden items-end gap-0.5 rounded-md border border-border/60 px-2 py-1.5 sm:flex"
+          aria-hidden="true"
+        >
           {SPECTRUM_WEIGHTS.map((w, i) => (
             <span
               key={i}
               className={`w-1 rounded-xs transition-all ${playing ? 'daw-vu-bar' : ''}`}
               style={{
-                height: `${Math.round((playing ? w : 0.16) * 20)}px`,
-                backgroundColor: i > 10 ? '#f59e0b' : accent,
-                opacity: playing ? 0.92 : 0.25,
+                height: `${Math.round((playing ? w : 0.16) * 18)}px`,
+                backgroundColor: i > 10 ? '#f59e0b' : '#e4e4e7',
+                opacity: playing ? 0.9 : 0.25,
                 animationDelay: `${(i * 65) % 600}ms`,
                 animationDuration: `${0.75 + (i % 4) * 0.14}s`,
               }}
@@ -159,7 +163,7 @@ export function PlayerDock({
           ))}
         </div>
 
-        <span className="daw-lcd rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-sky-300">
+        <span className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-foreground">
           {fmtTime(currentTime)}
         </span>
         <input
@@ -170,22 +174,22 @@ export function PlayerDock({
           value={Math.min(currentTime, duration > 0 ? duration : 30)}
           disabled={!current}
           onChange={e => onSeek(parseFloat(e.target.value))}
-          className="h-1.5 flex-1 cursor-pointer accent-sky-500 disabled:opacity-40"
+          className="h-1.5 flex-1 cursor-pointer accent-foreground disabled:opacity-40"
         />
-        <span className="daw-lcd rounded-md px-2 py-0.5 font-mono text-[11px] text-slate-400">
+        <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
           {fmtTime(duration)}
         </span>
       </div>
 
       {/* Loop & Volume */}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={onToggleLoop}
-          className={`rounded-lg p-1.5 transition ${
+          className={`rounded-md p-1.5 transition-colors cursor-pointer ${
             loop
-              ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
-              : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+              ? 'bg-secondary text-foreground ring-1 ring-border'
+              : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
           }`}
           title={t('player.loop')}
         >
@@ -195,7 +199,7 @@ export function PlayerDock({
         <button
           type="button"
           onClick={() => onVolume(volume > 0 ? 0 : 0.9)}
-          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
           aria-label="Mute"
         >
           {volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -207,7 +211,7 @@ export function PlayerDock({
           step={0.02}
           value={volume}
           onChange={e => onVolume(parseFloat(e.target.value))}
-          className="h-1.5 w-20 cursor-pointer accent-sky-500"
+          className="h-1.5 w-20 cursor-pointer accent-foreground"
           aria-label="Volume"
         />
       </div>

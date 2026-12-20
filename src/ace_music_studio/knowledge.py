@@ -1,0 +1,894 @@
+"""Structured bilingual Knowledge Hub data for ACE Music Studio V5.
+
+Provides authoritative engine specifications for ACE-Music-V1-Flash, music theory &
+arrangement matrices, Beginner-vs-Pro progressive disclosure UX user stories,
+4-tier QA rules, and canonical external citations for desktop UI & CLI consumers.
+"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Any
+
+KNOWLEDGE_VERSION = "5.0"
+
+_KNOWLEDGE_PAYLOAD: dict[str, Any] = {
+    "version": KNOWLEDGE_VERSION,
+    "quick_start": [
+        {
+            "step": 1,
+            "title": {
+                "zh-CN": "一句话极简起稿（Simple Mode）",
+                "en": "One-Sentence Creation (Simple Mode)",
+            },
+            "summary": {
+                "zh-CN": "用自然语言写清「场景 + 风格 + 情绪」（如：深夜东京雨窗温暖 Lofi，纯音乐），无需接触 BPM 或求解器参数，直接生成 2 首 A/B 候选。",
+                "en": "Describe scene + genre + mood in plain language (e.g., rainy Tokyo midnight lo-fi, instrumental). No BPM or solver knobs needed—generate 2 A/B takes right away.",
+            },
+            "audience": "beginner",
+        },
+        {
+            "step": 2,
+            "title": {
+                "zh-CN": "案例库试听与一键载入混搭",
+                "en": "Audition Showcase & One-Click Remix",
+            },
+            "summary": {
+                "zh-CN": "先在模板与案例库试听 42 套实测成品（含 36 音乐 + 6 影视 SFX），一键载入或拖进画布，仅微调情绪词或速度即可产出专属变体。",
+                "en": "Listen to 42 verified studio presets (36 music + 6 film SFX) in the Showcase, drop one into the canvas, and tweak mood or tempo for instant remixes.",
+            },
+            "audience": "beginner",
+        },
+        {
+            "step": 3,
+            "title": {
+                "zh-CN": "双首 A/B 瞬切对比与人声歌词结构",
+                "en": "A/B Take Comparison & Structured Lyrics",
+            },
+            "summary": {
+                "zh-CN": "利用 Twin-Seeds 瞬切对比两首候选；写人声歌时每行保持 4–8 音节（中文 7–14 字），用 [Intro]/[Verse 1]/[Chorus] 标注并完整写出重复副歌。",
+                "en": "Compare Twin-Seeds takes with instant A/B switching. For vocals, keep lines to 4–8 syllables, tag [Intro]/[Verse 1]/[Chorus], and write out repeated choruses in full.",
+            },
+            "audience": "beginner",
+        },
+        {
+            "step": 4,
+            "title": {
+                "zh-CN": "展开模块化 DAW 与 5 声道频段分工",
+                "en": "Expand Modular DAW & 5-Channel Rack",
+            },
+            "summary": {
+                "zh-CN": "点击展开专业工坊，将乐器、调式、动机与混音积木拖入全局槽或指定段落槽（Lead/Harmony/Bass/Rhythm/Texture），避免 250–800 Hz 中低频打架。",
+                "en": "Expand the Pro Modular DAW to drag instruments, modes, motifs, and mixing blocks into global or section racks across 5 frequency-safe roles.",
+            },
+            "audience": "pro",
+        },
+        {
+            "step": 5,
+            "title": {
+                "zh-CN": "小节-秒数对齐与影视 SFX 极速通道",
+                "en": "Bar-to-Second Timing & Rapid Film SFX",
+            },
+            "summary": {
+                "zh-CN": "按 T = (4 × Bars × 60) / BPM 对齐时长与曲式（30s 单窗最快零接缝）；做短音效时设 abc=False + 锁定 plan_caption，4 秒出片并自动 -45 dBFS 裁切与 -1 dBFS 归一化。",
+                "en": "Align duration via T = (4 × Bars × 60) / BPM (30s fits 1 DiT window with zero seams). For short SFX, set abc=False + lock plan_caption for ~4s renders with auto DSP.",
+            },
+            "audience": "pro",
+        },
+        {
+            "step": 6,
+            "title": {
+                "zh-CN": "求解器、种子与 ABC 乐谱精密工程控制",
+                "en": "Solver, Seed & ABC Precision Control",
+            },
+            "summary": {
+                "zh-CN": "草稿探索用 ab3（16 NFE，约 2× 提速），定稿切回 midpoint（32 NFE）或 euler50（50 NFE），保持 Flash 蒸馏 cfg_scale=1.0，锁 seed 与 abc=True 精准移调微调。",
+                "en": "Draft with ab3 (16 NFE, ~2x faster), finalize with midpoint (32 NFE) or euler50 (50 NFE), keep cfg_scale=1.0 for Flash weights, and lock seed + abc=True for score edits.",
+            },
+            "audience": "pro",
+        },
+    ],
+    "user_stories": [
+        {
+            "id": "US-1",
+            "tier": "beginner",
+            "persona": {
+                "zh-CN": "零乐理短视频创作者 / 普通爱好者",
+                "en": "Zero-Theory Creator / Casual Music Lover",
+            },
+            "goal": {
+                "zh-CN": "用一句话在 1 分钟内 Suno 式生成 2 首高保真背景音乐并挑选导出。",
+                "en": "Generate 2 studio-quality BGM candidates from a single sentence in under a minute and export the favorite.",
+            },
+            "steps": {
+                "zh-CN": [
+                    "打开默认极简模式（Simple Mode），界面隐藏求解器与底层参数。",
+                    "输入一句场景与氛围描述（如：深夜雨窗温暖 Lofi 学习节拍），保持纯音乐开启。",
+                    "点击「生成 2 首候选（Twin-Seeds）」，后台自动应用最优默认参数。",
+                    "在作品卡一键 ⇄ A/B 瞬切试听，收藏并导出 48 kHz 成品。",
+                ],
+                "en": [
+                    "Stay in the default Simple Mode where solver and technical controls stay hidden.",
+                    "Type a plain scene/mood prompt (e.g., warm rainy midnight lo-fi study beat) with Instrumental on.",
+                    "Click Generate 2 Takes (Twin-Seeds) using curated Flash defaults.",
+                    "Use instant A/B switching on the track card to pick and export the 48 kHz winner.",
+                ],
+            },
+            "recommended_mode": "simple",
+            "preset_id": "07-lofi-study-classic",
+        },
+        {
+            "id": "US-2",
+            "tier": "beginner",
+            "persona": {
+                "zh-CN": "独立游戏开发者（听觉先行）",
+                "en": "Indie Game Developer (Audition-First)",
+            },
+            "goal": {
+                "zh-CN": "先试听成品案例，再拖入画布进行低门槛二次魔改 Remix。",
+                "en": "Audition verified showcase tracks first, load one into the canvas via drag-and-drop, and remix it effortlessly.",
+            },
+            "steps": {
+                "zh-CN": [
+                    "进入「模板与案例库」，直接播放 8-bit 冒险、交响或国风实测成品。",
+                    "选中 01-8bit-virtuoso 点击载入工坊（或拖入画布作为底盘）。",
+                    "追加一句情绪/氛围改写或叠加一块「复古磁带饱和」积木，不破坏原有配器平衡。",
+                    "生成 A/B 两版并与原案例对比，满意后存为「我的自定义预设」。",
+                ],
+                "en": [
+                    "Browse Templates & Showcase and audition offline-verified 8-bit, orchestral, or guofeng tracks.",
+                    "Load or drag 01-8bit-virtuoso onto the studio canvas as a proven foundation.",
+                    "Add a short mood tweak or drop a vintage tape saturation block without breaking instrumentation.",
+                    "Generate A/B remixes, compare against the reference, and save as a custom preset.",
+                ],
+            },
+            "recommended_mode": "simple",
+            "preset_id": "01-8bit-virtuoso",
+        },
+        {
+            "id": "US-3",
+            "tier": "beginner",
+            "persona": {
+                "zh-CN": "原创词作者 / 自媒体音乐博主",
+                "en": "Songwriter / Vocal Content Creator",
+            },
+            "goal": {
+                "zh-CN": "用引导式结构歌词快速听见咬字清晰、双副歌完整递进的人声歌曲 Demo。",
+                "en": "Turn structured lyrics into a clear, natural-phrasing vocal song demo with full dual-chorus progression.",
+            },
+            "steps": {
+                "zh-CN": [
+                    "切换至人声模式并选定语种（如 zh 中文），载入 21-guofeng-vocal-zh 完整 10 段骨架。",
+                    "按完整 10 段标签 [Intro]/[Verse 1]/[Pre-Chorus]/[Chorus 1]/[Verse 2]/[Pre-Chorus]/[Chorus 2]/[Bridge]/[Final Chorus]/[Outro] 填写歌词，每行 7–14 字（英文 4–8 音节）。",
+                    "完整写出每一次重复副歌与桥段（严禁使用 [Chorus x2] 简写），时长设为 135s。",
+                    "生成双首对比主歌气声与副歌情绪张力，导出立体声人声成品。",
+                ],
+                "en": [
+                    "Switch to Vocal mode, choose target language (e.g., zh or en), and load the full 10-section 21-guofeng-vocal-zh preset.",
+                    "Fill lyrics under all 10 tags [Intro]/[Verse 1]/[Pre-Chorus]/[Chorus 1]/[Verse 2]/[Pre-Chorus]/[Chorus 2]/[Bridge]/[Final Chorus]/[Outro], keeping lines to 4–8 syllables (7–14 Chinese chars).",
+                    "Write every repeated Chorus and Bridge explicitly (never use [Chorus x2]) and set duration to 135s.",
+                    "Audition A/B vocal takes for phrasing and dynamic chorus lift, then export.",
+                ],
+            },
+            "recommended_mode": "simple",
+            "preset_id": "21-guofeng-vocal-zh",
+        },
+        {
+            "id": "US-4",
+            "tier": "pro",
+            "persona": {
+                "zh-CN": "影视预告片剪辑师 / 音效设计师",
+                "en": "Film Trailer Editor / Sound Designer",
+            },
+            "goal": {
+                "zh-CN": "5 秒内极速产出高瞬态、零削波、可直接拖入剪辑时间线的 48 kHz 影视 SFX。",
+                "en": "Render punchy, clip-free 48 kHz film SFX in ~4–5 seconds ready to drop straight onto an NLE timeline.",
+            },
+            "steps": {
+                "zh-CN": [
+                    "选择影视 SFX 分类中的 37-sfx-cinema-boom-braam（或运行 ./acemusic-cli sfx）。",
+                    "确认开启极速 SFX 管线：duration=3.5–4.5s、abc=False（10× 提速）、plan_caption_prompt=True（防改写为音乐）。",
+                    "按 Attack（瞬态起音）→ Body（主体能量）→ Tail（尾音衰减）三段式包络微调描述。",
+                    "约 4 秒渲染完成后，自动通过 -45 dBFS 智能裁切、5ms/35ms 边缘微淡化与 -1 dBFS 峰值归一化直接入轨。",
+                ],
+                "en": [
+                    "Pick 37-sfx-cinema-boom-braam from the Film SFX category (or run ./acemusic-cli sfx).",
+                    "Keep fast SFX mode active: duration 3.5–4.5s, abc=False (~10x faster), plan_caption_prompt=True (locks non-musical SFX).",
+                    "Refine the Attack -> Body -> Tail acoustic envelope description as needed.",
+                    "Render in ~4s and receive auto-processed audio (-45 dBFS trim, 5ms/35ms edge fades, -1 dBFS peak normalize).",
+                ],
+            },
+            "recommended_mode": "pro",
+            "preset_id": "37-sfx-cinema-boom-braam",
+        },
+        {
+            "id": "US-5",
+            "tier": "pro",
+            "persona": {
+                "zh-CN": "专业游戏配乐师 / 模块化 DAW 作曲家",
+                "en": "Game Composer / Modular DAW Arranger",
+            },
+            "goal": {
+                "zh-CN": "通过拖放 5 声道与段落积木精准编排跨阶段配器、调式与混音空间。",
+                "en": "Arrange multi-section instrumentation, modal harmony, and spatial mixing via drag-and-drop modular DAW racks.",
+            },
+            "steps": {
+                "zh-CN": [
+                    "一键展开三栏模块化 DAW 画布，载入 13-orchestra-epic-symphony 并锁定 86 BPM / A minor / 4/4 / 120s。",
+                    "在全局槽配置乐团编制与 Aeolian/Phrygian 调式色彩，保持 5 声道频段清晰无遮蔽。",
+                    "将「毛毡钢琴 + 稀疏三音动机」拖入 [Atmospheric Intro]，将「史诗圆号 + 定音鼓 + 音乐厅混响」拖入 [Grand Climax]，用单块 Bypass 试听对比。",
+                    "确认实时双语编译器与 0 冲突守卫全绿，保存自定义预设并渲染母带。",
+                ],
+                "en": [
+                    "Expand the 3-column Modular DAW, load 13-orchestra-epic-symphony, and lock 86 BPM / A minor / 4/4 / 120s.",
+                    "Configure global ensemble and Aeolian/Phrygian mode blocks with clean 5-channel frequency separation.",
+                    "Drop felt piano + sparse motif into [Atmospheric Intro] and epic brass + timpani + concert hall reverb into [Grand Climax], toggling per-block Bypass to compare.",
+                    "Verify 0 warnings in the live conflict guard, save as a custom preset, and render.",
+                ],
+            },
+            "recommended_mode": "pro",
+            "preset_id": "13-orchestra-epic-symphony",
+        },
+        {
+            "id": "US-6",
+            "tier": "pro",
+            "persona": {
+                "zh-CN": "硬核音频工程师 / AI 音乐技术极客",
+                "en": "Power Audio Engineer / AI Music Technologist",
+            },
+            "goal": {
+                "zh-CN": "精细控制求解器 NFE、采样温度、随机种子与 ABC 乐谱，实现可复现的工程级交付。",
+                "en": "Dial in ODE solver NFE, per-stage sampling, seed locking, and ABC notation for reproducible master-grade delivery.",
+            },
+            "steps": {
+                "zh-CN": [
+                    "在专业模式展开引擎高级区，载入 34-cyberpunk-synthwave 配方。",
+                    "草稿迭代阶段切换 sampler=ab3（15 步 = 16 NFE，约 2× 提速），配合 A 稳健 (temp=0.85) / B 灵感 (temp=1.15) 温度策略筛选最佳旋律种子。",
+                    "两步 ABC 移调流程：① 先锁 seed 并开启 abc=True 与 plan_caption_prompt=True 生成并导出 .abc 乐谱；② 再传入 score（或 --score-file）与 score_semitones 进行精准移调或修订后重渲染。",
+                    "最终定稿切换 midpoint（32 NFE）或 euler50（50 NFE）保持 cfg_scale=1.0 渲染无损 FLAC，并运行 QA 验收体检。",
+                ],
+                "en": [
+                    "Open the Pro Engine Advanced drawer and load 34-cyberpunk-synthwave.",
+                    "Iterate fast with sampler=ab3 (15 steps = 16 NFE, ~2x speedup) using Safe (temp=0.85) vs Creative (temp=1.15) takes to find the best melody seed.",
+                    "Use the 2-step ABC transpose workflow: (1) lock seed and enable abc=True + plan_caption_prompt=True to generate and export the .abc score, then (2) supply score (or --score-file) + score_semitones to transpose or edit and re-render.",
+                    "Finalize with midpoint (32 NFE) or euler50 (50 NFE) at cfg_scale=1.0 in lossless FLAC and verify with QA.",
+                ],
+            },
+            "recommended_mode": "pro",
+            "preset_id": "34-cyberpunk-synthwave",
+        },
+    ],
+    "ace_params": [
+        {
+            "key": "duration",
+            "label": {"zh-CN": "目标时长 (Duration)", "en": "Target Duration"},
+            "default_val": {
+                "zh-CN": "30s（单窗）/ 90–120s（完整）",
+                "en": "30s (Single Window) / 90–120s (Full)",
+            },
+            "range": {
+                "zh-CN": "1.5s – 600s（最高 10 分钟）",
+                "en": "1.5s – 600s (up to 10 min)",
+            },
+            "beginner_visible": True,
+            "effect": {
+                "zh-CN": "控制生成音频总秒数。启用 --fixed-window 时 DiT 单渲染窗为 768 帧（= 30.72 秒 @ 25 tok/s），超长曲目自动滑窗无缝拼接。",
+                "en": "Controls total audio length. With --fixed-window enabled, each DiT window spans 768 frames (30.72s at 25 tokens/sec); longer pieces stitch seamlessly across sliding windows.",
+            },
+            "tip": {
+                "zh-CN": "试听与快速验证首选 30s（单窗零接缝、最快）；双副歌完整人声流行请设为 120–150s，影视 SFX 设为 1.5–6.0s。",
+                "en": "Use 30s for fastest single-window drafts with zero seams; use 120–150s for full dual-chorus pop and 1.5–6.0s for film SFX.",
+            },
+        },
+        {
+            "key": "bpm",
+            "label": {"zh-CN": "曲速 (BPM)", "en": "Tempo (BPM)"},
+            "default_val": {
+                "zh-CN": "Auto（预设锁定 60–166）",
+                "en": "Auto (Preset-locked 60–166)",
+            },
+            "range": "40 – 240 BPM",
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "硬参数直接写入 Stage 1a YAML Plan 并校验，优先级高于提示词中的文本速度描述。",
+                "en": "Hard metadata locked directly into the Stage 1a YAML Plan, overriding soft tempo words in the caption.",
+            },
+            "tip": {
+                "zh-CN": "按 T = (4 × Bars × 60) / BPM 配合时长规划段落数：Lofi 66–84、流行/House 115–128、8-bit Boss 战 148–166。",
+                "en": "Match duration via T = (4 × Bars × 60) / BPM: Lo-fi 66–84, Pop/House 115–128, 8-bit Boss 148–166.",
+            },
+        },
+        {
+            "key": "keyscale",
+            "label": {"zh-CN": "主调性 (Key & Scale)", "en": "Key & Scale"},
+            "default_val": {
+                "zh-CN": "Auto（如 C major / D minor）",
+                "en": "Auto (e.g., C major / D minor)",
+            },
+            "range": {
+                "zh-CN": "12 大调 / 12 小调（如 C major, F# minor, B♭ major）",
+                "en": "12 Major / 12 Minor keys (e.g., C major, F# minor, B♭ major)",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "在 YAML Plan 中硬锁定和声主调，防止整曲中段无意跑调或乱转调。",
+                "en": "Locks harmonic key center in the YAML Plan to prevent unintended mid-song key drift.",
+            },
+            "tip": {
+                "zh-CN": "硬锁定主调后，可在 Caption 中叠加调式色彩（如 Dorian / Phrygian / Lydian / Pentatonic）精准塑形情绪。",
+                "en": "Pair a locked keyscale with a modal color cue in the caption (Dorian, Phrygian, Lydian, Pentatonic) for exact emotional color.",
+            },
+        },
+        {
+            "key": "timesignature",
+            "label": {"zh-CN": "拍号 (Time Signature)", "en": "Time Signature"},
+            "default_val": {
+                "zh-CN": "4（4/4 拍）",
+                "en": "4 (4/4 time)",
+            },
+            "range": "3 (3/4) / 4 (4/4) / 6 (6/8)",
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "决定每小节律动分组与重音循环，直接约束 ABC 乐谱与 DiT 节奏骨架。",
+                "en": "Defines bar accent grouping, constraining both optional ABC notation and DiT rhythmic phrasing.",
+            },
+            "tip": {
+                "zh-CN": "流行/电子/芯片选 4；华尔兹与抒情独奏钢琴选 3；摇曳叙事民谣或凯尔特风选 6。",
+                "en": "Use 4 for pop/EDM/chiptune, 3 for waltz and intimate piano, and 6 for swaying folk or Celtic ballads.",
+            },
+        },
+        {
+            "key": "sampler",
+            "label": {"zh-CN": "DiT ODE 求解器 (Sampler)", "en": "DiT Flow-Matching Solver"},
+            "default_val": "midpoint",
+            "range": "midpoint / ab3 / euler / euler16 / euler50",
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "midpoint（2阶中点，2×steps=32 NFE，默认最稳）；ab3（3阶Adams-Bashforth，default_steps=15，第0步2次中点启动+后续14步各1次=16 NFE，约2×提速且高保真）；euler（1阶欧拉通用别名，NFE=steps）；euler16（16 NFE 极速草稿）；euler50（50 NFE 细腻精修）。",
+                "en": "midpoint (2nd-order, 2*steps=32 NFE, highest stability); ab3 (3rd-order Adams-Bashforth, default_steps=15, 2-eval midpoint startup on step 0 + 1 eval/step on steps 1..14 = 16 NFE, ~2x faster high fidelity); euler (1st-order Euler alias, NFE=steps); euler16 (16 NFE fast draft); euler50 (50 NFE detailed master).",
+            },
+            "tip": {
+                "zh-CN": "快速抽卡与试听强烈推荐 ab3（NFE 减半、提速约 2 倍）；正式母带与复杂交响保持默认 midpoint，需要自定义 1 阶步数可用 euler，极简独奏精修可用 euler50。",
+                "en": "Use ab3 for ~2x faster creative iteration with high fidelity; use default midpoint for reliable masters, euler for custom 1st-order step counts, or euler50 for ultra-fine decay detail.",
+            },
+        },
+        {
+            "key": "steps",
+            "label": {"zh-CN": "求解步数 (Steps)", "en": "Solver Steps"},
+            "default_val": "16 (midpoint) / 15 (ab3)",
+            "range": {
+                "zh-CN": "12 – 50（对应不同 NFE）",
+                "en": "12 – 50 (NFE varies by solver)",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "与求解器共同决定实际 DiT 前向次数（NFE）：midpoint 为 2×steps，ab3 为 steps+1，euler / euler16 / euler50 为 steps。",
+                "en": "Combined with the solver to determine exact DiT evaluations (NFE): 2*steps for midpoint, steps+1 for ab3, steps for euler / euler16 / euler50.",
+            },
+            "tip": {
+                "zh-CN": "绝大多数场景沿用各求解器默认步数即可，无需盲目拉高步数浪费显存时间。",
+                "en": "Stick to each solver's calibrated default steps unless conducting targeted quality ablations.",
+            },
+        },
+        {
+            "key": "cfg_scale",
+            "label": {"zh-CN": "引导强度 (CFG Scale)", "en": "CFG Scale"},
+            "default_val": "1.0",
+            "range": {
+                "zh-CN": "1.0 – 2.0（Flash 蒸馏权重推荐 1.0）",
+                "en": "1.0 – 2.0 (1.0 recommended for distilled Flash weights)",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "控制文本/条件对 DiT 速度场的无分类器引导强度。ACE-Music-V1-Flash 为蒸馏权重，1.0 默认即达最佳平衡。",
+                "en": "Controls classifier-free guidance strength on DiT velocity. ACE-Music-V1-Flash uses distilled weights calibrated for cfg_scale=1.0.",
+            },
+            "tip": {
+                "zh-CN": "保持 1.0 最自然无金属伪影；切忌按传统未蒸馏模型习惯拉高到 5.0–7.0，否则高频容易过饱和失真。",
+                "en": "Keep at 1.0 for clean, natural dynamics; avoid raising to 5–7 as with non-distilled models, which introduces metallic harshness.",
+            },
+        },
+        {
+            "key": "plan_caption_prompt",
+            "label": {"zh-CN": "锁定编曲描述 (Lock Plan Caption)", "en": "Lock Plan Caption"},
+            "default_val": {
+                "zh-CN": "True（专业 / SFX）/ False（自由）",
+                "en": "True (Pro / SFX) / False (Freeform)",
+            },
+            "range": {
+                "zh-CN": "True / False（配合 plan_caption）",
+                "en": "True / False (paired with plan_caption)",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "开启后强制 DiT 直接读取用户精确编写的 plan_caption，禁止 Stage 1a LM 自行改写稀释配器与混音限定词。",
+                "en": "Prevents Stage 1a LM from rewriting your caption, passing exact instrumentation, mix, and SFX cues straight to DiT.",
+            },
+            "tip": {
+                "zh-CN": "专业 5 声道配器控制与影视短 SFX 必须开启；仅写一句话让 AI 自由发挥时可关闭。",
+                "en": "Essential for strict 5-channel orchestration and non-musical Film SFX; disable when you want the LM to expand a brief one-line idea.",
+            },
+        },
+        {
+            "key": "abc",
+            "label": {"zh-CN": "ABC 总谱规划 (ABC Notation)", "en": "ABC Notation Stage"},
+            "default_val": {
+                "zh-CN": "Auto（长曲可选 True / SFX 强制 False）",
+                "en": "Auto (Optional True for songs / Forced False for SFX)",
+            },
+            "range": "True / False",
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "开启后 LM 先输出 ABC 文本总谱再生成 25 tok/s 音乐 Token，可导出 .abc 并在二次生成时传入 score + score_semitones 移调；显式 False 则跳过该阶段。",
+                "en": "Generates an explicit ABC notation score before 25 tok/s music tokens so you can export .abc and pass score + score_semitones on a second pass to transpose; explicit False skips the stage.",
+            },
+            "tip": {
+                "zh-CN": "影视 SFX 必须显式设 abc=False，提速约 10 倍（RTX 4070 SUPER 上 2.5–5.5s 音效仅需约 3.7–4.5s）且杜绝多余旋律。",
+                "en": "Always set explicit abc=False for Film SFX (~10x faster: 2.5–5.5s renders in ~3.7–4.5s on RTX 4070 SUPER) and to avoid unwanted musical pitch.",
+            },
+        },
+        {
+            "key": "sampling_plan",
+            "label": {"zh-CN": "Plan 阶段采样 (Plan Sampling)", "en": "Plan Stage Sampling"},
+            "default_val": "temp=1.0, top_k=30, top_p=0.9, pen=1.0, win=0",
+            "range": {
+                "zh-CN": "官方 /api/info 核验默认",
+                "en": "Official /api/info verified defaults",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "控制 Stage 1a YAML 编曲计划的生成随机性，硬参数（bpm/keyscale/duration）优先级始终高于采样。",
+                "en": "Controls Stage 1a YAML Plan generation randomness; hard parameters always take precedence over sampling.",
+            },
+            "tip": {
+                "zh-CN": "一般保持官方默认即可，优先通过硬参数与 lockPlanCaption 实现可控性。",
+                "en": "Leave at official defaults and rely on hard metadata fields plus lockPlanCaption for deterministic structure.",
+            },
+        },
+        {
+            "key": "sampling_abc",
+            "label": {"zh-CN": "ABC 乐谱采样 (ABC Sampling)", "en": "ABC Stage Sampling"},
+            "default_val": "temp=0.7, top_k=30, top_p=0.9, pen=1.005, win=100",
+            "range": {
+                "zh-CN": "官方 /api/info 核验默认",
+                "en": "Official /api/info verified defaults",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "较低温度（0.7）与微弱惩罚（1.005 / window=100）保证 ABC 记谱法小节时值与调号语法高度合法。",
+                "en": "Lower temperature (0.7) with gentle penalty (1.005, window=100) keeps ABC bar lengths, meter, and chord syntax valid.",
+            },
+            "tip": {
+                "zh-CN": "切勿把 ABC 温度拉高到 1.1+，以免破坏小节拍数导致乐谱解析失败。",
+                "en": "Avoid raising ABC temperature above 1.0, which can corrupt bar counts and notation grammar.",
+            },
+        },
+        {
+            "key": "sampling_music",
+            "label": {"zh-CN": "音乐 Token 采样 (Music Sampling)", "en": "Music Token Sampling"},
+            "default_val": "temp=1.0, top_k=100, top_p=0.95, pen=1.2, win=50",
+            "range": "temp 0.80–1.15 / penalty 1.10–1.30",
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "控制 25 tok/s 语义音乐 Token 的创意发散度与局部重复抑制（window=50 即 2 秒滑动窗）。",
+                "en": "Controls creativity and local repetition suppression for 25 tokens/sec semantic music tokens (window=50 equals 2 seconds).",
+            },
+            "tip": {
+                "zh-CN": "稳态游戏循环 BGM 可降 temp 至 0.85–0.92；即兴爵士/实验电子可升至 1.05–1.15；保持 penalty ≥ 1.15 防鬼畜复读。",
+                "en": "Lower temp to 0.85–0.92 for steady game loops, raise to 1.05–1.15 for jazz/experimental ideas, and keep penalty >= 1.15 to prevent loops.",
+            },
+        },
+        {
+            "key": "output_target_lufs",
+            "label": {"zh-CN": "目标响度与解码规格 (Loudness & Audio)", "en": "Target Loudness & Decoder"},
+            "default_val": "-16.0 LUFS / 48 kHz Stereo (loop_depth=2)",
+            "range": {
+                "zh-CN": "ITU-R BS.1770 计量基准",
+                "en": "ITU-R BS.1770 loudness reference",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "解码器原生输出 48 kHz 立体声并按 -16.0 LUFS 统一响度，与 Apple Music 标准一致且为后期留足峰值余量。",
+                "en": "Audio decoder outputs native 48 kHz stereo normalized to -16.0 LUFS, matching Apple Music Sound Check with clean headroom.",
+            },
+            "tip": {
+                "zh-CN": "发行 Spotify/YouTube 可在母带轻推至 -14 LUFS（真峰值 ≤ -1 dBTP）；影视 SFX 由内置 DSP 统一至 -1 dBFS 峰值。",
+                "en": "Optionally master up to -14 LUFS (-1 dBTP) for Spotify/YouTube; Film SFX uses built-in DSP peak normalization to -1 dBFS.",
+            },
+        },
+        {
+            "key": "seed",
+            "label": {"zh-CN": "随机种子 (Seed)", "en": "Random Seed"},
+            "default_val": {
+                "zh-CN": "Random（支持双首 Twin-Seeds）",
+                "en": "Random (supports Twin-Seeds A/B)",
+            },
+            "range": {
+                "zh-CN": "任意非负整数",
+                "en": "Any non-negative integer",
+            },
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "固定整条 LM + DiT 推理链的随机数状态，用于可复现实验与局部提示词/配器微调。",
+                "en": "Fixes the RNG state across LM and DiT for reproducible renders and controlled A/B recipe tweaks.",
+            },
+            "tip": {
+                "zh-CN": "90% 满意仅差旋律走向时先换 2–3 个 seed；旋律极佳想换配器或升采样品质时锁死 seed 再重渲。",
+                "en": "Try 2–3 new seeds before rewriting a good prompt; lock the winning seed when swapping mix blocks or upgrading solver quality.",
+            },
+        },
+    ],
+    "modes_guide": [
+        {
+            "key": "ionian",
+            "name": {"zh-CN": "伊奥尼亚 / 自然大调 (Ionian)", "en": "Ionian (Natural Major)"},
+            "formula": "1-2-3-4-5-6-7",
+            "mood": {
+                "zh-CN": "阳光明亮、坦荡治愈、温暖积极、英雄开朗",
+                "en": "Bright, uplifting, warm, sunlit, heroic optimism",
+            },
+            "genres": {
+                "zh-CN": "现代流行、像素农场、8-bit 冒险主题、凯旋交响",
+                "en": "Modern pop, cozy pixel farm, 8-bit adventure, triumphant cinema",
+            },
+            "prompt_tip": "bright Ionian major tonality, uplifting warm diatonic harmony",
+        },
+        {
+            "key": "dorian",
+            "name": {"zh-CN": "多利亚调式 (Dorian)", "en": "Dorian Mode"},
+            "formula": "1-2-b3-4-5-6-b7",
+            "mood": {
+                "zh-CN": "酷炫微甜、带希望的忧郁、神秘英雄感、都市丝滑",
+                "en": "Cool, bittersweet sophistication, nocturnal groove, heroic mystery",
+            },
+            "genres": {
+                "zh-CN": "复古合成器波、酷爵士、Neo-Soul R&B、RPG 迷宫冒险",
+                "en": "Synthwave, cool jazz, neo-soul R&B, RPG dungeon themes",
+            },
+            "prompt_tip": "modal Dorian groove, minor-with-bright-sixth sophisticated color",
+        },
+        {
+            "key": "phrygian",
+            "name": {"zh-CN": "弗里吉亚调式 (Phrygian)", "en": "Phrygian Mode"},
+            "formula": "1-b2-b3-4-5-b6-b7",
+            "mood": {
+                "zh-CN": "暗黑压迫、剑拔弩张、危机紧迫、异域史诗张力",
+                "en": "Ominous, intense, menacing tension, dark exotic drama",
+            },
+            "genres": {
+                "zh-CN": "高燃 Boss 战、悬疑惊悚配乐、暗黑金属、沙漠史诗",
+                "en": "Boss battle BGM, suspense thriller, dark metal, desert epics",
+            },
+            "prompt_tip": "tense Phrygian minor inflection, ominous flat-second boss tension",
+        },
+        {
+            "key": "lydian",
+            "name": {"zh-CN": "利底亚调式 (Lydian)", "en": "Lydian Mode"},
+            "formula": "1-2-3-#4-5-6-7",
+            "mood": {
+                "zh-CN": "梦幻漂浮、星际失重、奇幻魔法光辉、空灵升华",
+                "en": "Dreamy, floating, wondrous, weightless sci-fi and fantasy lift",
+            },
+            "genres": {
+                "zh-CN": "科幻宇宙原声、奇幻冒险序曲、空灵氛围、治愈电影配乐",
+                "en": "Sci-fi space cinema, fantasy overtures, ethereal ambient scores",
+            },
+            "prompt_tip": "dreamy Lydian harmonic lift, floating raised-fourth magical wonder",
+        },
+        {
+            "key": "mixolydian",
+            "name": {"zh-CN": "混合利底亚调式 (Mixolydian)", "en": "Mixolydian Mode"},
+            "formula": "1-2-3-4-5-6-b7",
+            "mood": {
+                "zh-CN": "洒脱奔放、温暖布鲁斯律动、公路自由感、松弛自信",
+                "en": "Warm, bluesy, laid-back drive, open-highway rock swagger",
+            },
+            "genres": {
+                "zh-CN": "复古独立公路摇滚、Lofi 蓝调、Funk 律动、夏日巡航",
+                "en": "Retro indie highway rock, lo-fi blues, vintage funk, summer cruise",
+            },
+            "prompt_tip": "warm Mixolydian groove, laid-back flat-seventh bluesy drive",
+        },
+        {
+            "key": "aeolian",
+            "name": {"zh-CN": "爱奥利亚 / 自然小调 (Aeolian)", "en": "Aeolian (Natural Minor)"},
+            "formula": "1-2-b3-4-5-b6-b7",
+            "mood": {
+                "zh-CN": "深沉厚重、哀伤叙事、史诗悲壮、赛博冷峻",
+                "en": "Deep, poignant, dramatic weight, tragic epic, cyberpunk noir",
+            },
+            "genres": {
+                "zh-CN": "史诗电影管弦、赛博潜行/合成器波、雨夜钢琴、抒情慢歌",
+                "en": "Epic cinematic orchestra, cyberpunk synthwave, rainy night piano",
+            },
+            "prompt_tip": "deep Aeolian natural minor, poignant cinematic emotional weight",
+        },
+        {
+            "key": "pentatonic",
+            "name": {"zh-CN": "五声音阶 (Pentatonic)", "en": "Pentatonic Scale"},
+            "formula": "1-2-3-5-6 / 1-b3-4-5-b7",
+            "mood": {
+                "zh-CN": "东方古韵、留白空灵、纯净隽永、极易入耳抓旋律",
+                "en": "Eastern poise, spacious clarity, timeless lyrical catchiness",
+            },
+            "genres": {
+                "zh-CN": "中国国风古筝竹笛、日式和风尺八、凯尔特民谣、禅意疗愈",
+                "en": "Chinese guofeng, Japanese shakuhachi zen, Celtic folk, healing",
+            },
+            "prompt_tip": "lyrical Eastern pentatonic melody, spacious traditional call-and-response phrasing",
+        },
+    ],
+    "structure_guide": [
+        {
+            "id": "short-clip",
+            "name": {"zh-CN": "30 秒单窗快剪 / 音色试听", "en": "30s Single-Window Clip & Audition"},
+            "duration": "15-50s (rec 30-35s)",
+            "sections": "2-4",
+            "flow": "Intro -> Theme A -> Climax -> Outro",
+            "best_for": {
+                "zh-CN": "短视频卡点、音色验证与极速原型（30s 严格落在 768 帧 = 30.72s 单 DiT 窗内，零接缝最快）",
+                "en": "Short-form clips, timbre checks, and rapid prototypes (30s fits inside one 768-frame / 30.72s DiT window with zero seams)",
+            },
+        },
+        {
+            "id": "game-bgm-loop",
+            "name": {"zh-CN": "游戏关卡循环 / Lofi 学习 BGM", "en": "Game Loop / Lo-fi Study BGM"},
+            "duration": "60-90s",
+            "sections": "5-6",
+            "flow": "Intro -> Theme A -> Theme B -> Bridge -> Theme A Reprise -> Outro",
+            "best_for": {
+                "zh-CN": "像素 RPG 城镇、地牢循环、Lofi 咖啡馆与专注学习背景音乐（按 T=(4*Bars*60)/BPM 均衡呼吸）",
+                "en": "Pixel RPG towns, dungeon loops, lo-fi cafés, and focus study BGM with steady loopable energy",
+            },
+        },
+        {
+            "id": "modern-pop-full",
+            "name": {"zh-CN": "完整双副歌 + 桥段流行单曲", "en": "Full Dual-Chorus + Bridge Pop Song"},
+            "duration": "120-150s",
+            "sections": "9-10",
+            "flow": "Intro -> V1 -> Pre -> Ch1 -> V2 -> Pre -> Ch2 -> Bridge -> Final Ch -> Outro",
+            "best_for": {
+                "zh-CN": "完整中英文人声流行、国风抒情与电台单曲（务必完整写出每次重复副歌歌词）",
+                "en": "Complete vocal pop, Mandarin ballads, and radio singles (write every Chorus explicitly)",
+            },
+        },
+        {
+            "id": "rock-anime-op",
+            "name": {"zh-CN": "燃向摇滚 / 动漫 OP 乐队曲式", "en": "Anime Rock / Band OP Form"},
+            "duration": "90-120s",
+            "sections": "7-8",
+            "flow": "Intro Hook -> V1 -> Pre -> Ch1 -> Guitar Solo -> Bridge -> Final Ch -> Outro",
+            "best_for": {
+                "zh-CN": "高燃动漫 OP、独立摇滚、朋克乐队与电吉他 Solo 推进曲目",
+                "en": "High-energy anime openings, indie rock, pop-punk, and guitar-solo driven band tracks",
+            },
+        },
+        {
+            "id": "cinematic-epic",
+            "name": {"zh-CN": "电影原声 / 交响大弧线", "en": "Cinematic Symphony Arc"},
+            "duration": "105-180s",
+            "sections": "5-6",
+            "flow": "Atmospheric Intro -> Motif A -> Development -> Quiet Breakdown -> Grand Climax -> Coda",
+            "best_for": {
+                "zh-CN": "史诗电影管弦、奇幻冒险序曲、北欧空灵弦乐与星际科幻管风琴（留足动态渐强空间）",
+                "en": "Epic orchestral scores, fantasy overtures, Nordic ambient strings, and sci-fi organ crescendos",
+            },
+        },
+        {
+            "id": "edm-club-arc",
+            "name": {"zh-CN": "双 Drop 电子舞曲 / 合成器波", "en": "Dual-Drop EDM / Synthwave"},
+            "duration": "105-150s",
+            "sections": "7",
+            "flow": "Intro Beat -> Build-Up 1 -> Drop 1 -> Breakdown Bridge -> Build-Up 2 -> Final Drop -> Outro",
+            "best_for": {
+                "zh-CN": "Deep House、赛博朋克 Synthwave、Chillstep 俱乐部与高能电音现场（配合侧链抽吸律动）",
+                "en": "Melodic deep house, cyberpunk synthwave, and club EDM featuring twin energy drops and sidechain pulse",
+            },
+        },
+        {
+            "id": "sfx-oneshot",
+            "name": {"zh-CN": "影视短音效 / 拟音三段包络（含 sfx-transition）", "en": "Film SFX & Foley 3-Stage Envelope (incl. sfx-transition)"},
+            "duration": "1.0-10.0s (rec 1.5-6.0s)",
+            "sections": "1-2 (Attack-Body-Tail)",
+            "flow": "Attack (0-150ms Transient) -> Body (Core Material Energy) -> Tail (Natural Decay/Cutoff)",
+            "best_for": {
+                "zh-CN": "预告片 Braam 重击、悬疑 Riser（sfx-transition）、转场 Whoosh、爆破与科幻能量场（强制 abc=False + DSP 裁切归一化）",
+                "en": "Trailer braams, tension risers (sfx-transition), whooshes, explosions, and sci-fi surges (abc=False + auto DSP trim/normalize)",
+            },
+        },
+    ],
+    "qa_rules": [
+        {
+            "id": "QA-1",
+            "title": {
+                "zh-CN": "Tier 1 · 零 GPU 静态硬门禁与双语零冲突审计",
+                "en": "Tier 1 · Zero-GPU Static Hard Gate & Conflict Audit",
+            },
+            "threshold": "100/100 (0 errors)",
+            "command": "./acemusic-cli qa check-static",
+            "detail": {
+                "zh-CN": "校验全部 42 预设、9 套乐团 5 声道覆盖、79 乐器/音效积木双语零遗漏、案例库 SHA-256 + ffprobe 时长、知识库规范及默认提示词 Lint（配合单元测试）。",
+                "en": "Audits all 42 presets, 9 ensemble 5-channel mappings, 79 bilingual blocks, showcase SHA-256 + ffprobe duration, knowledge integrity, and default prompt lint.",
+            },
+        },
+        {
+            "id": "QA-2",
+            "title": {
+                "zh-CN": "Tier 2 · 零 GPU 提示词 Linter 与 6 维控制消融",
+                "en": "Tier 2 · Zero-GPU Prompt Linter & 6-Axis Control Ablation",
+            },
+            "threshold": "Lint >= 80/100; Ablation 6/6 PASS (>= 90)",
+            "command": "./acemusic-cli qa check-prompt \"<prompt>\" --mode instrumental --duration 60",
+            "detail": {
+                "zh-CN": "生成前先用 qa check-prompt 拦截结构/时长错配、[Chorus x2] 简写与 SFX 违禁词；并用 ./acemusic-cli musician qa --skip-existing 执行 6 维波形 MIR 消融。",
+                "en": "Run qa check-prompt before GPU inference to catch duration/section mismatch, [Chorus x2] shorthand, and SFX melody terms; run ./acemusic-cli musician qa --skip-existing for 6-axis MIR ablations.",
+            },
+        },
+        {
+            "id": "QA-3",
+            "title": {
+                "zh-CN": "Tier 3 · 单例门禁与 42 预设 100 分真实声学回归",
+                "en": "Tier 3 · Single-Case Gate & 42-Preset 100-Point Audio Regression",
+            },
+            "threshold": "42/42 PASS (each >= 90/100, avg >= 95)",
+            "command": "./acemusic-cli qa check-case --id <preset-id>",
+            "detail": {
+                "zh-CN": "单条验收用 qa check-case（全量 42 预设用 ./acemusic-cli musician qa --skip-existing）。音乐 100 分制：乐理硬参数（30）+ 音频工程/零削波（25）+ 语义对齐（25）+ 声学画像（20）；影视 SFX 100 分制：时长适配（25）+ 信号质量（25）+ 频谱特征（25）+ 包络瞬态（25）。",
+                "en": "Gate individual cases with qa check-case (or full 42-preset sweep via ./acemusic-cli musician qa --skip-existing). Music 100-pt rubric: metadata (30) + engineering/zero-clipping (25) + semantic alignment (25) + acoustic profile (20); Film SFX 100-pt rubric: duration fit (25) + signal quality (25) + spectral character (25) + envelope/transients (25).",
+            },
+        },
+        {
+            "id": "QA-4",
+            "title": {
+                "zh-CN": "影视 SFX 三段包络与自动 DSP 规范（-45 dBFS / -1 dBFS）",
+                "en": "Film SFX 3-Stage Envelope & Auto DSP Gate",
+            },
+            "threshold": ">= 90/100 (25+25+25+25), Peak <= -1.0 dBFS, 0 clicks",
+            "command": "./acemusic-cli qa check-case --id 37-sfx-cinema-boom-braam --generate",
+            "detail": {
+                "zh-CN": "强制 abc=False 与 plan_caption_prompt=True；自动执行 -45 dBFS 智能静音裁切（15ms 前置 / 80ms 尾音留白）、5ms/35ms 边缘微淡化与 -1.0 dBFS 峰值归一化（亦可用 ./acemusic-cli sfx 生成）。",
+                "en": "Enforces abc=False and plan_caption_prompt=True, then applies -45 dBFS silence trim (15ms lead / 80ms tail pads), 5ms/35ms edge fades, and -1.0 dBFS peak normalization (or render via ./acemusic-cli sfx).",
+            },
+        },
+        {
+            "id": "QA-5",
+            "title": {
+                "zh-CN": "Tier 4 · 桌面端类型构建与 Electron Playwright E2E 验收",
+                "en": "Tier 4 · Desktop Type-Check Build & Electron Playwright E2E",
+            },
+            "threshold": "100% PASS (0 TS errors, all E2E green)",
+            "command": "npm --prefix desktop run build && npm --prefix desktop test",
+            "detail": {
+                "zh-CN": "验证 TypeScript 严格编译、极简模式 ↔ 专业模块化 DAW 两级渐进式披露、拖放积木、自定义预设持久化与双首 A/B 播放器全流程。",
+                "en": "Verifies strict TypeScript builds, Simple-vs-Pro 2-level progressive disclosure, drag-and-drop racks, custom preset persistence, and twin-take A/B playback.",
+            },
+        },
+    ],
+    "sources": [
+        {
+            "id": "ace-hf",
+            "category": "official",
+            "title": "ACE-Music/ACE-Music-V1-Flash (Hugging Face Model Card)",
+            "url": "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash",
+            "takeaway": {
+                "zh-CN": "官方模型规格：Qwen3.5 2B Looped LM + 2B DiT Flow Matching + 48 kHz 立体声解码器，支持最长 10 分钟与 30+ 语种。",
+                "en": "Official model card: Qwen3.5 2B Looped LM + 2B DiT Flow Matching + 48 kHz stereo decoder supporting up to 10 minutes and 30+ languages.",
+            },
+        },
+        {
+            "id": "ace-github",
+            "category": "official",
+            "title": "ACE-Music/ACE-Music-V1-Flash (Official GitHub Repository)",
+            "url": "https://github.com/ACE-Music/ACE-Music-V1-Flash",
+            "takeaway": {
+                "zh-CN": "官方代码库，核验 midpoint / ab3 / euler / euler16 / euler50 ODE 求解器数学、三阶段采样默认参数与 plan_caption/abc 契约。",
+                "en": "Official source repo documenting midpoint/ab3/euler/euler16/euler50 ODE solvers, per-stage sampling defaults, and plan_caption/abc contracts.",
+            },
+        },
+        {
+            "id": "ace-comfyui",
+            "category": "official",
+            "title": "Comfy-Org/ACE-Music-V1-Flash Checkpoints",
+            "url": "https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash",
+            "takeaway": {
+                "zh-CN": "官方 ComfyUI 打包权重与节点生态参考，便于跨工作流核对权重规格。",
+                "en": "Official ComfyUI checkpoint distribution for cross-ecosystem weight verification.",
+            },
+        },
+        {
+            "id": "abc-standard",
+            "category": "theory",
+            "title": "ABC Music Notation Standard v2.1",
+            "url": "https://abcnotation.com/wiki/abc:standard:v2.1",
+            "takeaway": {
+                "zh-CN": "ACE Music 可选 Stage 1b 乐谱层遵循的文本记谱规范，支持精确旋律、小节拍号与和弦编辑移调。",
+                "en": "Text-based music notation standard powering ACE Music's optional Stage 1b editable score and transposition workflow.",
+            },
+        },
+        {
+            "id": "itu-bs1770",
+            "category": "qa",
+            "title": "ITU-R BS.1770 — Audio Programme Loudness & True-Peak Measurement",
+            "url": "https://www.itu.int/rec/R-REC-BS.1770",
+            "takeaway": {
+                "zh-CN": "国际响度（LUFS）与真峰值（dBTP）计量基准，是广播、流媒体与本地母带质检的底层声学标准。",
+                "en": "International K-weighted loudness (LUFS) and true-peak (dBTP) measurement standard underpinning modern audio QA.",
+            },
+        },
+        {
+            "id": "ebu-r128",
+            "category": "theory",
+            "title": "EBU Tech — Loudness (EBU R128)",
+            "url": "https://tech.ebu.ch/loudness",
+            "takeaway": {
+                "zh-CN": "欧洲广播与影视后期响度规范（-23 LUFS / -1 dBTP），指导电影配乐大动态与防削波设计。",
+                "en": "Broadcast and film post-production loudness recommendation (-23 LUFS / -1 dBTP) guiding wide cinematic dynamic range.",
+            },
+        },
+        {
+            "id": "spotify-loudness",
+            "category": "theory",
+            "title": "Spotify for Artists — Loudness Normalization",
+            "url": "https://artists.spotify.com/help/article/loudness-normalization",
+            "takeaway": {
+                "zh-CN": "主流流媒体 -14 LUFS 集成响度与 -1 dBTP 真峰值发行参考，避免过度压缩损失动态。",
+                "en": "Streaming loudness target (-14 LUFS, -1 dBTP true peak) preventing over-compressed dynamics.",
+            },
+        },
+        {
+            "id": "apple-digital-masters",
+            "category": "theory",
+            "title": "Apple Digital Masters & Sound Check (-16 LUFS)",
+            "url": "https://www.apple.com/apple-music/apple-digital-masters/",
+            "takeaway": {
+                "zh-CN": "Apple Music -16 LUFS 与无削波母带标准，直接对应 ACE-Music-V1-Flash 内置 output_target_lufs=-16.0。",
+                "en": "Apple Music -16 LUFS and clip-free mastering guide, matching ACE-Music-V1-Flash's built-in output_target_lufs=-16.0.",
+            },
+        },
+        {
+            "id": "fad-paper",
+            "category": "qa",
+            "title": "Fréchet Audio Distance (Kilgour et al., 2019)",
+            "url": "https://arxiv.org/abs/1812.08466",
+            "takeaway": {
+                "zh-CN": "行业通用的生成音频分布距离指标（FAD），用于评估 AI 生成音乐整体声学保真度。",
+                "en": "Standard distribution-level metric (FAD) measuring acoustic realism of generated music against studio reference sets.",
+            },
+        },
+        {
+            "id": "clap-paper",
+            "category": "qa",
+            "title": "Large-Scale CLAP: Contrastive Language-Audio Pretraining (Wu et al., 2023)",
+            "url": "https://arxiv.org/abs/2211.06687",
+            "takeaway": {
+                "zh-CN": "跨模态文本-音频对齐模型（CLAP），衡量提示词描述与生成音频之间的语义一致性。",
+                "en": "Contrastive text-audio alignment framework (CLAP) used as a benchmark for prompt-to-audio semantic adherence.",
+            },
+        },
+        {
+            "id": "nng-progressive-disclosure",
+            "category": "ux",
+            "title": "Nielsen Norman Group — Progressive Disclosure",
+            "url": "https://www.nngroup.com/articles/progressive-disclosure/",
+            "takeaway": {
+                "zh-CN": "渐进式披露与「两级法则（2-Level Rule）」：主界面只露高频基础项，专业积木与求解器参数保持在 1 次点击可达的二级抽屉中。",
+                "en": "Progressive Disclosure and the 2-Level Rule: keep Level 1 simple for beginners and place modular DAW/solver controls one click away in Level 2.",
+            },
+        },
+        {
+            "id": "suno-platform",
+            "category": "ux",
+            "title": "Suno — Simple vs Custom Mode AI Music UX",
+            "url": "https://suno.com/",
+            "takeaway": {
+                "zh-CN": "验证了「一句话极简模式 + 双首 A/B 候选」对新手的极低门槛价值，以及向 Custom 歌词/风格模式平滑过渡的产品范式。",
+                "en": "Establishes the Simple Mode (one-sentence prompt + twin A/B takes) vs Custom Mode (lyrics/style) dual-tier UX paradigm.",
+            },
+        },
+    ],
+}
+
+
+def get_knowledge_payload() -> dict[str, Any]:
+    """Return a fresh deep copy of the bilingual V5 Knowledge Hub payload."""
+    return deepcopy(_KNOWLEDGE_PAYLOAD)

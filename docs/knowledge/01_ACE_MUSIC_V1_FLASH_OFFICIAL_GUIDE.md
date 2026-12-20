@@ -1,0 +1,115 @@
+# 01 · ACE-Music-V1-Flash 官方引擎架构、求解器数学与提示词契约指南
+
+> 本文档整理并核验了 **`ACE-Music/ACE-Music-V1-Flash`** 官方发布规格与本地运行态源码（`acemusic/solver.py`、`/api/info`、LM/DiT 管线契约），为 ACE Music Studio 的专业调参、SFX 加速及高分质检提供精确的工程依据。
+>
+> **官方来源**：
+> - Hugging Face 模型页：[ACE-Music/ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)
+> - GitHub 官方代码库：[ACE-Music/ACE-Music-V1-Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash)
+> - ComfyUI 官方权重仓库：[Comfy-Org/ACE-Music-V1-Flash](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash)
+
+---
+
+## 一、官方三段式推理流水线（Pipeline Architecture）
+
+`ACE-Music-V1-Flash` 是一个面向高保真音乐与声音合成的**多阶段混合生成引擎**，原生支持最长 **10 分钟（600 秒）**连续立体声生成与 **30+ 语种**人声演唱，输出 **48 kHz 立体声**音频：
+
+```text
+用户输入: Caption (声学描述) + Lyrics (结构标签 / 歌词) + 硬约束 Metas
+   │
+   ▼  Stage 1: Qwen3.5 2B Looped LM (loop_depth = 2)
+      ├─ 1a. YAML Plan 规划: 生成并校验 {bpm, keyscale, timesignature, duration, language, caption}
+      ├─ 1b. [可选] ABC 记谱法总谱 (abc=True): 显式规划主旋律、和弦与小节推进
+      └─ 1c. 语义音乐 Token 序列: 以 25 tokens/sec（25 Hz）生成全曲高层音乐表征
+   │
+   ▼  Stage 2: 2B DiT Flow Matching Solver (启用 --fixed-window 时 dit_window_frames = 768)
+      ├─ 结合 YAML Plan + 原始 Lyrics 标签 + 25 Hz 音乐 Token
+      ├─ 启用 --fixed-window 时单渲染窗 768 帧（WINDOW_FRAMES = CONTEXT(256) + HOP(512) = 30.72 秒 @ 25 Hz），超长曲目通过滑动窗口无缝衔接
+      └─ 使用 ODE 求解器 (midpoint / ab3 / euler / euler16 / euler50) 积分还原声学潜变量
+   │
+   ▼  Stage 3: 48 kHz Stereo Audio Decoder + Loudness Normalization
+      └─ 解码为 48 kHz 双声道波形，并自动统一响度至 output_target_lufs = -16.0 LUFS
+```
+
+### 关键架构规格速查表
+
+| 核心参数 / 规格 | 官方核验值 | 工程意义与实战影响 |
+| --- | --- | --- |
+| **语言与规划骨干** | `Qwen3.5 2B Looped LM` (`loop_depth=2`) | 通过循环层深增强跨小节记忆与长程曲式规划能力 |
+| **最长支持时长** | 最高 `600s`（10 分钟） | 覆盖短视频、完整双副歌流行、电影配乐与交响乐章 |
+| **人声多语种** | `30+` 语种（含 `zh` / `en` / `ja` / `ko` 等） | 推荐「英文声学 Caption + 目标语种 Lyrics」以获最高音质与发音清晰度 |
+| **语义 Token 速率** | `25 tokens/sec`（25 Hz） | 决定 DiT 时间轴分辨率：768 帧恰好对应 `30.72s` 单窗 |
+| **DiT 渲染窗口** | `dit_window_frames = 768`（启用 `--fixed-window` 时） | `WINDOW_FRAMES = CONTEXT(256) + HOP(512) = 768` 帧（30.72s @ 25 Hz）；启用 `--fixed-window` 时 `duration ≤ 30s` 在单窗内一次完成，零接缝且耗时最低 |
+| **Flash 蒸馏 CFG** | `cfg_scale = 1.0`（默认） | Flash 为蒸馏权重，`1.0` 即已具备极强条件遵循；无需像常规扩散模型盲目拉高到 `7.0` |
+| **目标输出响度** | `output_target_lufs = -16.0` | 贴合 Apple Music / 广播安全标准（详见 [02 · 响度标准](02_MUSIC_THEORY_AND_ARRANGEMENT.md#五响度标准与-ai-音频客观质检规范)），留有充足峰值余量 |
+| **音频采样率** | `48 kHz` Stereo | 原生满足影视剪辑（48 kHz 视频工程标准）与音乐发行需求 |
+
+---
+
+## 二、DiT Flow Matching 求解器数学对比（已核验 `acemusic/solver.py`）
+
+DiT 阶段通过数值 ODE 求解器在时间 $t \in [0, 1]$ 上积分速度场 $v_\theta(x_t, t)$。不同求解器的**模型前向计算次数（NFE, Number of Function Evaluations）**直接决定渲染耗时与声学细节稳定度：
+
+| 求解器 (`sampler`) | 数值阶数与算法 | 默认步数 (`steps`) | 精确 NFE 公式与次数 | 实测特点与推荐场景 |
+| --- | --- | --- | --- | --- |
+| **`midpoint`**（默认） | 2 阶显式中点法（Runge-Kutta 2nd order） | `16` | `2 × steps` = **32 NFE** | **稳定性最高、音色最均衡**；在每步中点额外评估一次斜率，有效抑制相位伪影与瞬态发糊，是默认生产与质检基准 |
+| **`ab3`** | 3 阶 Adams-Bashforth 多步法 | `15`（`default_steps=15`） | `steps + 1` = **16 NFE**（第 0 步用 2-eval midpoint 启动，第 1..14 步每步 1 eval） | **约 2× 速度提升**（NFE 减半）且保持高保真；第 0 步以 2 次评估的中点法启动以建立初始斜率，第 1..14 步复用历史导数仅需每步 1 次评估（`2 + 14 = 16 NFE`），非常适合快速创意试听、批量抽卡与实时工作流 |
+| **`euler`**（别名） | 1 阶前向欧拉法（可自定义步数别名） | 依 `--steps`（默认同 `euler16` / `euler50` 族） | `steps` = **`steps` NFE** | 1 阶欧拉求解器的通用别名，便于按自定义 `steps` 进行消融实验或与 `euler16` / `euler50` 预设档位对照 |
+| **`euler16`** | 1 阶前向欧拉法（快速档） | `16` | `steps` = **16 NFE** | **极速草稿预览**；结构与旋律走向可靠，但极高频空气感与复杂混响尾音略逊于 `ab3` / `midpoint` |
+| **`euler50`** | 1 阶前向欧拉法（精细档） | `50` | `steps` = **50 NFE** | **高密度细分积分**；耗时约为默认 `midpoint` 的 1.5–2×，适合管弦乐弦乐群、极简独奏钢琴等对细腻泛音和混响衰减要求极高的定稿母带 |
+
+> **选型黄金法则**：
+> - **日常创作 / 试听 A/B 对比**：`ab3`（16 NFE，速度接近 `euler16` 但精度显著更高）或默认 `midpoint`（32 NFE）。
+> - **正式成曲 / 复杂交响与人声**：保持默认 `midpoint`（16 步 / 32 NFE），需要极致微纹理时升至 `euler50`。
+> - **蒸馏权重 `cfg_scale` 提示**：Flash 权重默认 `cfg_scale=1.0`。微调至 `1.1–1.5` 可略微增强局部风格贴合，但超过 `2.0` 容易导致高频金属味、压缩感过重或声学过饱和。
+
+---
+
+## 三、LM 三阶段采样默认参数（已核验 `/api/info`）
+
+`Qwen3.5 2B Looped LM` 在同一条推理链中顺序完成 **Plan → ABC → Music Tokens** 三个子阶段，每个子阶段拥有独立的核采样（Top-K / Top-P）与重复惩罚配置：
+
+| 子阶段 | `temperature` | `top_k` | `top_p` | `penalty` | `window` | 阶段行为与调优建议 |
+| --- | :---: | :---: | :---: | :---: | :---: | --- |
+| **`plan`**（YAML 编曲计划） | `1.0` | `30` | `0.9` | `1.0` | `0` | 规划元数据与编曲蓝图；通常由硬参数（`bpm`/`keyscale`/`duration`）直接锁定，无需手动调采样 |
+| **`abc`**（ABC 乐谱总谱） | `0.7` | `30` | `0.9` | `1.005` | `100` | 较低温度确保音阶、拍号与和弦语法严格合法；微弱 `1.005` 惩罚防止乐谱陷入死循环 |
+| **`music`**（25 Hz 语义 Token） | `1.0` | `100` | `0.95` | `1.2` | `50` | 较宽词表采样赋予音乐丰富表达力；`penalty=1.2` + `window=50`（2 秒窗）抑制局部机械复读 |
+
+### 关键调参经验
+- **游戏循环 BGM / 稳态背景音乐**：将 `sampling.music.temperature` 降至 `0.85–0.92`，可明显降低中段突兀转调或失控跑偏的概率。
+- **即兴爵士 / 实验电子 / 灵感探索**：适当升至 `1.05–1.12`，并配合 **双首 Twin-Seeds** 或 **A 稳健 / B 灵感** 策略对比挑选。
+- **反复卡顿 / 鬼畜循环排障**：确保 `music.penalty ≥ 1.15`（默认 `1.2`），避免调至 `1.0` 引发语义 Token 局部重复。
+
+---
+
+## 四、核心隐藏利器：`plan_caption` 锁词与 `abc=False` 极速路径
+
+### 1. `plan_caption` + `plan_caption_prompt=True`（防 LM 改写锁词机制）
+默认情况下，Stage 1a 的 LM 会读取用户 Caption 并自行重写一段新的 `plan.caption` 传给 DiT。对于普通一句话创作这有助于“脑补细节”，但在以下两类高精度场景中会产生**语义稀释**：
+- **专业配器与混音控制**：当你已精确写出 5 声道乐器、调式色彩和特定混音工艺（如 `dry close-miked NES pulse wave`）时，LM 改写可能会删掉关键声学限定词。
+- **影视短音效（Film SFX）**：LM 倾向把描述往“歌曲 / BGM”方向润色，导致本该是纯粹爆破或风声的 SFX 混入节拍或旋律。
+
+**解决方案**：显式传入 `plan_caption` 并设置 `plan_caption_prompt=True`（在 Studio 中即「锁定编曲计划描述 / Lock Plan Caption」开关），强制 DiT 直接消费你的精确声学词，实现 100% 语义保真。
+
+### 2. 显式 `abc=False`（跳过 ABC 乐谱阶段 · 短 SFX 10× 提速）
+ABC 记谱法（[ABC Notation v2.1](https://abcnotation.com/wiki/abc:standard:v2.1)）非常适合旋律工整、需要移调（`score_semitones`）或后期编辑乐谱的器乐与歌曲；但对于**非音高型影视音效（爆炸、风声 Whoosh、重击 Impact、能量场 Surge）**，生成 ABC 五线谱不仅无意义，反而会消耗大量 LM 自回归时间并诱导模型产生乐音。
+
+- **实测基准（本机 RTX 4070 SUPER）**：在显式设置 `abc=False` + `plan_caption_prompt=True` 后，**2.5s–5.5s 的影视 SFX 单条渲染耗时从数十秒骤降至约 `3.7–4.5 秒`**，提速约 **10×**，且实测 6 类影视 SFX 均达到 93–100 分 QA 标准（参见 [`docs/QA_REPORT.md`](../QA_REPORT.md)）。
+- **何时开启 `abc=True`**：需要清晰可记忆主旋律、巴洛克琶音、复调结构，或准备导出 `.abc` 乐谱二次移调/重渲染时开启。
+
+---
+
+## 五、官方提示词与歌词契约（Prompting & Lyrics Contract）
+
+结合官方示例分布与 ACE Music Studio 6 维控制消融实测，遵循以下 4 条硬性契约可显著提升出曲成功率：
+
+1. **逗号分隔的具象录音棚描述 > 抽象诗意散文**
+   - 推荐：`Late-night Tokyo lo-fi chillhop, dusty Rhodes maj7 chords, muted nylon guitar, warm tape saturation, brushed snare, gentle vinyl crackle, instrumental`
+   - 避免：`A sad song about memories floating like forgotten stars in an endless ocean of time`（缺乏声学锚点，乐器与混音随机漂移）
+2. **每行歌词控制在 4–8 个音节（英文）/ 7–14 字（中文）**
+   - 过长的单行歌词会迫使模型为了塞进单个乐句而“赶拍加速唱完”，破坏律动与咬字清晰度。
+   - 同一段落内保持行长均衡，和声与气声衬词使用圆括号，如 `(oh-oh)`、`(yeah)`。
+3. **重复副歌必须完整写出，严禁简写 `[Chorus x2]`**
+   - DiT 和 LM 逐行对齐歌词时间轴，模型**不会展开** `[Chorus x2]`、`[Repeat Verse]` 等缩写标记；每次需要演唱副歌时都必须完整写出歌词内容。
+4. **使用标准方括号曲式结构标签**
+   - 标准标签：`[Intro]`、`[Verse 1]`、`[Pre-Chorus]`、`[Chorus]`、`[Verse 2]`、`[Bridge]`、`[Outro]`。
+   - **纯音乐进阶技巧**：在纯音乐中写入带破折号配器提示的标签（如 `[Intro - Solo Felt Piano]` → `[Chorus - Full Brass & Timpani Swell]`）并保持无唱词文本，LM 会将其安全识别为纯音乐（绝不胡言乱语出人声），而 DiT 会依据标签动态切换段落织体与配器进出（详见 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)）。

@@ -1,0 +1,462 @@
+"""Unit tests for the Hard-Spec QA Admission Gate (qa_gate.py and `cli qa`)."""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+import sys
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ace_music_studio.catalog import sha256_file
+from ace_music_studio.cli import main as cli_main
+from ace_music_studio.client import AceMusicManager, ProjectPaths
+from ace_music_studio.qa_gate import (
+    REQUIRED_KNOWLEDGE_FILES,
+    check_single_case,
+    lint_prompt_and_recipe,
+    resolve_qa_root,
+    run_static_hard_gate,
+)
+from ace_music_studio.worker import _generate_fixture_wav
+
+
+class PromptLinterTests(unittest.TestCase):
+    def test_valid_instrumental_prompt_passes(self) -> None:
+        lyrics = (
+            "[Intro - crisp NES square-wave pickup]\n\n"
+            "[Theme A - catchy primary 8-bit melody, triangle bass]\n\n"
+            "[Theme B - playful countermelody and fast arpeggios]\n\n"
+            "[Bridge - brief atmospheric key shift]\n\n"
+            "[Theme A Reprise - full layered 8-bit climax]\n\n"
+            "[Outro - clean loop turnaround]"
+        )
+        res = lint_prompt_and_recipe(
+            "Virtuoso 8-bit NES chiptune adventure theme led by square-wave lead, triangle bass, crisp noise drums, instrumental.",
+            lyrics=lyrics,
+            duration=75,
+            creation_mode="instrumental",
+            bpm=132,
+            keyscale="C major",
+        )
+        self.assertTrue(res["passed"], res)
+        self.assertGreaterEqual(res["score"], 95.0)
+        self.assertEqual(res["grade"], "S")
+        self.assertEqual(res["issues"], [])
+
+    def test_valid_vocal_prompt_passes(self) -> None:
+        lyrics = (
+            "[Intro - shimmering Juno synth arpeggio]\n\n"
+            "[Verse 1 - intimate female lead vocal]\n"
+            "City lights are melting into silver rain\n"
+            "Every midnight echo softly calls your name\n\n"
+            "[Pre-Chorus - rising synth pads]\n"
+            "Hold my hand before the skyline fades away\n"
+            "We are brighter than the dawn of yesterday\n\n"
+            "[Chorus 1 - full synth-pop arrangement]\n"
+            "Stay with me until the neon fades to gold\n"
+            "Dancing on the skyline, never growing old\n\n"
+            "[Verse 2 - groovier bassline]\n"
+            "Static on the radio begins to clear\n"
+            "Every distant dream is suddenly right here\n\n"
+            "[Chorus 2 - wide high-energy chorus]\n"
+            "Stay with me until the neon fades to gold\n"
+            "Dancing on the skyline, never growing old\n\n"
+            "[Bridge - stripped-back pad breakdown]\n"
+            "Even if the city sleeps beneath the tide\n"
+            "I will keep this burning frequency alive\n\n"
+            "[Final Chorus - soaring climactic chorus]\n"
+            "Stay with me until the neon fades to gold\n"
+            "Dancing on the skyline, never growing old\n\n"
+            "[Outro - warm synth fade]"
+        )
+        res = lint_prompt_and_recipe(
+            "Modern sparkling synth-pop featuring bright expressive female lead vocals, lush Juno pads, warm pulsing analog bass, punchy drums.",
+            lyrics=lyrics,
+            duration=135,
+            creation_mode="vocal",
+            bpm=118,
+            keyscale="A major",
+        )
+        self.assertTrue(res["passed"], res)
+        self.assertGreaterEqual(res["score"], 95.0)
+        self.assertEqual(res["issues"], [])
+
+    def test_valid_sfx_with_negated_melody_passes(self) -> None:
+        res = lint_prompt_and_recipe(
+            "Massive Hollywood movie trailer sub-bass impact boom and dark brass braam sound effect, "
+            "pure sound effect design, no musical melody or rhythm loop.",
+            duration=4.0,
+            creation_mode="sfx",
+        )
+        self.assertTrue(res["passed"], res)
+        self.assertGreaterEqual(res["score"], 95.0)
+        self.assertEqual(res["issues"], [])
+
+    def test_vague_prompt_fails(self) -> None:
+        res = lint_prompt_and_recipe("nice music", creation_mode="instrumental")
+        self.assertFalse(res["passed"])
+        self.assertLess(res["score"], 80.0)
+        self.assertTrue(any("vague" in i.lower() for i in res["issues"]))
+
+    def test_shorthand_chorus_x2_fails(self) -> None:
+        lyrics = (
+            "[Intro]\n\n"
+            "[Verse 1]\n"
+            "Walking down the empty midnight street\n"
+            "Echoes follow every quiet beat\n\n"
+            "[Chorus x2]\n"
+            "Shine into the morning light tonight\n"
+            "Everything is glowing warm and bright\n\n"
+            "[Outro]"
+        )
+        res = lint_prompt_and_recipe(
+            "Warm indie pop ballad featuring tender female vocals, acoustic guitar, soft snare, and electric bass.",
+            lyrics=lyrics,
+            duration=45,
+            creation_mode="vocal",
+            bpm=96,
+        )
+        self.assertFalse(res["passed"])
+        self.assertTrue(any("shorthand" in i.lower() for i in res["issues"]))
+
+    def test_30s_with_10_sections_mismatch_fails(self) -> None:
+        ten_sections = "\n\n".join(
+            [
+                "[Intro]",
+                "[Verse 1]",
+                "[Pre-Chorus]",
+                "[Chorus 1]",
+                "[Verse 2]",
+                "[Pre-Chorus]",
+                "[Chorus 2]",
+                "[Bridge]",
+                "[Final Chorus]",
+                "[Outro]",
+            ]
+        )
+        res = lint_prompt_and_recipe(
+            "Cinematic epic symphony orchestra with sweeping strings, heroic French horns, and booming timpani, instrumental.",
+            lyrics=ten_sections,
+            duration=30,
+            creation_mode="instrumental",
+            bpm=110,
+        )
+        self.assertFalse(res["passed"])
+        self.assertTrue(any("mismatch" in i.lower() for i in res["issues"]))
+        self.assertEqual(res["metrics"]["structure_fit"]["status"], "too_short_for_structure")
+
+    def test_sfx_too_long_fails(self) -> None:
+        res = lint_prompt_and_recipe(
+            "Massive cinematic explosion shockwave blast with deep sub punch, no melody.",
+            duration=15.0,
+            creation_mode="sfx",
+        )
+        self.assertFalse(res["passed"])
+        self.assertTrue(any("10.0s" in i for i in res["issues"]))
+
+    def test_sfx_with_unnegated_melody_fails(self) -> None:
+        res = lint_prompt_and_recipe(
+            "Dramatic cinema impact boom with cheerful catchy melody and chorus hook.",
+            duration=3.5,
+            creation_mode="sfx",
+        )
+        self.assertFalse(res["passed"])
+        self.assertTrue(any("melodic" in i.lower() for i in res["issues"]))
+
+    def test_contradiction_drumless_and_heavy_drum_kit_fails(self) -> None:
+        res = lint_prompt_and_recipe(
+            "Peaceful drumless space ambient soundscape anchored by a heavy drum kit and punchy snare, instrumental.",
+            duration=60,
+            creation_mode="instrumental",
+            bpm=80,
+        )
+        self.assertFalse(res["passed"])
+        self.assertTrue(any("contradictory" in i.lower() for i in res["issues"]))
+
+    def test_vocal_overloaded_line_warns_and_bpm_oob_fails(self) -> None:
+        long_zh = "青石小巷细雨轻落屋檐一盏灯火照亮旧日诗篇万里山河归途漫漫长夜难眠"
+        lyrics = f"[Intro]\n\n[Verse 1]\n{long_zh}\n\n[Chorus 1]\n{long_zh}\n\n[Outro]"
+        res = lint_prompt_and_recipe(
+            "Mandarin guofeng pop ballad with expressive female vocal, guzheng, dizi flute, and warm strings.",
+            lyrics=lyrics,
+            duration=45,
+            creation_mode="vocal",
+            bpm=300,
+        )
+        self.assertFalse(res["passed"])
+        self.assertTrue(any("overloaded" in w.lower() for w in res["warnings"]))
+        self.assertTrue(any("bpm" in i.lower() for i in res["issues"]))
+
+    def test_sfx_negated_en_variants_pass(self) -> None:
+        prompts = [
+            "Crisp sci-fi plasma blast impact sound effect, non-melodic, non-musical, pure foley.",
+            "Deep metallic door slam echo boom, melody-free and music-free cinema foley.",
+            "Cinematic sub-bass whoosh riser sound effect, no music, melody, or vocals.",
+            "Heavy thunder crack explosion foley, no drum groove, no hip-hop beat, without catchy hook.",
+        ]
+        for p in prompts:
+            res = lint_prompt_and_recipe(p, duration=3.5, creation_mode="sfx")
+            self.assertTrue(res["passed"], f"Expected PASS for '{p}', got: {res}")
+            self.assertEqual(res["issues"], [], f"Unexpected issues for '{p}': {res['issues']}")
+
+    def test_sfx_unnegated_chinese_melodic_fails(self) -> None:
+        res = lint_prompt_and_recipe(
+            "爆炸重击音效，带欢快歌曲旋律和副歌",
+            duration=3.5,
+            creation_mode="sfx",
+        )
+        self.assertFalse(res["passed"], res)
+        self.assertTrue(any("melodic" in i.lower() for i in res["issues"]))
+
+        # Negated Chinese melodic SFX passes cleanly
+        res_ok = lint_prompt_and_recipe(
+            "震撼电影级爆炸重击音效与次低音冲击，纯拟音，无旋律、不含歌曲与副歌。",
+            duration=3.5,
+            creation_mode="sfx",
+        )
+        self.assertTrue(res_ok["passed"], res_ok)
+
+    def test_concise_chinese_prompt_passes_cjk_weighting(self) -> None:
+        res = lint_prompt_and_recipe(
+            "温暖治愈的夏日海边流行歌",
+            duration=60,
+            creation_mode="instrumental",
+        )
+        self.assertTrue(res["passed"], res)
+        self.assertEqual(res["issues"], [])
+
+    def test_music_duration_zero_and_over_600_fail(self) -> None:
+        prompt = "Warm lo-fi hip hop study beat with Rhodes piano, dusty boom-bap drums, and vinyl crackle, instrumental."
+        res_zero = lint_prompt_and_recipe(prompt, duration=0, creation_mode="instrumental")
+        self.assertFalse(res_zero["passed"], res_zero)
+        self.assertTrue(any("duration" in i.lower() for i in res_zero["issues"]))
+
+        res_huge = lint_prompt_and_recipe(prompt, duration=999, creation_mode="instrumental")
+        self.assertFalse(res_huge["passed"], res_huge)
+        self.assertTrue(any("600" in i for i in res_huge["issues"]))
+
+    def test_shorthand_chorus_2_times_unicode_fails(self) -> None:
+        lyrics = (
+            "[Intro]\n\n"
+            "[Verse 1]\n"
+            "Walking down the empty midnight street\n\n"
+            "[Chorus 2×]\n"
+            "Shine into the morning light tonight\n\n"
+            "[Outro]"
+        )
+        res = lint_prompt_and_recipe(
+            "Warm indie pop ballad featuring tender female vocals, acoustic guitar, soft snare, and electric bass.",
+            lyrics=lyrics,
+            duration=60,
+            creation_mode="vocal",
+            bpm=96,
+        )
+        self.assertFalse(res["passed"], res)
+        self.assertTrue(any("shorthand" in i.lower() for i in res["issues"]))
+
+
+class StaticHardGateTests(unittest.TestCase):
+    def test_static_hard_gate_passes_on_repo_without_knowledge_flag(self) -> None:
+        res = run_static_hard_gate(ROOT, check_knowledge=False)
+        self.assertTrue(res["passed"], json.dumps(res, ensure_ascii=False, indent=2))
+        self.assertEqual(res["score"], 100.0)
+        check_ids = [c["id"] for c in res["checks"]]
+        self.assertEqual(
+            check_ids,
+            [
+                "tier1_catalog_audit",
+                "preset_lyrics_and_sfx_rules",
+                "showcase_catalog_integrity",
+                "default_prompt_lint_pass",
+            ],
+        )
+
+    def test_static_hard_gate_detects_missing_knowledge_docs_in_temp_dir(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-qa-gate-") as tmp:
+            tmp_root = Path(tmp)
+            # Copy showcase catalog & audio so only knowledge docs fail
+            shutil.copytree(ROOT / "examples" / "showcase", tmp_root / "examples" / "showcase")
+
+            res = run_static_hard_gate(tmp_root, check_knowledge=True)
+            self.assertFalse(res["passed"])
+            k_check = next(c for c in res["checks"] if c["id"] == "knowledge_and_qa_spec_integrity")
+            self.assertFalse(k_check["passed"])
+            self.assertEqual(len(k_check["errors"]), len(REQUIRED_KNOWLEDGE_FILES))
+
+            # Now populate all 6 required docs, with bare inline `https://` tokens + only 2 real citations -> still fails
+            for rel in REQUIRED_KNOWLEDGE_FILES:
+                fp = tmp_root / rel
+                fp.parent.mkdir(parents=True, exist_ok=True)
+                fp.write_text("# Doc\n" + ("Authoritative specification text. " * 6), encoding="utf-8")
+            (tmp_root / "docs/knowledge/04_SOURCES_AND_CITATIONS.md").write_text(
+                "# Sources\n"
+                "Must include canonical `https://` URLs like `https://` and `https://localhost`.\n"
+                "- https://example.com/1\n"
+                "- https://example.com/2\n"
+                + ("reference text " * 10),
+                encoding="utf-8",
+            )
+            res_low_cite = run_static_hard_gate(tmp_root, check_knowledge=True)
+            k_low = next(c for c in res_low_cite["checks"] if c["id"] == "knowledge_and_qa_spec_integrity")
+            self.assertFalse(k_low["passed"])
+            self.assertEqual(k_low["details"]["https_citations"], 2)
+            self.assertTrue(any("citations" in e.lower() for e in k_low["errors"]))
+
+            # Add >= 5 canonical https:// citations -> entire static hard gate passes 100/100!
+            (tmp_root / "docs/knowledge/04_SOURCES_AND_CITATIONS.md").write_text(
+                "# Sources\n"
+                + "\n".join(f"- https://example.org/source-{i}" for i in range(1, 7))
+                + "\n"
+                + ("Verified canonical primary source documentation. " * 6),
+                encoding="utf-8",
+            )
+            res_ok = run_static_hard_gate(tmp_root, check_knowledge=True)
+            self.assertTrue(res_ok["passed"], res_ok["errors"])
+            self.assertEqual(res_ok["score"], 100.0)
+
+    def test_static_hard_gate_catches_stale_audio_duration_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-qa-dur-") as tmp:
+            tmp_root = Path(tmp)
+            audio_dir = tmp_root / "examples" / "showcase" / "audio"
+            audio_dir.mkdir(parents=True)
+            short_wav = audio_dir / "fake_stale.wav"
+            _generate_fixture_wav(short_wav, duration=2.0)
+            catalog_payload = {
+                "schema": "acemusic.template-library",
+                "version": 1,
+                "entries": [
+                    {
+                        "id": "stale-test-track",
+                        "revision": 1,
+                        "kind": "showcase",
+                        "genre_index": 1,
+                        "genre_key": "8bit-bgm",
+                        "genre": {"zh-CN": "测试", "en": "Test"},
+                        "title": {"zh-CN": "测试曲", "en": "Test Track"},
+                        "summary": {"zh-CN": "测试", "en": "Test"},
+                        "variant": "generic",
+                        "prompt": "Classic upbeat 8-bit chiptune video game music, instrumental.",
+                        "lyrics": "",
+                        "instrumental": True,
+                        "duration": 90,
+                        "bpm": 120,
+                        "keyscale": "C major",
+                        "audio": {
+                            "sha256": sha256_file(short_wav),
+                            "size": short_wav.stat().st_size,
+                            "format": "wav",
+                            "path": f"/assets/music/{sha256_file(short_wav)}.wav",
+                            "filename": "fake_stale.wav",
+                        },
+                    }
+                ],
+            }
+            (tmp_root / "examples" / "showcase" / "catalog.json").write_text(
+                json.dumps(catalog_payload, indent=2), encoding="utf-8"
+            )
+            res = run_static_hard_gate(tmp_root, check_knowledge=False)
+            self.assertFalse(res["passed"])
+            c3 = next(c for c in res["checks"] if c["id"] == "showcase_catalog_integrity")
+            self.assertFalse(c3["passed"])
+            self.assertTrue(any("duration mismatch" in e.lower() for e in c3["errors"]))
+
+
+class SingleCaseAndCliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.mgr = AceMusicManager(paths=ProjectPaths.discover(ROOT))
+
+    def test_resolve_qa_root_falls_back_from_non_repo_home_dir(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-home-nonrepo-") as tmp:
+            resolved = resolve_qa_root(Path(tmp))
+            self.assertTrue((resolved / "examples" / "showcase" / "catalog.json").is_file())
+
+    def test_check_single_case_wav_works_without_ffmpeg(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-qa-wav-") as tmp:
+            wav_path = Path(tmp) / "boom.wav"
+            _generate_fixture_wav(wav_path, duration=4.0)
+            with mock.patch("shutil.which", return_value=None):
+                res = check_single_case(self.mgr, "37-sfx-cinema-boom-braam", audio_path=wav_path)
+            self.assertEqual(res["creation_mode"], "sfx")
+            self.assertTrue(res["lint"]["passed"], res)
+            self.assertIsNotNone(res["evaluation"], res)
+            self.assertNotEqual(res["evaluation"].get("error"), "invalid_audio")
+            self.assertGreater(res["evaluation"]["total_score"], 0.0)
+
+    def test_check_single_case_bundled_music_showcase_no_gpu(self) -> None:
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg required to decode bundled MP3")
+        res = check_single_case(self.mgr, "01-8bit-bgm-generic")
+        self.assertTrue(res["passed"], res)
+        self.assertEqual(res["kind"], "showcase")
+        self.assertTrue(res["lint"]["passed"])
+        self.assertIsNotNone(res["evaluation"])
+        self.assertGreaterEqual(res["evaluation"]["total_score"], 90.0)
+        self.assertIn(res["evaluation"]["grade"], ("S", "A"))
+
+    def test_check_single_case_bundled_sfx_showcase_no_gpu(self) -> None:
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg required to decode bundled MP3")
+        res = check_single_case(self.mgr, "37-sfx-cinema-boom-braam")
+        self.assertTrue(res["passed"], res)
+        self.assertEqual(res["creation_mode"], "sfx")
+        self.assertTrue(res["lint"]["passed"])
+        self.assertIsNotNone(res["evaluation"])
+        self.assertGreaterEqual(res["evaluation"]["total_score"], 90.0)
+        self.assertIn(res["evaluation"]["grade"], ("S", "A"))
+
+    def test_check_single_case_unknown_id_fails(self) -> None:
+        res = check_single_case(self.mgr, "does-not-exist-999")
+        self.assertFalse(res["passed"])
+        self.assertIn("Unknown case id", res.get("error", ""))
+
+    def test_cli_qa_check_prompt_exit_codes(self) -> None:
+        buf_ok = io.StringIO()
+        with redirect_stdout(buf_ok):
+            rc_ok = cli_main([
+                "qa", "check-prompt",
+                "Warm lo-fi hip hop study beat with dusty Rhodes piano, boom-bap drums, and vinyl crackle, instrumental.",
+                "--mode", "instrumental",
+                "--duration", "60",
+                "--bpm", "78",
+                "--key", "F major",
+                "--json",
+            ])
+        self.assertEqual(rc_ok, 0)
+        data_ok = json.loads(buf_ok.getvalue())
+        self.assertTrue(data_ok["passed"])
+
+        buf_fail = io.StringIO()
+        with redirect_stdout(buf_fail):
+            rc_fail = cli_main([
+                "qa", "check-prompt",
+                "Drumless ambient drone with heavy drum kit and punchy snare.",
+                "--mode", "instrumental",
+                "--duration", "60",
+                "--json",
+            ])
+        self.assertEqual(rc_fail, 1)
+        data_fail = json.loads(buf_fail.getvalue())
+        self.assertFalse(data_fail["passed"])
+
+    def test_cli_qa_check_case_exit_code_zero(self) -> None:
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg required to decode bundled MP3")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cli_main(["qa", "check-case", "--id", "37-sfx-cinema-boom-braam", "--json"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertTrue(payload["passed"])
+        self.assertGreaterEqual(payload["evaluation"]["total_score"], 90.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

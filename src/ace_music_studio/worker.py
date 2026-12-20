@@ -26,6 +26,7 @@ from typing import Any
 from .catalog import TemplateLibrary
 from .client import AceMusicError, AceMusicManager, ProjectPaths
 from .constants import APP_VERSION, UPDATE_SCHEMA, UPDATE_URL
+from .knowledge import get_knowledge_payload
 from .musician import (
     compile_modular_composition,
     compile_musician_recipe,
@@ -334,6 +335,7 @@ class StudioWorker:
             "tracks": tracks_copy,
             "library": self.library.snapshot(),
             "musician": musician_cat,
+            "knowledge": get_knowledge_payload(),
             "update": upd,
         }
 

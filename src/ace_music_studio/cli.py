@@ -23,6 +23,7 @@ from .musician import (
 )
 from .presets import PRESET_BY_KEY, STYLE_PRESETS, build_showcase_manifest
 from .qa import run_musician_qa_suite
+from .qa_gate import check_single_case, lint_prompt_and_recipe, resolve_qa_root, run_static_hard_gate
 from .review import build_review_page, serve_review
 
 
@@ -632,6 +633,93 @@ def _cmd_sfx(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_qa(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    action = args.qa_action
+
+    if action == "check-static":
+        qa_root = (
+            Path(args.root).expanduser().resolve()
+            if getattr(args, "root", None)
+            else resolve_qa_root(mgr.paths.root)
+        )
+        result = run_static_hard_gate(qa_root, check_knowledge=True)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            status = "PASS" if result["passed"] else "FAIL"
+            print(f"[QA Static Gate] {status} ({result['score']}/100)")
+            for chk in result["checks"]:
+                mark = "PASS" if chk["passed"] else "FAIL"
+                print(f"  [{mark}] {chk['id']}: {chk['name']}")
+                for err in chk.get("errors") or []:
+                    print(f"         ERROR: {err}")
+                for warn in chk.get("warnings") or []:
+                    print(f"         WARN:  {warn}")
+        return 0 if result["passed"] else 1
+
+    if action == "check-prompt":
+        lyrics = args.lyrics or ""
+        if args.lyrics_file:
+            if args.lyrics_file == "-":
+                lyrics = sys.stdin.read()
+            else:
+                lyrics = Path(args.lyrics_file).read_text(encoding="utf-8")
+        result = lint_prompt_and_recipe(
+            args.prompt,
+            lyrics=lyrics,
+            duration=args.duration,
+            creation_mode=args.mode,
+            bpm=args.bpm,
+            keyscale=args.key,
+        )
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            status = "PASS" if result["passed"] else "FAIL"
+            print(f"[QA Prompt Lint] {status} — {result['score']}/100 (Grade {result['grade']})")
+            for iss in result["issues"]:
+                print(f"  ISSUE: {iss}")
+            for warn in result["warnings"]:
+                print(f"  WARN:  {warn}")
+            for sug in result["suggestions"]:
+                print(f"  TIP:   {sug}")
+        return 0 if result["passed"] else 1
+
+    if action == "check-case":
+        audio_path = Path(args.audio).expanduser().resolve() if args.audio else None
+        result = check_single_case(
+            mgr,
+            args.id,
+            audio_path=audio_path,
+            generate=bool(args.generate),
+        )
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            status = "PASS" if result["passed"] else "FAIL"
+            lint_score = (result.get("lint") or {}).get("score")
+            ev = result.get("evaluation") or {}
+            ev_score = ev.get("total_score")
+            ev_grade = ev.get("grade")
+            print(
+                f"[QA Case] {result['case_id']} ({result.get('kind')}) — {status} "
+                f"| Lint: {lint_score}/100 | Audio QA: {ev_score}/100 ({ev_grade})"
+            )
+            if result.get("audio_path"):
+                print(f"  Audio: {result['audio_path']}")
+            if result.get("error"):
+                print(f"  ERROR: {result['error']}")
+            for iss in result.get("static_issues") or []:
+                print(f"  STATIC: {iss}")
+            for iss in (result.get("lint") or {}).get("issues") or []:
+                print(f"  LINT:  {iss}")
+            for iss in ev.get("issues") or []:
+                print(f"  AUDIO: {iss}")
+        return 0 if result["passed"] else 1
+
+    return 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="acemusic-cli",
@@ -820,6 +908,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_sfx.add_argument("--no-autostart", action="store_true")
     p_sfx.add_argument("--json", action="store_true")
 
+    # Hard-Spec QA Admission Gate subcommand
+    p_qa = sub.add_parser("qa", help="Hard-Spec QA Admission Gate: static audit, prompt linter & single-case check")
+    qa_sub = p_qa.add_subparsers(dest="qa_action", required=True)
+
+    p_qs = qa_sub.add_parser("check-static", help="Run zero-GPU static Hard QA Gate across catalog, presets, showcases & docs")
+    p_qs.add_argument("--root", default=None, help="Optional repository root directory containing docs/ and examples/showcase/")
+    p_qs.add_argument("--json", action="store_true")
+
+    p_qp = qa_sub.add_parser("check-prompt", help="Lint a candidate prompt + lyrics + mode/duration/BPM without GPU")
+    p_qp.add_argument("prompt", help="Prompt text to lint")
+    p_qp.add_argument("--lyrics", default="", help="Inline lyrics or section tags")
+    p_qp.add_argument("--lyrics-file", default=None, help="Read lyrics from UTF-8 file (or '-' for stdin)")
+    p_qp.add_argument("-d", "--duration", type=float, default=None, help="Target duration in seconds")
+    p_qp.add_argument("--mode", choices=("instrumental", "vocal", "sfx"), default="instrumental")
+    p_qp.add_argument("--bpm", type=int, default=None, help="Target BPM")
+    p_qp.add_argument("--key", default=None, help='Target musical key, e.g. "C major"')
+    p_qp.add_argument("--json", action="store_true")
+
+    p_qc = qa_sub.add_parser("check-case", help="Run prompt lint + acoustic/plan QA check for a preset or showcase ID")
+    p_qc.add_argument("--id", required=True, help="Preset ID or showcase catalog entry ID")
+    p_qc.add_argument("--audio", default=None, help="Optional explicit audio file path to evaluate")
+    p_qc.add_argument("--generate", action="store_true", help="Generate audio on local GPU before evaluating")
+    p_qc.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -876,6 +988,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_musician(mgr, args)
         if args.command == "sfx":
             return _cmd_sfx(mgr, args)
+        if args.command == "qa":
+            return _cmd_qa(mgr, args)
         parser.print_help()
         return 2
     except AceMusicError as exc:

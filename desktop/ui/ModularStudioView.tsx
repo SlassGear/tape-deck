@@ -26,13 +26,17 @@ import {
   RotateCcw,
   Search,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Unlock,
+  Upload,
   X,
   Zap,
 } from 'lucide-react';
-import { pickLocalized } from './i18n';
+import { Badge, Button, CollapsibleSection, cn } from './components/ui';
+import { TransportLcd } from './components/daw';
+import { readDroppedTextFile, reorderList } from './dndUtils';
 import { DawIcon } from './icons';
 import { ModuleDock, type NewBlockTemplate } from './ModuleDock';
 import {
@@ -48,14 +52,12 @@ import {
 } from './modularUtils';
 import type {
   AppState,
-  CustomModularPreset,
   JobRecord,
   Locale,
   ModularComposition,
   ModularStage,
   MusicBlock,
   MusicianCompiledResult,
-  MusicianPreset,
   PlayableItem,
   TrackRecord,
 } from './types';
@@ -70,7 +72,13 @@ interface ModularStudioViewProps {
   playing: boolean;
   onPlayItem: (item: PlayableItem, queue?: PlayableItem[], seekSeconds?: number) => void;
   onGenerate: (payload: Record<string, unknown>, title: string) => Promise<void>;
-  onSaveCustomPreset: (data: { name: string; summary: string; icon: string; accent: string; composition: ModularComposition }) => Promise<void>;
+  onSaveCustomPreset: (data: {
+    name: string;
+    summary: string;
+    icon: string;
+    accent: string;
+    composition: ModularComposition;
+  }) => Promise<void>;
   onDeleteCustomPreset: (id: string) => Promise<void>;
   onGoLibrary: () => void;
   onGoSettings: () => void;
@@ -81,15 +89,52 @@ interface ModularStudioViewProps {
   onNotice: (msg: string) => void;
 }
 
+interface DraggingBlockRef {
+  uid: string;
+  location: 'global' | 'stage';
+  stageId?: string;
+}
+
 const KEY_OPTIONS = [
   '',
-  'C major', 'G major', 'D major', 'A major', 'E major', 'F major', 'B♭ major', 'E♭ major',
-  'A minor', 'E minor', 'D minor', 'C minor', 'G minor', 'F# minor', 'B minor',
+  'C major',
+  'G major',
+  'D major',
+  'A major',
+  'E major',
+  'F major',
+  'B♭ major',
+  'E♭ major',
+  'A minor',
+  'E minor',
+  'D minor',
+  'C minor',
+  'G minor',
+  'F# minor',
+  'B minor',
 ];
 
 const TIMELINE_COLORS = ['#38bdf8', '#22c55e', '#a855f7', '#f59e0b', '#f43f5e', '#14b8a6'];
 
-const PRESET_ICONS = ['sparkles', 'gamepad', 'crown', 'headphones', 'mic', 'coffee', 'wind', 'zap', 'piano', 'flame'];
+const PRESET_ICONS = [
+  'sparkles',
+  'gamepad',
+  'crown',
+  'headphones',
+  'mic',
+  'coffee',
+  'wind',
+  'zap',
+  'piano',
+  'flame',
+];
+
+const SAMPLER_OPTIONS: Array<{ value: string; labelZh: string; labelEn: string }> = [
+  { value: 'midpoint', labelZh: 'midpoint（均衡推荐）', labelEn: 'midpoint (Balanced)' },
+  { value: 'ab3', labelZh: 'ab3（三阶多步）', labelEn: 'ab3 (3rd-Order Multistep)' },
+  { value: 'euler16', labelZh: 'euler16（极速 16 步）', labelEn: 'euler16 (Fast 16-Step)' },
+  { value: 'euler50', labelZh: 'euler50（高精度细节）', labelEn: 'euler50 (High Detail)' },
+];
 
 const LYRICS_SKELETONS: Array<{ id: 'zh' | 'en' | 'ja'; labelKey: string; lang: string; text: string }> = [
   {
@@ -258,6 +303,16 @@ export function ModularStudioView({
   const [submitting, setSubmitting] = useState(false);
   const [lockDuration, setLockDuration] = useState(true);
 
+  // Progressive disclosure: Advanced ML/Engine controls default-collapsed
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  // Enhanced DND state: intra-lane block reorder, trash drop zone, OS .abc file drop
+  const [draggingBlock, setDraggingBlock] = useState<DraggingBlockRef | null>(null);
+  const draggingBlockId: string | null = draggingBlock?.uid ?? null;
+  const [blockDropHoverUid, setBlockDropHoverUid] = useState<string | null>(null);
+  const [trashHover, setTrashHover] = useState(false);
+  const [fileDragActive, setFileDragActive] = useState(false);
+
   // My Tracks filter & ABC viewer
   const [trackSearch, setTrackSearch] = useState('');
   const [onlyFav, setOnlyFav] = useState(false);
@@ -309,7 +364,6 @@ export function ModularStudioView({
 
   const activeStage = composition.stages.find(s => s.id === activeStageId) || composition.stages[0];
   const activeAccent = composition.accent || '#38bdf8';
-  const beatDurationSec = Math.max(0.3, Math.min(1.5, 60 / Math.max(40, composition.bpm || 108)));
   const activeModeBlock = composition.globalBlocks.find(b => b.kind === 'mode' && b.enabled);
   const warnings = compiled?.warnings || [];
 
@@ -445,6 +499,14 @@ export function ModularStudioView({
     }));
   }
 
+  function resetDragState() {
+    setDraggingBlock(null);
+    setBlockDropHoverUid(null);
+    setTrashHover(false);
+    setDropHoverTarget(null);
+    setFileDragActive(false);
+  }
+
   function parseDragPayload(e: React.DragEvent): Record<string, unknown> | null {
     const raw =
       e.dataTransfer.getData('application/x-ace-block') ||
@@ -459,9 +521,66 @@ export function ModularStudioView({
     }
   }
 
+  async function handleDroppedAbcFile(e: React.DragEvent): Promise<boolean> {
+    if (!e.dataTransfer?.files || e.dataTransfer.files.length === 0) {
+      return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    resetDragState();
+    const file = await readDroppedTextFile(e, ['.abc']);
+    if (!file) {
+      onNotice(
+        locale === 'zh-CN'
+          ? '请拖入 .abc 格式的乐谱文件'
+          : 'Please drop a valid .abc score file'
+      );
+      return true;
+    }
+    setComposition(prev => ({
+      ...prev,
+      score: file.text,
+      abc: true,
+    }));
+    setAdvancedOpen(true);
+    onNotice(
+      locale === 'zh-CN'
+        ? `已导入 ABC 乐谱「${file.name}」并展开高级引擎面板`
+        : `Imported ABC score "${file.name}" into Advanced Engine`
+    );
+    return true;
+  }
+
+  function handleCanvasDragOver(e: React.DragEvent) {
+    if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes('Files')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      if (!fileDragActive) setFileDragActive(true);
+    }
+  }
+
+  function handleCanvasDragLeave(e: React.DragEvent) {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setFileDragActive(false);
+    }
+  }
+
+  function handleCanvasDrop(e: React.DragEvent) {
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      void handleDroppedAbcFile(e);
+    } else {
+      setFileDragActive(false);
+    }
+  }
+
   function handleDropOnGlobal(e: React.DragEvent) {
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      void handleDroppedAbcFile(e);
+      return;
+    }
     e.preventDefault();
     setDropHoverTarget(null);
+    setBlockDropHoverUid(null);
     const data = parseDragPayload(e);
     if (!data) return;
 
@@ -473,66 +592,81 @@ export function ModularStudioView({
         const keepDur = lockDuration && incomingIsSfx === curIsSfx ? composition.duration : undefined;
         setComposition(presetToModular(p, catalog, locale, keepDur));
       }
+      resetDragState();
       return;
     }
     if (data.source === 'dock' && data.block) {
       insertBlock(data.block as NewBlockTemplate, 'global');
+      resetDragState();
       return;
     }
     if (data.source === 'stage-block' && typeof data.stageId === 'string' && typeof data.uid === 'string') {
-      // Cross-slot move from Stage -> Global
+      // Cross-slot move from Stage -> Global (deduplicate by kind + value)
       setComposition(prev => {
         const srcStage = prev.stages.find(s => s.id === data.stageId);
         const moving = srcStage?.blocks.find(b => b.uid === data.uid);
         if (!moving) return prev;
+        const exists = prev.globalBlocks.some(
+          b => b.kind === moving.kind && b.value.toLowerCase() === moving.value.toLowerCase()
+        );
         return {
           ...prev,
-          globalBlocks: [...prev.globalBlocks, moving],
+          globalBlocks: exists ? prev.globalBlocks : [...prev.globalBlocks, moving],
           stages: prev.stages.map(s =>
             s.id === data.stageId ? { ...s, blocks: s.blocks.filter(b => b.uid !== data.uid) } : s
           ),
         };
       });
+      resetDragState();
     }
   }
 
   function handleDropOnStage(e: React.DragEvent, targetStageId: string) {
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      void handleDroppedAbcFile(e);
+      return;
+    }
     e.preventDefault();
     setDropHoverTarget(null);
+    setBlockDropHoverUid(null);
     const data = parseDragPayload(e);
     if (!data) return;
 
     if (data.source === 'stage-card' && typeof data.stageId === 'string' && data.stageId !== targetStageId) {
-      // Reorder stage timeline
+      // Reorder stage timeline cleanly via reorderList
       setComposition(prev => {
         const fromIdx = prev.stages.findIndex(s => s.id === data.stageId);
         const toIdx = prev.stages.findIndex(s => s.id === targetStageId);
         if (fromIdx < 0 || toIdx < 0) return prev;
-        const copy = [...prev.stages];
-        const [moved] = copy.splice(fromIdx, 1);
-        copy.splice(toIdx, 0, moved);
-        return { ...prev, stages: copy };
+        return { ...prev, stages: reorderList(prev.stages, fromIdx, toIdx) };
       });
+      resetDragState();
       return;
     }
     if (data.source === 'dock' && data.block) {
       setActiveStageId(targetStageId);
       insertBlock(data.block as NewBlockTemplate, 'stage', targetStageId);
+      resetDragState();
       return;
     }
     if (data.source === 'global-block' && typeof data.uid === 'string') {
-      // Cross-slot move from Global -> Stage
+      // Cross-slot move from Global -> Stage (deduplicate by kind + value)
       setComposition(prev => {
         const moving = prev.globalBlocks.find(b => b.uid === data.uid);
         if (!moving) return prev;
         return {
           ...prev,
           globalBlocks: prev.globalBlocks.filter(b => b.uid !== data.uid),
-          stages: prev.stages.map(s =>
-            s.id === targetStageId ? { ...s, blocks: [...s.blocks, moving] } : s
-          ),
+          stages: prev.stages.map(s => {
+            if (s.id !== targetStageId) return s;
+            const exists = s.blocks.some(
+              b => b.kind === moving.kind && b.value.toLowerCase() === moving.value.toLowerCase()
+            );
+            return exists ? s : { ...s, blocks: [...s.blocks, moving] };
+          }),
         };
       });
+      resetDragState();
       return;
     }
     if (
@@ -541,7 +675,7 @@ export function ModularStudioView({
       typeof data.uid === 'string' &&
       data.stageId !== targetStageId
     ) {
-      // Move block from Stage A -> Stage B
+      // Move block from Stage A -> Stage B (deduplicate by kind + value)
       setComposition(prev => {
         const srcStage = prev.stages.find(s => s.id === data.stageId);
         const moving = srcStage?.blocks.find(b => b.uid === data.uid);
@@ -550,12 +684,88 @@ export function ModularStudioView({
           ...prev,
           stages: prev.stages.map(s => {
             if (s.id === data.stageId) return { ...s, blocks: s.blocks.filter(b => b.uid !== data.uid) };
-            if (s.id === targetStageId) return { ...s, blocks: [...s.blocks, moving] };
+            if (s.id === targetStageId) {
+              const exists = s.blocks.some(
+                b => b.kind === moving.kind && b.value.toLowerCase() === moving.value.toLowerCase()
+              );
+              return exists ? s : { ...s, blocks: [...s.blocks, moving] };
+            }
             return s;
           }),
         };
       });
+      resetDragState();
     }
+  }
+
+  function handleBlockChipDrop(
+    e: React.DragEvent,
+    targetUid: string,
+    location: 'global' | 'stage',
+    stageId?: string
+  ) {
+    const data = parseDragPayload(e);
+    const srcLocation =
+      data?.source === 'global-block'
+        ? 'global'
+        : data?.source === 'stage-block'
+          ? 'stage'
+          : draggingBlock?.location;
+    const srcUid = typeof data?.uid === 'string' ? data.uid : draggingBlock?.uid;
+    const srcStageId = typeof data?.stageId === 'string' ? data.stageId : draggingBlock?.stageId;
+
+    if (!srcUid || srcUid === targetUid) return;
+
+    if (location === 'global' && srcLocation === 'global') {
+      e.preventDefault();
+      e.stopPropagation();
+      setComposition(prev => {
+        const fromIdx = prev.globalBlocks.findIndex(b => b.uid === srcUid);
+        const toIdx = prev.globalBlocks.findIndex(b => b.uid === targetUid);
+        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+        return { ...prev, globalBlocks: reorderList(prev.globalBlocks, fromIdx, toIdx) };
+      });
+      resetDragState();
+      return;
+    }
+
+    if (location === 'stage' && srcLocation === 'stage' && stageId && srcStageId === stageId) {
+      e.preventDefault();
+      e.stopPropagation();
+      setComposition(prev => ({
+        ...prev,
+        stages: prev.stages.map(s => {
+          if (s.id !== stageId) return s;
+          const fromIdx = s.blocks.findIndex(b => b.uid === srcUid);
+          const toIdx = s.blocks.findIndex(b => b.uid === targetUid);
+          if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return s;
+          return { ...s, blocks: reorderList(s.blocks, fromIdx, toIdx) };
+        }),
+      }));
+      resetDragState();
+    }
+  }
+
+  function handleDropOnTrash(e: React.DragEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const data = parseDragPayload(e);
+    if (data?.source === 'global-block' && typeof data.uid === 'string') {
+      removeGlobalBlock(data.uid);
+    } else if (
+      data?.source === 'stage-block' &&
+      typeof data.stageId === 'string' &&
+      typeof data.uid === 'string'
+    ) {
+      removeStageBlock(data.stageId, data.uid);
+    } else if (draggingBlock) {
+      if (draggingBlock.location === 'global') {
+        removeGlobalBlock(draggingBlock.uid);
+      } else if (draggingBlock.stageId) {
+        removeStageBlock(draggingBlock.stageId, draggingBlock.uid);
+      }
+    }
+    resetDragState();
   }
 
   function updateStage(stageId: string, patch: Partial<ModularStage>) {
@@ -582,6 +792,22 @@ export function ModularStudioView({
       if (prev.stages.length <= 1) return prev;
       return { ...prev, stages: prev.stages.filter(s => s.id !== stageId) };
     });
+  }
+
+  function resetAdvancedEngineDefaults() {
+    setComposition(prev => ({
+      ...prev,
+      seed: '',
+      sampler: 'midpoint',
+      steps: 16,
+      cfgScale: 1.0,
+      musicTemperature: 1.0,
+      loopPenalty: 1.2,
+      lockPlanCaption: prev.creationMode === 'sfx',
+      score: '',
+      scoreSemitones: 0,
+      scoreOctaves: 0,
+    }));
   }
 
   async function handleTriggerGenerate() {
@@ -664,12 +890,17 @@ export function ModularStudioView({
     stageId?: string
   ) {
     const color = b.accent || BLOCK_KIND_COLORS[b.kind];
+    const isDropTarget = blockDropHoverUid === b.uid && draggingBlockId !== b.uid;
+    const isDraggingThis = draggingBlockId === b.uid;
+
     return (
       <div
         key={b.uid}
         data-testid={`canvas-block-${b.uid}`}
         draggable
+        title={t('dnd.dragToReorder')}
         onDragStart={e => {
+          e.stopPropagation();
           const payload = JSON.stringify(
             location === 'global'
               ? { source: 'global-block', uid: b.uid }
@@ -678,12 +909,39 @@ export function ModularStudioView({
           e.dataTransfer.setData('application/x-ace-block', payload);
           e.dataTransfer.setData('text/plain', payload);
           e.dataTransfer.effectAllowed = 'move';
+          setDraggingBlock({ uid: b.uid, location, stageId });
         }}
-        className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-bold transition cursor-grab active:cursor-grabbing ${
-          b.enabled ? 'text-white shadow-xs' : 'daw-block-muted border-slate-500 bg-slate-700 text-slate-300'
-        }`}
-        style={b.enabled ? { backgroundColor: color, borderColor: `${color}cc` } : undefined}
+        onDragEnd={() => resetDragState()}
+        onDragOver={e => {
+          if (
+            draggingBlock &&
+            draggingBlock.uid !== b.uid &&
+            draggingBlock.location === location &&
+            draggingBlock.stageId === stageId
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            if (blockDropHoverUid !== b.uid) setBlockDropHoverUid(b.uid);
+          }
+        }}
+        onDragLeave={e => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            if (blockDropHoverUid === b.uid) setBlockDropHoverUid(null);
+          }
+        }}
+        onDrop={e => handleBlockChipDrop(e, b.uid, location, stageId)}
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-all cursor-grab active:cursor-grabbing select-none',
+          b.enabled
+            ? 'text-foreground shadow-xs'
+            : 'daw-block-muted border-border bg-muted text-muted-foreground',
+          isDraggingThis && 'opacity-50 scale-95',
+          isDropTarget && 'ring-2 ring-ring ring-offset-2 ring-offset-background scale-[1.03]'
+        )}
+        style={b.enabled ? { backgroundColor: `${color}1f`, borderColor: `${color}66` } : undefined}
       >
+        <GripVertical className="h-3 w-3 shrink-0 text-muted-foreground/70" aria-hidden="true" />
         <button
           type="button"
           data-testid={`block-bypass-${b.uid}`}
@@ -693,13 +951,20 @@ export function ModularStudioView({
             else if (stageId) toggleStageBlockBypass(stageId, b.uid);
           }}
           title={b.enabled ? 'Mute / Bypass' : 'Enable'}
-          className="rounded-full bg-black/25 p-0.5 hover:bg-black/40"
+          className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-foreground/10 text-foreground/80 transition-colors hover:bg-foreground/20 hover:text-foreground cursor-pointer"
         >
           <Power className="h-2.5 w-2.5" />
         </button>
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ backgroundColor: b.enabled ? color : '#71717a' }}
+          aria-hidden="true"
+        />
         <span>{locale === 'zh-CN' ? b.labelZh : b.labelEn}</span>
         {b.role && (
-          <span className="rounded bg-black/25 px-1 font-mono text-[9px] uppercase">{b.role}</span>
+          <span className="rounded bg-foreground/10 px-1 py-0.5 font-mono text-[9px] font-semibold uppercase text-foreground/80">
+            {b.role}
+          </span>
         )}
         <button
           type="button"
@@ -708,7 +973,7 @@ export function ModularStudioView({
             if (location === 'global') removeGlobalBlock(b.uid);
             else if (stageId) removeStageBlock(stageId, b.uid);
           }}
-          className="rounded-full p-0.5 hover:bg-white/25"
+          className="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-foreground/15 hover:text-foreground cursor-pointer"
         >
           <X className="h-2.5 w-2.5" />
         </button>
@@ -720,30 +985,37 @@ export function ModularStudioView({
   const targetSec = activeGenJob?.progress?.target_seconds || composition.duration || 60;
   const pct = targetSec > 0 ? Math.min(100, Math.round((renderedSec / targetSec) * 100)) : 0;
 
+  const lcdModeLabel =
+    composition.creationMode === 'sfx'
+      ? 'SFX'
+      : activeModeBlock
+        ? activeModeBlock.value.toUpperCase()
+        : composition.instrumental
+          ? 'INST'
+          : 'VOCAL';
+
+  const advancedSubtitle =
+    locale === 'zh-CN'
+      ? 'Seed、采样器、步数、CFG、温度、循环惩罚与 ABC 乐谱改编（默认折叠）'
+      : 'Seed, Sampler, Steps, CFG, Temperature, Loop Penalty & ABC Score Cover';
+
   return (
     <div
       data-testid="studio-view"
-      className="daw-grid-bg flex min-h-0 flex-1 flex-col overflow-hidden"
-      style={{
-        backgroundImage: `radial-gradient(ellipse 68% 34% at 32% 0%, ${activeAccent}18, transparent 70%)`,
-      }}
+      className="daw-grid-bg flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground"
     >
-      {/* Unified DAW Toolbar: Dock Toggle + Hardware LCD + Save Custom Preset */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
+      {/* Unified ShadcnUI + DAW Toolbar: Dock Toggle + Transport LCD + Preset Actions */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-card/95 px-4 py-2 backdrop-blur">
+        <div className="flex items-center gap-2">
+          <Button
+            variant={dockOpen ? 'secondary' : 'outline'}
+            size="sm"
             data-testid="btn-toggle-dock"
             onClick={() => setDockOpen(o => !o)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
-              dockOpen
-                ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 hover:bg-sky-500/20 dark:text-sky-200 dark:hover:bg-sky-500/25'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-            }`}
           >
             {dockOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
             <span>{dockOpen ? t('modular.dockOpen') : t('modular.dockClosed')}</span>
-          </button>
+          </Button>
 
           <input
             type="text"
@@ -751,41 +1023,28 @@ export function ModularStudioView({
             value={composition.name}
             onChange={e => setComposition(prev => ({ ...prev, name: e.target.value }))}
             placeholder={t('studio.trackTitlePlaceholder')}
-            className="w-56 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-900"
+            className="h-8 w-56 rounded-md border border-input bg-background px-2.5 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
-        {/* Hardware LCD Telemetry Readout */}
-        <div className="daw-lcd flex items-center gap-3 rounded-xl px-3.5 py-1 font-mono text-[11px] text-slate-200">
-          <div className="flex items-center gap-1.5">
-            <span
-              className="daw-beat-led h-2.5 w-2.5 rounded-full"
-              style={{
-                backgroundColor: activeAccent,
-                boxShadow: `0 0 8px ${activeAccent}`,
-                animationDuration: `${beatDurationSec}s`,
-              }}
-            />
-            <span className="font-bold text-white">{composition.bpm || 'AUTO'}</span>
-            <span className="text-[9.5px] text-slate-400">BPM</span>
-          </div>
-          <span className="h-3.5 w-px bg-slate-700" />
-          <div>
-            <span className="font-bold text-sky-300">{composition.keyscale || 'Auto Key'}</span>
-            {activeModeBlock && (
-              <span className="ml-1.5 rounded bg-slate-800 px-1 py-0.5 text-[9.5px] text-amber-300">
-                {activeModeBlock.value.toUpperCase()}
-              </span>
-            )}
-          </div>
-          <span className="h-3.5 w-px bg-slate-700" />
-          <span className="font-semibold text-emerald-300">
-            {composition.timesignature === 6 ? '6/8' : `${composition.timesignature}/4`}
-          </span>
-          <span className="h-3.5 w-px bg-slate-700" />
+        {/* Hardware DAW Transport LCD + Synced Raw-Second Readout */}
+        <div className="flex items-center gap-1.5">
+          <TransportLcd
+            bpm={composition.bpm}
+            keyscale={composition.keyscale}
+            meter={composition.timesignature || 4}
+            durationSec={composition.duration}
+            modeLabel={lcdModeLabel}
+            isSfx={composition.creationMode === 'sfx'}
+            isPlaying={playing}
+          />
           <span
             data-testid="lcd-duration"
-            className={composition.duration == null ? 'font-bold text-amber-300' : 'text-slate-300'}
+            title={t('studio.duration')}
+            className={cn(
+              'daw-lcd inline-flex items-center rounded-lg border border-zinc-800 px-2.5 py-1.5 font-mono text-xs font-semibold tabular-nums select-none',
+              composition.duration == null ? 'text-amber-300' : 'text-zinc-100'
+            )}
           >
             {composition.duration == null ? 'AUTO' : `${composition.duration}s`}
           </span>
@@ -793,21 +1052,22 @@ export function ModularStudioView({
 
         {/* Save Preset / Clear / Showcase */}
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             data-testid="btn-save-custom-preset"
             onClick={() => {
               setPresetNameInput(composition.name || '');
               setPresetIconInput(composition.icon || 'sparkles');
               setSaveModalOpen(true);
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
           >
             <BookmarkPlus className="h-3.5 w-3.5" />
             <span>{t('modular.savePreset')}</span>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             data-testid="btn-clear-blocks"
             onClick={() =>
               setComposition(prev => ({
@@ -819,19 +1079,14 @@ export function ModularStudioView({
                 stages: prev.stages.map(s => ({ ...s, blocks: [] })),
               }))
             }
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <Eraser className="h-3.5 w-3.5" />
             <span>{t('modular.clearBlocks')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onGoLibrary}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <Library className="h-3.5 w-3.5 text-violet-500" />
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onGoLibrary}>
+            <Library className="h-3.5 w-3.5 text-muted-foreground" />
             <span>{t('studio.goLibrary')}</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -868,30 +1123,46 @@ export function ModularStudioView({
           />
         )}
 
-        {/* CENTER: Free-Form + Global Rack + Per-Stage Modular Canvas */}
-        <section className="min-h-0 flex-1 overflow-y-auto p-4 space-y-4">
-          {/* Engine not ready notice */}
-          {!state.setup.ready_to_generate && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-              <span>{t('studio.engineNotReadyHint')}</span>
-              <button
-                type="button"
-                onClick={onGoSettings}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-400"
-              >
-                <Settings className="h-3 w-3" />
-                {t('studio.goSettings')}
-              </button>
+        {/* CENTER: Free-Form + Global Rack + Trash Zone + Per-Stage Canvas + Collapsed Advanced Engine */}
+        <section
+          onDragOver={handleCanvasDragOver}
+          onDragLeave={handleCanvasDragLeave}
+          onDrop={handleCanvasDrop}
+          className={cn(
+            'relative min-h-0 flex-1 overflow-y-auto p-4 space-y-4 transition-colors',
+            fileDragActive && 'ring-2 ring-inset ring-ring/50 bg-accent/30'
+          )}
+        >
+          {/* OS .abc File Drop Overlay Banner */}
+          {fileDragActive && (
+            <div className="pointer-events-none sticky top-0 z-30 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-card/95 px-4 py-2.5 text-xs font-semibold text-foreground shadow-md backdrop-blur">
+              <Upload className="h-4 w-4 text-primary" />
+              <span>
+                {locale === 'zh-CN'
+                  ? '松开导入 .abc 乐谱文件到高级引擎改编区'
+                  : 'Release to import .abc score file into Advanced Engine'}
+              </span>
             </div>
           )}
 
-          {/* Zone 1: Free Prompt + Vocal Controls + Hard Theory Parameters */}
-          <div className="daw-rack-panel rounded-2xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80 space-y-3">
+          {/* Engine not ready notice */}
+          {!state.setup.ready_to_generate && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+              <span>{t('studio.engineNotReadyHint')}</span>
+              <Button variant="secondary" size="xs" onClick={onGoSettings}>
+                <Settings className="h-3 w-3" />
+                {t('studio.goSettings')}
+              </Button>
+            </div>
+          )}
+
+          {/* Zone 1: Free Prompt + Vocal Controls + Core Theory Parameters */}
+          <div className="daw-rack-panel rounded-xl border border-border bg-card p-4 text-card-foreground shadow-xs space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+              <label className="text-xs font-semibold tracking-tight text-foreground">
                 {t('modular.freePromptLabel')}
               </label>
-              <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] dark:border-slate-800 dark:bg-slate-950">
+              <div className="inline-flex items-center rounded-lg border border-border bg-muted p-0.5 text-[11px]">
                 <button
                   type="button"
                   data-testid="btn-mode-instrumental"
@@ -906,15 +1177,17 @@ export function ModularStudioView({
                         format: wasSfx ? 'mp3' : prev.format,
                         takeCount: wasSfx ? 2 : prev.takeCount,
                         takeStrategy: wasSfx ? 'safe-vs-creative' : prev.takeStrategy,
+                        lockPlanCaption: wasSfx ? false : prev.lockPlanCaption,
                         stages: wasSfx ? createEmptyComposition().stages : prev.stages,
                       };
                     })
                   }
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-bold transition ${
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
                     composition.creationMode !== 'sfx' && composition.instrumental
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-sky-600 dark:text-white'
-                      : 'text-slate-500'
-                  }`}
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
                 >
                   <Music className="h-3 w-3" />
                   <span>{t('studio.modeInstrumental')}</span>
@@ -932,14 +1205,18 @@ export function ModularStudioView({
                         duration: wasSfx ? 120 : prev.duration,
                         format: wasSfx ? 'mp3' : prev.format,
                         takeCount: wasSfx ? 2 : prev.takeCount,
+                        takeStrategy: wasSfx ? 'safe-vs-creative' : prev.takeStrategy,
+                        lockPlanCaption: wasSfx ? false : prev.lockPlanCaption,
+                        stages: wasSfx ? createEmptyComposition().stages : prev.stages,
                       };
                     })
                   }
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-bold transition ${
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
                     composition.creationMode !== 'sfx' && !composition.instrumental
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-rose-600 dark:text-white'
-                      : 'text-slate-500'
-                  }`}
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
                 >
                   <Mic className="h-3 w-3" />
                   <span>{t('studio.modeVocal')}</span>
@@ -964,14 +1241,24 @@ export function ModularStudioView({
                       stages:
                         prev.stages.length <= 2
                           ? prev.stages
-                          : [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: 'single crisp one-shot sound effect burst with clean decay', lyrics: '' }],
+                          : [
+                              {
+                                id: makeUid('stg'),
+                                tag: 'SFX Impact',
+                                enabled: true,
+                                blocks: [],
+                                customCue: 'single crisp one-shot sound effect burst with clean decay',
+                                lyrics: '',
+                              },
+                            ],
                     }))
                   }
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-bold transition ${
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
                     composition.creationMode === 'sfx'
-                      ? 'bg-white text-orange-700 shadow-xs dark:bg-orange-600 dark:text-white'
-                      : 'text-slate-500'
-                  }`}
+                      ? 'bg-background text-amber-600 shadow-xs dark:text-amber-400'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
                 >
                   <Zap className="h-3 w-3" />
                   <span>{t('studio.modeSfx')}</span>
@@ -982,13 +1269,15 @@ export function ModularStudioView({
             {composition.creationMode === 'sfx' && (
               <div
                 data-testid="sfx-mode-banner"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-400/35 bg-orange-500/[0.07] px-3 py-1.5 text-[11px] font-semibold text-orange-700 dark:text-orange-300"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Zap className="h-3.5 w-3.5" />
                   {t('studio.sfxModeBadge')}
                 </span>
-                <span className="font-mono text-[10px] opacity-85">WAV · ×{composition.takeCount} · ~3.5s/take</span>
+                <span className="font-mono text-[10px] opacity-85">
+                  WAV · ×{composition.takeCount} · ~3.5s/take
+                </span>
               </div>
             )}
 
@@ -998,14 +1287,14 @@ export function ModularStudioView({
               value={composition.freePrompt}
               onChange={e => setComposition(prev => ({ ...prev, freePrompt: e.target.value }))}
               placeholder={t('modular.freePromptPlaceholder')}
-              className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs leading-relaxed outline-none focus:border-sky-500 dark:border-slate-800 dark:bg-slate-950"
+              className="w-full resize-y rounded-lg border border-input bg-background p-2.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
             />
 
             {/* Vocal Language + ZH/EN/JA Lyrics Skeleton Bar (when Vocal Mode) */}
             {!composition.instrumental && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/[0.04] px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/60 px-3 py-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                  <span className="text-[11px] font-semibold text-foreground">
                     {t('studio.lyricsSkeletons')}:
                   </span>
                   {LYRICS_SKELETONS.map(sk => (
@@ -1021,7 +1310,7 @@ export function ModularStudioView({
                           stages: parseLyricsIntoStages(sk.text),
                         }))
                       }
-                      className="rounded-md border border-rose-300/60 bg-white px-2 py-0.5 text-[10.5px] font-bold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/60"
+                      className="rounded-md border border-input bg-background px-2 py-0.5 text-[10.5px] font-medium text-foreground transition-colors hover:bg-accent cursor-pointer"
                     >
                       {t(sk.labelKey)}
                     </button>
@@ -1033,13 +1322,13 @@ export function ModularStudioView({
                     value={composition.vocalStyle}
                     onChange={e => setComposition(prev => ({ ...prev, vocalStyle: e.target.value }))}
                     placeholder={t('musician.vocalStyle')}
-                    className="w-40 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                    className="h-7 w-40 rounded-md border border-input bg-background px-2 text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
                   />
                   <select
                     data-testid="select-vocal-language"
                     value={composition.language}
                     onChange={e => setComposition(prev => ({ ...prev, language: e.target.value }))}
-                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-900"
+                    className="h-7 rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground outline-none focus:ring-2 focus:ring-ring"
                   >
                     <option value="">{t('studio.vocalLangAuto')}</option>
                     <option value="zh">中文 (zh)</option>
@@ -1051,10 +1340,12 @@ export function ModularStudioView({
               </div>
             )}
 
-            {/* Hard Theory Controls Row */}
+            {/* Core Theory Controls Row */}
             <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
               <div>
-                <label className="block text-[10.5px] font-semibold text-slate-500">{t('studio.bpm')}</label>
+                <label className="block text-[10.5px] font-medium text-muted-foreground">
+                  {t('studio.bpm')}
+                </label>
                 <input
                   type="number"
                   min={40}
@@ -1064,15 +1355,17 @@ export function ModularStudioView({
                     setComposition(prev => ({ ...prev, bpm: e.target.value ? Number(e.target.value) : null }))
                   }
                   placeholder={t('studio.bpmAuto')}
-                  className="mt-0.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs dark:border-slate-800 dark:bg-slate-950"
+                  className="mt-1 h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-slate-500">{t('studio.key')}</label>
+                <label className="block text-[10.5px] font-medium text-muted-foreground">
+                  {t('studio.key')}
+                </label>
                 <select
                   value={composition.keyscale}
                   onChange={e => setComposition(prev => ({ ...prev, keyscale: e.target.value }))}
-                  className="mt-0.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs dark:border-slate-800 dark:bg-slate-950"
+                  className="mt-1 h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
                 >
                   {KEY_OPTIONS.map(k => (
                     <option key={k || 'auto'} value={k}>
@@ -1082,18 +1375,21 @@ export function ModularStudioView({
                 </select>
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-slate-500">{t('studio.meter')}</label>
-                <div className="mt-0.5 flex gap-1">
+                <label className="block text-[10.5px] font-medium text-muted-foreground">
+                  {t('studio.meter')}
+                </label>
+                <div className="mt-1 flex gap-1">
                   {[4, 3, 6].map(m => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setComposition(prev => ({ ...prev, timesignature: m }))}
-                      className={`flex-1 rounded-lg border py-1 font-mono text-[11px] font-bold ${
+                      className={cn(
+                        'h-8 flex-1 rounded-md border font-mono text-[11px] font-semibold transition-colors cursor-pointer',
                         composition.timesignature === m
-                          ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200'
-                          : 'border-slate-200 dark:border-slate-800'
-                      }`}
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                      )}
                     >
                       {m === 6 ? '6/8' : `${m}/4`}
                     </button>
@@ -1101,7 +1397,7 @@ export function ModularStudioView({
                 </div>
               </div>
               <div>
-                <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold text-slate-500 whitespace-nowrap">
+                <div className="flex items-center justify-between gap-1 text-[10.5px] font-medium text-muted-foreground whitespace-nowrap">
                   <span className="shrink-0">{t('studio.duration')}</span>
                   <div className="flex shrink-0 items-center gap-1">
                     {composition.creationMode !== 'sfx' && (
@@ -1110,11 +1406,12 @@ export function ModularStudioView({
                         data-testid="btn-lock-duration"
                         onClick={() => setLockDuration(v => !v)}
                         title={t('studio.lockDurationTip')}
-                        className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] font-bold transition whitespace-nowrap ${
+                        className={cn(
+                          'inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer',
                           lockDuration
-                            ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
-                            : 'bg-slate-100 text-slate-400 hover:text-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                        }`}
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-muted text-muted-foreground hover:text-foreground'
+                        )}
                       >
                         {lockDuration ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
                         <span>{t('studio.lockDuration')}</span>
@@ -1122,13 +1419,14 @@ export function ModularStudioView({
                     )}
                     <span
                       data-testid="label-duration-value"
-                      className={`font-mono font-bold ${
+                      className={cn(
+                        'font-mono font-semibold tabular-nums',
                         composition.creationMode === 'sfx'
-                          ? 'text-orange-500'
+                          ? 'text-amber-600 dark:text-amber-400'
                           : composition.duration == null
-                            ? 'text-amber-500'
-                            : 'text-sky-500'
-                      }`}
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-foreground'
+                      )}
                     >
                       {composition.duration == null ? t('studio.durationAuto') : `${composition.duration}s`}
                     </span>
@@ -1143,7 +1441,7 @@ export function ModularStudioView({
                     step={0.5}
                     value={Math.min(10, Math.max(1, composition.duration ?? 3.0))}
                     onChange={e => setComposition(prev => ({ ...prev, duration: parseFloat(e.target.value) }))}
-                    className="mt-1.5 w-full accent-orange-500"
+                    className="mt-2 w-full accent-amber-500"
                   />
                 ) : (
                   <input
@@ -1154,14 +1452,17 @@ export function ModularStudioView({
                     step={5}
                     value={composition.duration ?? 75}
                     onChange={e => setComposition(prev => ({ ...prev, duration: Number(e.target.value) }))}
-                    className={`mt-1.5 w-full accent-sky-500 ${composition.duration == null ? 'opacity-50' : ''}`}
+                    className={cn(
+                      'mt-2 w-full accent-zinc-900 dark:accent-zinc-100',
+                      composition.duration == null && 'opacity-50'
+                    )}
                   />
                 )}
               </div>
             </div>
 
             {/* Quick Duration Presets + Auto Mode (adapts to Music vs SFX mode) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800/80">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
               {composition.creationMode === 'sfx' ? (
                 <div className="flex flex-wrap items-center gap-1">
                   {[1.5, 2, 3, 4, 6, 8].map(sec => (
@@ -1170,11 +1471,12 @@ export function ModularStudioView({
                       type="button"
                       data-testid={`btn-sfx-dur-${String(sec).replace('.', '_')}`}
                       onClick={() => setComposition(prev => ({ ...prev, duration: sec }))}
-                      className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                      className={cn(
+                        'rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors cursor-pointer',
                         composition.duration === sec
-                          ? 'border-orange-500 bg-orange-500/15 text-orange-700 dark:text-orange-300'
-                          : 'border-slate-200 text-slate-500 hover:border-orange-400 dark:border-slate-800 dark:text-slate-400'
-                      }`}
+                          ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                      )}
                     >
                       {sec}s
                     </button>
@@ -1188,11 +1490,12 @@ export function ModularStudioView({
                       data-testid="btn-dur-auto"
                       onClick={() => setComposition(prev => ({ ...prev, duration: null }))}
                       title={t('studio.durationAutoHint')}
-                      className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold transition ${
+                      className={cn(
+                        'rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer',
                         composition.duration == null
                           ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                          : 'border-slate-200 text-slate-500 hover:border-amber-400 dark:border-slate-800 dark:text-slate-400'
-                      }`}
+                          : 'border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                      )}
                     >
                       {t('studio.durationAuto')}
                     </button>
@@ -1202,11 +1505,12 @@ export function ModularStudioView({
                         type="button"
                         data-testid={`btn-dur-${sec}`}
                         onClick={() => setComposition(prev => ({ ...prev, duration: sec }))}
-                        className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                        className={cn(
+                          'rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors cursor-pointer',
                           composition.duration === sec
-                            ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200'
-                            : 'border-slate-200 text-slate-500 hover:border-sky-400 dark:border-slate-800 dark:text-slate-400'
-                        }`}
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                        )}
                       >
                         {sec >= 60 && sec % 60 === 0 ? `${sec / 60}m` : `${sec}s`}
                       </button>
@@ -1222,32 +1526,37 @@ export function ModularStudioView({
             </div>
           </div>
 
-          {/* Zone 2: Global Module Rack (Drop Zone) */}
+          {/* Zone 2: Global Module Rack (Drop Zone + Intra-lane Block Reorder) */}
           <div
             data-testid="global-drop-zone"
             onDragOver={e => {
               e.preventDefault();
               setDropHoverTarget('global');
             }}
-            onDragLeave={() => setDropHoverTarget(t => (t === 'global' ? null : t))}
+            onDragLeave={e => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setDropHoverTarget(curr => (curr === 'global' ? null : curr));
+              }
+            }}
             onDrop={handleDropOnGlobal}
-            className={`daw-rack-panel rounded-2xl border-2 border-dashed p-3.5 transition ${
+            className={cn(
+              'daw-rack-panel rounded-xl border-2 border-dashed p-3.5 transition-all',
               dropHoverTarget === 'global'
                 ? 'daw-drop-active'
-                : 'border-slate-200 bg-white/90 dark:border-slate-800 dark:bg-slate-900/75'
-            }`}
+                : 'border-border bg-card text-card-foreground'
+            )}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+              <span className="text-xs font-semibold tracking-tight text-foreground">
                 {t('modular.globalRackTitle')}
               </span>
-              <span className="font-mono text-[10.5px] text-slate-400">
+              <Badge variant="secondary" className="font-mono text-[10px]">
                 {composition.globalBlocks.filter(b => b.enabled).length} / {composition.globalBlocks.length} ON
-              </span>
+              </Badge>
             </div>
 
             {composition.globalBlocks.length === 0 ? (
-              <div className="rounded-xl bg-slate-50 px-3 py-3 text-center text-[11.5px] text-slate-400 dark:bg-slate-950/60">
+              <div className="rounded-lg bg-muted/60 px-3 py-3 text-center text-[11.5px] text-muted-foreground">
                 {t('modular.globalDropHint')}
               </div>
             ) : (
@@ -1257,28 +1566,23 @@ export function ModularStudioView({
             )}
           </div>
 
-          {/* Zone 3: Stage Timeline Rack (Per-Stage Drag & Drop!) */}
-          <div className="daw-rack-panel rounded-2xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80 space-y-3">
+          {/* Zone 3: Stage Timeline Rack (Per-Stage Drag & Drop + Stage Reorder + Intra-stage Block Reorder) */}
+          <div className="daw-rack-panel rounded-xl border border-border bg-card p-4 text-card-foreground shadow-xs space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+              <span className="text-xs font-semibold tracking-tight text-foreground">
                 {t('modular.stageRackTitle')}
               </span>
-              <button
-                type="button"
-                data-testid="btn-add-stage"
-                onClick={addStage}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"
-              >
+              <Button variant="default" size="xs" data-testid="btn-add-stage" onClick={addStage}>
                 <Plus className="h-3 w-3" />
                 <span>{t('musician.addSection')}</span>
-              </button>
+              </Button>
             </div>
 
             {/* Duration <-> Structure Real-Time Health Guard */}
             {compiled?.structure_health && compiled.structure_health.status !== 'ok' && (
               <div
                 data-testid="structure-health-bar"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200"
               >
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
@@ -1286,8 +1590,9 @@ export function ModularStudioView({
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {catalog?.blueprints?.find(b => b.id === compiled.structure_health?.suggested_blueprint_id) && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="default"
+                      size="xs"
                       data-testid="btn-apply-suggested-blueprint"
                       onClick={() => {
                         const bp = catalog.blueprints?.find(
@@ -1295,13 +1600,13 @@ export function ModularStudioView({
                         );
                         if (bp) setComposition(prev => applyBlueprintToComposition(prev, bp));
                       }}
-                      className="rounded-md bg-amber-500 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-amber-400"
                     >
                       {t('studio.applyBlueprint')}
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="xs"
                     data-testid="btn-sync-recommended-duration"
                     onClick={() =>
                       setComposition(prev => ({
@@ -1309,16 +1614,18 @@ export function ModularStudioView({
                         duration: compiled.structure_health?.recommended_duration ?? prev.duration,
                       }))
                     }
-                    className="rounded-md border border-amber-500/40 bg-white/80 px-2 py-1 text-[10.5px] font-bold text-amber-800 hover:bg-amber-100 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-slate-800"
                   >
                     {t('studio.syncRecDuration', { sec: compiled.structure_health.recommended_duration })}
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
 
             {/* Proportional Visual DAW Timeline Bar */}
-            <div className="daw-lcd flex gap-1.5 rounded-xl p-2" data-testid="musician-timeline-bar">
+            <div
+              className="daw-lcd flex gap-1.5 rounded-xl border border-zinc-800 p-2"
+              data-testid="musician-timeline-bar"
+            >
               {composition.stages.map((stg, idx) => {
                 const col = TIMELINE_COLORS[idx % TIMELINE_COLORS.length];
                 const isActive = stg.id === activeStageId;
@@ -1327,18 +1634,19 @@ export function ModularStudioView({
                     key={`tl-${stg.id}`}
                     type="button"
                     onClick={() => setActiveStageId(stg.id)}
-                    className={`flex-1 rounded-lg border px-2 py-1.5 text-left min-w-0 transition ${
-                      !stg.enabled ? 'opacity-40' : ''
-                    }`}
+                    className={cn(
+                      'flex-1 rounded-lg border px-2 py-1.5 text-left min-w-0 transition cursor-pointer',
+                      !stg.enabled && 'opacity-40'
+                    )}
                     style={{
                       borderColor: isActive ? col : `${col}55`,
                       backgroundColor: isActive ? `${col}2e` : `${col}14`,
                     }}
                   >
-                    <div className="truncate font-mono text-[10.5px] font-extrabold" style={{ color: col }}>
+                    <div className="truncate font-mono text-[10.5px] font-bold" style={{ color: col }}>
                       {idx + 1}. {stg.tag}
                     </div>
-                    <div className="truncate text-[9.5px] text-slate-300">
+                    <div className="truncate text-[9.5px] text-zinc-300">
                       {stg.blocks.filter(b => b.enabled).length > 0
                         ? `${stg.blocks.filter(b => b.enabled).length} blocks`
                         : stg.customCue || '—'}
@@ -1365,31 +1673,41 @@ export function ModularStudioView({
                       e.dataTransfer.setData('text/plain', payload);
                       e.dataTransfer.effectAllowed = 'move';
                     }}
+                    onDragEnd={() => setDropHoverTarget(null)}
                     onClick={() => setActiveStageId(stg.id)}
                     onDragOver={e => {
                       e.preventDefault();
                       setDropHoverTarget(stg.id);
                     }}
-                    onDragLeave={() => setDropHoverTarget(t => (t === stg.id ? null : t))}
+                    onDragLeave={e => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setDropHoverTarget(curr => (curr === stg.id ? null : curr));
+                      }
+                    }}
                     onDrop={e => handleDropOnStage(e, stg.id)}
-                    className={`rounded-xl border-2 p-3 transition ${
+                    className={cn(
+                      'rounded-xl border p-3 transition-all',
                       isHover
-                        ? 'daw-drop-active'
+                        ? 'daw-drop-active border-dashed'
                         : isActive
-                          ? 'border-sky-500/70 bg-sky-500/[0.04] dark:bg-sky-950/25'
-                          : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60'
-                    } ${!stg.enabled ? 'opacity-50' : ''}`}
+                          ? 'border-foreground/45 bg-accent/40 ring-1 ring-foreground/15'
+                          : 'border-border bg-muted/40 hover:border-foreground/25',
+                      !stg.enabled && 'opacity-50'
+                    )}
                   >
                     <div className="flex items-center gap-2">
-                      <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-slate-400" />
+                      <GripVertical
+                        className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground hover:text-foreground"
+                        aria-hidden="true"
+                      />
                       <button
                         type="button"
                         onClick={e => {
                           e.stopPropagation();
                           updateStage(stg.id, { enabled: !stg.enabled });
                         }}
-                        className="rounded-full p-0.5"
-                        style={{ color: stg.enabled ? col : '#64748b' }}
+                        className="rounded-full p-0.5 cursor-pointer"
+                        style={{ color: stg.enabled ? col : '#71717a' }}
                         title="Toggle Stage"
                       >
                         <Power className="h-3.5 w-3.5" />
@@ -1398,36 +1716,39 @@ export function ModularStudioView({
                         type="text"
                         value={stg.tag}
                         onChange={e => updateStage(stg.id, { tag: e.target.value })}
-                        className="w-28 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs font-extrabold dark:border-slate-700 dark:bg-slate-900"
+                        className="h-7 w-28 rounded-md border border-input bg-background px-2 font-mono text-xs font-semibold text-foreground outline-none focus:ring-2 focus:ring-ring"
                       />
                       {isActive && (
-                        <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                        <Badge variant="default" className="text-[10px]">
                           {t('modular.activeStageBadge')}
-                        </span>
+                        </Badge>
                       )}
                       <input
                         type="text"
                         value={stg.customCue}
                         onChange={e => updateStage(stg.id, { customCue: e.target.value })}
                         placeholder="Arrangement cue..."
-                        className="flex-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                        className="h-7 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
                       />
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         onClick={e => {
                           e.stopPropagation();
                           removeStage(stg.id);
                         }}
-                        className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                     </div>
 
                     {/* Local Stage Dropped Blocks */}
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-slate-300/80 bg-white/60 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900/50">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-border bg-background/70 px-2.5 py-1.5">
                       {stg.blocks.length === 0 ? (
-                        <span className="text-[10.5px] text-slate-400">{t('modular.stageDropHint')}</span>
+                        <span className="text-[10.5px] text-muted-foreground">
+                          {t('modular.stageDropHint')}
+                        </span>
                       ) : (
                         stg.blocks.map(b => renderBlockChip(b, 'stage', stg.id))
                       )}
@@ -1436,11 +1757,15 @@ export function ModularStudioView({
                     {!composition.instrumental && (
                       <textarea
                         rows={2}
-                        data-testid={idx === 1 || (idx === 0 && composition.stages.length === 1) ? 'input-lyrics' : `input-lyrics-${idx}`}
+                        data-testid={
+                          idx === 1 || (idx === 0 && composition.stages.length === 1)
+                            ? 'input-lyrics'
+                            : `input-lyrics-${idx}`
+                        }
                         value={stg.lyrics}
                         onChange={e => updateStage(stg.id, { lyrics: e.target.value })}
                         placeholder={t('studio.lyricsPlaceholder')}
-                        className="mt-2 w-full rounded-lg border border-slate-200 bg-white p-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                        className="mt-2 w-full rounded-lg border border-input bg-background p-2 font-mono text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
                       />
                     )}
                   </div>
@@ -1448,22 +1773,429 @@ export function ModularStudioView({
               })}
             </div>
           </div>
+
+          {/* Zone 4: Default-Collapsed Advanced Engine Parameters (Progressive Disclosure) */}
+          <CollapsibleSection
+            open={advancedOpen}
+            onOpenChange={setAdvancedOpen}
+            testId="advanced-engine-collapsible"
+            title={
+              <span className="inline-flex items-center gap-1.5">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>{t('advanced.title')}</span>
+              </span>
+            }
+            subtitle={advancedSubtitle}
+            badge={
+              <div className="flex items-center gap-1.5">
+                <Badge variant="secondary">{t('advanced.hiddenByDefault')}</Badge>
+                <Badge variant="outline" className="hidden font-mono text-[10px] sm:inline-flex">
+                  {composition.sampler} · {composition.steps}st · CFG {composition.cfgScale.toFixed(1)}
+                </Badge>
+              </div>
+            }
+            headerRight={
+              advancedOpen ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  data-testid="btn-reset-advanced"
+                  onClick={resetAdvancedEngineDefaults}
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>{t('advanced.resetDefaults')}</span>
+                </Button>
+              ) : null
+            }
+          >
+            <div className="space-y-4 text-xs">
+              {/* Row 1: Seed, Export Format, Sampler, Steps */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      {t('studio.seed')}
+                    </label>
+                    {composition.seed && (
+                      <button
+                        type="button"
+                        onClick={() => setComposition(prev => ({ ...prev, seed: '' }))}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        <Lock className="h-2.5 w-2.5" />
+                        <span>{locale === 'zh-CN' ? '清除' : 'Clear'}</span>
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    data-testid="input-advanced-seed"
+                    value={composition.seed}
+                    onChange={e => setComposition(prev => ({ ...prev, seed: e.target.value }))}
+                    placeholder={t('studio.seedAuto')}
+                    className="mt-1 h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-muted-foreground">
+                    {t('studio.format')}
+                  </label>
+                  <select
+                    data-testid="select-advanced-format"
+                    value={composition.format}
+                    onChange={e =>
+                      setComposition(prev => ({
+                        ...prev,
+                        format: e.target.value as 'mp3' | 'flac' | 'wav',
+                      }))
+                    }
+                    className="mt-1 h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <option value="mp3">MP3</option>
+                    <option value="flac">FLAC</option>
+                    <option value="wav">WAV</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-muted-foreground">
+                    {t('musician.sampler')}
+                  </label>
+                  <select
+                    data-testid="select-advanced-sampler"
+                    value={composition.sampler}
+                    onChange={e => setComposition(prev => ({ ...prev, sampler: e.target.value }))}
+                    className="mt-1 h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    {SAMPLER_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {locale === 'zh-CN' ? opt.labelZh : opt.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      {locale === 'zh-CN' ? '推理步数 (Steps)' : 'Steps'}
+                    </label>
+                    <span className="font-mono text-[11px] font-semibold text-foreground">
+                      {composition.steps}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-1">
+                    <input
+                      type="number"
+                      data-testid="input-advanced-steps"
+                      min={8}
+                      max={64}
+                      value={composition.steps}
+                      onChange={e =>
+                        setComposition(prev => ({
+                          ...prev,
+                          steps: Math.max(8, Math.min(64, Number(e.target.value) || 16)),
+                        }))
+                      }
+                      className="h-8 w-16 rounded-md border border-input bg-background px-2 font-mono text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                    />
+                    {[16, 24, 32].map(st => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setComposition(prev => ({ ...prev, steps: st }))}
+                        className={cn(
+                          'h-8 flex-1 rounded-md border font-mono text-[10.5px] font-semibold transition-colors cursor-pointer',
+                          composition.steps === st
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                        )}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 2: Music Temperature, Loop Penalty, CFG Scale */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-semibold">
+                    <span>{t('musician.creativityLabel')}</span>
+                    <span className="font-mono text-foreground">{composition.musicTemperature.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={1.45}
+                    step={0.05}
+                    value={composition.musicTemperature}
+                    onChange={e =>
+                      setComposition(prev => ({ ...prev, musicTemperature: parseFloat(e.target.value) }))
+                    }
+                    className="w-full accent-zinc-900 dark:accent-zinc-100"
+                  />
+                  <div className="flex gap-1">
+                    {[
+                      { v: 0.78, label: t('musician.creativityConservative') },
+                      { v: 1.0, label: t('musician.creativityBalanced') },
+                      { v: 1.18, label: t('musician.creativityExperimental') },
+                    ].map(p => (
+                      <button
+                        key={p.v}
+                        type="button"
+                        onClick={() => setComposition(prev => ({ ...prev, musicTemperature: p.v }))}
+                        className={cn(
+                          'flex-1 rounded-md py-1 text-[10px] font-medium transition-colors cursor-pointer',
+                          Math.abs(composition.musicTemperature - p.v) < 0.03
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-background text-muted-foreground hover:text-foreground'
+                        )}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-semibold">
+                    <span>{t('musician.penaltyLabel')}</span>
+                    <span className="font-mono text-foreground">{composition.loopPenalty.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1.0}
+                    max={1.55}
+                    step={0.05}
+                    value={composition.loopPenalty}
+                    onChange={e =>
+                      setComposition(prev => ({ ...prev, loopPenalty: parseFloat(e.target.value) }))
+                    }
+                    className="w-full accent-zinc-900 dark:accent-zinc-100"
+                  />
+                  <div className="flex gap-1">
+                    {[
+                      { v: 1.05, label: t('musician.penaltyLoop') },
+                      { v: 1.2, label: t('musician.penaltyBalanced') },
+                      { v: 1.38, label: t('musician.penaltyVariety') },
+                    ].map(p => (
+                      <button
+                        key={p.v}
+                        type="button"
+                        onClick={() => setComposition(prev => ({ ...prev, loopPenalty: p.v }))}
+                        className={cn(
+                          'flex-1 rounded-md py-1 text-[10px] font-medium transition-colors cursor-pointer',
+                          Math.abs(composition.loopPenalty - p.v) < 0.03
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-background text-muted-foreground hover:text-foreground'
+                        )}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-semibold">
+                    <span>{t('musician.cfgLabel')}</span>
+                    <span className="font-mono text-foreground">{composition.cfgScale.toFixed(1)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1.0}
+                    max={6.0}
+                    step={0.5}
+                    value={composition.cfgScale}
+                    onChange={e =>
+                      setComposition(prev => ({ ...prev, cfgScale: parseFloat(e.target.value) }))
+                    }
+                    className="w-full accent-zinc-900 dark:accent-zinc-100"
+                  />
+                  <p className="text-[10px] leading-snug text-muted-foreground">
+                    {locale === 'zh-CN'
+                      ? 'V1-Flash 蒸馏模型推荐 1.0；>1.0 仅适用于非 Flash 底座'
+                      : 'V1-Flash distilled DiT uses 1.0; values >1.0 are for non-Flash models'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Row 3: Lock Plan Caption & ABC Score Toggle */}
+              <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+                <label className="flex cursor-pointer items-center gap-2 text-[11.5px] font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    data-testid="chk-lock-plan-caption"
+                    checked={composition.lockPlanCaption}
+                    onChange={e =>
+                      setComposition(prev => ({ ...prev, lockPlanCaption: e.target.checked }))
+                    }
+                    className="rounded accent-zinc-900 dark:accent-zinc-100"
+                  />
+                  <span>{t('musician.lockPlan')}</span>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2 text-[11.5px] font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    data-testid="advanced-toggle-abc"
+                    checked={composition.abc}
+                    onChange={e => setComposition(prev => ({ ...prev, abc: e.target.checked }))}
+                    className="rounded accent-zinc-900 dark:accent-zinc-100"
+                  />
+                  <span>{t('studio.abc')}</span>
+                </label>
+              </div>
+
+              {/* Row 4: SFX Post-Processing (when SFX mode active) */}
+              {composition.creationMode === 'sfx' && (
+                <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 space-y-2">
+                  <div className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                    {t('studio.sfxPostTitle')}
+                  </div>
+                  <div className="flex flex-wrap gap-4">
+                    <label className="flex cursor-pointer items-center gap-2 text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={composition.sfxPost?.trimSilence ?? true}
+                        onChange={e =>
+                          setComposition(prev => ({
+                            ...prev,
+                            sfxPost: {
+                              trimSilence: e.target.checked,
+                              fadeEdges: prev.sfxPost?.fadeEdges ?? true,
+                              normalize: prev.sfxPost?.normalize ?? true,
+                            },
+                          }))
+                        }
+                        className="rounded accent-amber-500"
+                      />
+                      <span>{t('studio.sfxTrimSilence')}</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={composition.sfxPost?.fadeEdges ?? true}
+                        onChange={e =>
+                          setComposition(prev => ({
+                            ...prev,
+                            sfxPost: {
+                              trimSilence: prev.sfxPost?.trimSilence ?? true,
+                              fadeEdges: e.target.checked,
+                              normalize: prev.sfxPost?.normalize ?? true,
+                            },
+                          }))
+                        }
+                        className="rounded accent-amber-500"
+                      />
+                      <span>{t('studio.sfxFadeEdges')}</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={composition.sfxPost?.normalize ?? true}
+                        onChange={e =>
+                          setComposition(prev => ({
+                            ...prev,
+                            sfxPost: {
+                              trimSilence: prev.sfxPost?.trimSilence ?? true,
+                              fadeEdges: prev.sfxPost?.fadeEdges ?? true,
+                              normalize: e.target.checked,
+                            },
+                          }))
+                        }
+                        className="rounded accent-amber-500"
+                      />
+                      <span>{t('studio.sfxNormalize')}</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {/* Row 5: ABC Score Cover + Transpose + Octave */}
+              <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
+                    <FileMusic className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>{t('musician.abcCoverTitle')}</span>
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    {locale === 'zh-CN' ? '支持拖入 .abc 文件到画布' : 'Drop .abc file onto canvas'}
+                  </span>
+                </div>
+                <textarea
+                  rows={3}
+                  data-testid="input-abc-score"
+                  value={composition.score}
+                  onChange={e => setComposition(prev => ({ ...prev, score: e.target.value }))}
+                  placeholder={t('musician.abcCoverPlaceholder')}
+                  className="w-full rounded-lg border border-input bg-background p-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
+                />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <div className="flex items-center justify-between text-[10.5px] font-medium text-muted-foreground">
+                      <span>{t('musician.transposeLabel')}</span>
+                      <span className="font-mono font-semibold text-foreground">
+                        {composition.scoreSemitones > 0
+                          ? `+${composition.scoreSemitones}`
+                          : composition.scoreSemitones}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-12}
+                      max={12}
+                      value={composition.scoreSemitones}
+                      onChange={e =>
+                        setComposition(prev => ({ ...prev, scoreSemitones: Number(e.target.value) }))
+                      }
+                      className="mt-1 w-full accent-zinc-900 dark:accent-zinc-100"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[10.5px] font-medium text-muted-foreground">
+                      <span>{t('musician.octaveLabel')}</span>
+                      <span className="font-mono font-semibold text-foreground">
+                        {composition.scoreOctaves > 0
+                          ? `+${composition.scoreOctaves}`
+                          : composition.scoreOctaves}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-2}
+                      max={2}
+                      value={composition.scoreOctaves}
+                      onChange={e =>
+                        setComposition(prev => ({ ...prev, scoreOctaves: Number(e.target.value) }))
+                      }
+                      className="mt-1 w-full accent-zinc-900 dark:accent-zinc-100"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CollapsibleSection>
         </section>
 
         {/* RIGHT: Live Bilingual Compiler + Suno Dual-Take My Tracks + Generate CTA */}
-        <aside className="flex w-[400px] shrink-0 flex-col border-l border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-950/90">
+        <aside className="flex w-[400px] shrink-0 flex-col border-l border-border bg-card/95">
           {/* Right Panel Switcher */}
-          <div className="shrink-0 border-b border-slate-200 p-3 dark:border-slate-800">
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
+          <div className="shrink-0 border-b border-border p-3">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted p-1">
               <button
                 type="button"
                 data-testid="right-tab-compiler"
                 onClick={() => setRightTab('compiler')}
-                className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                className={cn(
+                  'rounded-md py-1.5 text-xs font-semibold transition-colors cursor-pointer',
                   rightTab === 'compiler'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-sky-600 dark:text-white'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
               >
                 {t('modular.rightCompiler')}
               </button>
@@ -1471,14 +2203,15 @@ export function ModularStudioView({
                 type="button"
                 data-testid="right-tab-tracks"
                 onClick={() => setRightTab('tracks')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
+                className={cn(
+                  'inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-colors cursor-pointer',
                   rightTab === 'tracks'
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-sky-600 dark:text-white'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
               >
                 <span>{t('modular.rightTracks')}</span>
-                <span className="rounded-full bg-slate-200 px-1.5 py-0.2 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <span className="rounded-full bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-secondary-foreground">
                   {state.tracks.length}
                 </span>
               </button>
@@ -1491,18 +2224,20 @@ export function ModularStudioView({
             {activeGenJob && (
               <div
                 data-testid="active-generation-card"
-                className="rounded-xl border border-sky-400/40 bg-gradient-to-r from-sky-500/10 via-indigo-500/10 to-violet-500/10 p-3"
+                className="rounded-xl border border-border bg-muted/60 p-3"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500" />
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-foreground" />
                     {activeGenJob.label}
                   </span>
-                  <span className="font-mono text-[10.5px] text-sky-500">{activeGenJob.message || `${pct}%`}</span>
+                  <span className="font-mono text-[10.5px] text-muted-foreground">
+                    {activeGenJob.message || `${pct}%`}
+                  </span>
                 </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-sky-500 to-violet-500 transition-all"
+                    className="h-full rounded-full bg-primary transition-all"
                     style={{ width: `${Math.max(8, pct)}%` }}
                   />
                 </div>
@@ -1513,11 +2248,12 @@ export function ModularStudioView({
             {rightTab === 'compiler' && (
               <div className="space-y-3">
                 <div
-                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium',
                     warnings.length === 0
                       ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                       : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200'
-                  }`}
+                  )}
                 >
                   {warnings.length === 0 ? (
                     <>
@@ -1540,15 +2276,18 @@ export function ModularStudioView({
                 )}
 
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold">{t('musician.livePreview')}</span>
-                  <div className="inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px] dark:border-slate-700">
+                  <span className="text-xs font-semibold text-foreground">{t('musician.livePreview')}</span>
+                  <div className="inline-flex rounded-md border border-border bg-muted p-0.5 text-[11px]">
                     <button
                       type="button"
                       data-testid="musician-lang-en"
                       onClick={() => setPromptLang('en')}
-                      className={`rounded-md px-2 py-0.5 font-semibold ${
-                        promptLang === 'en' ? 'bg-sky-600 text-white' : 'text-slate-500'
-                      }`}
+                      className={cn(
+                        'rounded px-2 py-0.5 font-medium transition-colors cursor-pointer',
+                        promptLang === 'en'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
+                      )}
                     >
                       EN
                     </button>
@@ -1556,9 +2295,12 @@ export function ModularStudioView({
                       type="button"
                       data-testid="musician-lang-zh"
                       onClick={() => setPromptLang('zh-CN')}
-                      className={`rounded-md px-2 py-0.5 font-semibold ${
-                        promptLang === 'zh-CN' ? 'bg-sky-600 text-white' : 'text-slate-500'
-                      }`}
+                      className={cn(
+                        'rounded px-2 py-0.5 font-medium transition-colors cursor-pointer',
+                        promptLang === 'zh-CN'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
+                      )}
                     >
                       中文
                     </button>
@@ -1567,13 +2309,13 @@ export function ModularStudioView({
 
                 <div
                   data-testid="musician-compiled-prompt"
-                  className="daw-lcd min-h-[96px] rounded-xl p-3 text-xs leading-relaxed text-slate-200"
+                  className="daw-lcd min-h-[96px] rounded-xl border border-zinc-800 p-3 text-xs leading-relaxed text-zinc-200"
                 >
                   {activePrompt || t('studio.promptPlaceholder')}
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] font-semibold text-slate-500">
+                  <span className="font-mono text-[11px] font-medium text-muted-foreground">
                     <Music2 className="mr-1 inline h-3 w-3" />
                     [SECTION CUES / LYRICS]
                   </span>
@@ -1583,7 +2325,7 @@ export function ModularStudioView({
                       navigator.clipboard?.writeText(activePrompt).catch(() => {});
                       onNotice(t('library.copiedPrompt'));
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground underline-offset-4 hover:underline cursor-pointer"
                   >
                     <Copy className="h-3 w-3" />
                     <span>{t('musician.copyCompiled')}</span>
@@ -1592,7 +2334,7 @@ export function ModularStudioView({
 
                 <pre
                   data-testid="musician-compiled-lyrics"
-                  className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300"
+                  className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border bg-muted/50 p-3 font-mono text-[11px] text-muted-foreground"
                 >
                   {activeLyrics || '[Instrumental]'}
                 </pre>
@@ -1604,33 +2346,30 @@ export function ModularStudioView({
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
                     <input
                       type="text"
                       value={trackSearch}
                       onChange={e => setTrackSearch(e.target.value)}
                       placeholder={t('studio.searchPlaceholder')}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-2 pl-8 text-xs dark:border-slate-800 dark:bg-slate-900"
+                      className="h-8 w-full rounded-md border border-input bg-background py-1 pr-2 pl-8 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
                     />
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant={onlyFav ? 'secondary' : 'outline'}
+                    size="icon"
                     onClick={() => setOnlyFav(f => !f)}
-                    className={`rounded-lg border p-1.5 ${
-                      onlyFav
-                        ? 'border-rose-400 bg-rose-500/15 text-rose-500'
-                        : 'border-slate-200 text-slate-500 dark:border-slate-800'
-                    }`}
+                    className={cn(onlyFav && 'border-rose-500/40 bg-rose-500/10 text-rose-500')}
                   >
-                    <Heart className={`h-3.5 w-3.5 ${onlyFav ? 'fill-current' : ''}`} />
-                  </button>
+                    <Heart className={cn('h-3.5 w-3.5', onlyFav && 'fill-current')} />
+                  </Button>
                 </div>
 
                 {filteredTracks.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
-                    <Music className="mx-auto mb-2 h-6 w-6 text-sky-500" />
-                    <div className="text-xs font-bold">{t('studio.emptyTracksTitle')}</div>
-                    <p className="mt-1 text-[11px] text-slate-500">{t('studio.emptyTracksDesc')}</p>
+                  <div className="rounded-xl border border-dashed border-border bg-muted/30 p-8 text-center">
+                    <Music className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
+                    <div className="text-xs font-semibold text-foreground">{t('studio.emptyTracksTitle')}</div>
+                    <p className="mt-1 text-[11px] text-muted-foreground">{t('studio.emptyTracksDesc')}</p>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -1640,30 +2379,29 @@ export function ModularStudioView({
                       return (
                         <div
                           key={group.key}
-                          className={
-                            isPair
-                              ? 'rounded-xl border border-sky-500/30 bg-sky-500/[0.03] p-2 dark:border-sky-500/25 dark:bg-sky-950/20'
-                              : ''
-                          }
+                          className={cn(
+                            isPair && 'rounded-xl border border-border bg-muted/40 p-2'
+                          )}
                         >
                           {isPair && (
                             <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-                              <span className="truncate font-mono text-[10px] font-extrabold text-sky-600 dark:text-sky-300">
+                              <span className="truncate font-mono text-[10px] font-semibold text-muted-foreground">
                                 {t('studio.batchCompare')} · ×{group.items.length}
                               </span>
-                              <button
-                                type="button"
+                              <Button
+                                variant="outline"
+                                size="xs"
                                 data-testid="btn-batch-swap-ab"
                                 onClick={() => {
                                   const playingA = currentPlayable?.id === `track:${firstTrack.id}`;
                                   const targetIdx = playingA ? group.items[1].index : group.items[0].index;
                                   onPlayItem(queueItems[targetIdx], queueItems, playingA ? -1 : 0);
                                 }}
-                                className="inline-flex items-center gap-1 rounded-md border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300"
+                                className="h-6 px-2 text-[10px]"
                               >
                                 <ArrowLeftRight className="h-3 w-3" />
                                 <span>{t('studio.swapTakeAB')}</span>
-                              </button>
+                              </Button>
                             </div>
                           )}
 
@@ -1675,27 +2413,38 @@ export function ModularStudioView({
                                 <div
                                   key={tr.id}
                                   data-testid={`track-card-${i}`}
-                                  className="rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900/90"
+                                  className={cn(
+                                    'rounded-xl border bg-card p-2.5 text-card-foreground transition-colors',
+                                    currentPlayable?.id === playId
+                                      ? 'border-foreground/45 ring-1 ring-foreground/15'
+                                      : 'border-border hover:border-foreground/25'
+                                  )}
                                 >
                                   <div className="flex items-start gap-2.5">
                                     <button
                                       type="button"
                                       data-testid={`btn-play-track-${i}`}
                                       onClick={() => onPlayItem(queueItems[i], queueItems)}
-                                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500 text-white hover:bg-sky-400"
+                                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"
                                     >
-                                      {isThisPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5" />}
+                                      {isThisPlaying ? (
+                                        <Pause className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <Play className="ml-0.5 h-3.5 w-3.5" />
+                                      )}
                                     </button>
                                     <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-1 min-w-0">
+                                      <div className="flex items-center gap-1.5 min-w-0">
                                         {tr.take_label && (
-                                          <span className="shrink-0 rounded bg-slate-900 px-1.5 py-0.2 font-mono text-[9.5px] font-bold text-white dark:bg-sky-500/20 dark:text-sky-200">
+                                          <Badge variant="secondary" className="shrink-0 font-mono text-[9.5px]">
                                             {tr.take_label}
-                                          </span>
+                                          </Badge>
                                         )}
-                                        <div className="truncate text-xs font-bold">{tr.title}</div>
+                                        <div className="truncate text-xs font-semibold text-foreground">
+                                          {tr.title}
+                                        </div>
                                       </div>
-                                      <div className="mt-1 flex flex-wrap gap-1 font-mono text-[9.5px] text-slate-500">
+                                      <div className="mt-1 flex flex-wrap gap-1 font-mono text-[9.5px] text-muted-foreground tabular-nums">
                                         <span>{tr.duration_seconds ?? tr.duration}s</span>
                                         {tr.bpm && <span>· {tr.bpm} BPM</span>}
                                         {tr.seed != null && <span>· seed {tr.seed}</span>}
@@ -1705,15 +2454,20 @@ export function ModularStudioView({
                                           type="button"
                                           data-testid={`btn-fav-track-${i}`}
                                           onClick={() => onFavorite(tr.id)}
-                                          className={`rounded p-1 ${tr.favorite ? 'text-rose-500' : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                                          className={cn(
+                                            'rounded p-1 transition-colors cursor-pointer',
+                                            tr.favorite
+                                              ? 'text-rose-500 hover:bg-rose-500/10'
+                                              : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                                          )}
                                         >
-                                          <Heart className={`h-3 w-3 ${tr.favorite ? 'fill-current' : ''}`} />
+                                          <Heart className={cn('h-3 w-3', tr.favorite && 'fill-current')} />
                                         </button>
                                         {tr.seed != null && (
                                           <button
                                             type="button"
                                             onClick={() => onRemixTrack(tr, true)}
-                                            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-sky-600 hover:bg-sky-500/15 dark:text-sky-300"
+                                            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent cursor-pointer"
                                           >
                                             <Lock className="h-2.5 w-2.5" />
                                             <span>{t('studio.lockSeed')}</span>
@@ -1722,7 +2476,7 @@ export function ModularStudioView({
                                         <button
                                           type="button"
                                           onClick={() => onRemixTrack(tr, false)}
-                                          className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
                                           title={t('studio.remix')}
                                         >
                                           <RotateCcw className="h-3 w-3" />
@@ -1731,7 +2485,7 @@ export function ModularStudioView({
                                           <button
                                             type="button"
                                             onClick={() => setAbcTrack(tr)}
-                                            className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
                                             title={t('studio.abcModalTitle')}
                                           >
                                             <FileMusic className="h-3 w-3" />
@@ -1741,7 +2495,7 @@ export function ModularStudioView({
                                           type="button"
                                           data-testid={`btn-export-track-${i}`}
                                           onClick={() => onExportTrack(tr)}
-                                          className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
                                           title={t('studio.export')}
                                         >
                                           <Download className="h-3 w-3" />
@@ -1749,7 +2503,7 @@ export function ModularStudioView({
                                         <button
                                           type="button"
                                           onClick={() => window.aceStudio.reveal(tr.audio_path)}
-                                          className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
                                           title={t('studio.reveal')}
                                         >
                                           <FolderOpen className="h-3 w-3" />
@@ -1758,7 +2512,7 @@ export function ModularStudioView({
                                           type="button"
                                           data-testid={`btn-delete-track-${i}`}
                                           onClick={() => onDeleteTrack(tr.id)}
-                                          className="ml-auto rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
+                                          className="ml-auto rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
                                           title={t('studio.delete')}
                                         >
                                           <Trash2 className="h-3 w-3" />
@@ -1779,58 +2533,71 @@ export function ModularStudioView({
             )}
           </div>
 
-          {/* Pinned Suno x2 Generate Footer */}
-          <div className="shrink-0 space-y-2 border-t border-slate-200 p-3.5 dark:border-slate-800">
+          {/* Pinned Generate Footer (always visible outside Advanced collapsible) */}
+          <div className="shrink-0 space-y-2.5 border-t border-border bg-card p-3.5">
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground">
                 <input
                   type="checkbox"
                   data-testid="toggle-abc"
                   checked={composition.abc}
                   onChange={e => setComposition(prev => ({ ...prev, abc: e.target.checked }))}
-                  className="rounded accent-sky-500"
+                  className="rounded accent-zinc-900 dark:accent-zinc-100"
                 />
                 <span>{t('studio.abc')}</span>
               </label>
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen(v => !v)}
+                className="inline-flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>{advancedOpen ? t('advanced.hideAdvanced') : t('advanced.showAdvanced')}</span>
+              </button>
             </div>
 
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900">
+              <div className="inline-flex rounded-lg border border-border bg-muted p-0.5">
                 {([1, 2, 4] as const).map(cnt => (
                   <button
                     key={cnt}
                     type="button"
                     data-testid={`studio-takes-${cnt}`}
                     onClick={() => setComposition(prev => ({ ...prev, takeCount: cnt }))}
-                    className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                    className={cn(
+                      'rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors cursor-pointer',
                       composition.takeCount === cnt
-                        ? 'bg-sky-600 text-white'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
-                    }`}
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
                   >
                     ×{cnt}
                   </button>
                 ))}
               </div>
               {composition.takeCount > 1 && (
-                <div className="inline-flex flex-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900">
+                <div className="inline-flex flex-1 rounded-lg border border-border bg-muted p-0.5">
                   <button
                     type="button"
                     onClick={() => setComposition(prev => ({ ...prev, takeStrategy: 'twin-seeds' }))}
-                    className={`flex-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
+                    className={cn(
+                      'flex-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer',
                       composition.takeStrategy === 'twin-seeds'
-                        ? 'bg-slate-900 text-white dark:bg-slate-700'
-                        : 'text-slate-500'
-                    }`}
+                        ? 'bg-background text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
                   >
                     {t('studio.takeStrategyTwin')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setComposition(prev => ({ ...prev, takeStrategy: 'safe-vs-creative' }))}
-                    className={`flex-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
-                      composition.takeStrategy === 'safe-vs-creative' ? 'bg-amber-600 text-white' : 'text-slate-500'
-                    }`}
+                    className={cn(
+                      'flex-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer',
+                      composition.takeStrategy === 'safe-vs-creative'
+                        ? 'bg-background text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
                   >
                     {t('studio.takeStrategySafeCreative')}
                   </button>
@@ -1838,18 +2605,19 @@ export function ModularStudioView({
               )}
             </div>
 
-            <button
-              type="button"
+            <Button
+              variant="default"
+              size="lg"
               data-testid="btn-generate"
               disabled={!canGenerate}
               onClick={handleTriggerGenerate}
-              className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
-              style={{
-                background: `linear-gradient(135deg, ${activeAccent}, #2563eb)`,
-                boxShadow: `0 4px 18px ${activeAccent}40`,
-              }}
+              className="w-full font-semibold"
             >
-              {activeGenJob || submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              {activeGenJob || submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
               <span>
                 {activeGenJob
                   ? t('studio.generatingBtn')
@@ -1857,10 +2625,42 @@ export function ModularStudioView({
                     ? t('studio.generateTakesBtn', { count: composition.takeCount })
                     : t('studio.generateBtn')}
               </span>
-            </button>
+            </Button>
           </div>
         </aside>
       </div>
+
+      {/* Enhanced DND: Floating Drop-to-Remove Trash Zone (overlay above PlayerDock — zero layout shift) */}
+      {draggingBlockId !== null && (
+        <div
+          data-testid="block-trash-zone"
+          onDragOver={e => {
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            setTrashHover(true);
+          }}
+          onDragLeave={e => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setTrashHover(false);
+            }
+          }}
+          onDrop={handleDropOnTrash}
+          className={cn(
+            'fixed bottom-20 left-1/2 z-40 flex -translate-x-1/2 items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-2.5 text-xs font-semibold shadow-lg backdrop-blur transition-all',
+            trashHover
+              ? 'border-destructive bg-destructive/20 text-destructive ring-2 ring-destructive/30 scale-[1.03]'
+              : 'border-destructive/60 bg-card/95 text-destructive'
+          )}
+        >
+          <Trash2 className="h-4 w-4" />
+          <span>
+            {locale === 'zh-CN'
+              ? '拖放到此处移除该积木模块'
+              : 'Drop block here to remove'}
+          </span>
+        </div>
+      )}
 
       {/* Save Custom Preset Modal */}
       {saveModalOpen && (
@@ -1868,16 +2668,12 @@ export function ModularStudioView({
           data-testid="save-preset-modal"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-xs"
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 space-y-3">
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold">{t('modular.savePresetTitle')}</h3>
-              <button
-                type="button"
-                onClick={() => setSaveModalOpen(false)}
-                className="rounded-lg p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
+              <h3 className="text-sm font-semibold tracking-tight">{t('modular.savePresetTitle')}</h3>
+              <Button variant="ghost" size="icon" onClick={() => setSaveModalOpen(false)}>
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
             <input
               type="text"
@@ -1885,14 +2681,14 @@ export function ModularStudioView({
               value={presetNameInput}
               onChange={e => setPresetNameInput(e.target.value)}
               placeholder={t('modular.presetNamePlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-950"
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
             />
             <input
               type="text"
               value={presetSummaryInput}
               onChange={e => setPresetSummaryInput(e.target.value)}
               placeholder={t('modular.presetSummaryPlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-950"
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
             />
             <div className="flex flex-wrap gap-1.5">
               {PRESET_ICONS.map(ic => (
@@ -1900,33 +2696,30 @@ export function ModularStudioView({
                   key={ic}
                   type="button"
                   onClick={() => setPresetIconInput(ic)}
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                  className={cn(
+                    'flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer',
                     presetIconInput === ic
-                      ? 'border-sky-500 bg-sky-500/20 text-sky-600 dark:text-sky-300'
-                      : 'border-slate-200 text-slate-500 dark:border-slate-700'
-                  }`}
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                  )}
                 >
                   <DawIcon name={ic} className="h-4 w-4" />
                 </button>
               ))}
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setSaveModalOpen(false)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold dark:border-slate-700"
-              >
+              <Button variant="outline" size="sm" onClick={() => setSaveModalOpen(false)}>
                 {t('status.cancel')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="default"
+                size="sm"
                 data-testid="btn-confirm-save-preset"
                 disabled={!presetNameInput.trim()}
                 onClick={handleConfirmSavePreset}
-                className="rounded-lg bg-sky-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-40"
               >
                 {t('modular.savePreset')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1935,20 +2728,16 @@ export function ModularStudioView({
       {/* ABC Score Modal */}
       {abcTrack && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-xs">
-          <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">
+              <h3 className="text-sm font-semibold">
                 {t('studio.abcModalTitle')} · {abcTrack.title}
               </h3>
-              <button
-                type="button"
-                onClick={() => setAbcTrack(null)}
-                className="rounded-lg p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
+              <Button variant="ghost" size="icon" onClick={() => setAbcTrack(null)}>
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
-            <pre className="flex-1 overflow-auto rounded-xl bg-slate-950 p-4 font-mono text-xs text-emerald-300">
+            <pre className="daw-lcd flex-1 overflow-auto rounded-lg border border-zinc-800 p-4 font-mono text-xs text-emerald-300">
               {abcTrack.score_abc}
             </pre>
           </div>

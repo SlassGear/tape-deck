@@ -1,0 +1,260 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Check,
+  Download,
+  FileMusic,
+  Pause,
+  Pencil,
+  Play,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { Locale, TrackRecord } from '../../types';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import { cn } from '../ui/cn';
+
+export interface TakeCompareCardProps {
+  track: TrackRecord;
+  isPlaying: boolean;
+  isActive: boolean;
+  locale: Locale;
+  badgeLabel?: string;
+  onPlay: () => void;
+  onToggleFavorite: () => void;
+  onRename: (title: string) => void;
+  onExport: () => void;
+  onDelete: () => void;
+  onOpenInPro?: () => void;
+  labels: {
+    play: string;
+    pause: string;
+    export: string;
+    delete: string;
+    openInPro?: string;
+    renamePlaceholder?: string;
+    sfxReady?: string;
+    score?: string;
+  };
+}
+
+function formatTrackDuration(sec?: number | null): string {
+  if (sec == null || !Number.isFinite(sec) || sec <= 0) return '0:00';
+  const total = Math.round(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function TakeCompareCard({
+  track,
+  isPlaying,
+  isActive,
+  locale,
+  badgeLabel,
+  onPlay,
+  onToggleFavorite,
+  onRename,
+  onExport,
+  onDelete,
+  onOpenInPro,
+  labels,
+}: TakeCompareCardProps): React.ReactElement {
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(track.title);
+
+  useEffect(() => {
+    setDraftTitle(track.title);
+  }, [track.title]);
+
+  const commitRename = () => {
+    const trimmed = draftTitle.trim();
+    if (trimmed && trimmed !== track.title) {
+      onRename(trimmed);
+    } else {
+      setDraftTitle(track.title);
+    }
+    setEditing(false);
+  };
+
+  const cancelRename = () => {
+    setDraftTitle(track.title);
+    setEditing(false);
+  };
+
+  const displayBadge = badgeLabel ?? track.take_label ?? undefined;
+  const durationVal = track.duration_seconds ?? track.duration;
+  const isSfxTrack =
+    track.creation_mode === 'sfx' ||
+    track.genre_key === 'sfx' ||
+    track.genre_key.startsWith('sfx-');
+  const subtitle = (track.user_direction || track.prompt || '').trim();
+
+  return (
+    <div
+      data-locale={locale}
+      className={cn(
+        'daw-rack-panel rounded-xl border bg-card text-card-foreground p-3.5 transition-all',
+        isActive
+          ? 'border-foreground/50 ring-1 ring-foreground/15 shadow-sm'
+          : 'border-border hover:border-foreground/25',
+      )}
+    >
+      {/* Top Row: Play + Title + Badges + Favorite */}
+      <div className="flex items-start gap-3">
+        <button
+          type="button"
+          onClick={onPlay}
+          aria-label={isPlaying ? labels.pause : labels.play}
+          className={cn(
+            'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            isPlaying
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-border bg-secondary text-secondary-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary',
+          )}
+        >
+          {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {displayBadge && (
+              <Badge variant={isActive ? 'default' : 'secondary'} className="font-mono text-[10px]">
+                {displayBadge}
+              </Badge>
+            )}
+            {isSfxTrack && labels.sfxReady && (
+              <Badge variant="success" className="text-[10px]">
+                <Sparkles className="h-2.5 w-2.5" />
+                {labels.sfxReady}
+              </Badge>
+            )}
+            {track.score_abc && labels.score && (
+              <Badge variant="outline" className="text-[10px]">
+                <FileMusic className="h-2.5 w-2.5" />
+                {labels.score}
+              </Badge>
+            )}
+            {isPlaying && (
+              <span className="ml-0.5 inline-flex h-3 items-end gap-0.5" aria-hidden="true">
+                <span className="eq-bar w-0.5 h-full rounded-full bg-foreground" style={{ animationDelay: '0ms' }} />
+                <span className="eq-bar w-0.5 h-full rounded-full bg-foreground" style={{ animationDelay: '140ms' }} />
+                <span className="eq-bar w-0.5 h-full rounded-full bg-foreground" style={{ animationDelay: '280ms' }} />
+              </span>
+            )}
+          </div>
+
+          <div className="mt-1 flex items-center gap-1.5">
+            {editing ? (
+              <div className="flex flex-1 items-center gap-1">
+                <input
+                  type="text"
+                  value={draftTitle}
+                  autoFocus
+                  placeholder={labels.renamePlaceholder}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitRename();
+                    if (e.key === 'Escape') cancelRename();
+                  }}
+                  className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={commitRename} aria-label="Confirm">
+                  <Check className="h-3.5 w-3.5" />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={cancelRename} aria-label="Cancel">
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ) : (
+              <>
+                <h4
+                  onDoubleClick={() => setEditing(true)}
+                  className="truncate text-sm font-semibold tracking-tight text-foreground"
+                  title={track.title}
+                >
+                  {track.title}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  aria-label="Rename"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Monospace Audio Metadata */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+            <span>{formatTrackDuration(durationVal)}</span>
+            {typeof track.bpm === 'number' && track.bpm > 0 && <span>{Math.round(track.bpm)} BPM</span>}
+            {track.keyscale && <span>{track.keyscale}</span>}
+            <span className="uppercase">{track.format}</span>
+            {track.seed != null && <span>#{track.seed}</span>}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleFavorite}
+          aria-pressed={Boolean(track.favorite)}
+          aria-label="Favorite"
+          className={cn(
+            'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer',
+            track.favorite
+              ? 'text-amber-500 hover:bg-amber-500/10'
+              : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+          )}
+        >
+          <Star className={cn('h-4 w-4', track.favorite && 'fill-current')} />
+        </button>
+      </div>
+
+      {subtitle && (
+        <p className="mt-2 truncate text-xs text-muted-foreground" title={subtitle}>
+          {subtitle}
+        </p>
+      )}
+
+      {/* Action Footer */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
+        <div className="flex items-center gap-1.5">
+          <Button variant={isPlaying ? 'default' : 'secondary'} size="xs" onClick={onPlay}>
+            {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+            <span>{isPlaying ? labels.pause : labels.play}</span>
+          </Button>
+          {onOpenInPro && labels.openInPro && (
+            <Button variant="outline" size="xs" onClick={onOpenInPro}>
+              <SlidersHorizontal className="h-3 w-3" />
+              <span>{labels.openInPro}</span>
+            </Button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1">
+          <Button variant="outline" size="xs" onClick={onExport}>
+            <Download className="h-3 w-3" />
+            <span>{labels.export}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            onClick={onDelete}
+            aria-label={labels.delete}
+            title={labels.delete}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
