@@ -22,6 +22,14 @@ export interface PlanMetadata {
 
 export interface TrackRecord {
   id: string;
+  batch_id?: string | null;
+  take_index?: number;
+  take_count?: number;
+  take_label?: string | null;
+  take_variant?: 'twin' | 'safe' | 'creative' | string;
+  take_strategy?: string | null;
+  user_direction?: string | null;
+  base_title?: string | null;
   session_id?: string;
   title: string;
   prompt: string;
@@ -222,6 +230,22 @@ export interface MusicianSection {
   lyrics: string;
 }
 
+export interface MusicianVariationMacro {
+  id: string;
+  icon: string;
+  accent: string;
+  name: LocalizedText;
+  desc: LocalizedText;
+  bpm_delta: number;
+  mode_flavor?: string;
+  force_minor?: boolean;
+  force_major?: boolean;
+  emotion?: LocalizedText;
+  dynamic_arc?: LocalizedText;
+  atmosphere?: LocalizedText;
+  add_mixing?: string[];
+}
+
 export interface MusicianPreset {
   id: string;
   category: string;
@@ -231,8 +255,15 @@ export interface MusicianPreset {
   summary: LocalizedText;
   accent: string;
   style: LocalizedText;
+  user_direction?: string;
   motif?: LocalizedText;
   mode_flavor?: string;
+  music_temperature?: number;
+  loop_penalty?: number;
+  cfg_scale?: number;
+  score?: string;
+  score_semitones?: number;
+  score_octaves?: number;
   instruments: {
     lead: string[];
     harmony: string[];
@@ -277,6 +308,7 @@ export interface MusicianCatalog {
     accent: string;
   }>;
   ensembles?: MusicianEnsembleKit[];
+  macros?: MusicianVariationMacro[];
   palettes: {
     instruments: {
       lead: MusicianPaletteOption[];
@@ -334,6 +366,8 @@ export interface ComposerDraft {
   format: 'mp3' | 'flac' | 'wav';
   seed: string;
   abc: boolean;
+  take_count: 1 | 2 | 4;
+  take_strategy: 'twin-seeds' | 'safe-vs-creative';
   genre_key: string;
   template_id?: string | null;
 }

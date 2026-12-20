@@ -245,11 +245,11 @@ test('US-5: Guided Musician Mode wizard with 36 presets, structured editing & li
     await page.getByTestId('musician-apply-kit').click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/NES square-wave lead/i, { timeout: 10_000 });
 
-    // Switch back to Symphony kit and toggle compiled prompt to Simplified Chinese & inspect Step 5 Master FX
-    await page.getByTestId('musician-ensemble-symphony-orchestra').click();
-    await page.getByTestId('musician-apply-kit').click();
+    // Test Custom User Direction & Variation Macro fusion + Step 5 Master FX
+    await page.getByTestId('musician-user-direction').fill('雪夜古堡告别，中段加入孤独钢琴独奏');
+    await page.getByTestId('musician-macro-epic-cinema').click();
     await page.getByTestId('musician-lang-zh').click();
-    await expect(page.getByTestId('musician-compiled-prompt')).toContainText('主奏：', { timeout: 10_000 });
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText('定制主题与要求：雪夜古堡告别', { timeout: 10_000 });
     await page.getByTestId('musician-step-5').click();
     await page.waitForTimeout(200);
     if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
@@ -268,10 +268,19 @@ test('US-5: Guided Musician Mode wizard with 36 presets, structured editing & li
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10-musician-theory-en-dark.png') });
     }
 
-    // Direct generate from Musician Mode
+    // Switch back to Simplified Chinese and trigger default Suno-style x2 generation
+    await page.getByTestId('btn-toggle-locale').click();
     await page.getByTestId('musician-generate-btn').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('btn-batch-swap-ab')).toBeVisible();
+    await page.getByTestId('btn-play-track-0').click();
+    await page.getByTestId('btn-batch-swap-ab').click();
+    await page.waitForTimeout(200);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '11-studio-dual-take-zh.png') });
+    }
   } finally {
     await app.close();
     rmSync(root, { recursive: true, force: true });

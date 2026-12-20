@@ -27,6 +27,16 @@ All `acemusic-cli musician` subcommands accept `--json` for machine-readable out
 | `--ensemble` | `nes-2a03-chip`, `symphony-orchestra`, `lofi-tape-rig`, `guofeng-folk-ensemble`, `analog-synth-rig`, `snes-16bit-rpg`, `pop-rock-band`, `jazz-acoustic-salon` | Linked ensemble / hardware channel rack ID |
 | `--mode` | `ionian`, `aeolian`, `dorian`, `mixolydian`, `lydian`, `pentatonic`, `harmonic-minor`, `phrygian` | Modal harmony color flavor |
 | `--motif` | `"rapid staccato 16th-note baroque arpeggio motif"` | Melodic motif & contour phrasing |
+| `--direction` | `"snowy midnight castle farewell with lonely music-box intro"` | High-priority custom user story/scene/twist fused into preset |
+| `--macro` | `dark-boss`, `cozy-healing`, `epic-cinema`, `night-lofi` | One-click mood/mode/tempo variation preserving ensemble chassis |
+| `--temp` | `0.78`–`1.20` (default `1.0`) | Music creativity temperature (`sampling.music.temperature`) |
+| `--penalty` | `1.05`–`1.40` (default `1.2`) | Loop-vs-variety repetition penalty (`sampling.music.penalty`) |
+| `--cfg` | `1.0`–`6.0` (default `1.0`) | DiT timbre guidance scale (`cfg_scale`) |
+| `--takes` | `1`, `2`, `4` | Suno-style candidate takes (`gen` only) |
+| `--take-strategy` | `twin-seeds`, `safe-vs-creative` | Multi-take strategy: twin random seeds or Safe A vs Creative B (`gen` only) |
+| `--score-file` | `path/to/melody.abc` | ABC musical score input for cover / melody re-arrangement |
+| `--transpose` | `-12`..`12` | Transpose ABC score in semitones (`score_semitones`) |
+| `--octave` | `-2`..`2` | Shift ABC vocal octave (`score_octaves`) |
 | `--lead` | `"solo violin,bamboo dizi flute"` | Comma-separated lead instruments |
 | `--harmony` | `"lush analog Juno synth pads"` | Comma-separated harmony/pad instruments |
 | `--bass` | `"walking upright double bass"` | Comma-separated bass instruments |

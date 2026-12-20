@@ -633,6 +633,11 @@ class AceMusicManager:
         sampler: str | None = None,
         steps: int | None = None,
         sampling: dict[str, Any] | None = None,
+        cfg_scale: float | None = None,
+        score: str | None = None,
+        score_semitones: int | None = None,
+        score_octaves: int | None = None,
+        concurrency: int | None = None,
         audio_format: str | None = None,
         auto_start: bool = True,
         save_metadata: bool = True,
@@ -679,6 +684,16 @@ class AceMusicManager:
             payload["steps"] = int(steps)
         if sampling:
             payload["sampling"] = sampling
+        if cfg_scale is not None and float(cfg_scale) >= 1.0:
+            payload["cfg_scale"] = float(cfg_scale)
+        if score and score.strip():
+            payload["score"] = score.strip()
+            if score_semitones:
+                payload["score_semitones"] = int(score_semitones)
+            if score_octaves:
+                payload["score_octaves"] = int(score_octaves)
+        if concurrency is not None and int(concurrency) >= 1:
+            payload["concurrency"] = min(4, int(concurrency))
 
         t0 = time.monotonic()
         created = self._http_json("POST", "/api/sessions", payload, timeout=30.0)

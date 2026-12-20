@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import math
 import os
 import re
+import secrets
 import shutil
 import struct
 import sys
@@ -30,17 +32,26 @@ def _slugify(text: str, max_len: int = 36) -> str:
     return (slug[:max_len].strip("-") or "track")
 
 
-def _generate_fixture_wav(dest: Path, duration: float = 4.0, bpm: int = 100) -> float:
+def _generate_fixture_wav(dest: Path, duration: float = 4.0, bpm: int = 100, variant: int = 0) -> float:
     """Create a pleasant synthetic chord progression WAV for zero-GPU CI/E2E tests."""
     sr = 44100
     dur = max(1.5, min(float(duration), 6.0))
     total_frames = int(sr * dur)
-    chords = [
-        (261.63, 329.63, 392.00),  # C major
-        (220.00, 261.63, 329.63),  # A minor
-        (174.61, 220.00, 261.63),  # F major
-        (196.00, 246.94, 293.66),  # G major
+    progressions = [
+        [
+            (261.63, 329.63, 392.00),  # C major
+            (220.00, 261.63, 329.63),  # A minor
+            (174.61, 220.00, 261.63),  # F major
+            (196.00, 246.94, 293.66),  # G major
+        ],
+        [
+            (293.66, 369.99, 440.00),  # D major
+            (246.94, 293.66, 369.99),  # B minor
+            (196.00, 246.94, 293.66),  # G major
+            (220.00, 277.18, 329.63),  # A major
+        ],
     ]
+    chords = progressions[variant % len(progressions)]
     dest.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(dest), "wb") as wf:
         wf.setnchannels(2)
@@ -432,7 +443,7 @@ class StudioWorker:
             bpm = int(params["bpm"]) if params.get("bpm") not in (None, "") else None
             keyscale = str(params.get("keyscale") or "").strip() or None
             timesignature = int(params.get("timesignature") or 4)
-            seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
+            base_seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
             language = str(params.get("language") or "").strip() or None
             abc = bool(params.get("abc", False))
             plan_caption = str(params.get("plan_caption") or "").strip() or None
@@ -440,136 +451,248 @@ class StudioWorker:
             sampler = str(params.get("sampler") or "").strip() or None
             steps = int(params["steps"]) if params.get("steps") not in (None, "") else None
             sampling = params.get("sampling") if isinstance(params.get("sampling"), dict) else None
+            cfg_scale = float(params["cfg_scale"]) if params.get("cfg_scale") not in (None, "") else None
+            score = str(params.get("score") or "").strip() or None
+            score_semitones = int(params["score_semitones"]) if params.get("score_semitones") not in (None, "") else None
+            score_octaves = int(params["score_octaves"]) if params.get("score_octaves") not in (None, "") else None
+            user_direction = str(params.get("user_direction") or "").strip()
+
+            # Suno-style default 2 takes (1, 2, or 4)
+            take_count = int(params.get("take_count") if params.get("take_count") not in (None, "") else 2)
+            take_count = max(1, min(4, take_count))
+            take_strategy = str(params.get("take_strategy") or "twin-seeds")
+            if take_strategy not in ("twin-seeds", "safe-vs-creative"):
+                take_strategy = "twin-seeds"
+
             fmt = str(params.get("format") or "mp3").lower()
             if self.fixture_mode:
                 fmt = "wav"
             genre_key = str(params.get("genre_key") or "custom")
             template_id = params.get("template_id")
 
-            track_id = uuid.uuid4().hex[:12]
+            batch_id = uuid.uuid4().hex[:12]
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"{ts}_{_slugify(title)}_{track_id[:6]}.{fmt}"
-            out_path = self.manager.paths.tracks_dir / filename
-            job, cancel = self._create_job("generate", title, {"track_id": track_id})
+            labels = ["Take A", "Take B", "Take C", "Take D"]
+            job_label = f"{title} (×{take_count})" if take_count > 1 else title
+            job, cancel = self._create_job(
+                "generate",
+                job_label,
+                {"batch_id": batch_id, "take_count": take_count, "take_strategy": take_strategy},
+            )
 
-            def _run_generate() -> None:
+            def _resolve_take_config(idx: int) -> dict[str, Any]:
+                if base_seed is not None and base_seed >= 0:
+                    take_seed = base_seed if idx == 0 else (base_seed + 101 * idx)
+                else:
+                    take_seed = secrets.randbits(31)
+
+                take_sampling = json.loads(json.dumps(sampling)) if sampling else None
+                take_plan_cap = plan_caption
+                take_plan_lock = plan_caption_prompt
+                variant_tag = "twin"
+
+                if take_count > 1 and take_strategy == "safe-vs-creative":
+                    if idx % 2 == 0:
+                        variant_tag = "safe"
+                        take_plan_cap = take_plan_cap or prompt
+                        take_plan_lock = True
+                        take_sampling = take_sampling or {}
+                        take_sampling.setdefault("music", {})["temperature"] = 0.85
+                        take_sampling.setdefault("plan", {})["temperature"] = 0.85
+                    else:
+                        variant_tag = "creative"
+                        take_plan_cap = None
+                        take_plan_lock = False
+                        take_sampling = take_sampling or {}
+                        take_sampling.setdefault("music", {})["temperature"] = 1.15
+                        take_sampling.setdefault("plan", {})["temperature"] = 1.12
+
+                return {
+                    "idx": idx,
+                    "label": labels[idx] if idx < len(labels) else f"Take {idx + 1}",
+                    "variant": variant_tag,
+                    "seed": take_seed,
+                    "sampling": take_sampling,
+                    "plan_caption": take_plan_cap,
+                    "plan_caption_prompt": take_plan_lock,
+                }
+
+            def _render_single_take(cfg: dict[str, Any]) -> dict[str, Any]:
                 t0 = time.monotonic()
-                try:
-                    if self.fixture_mode:
-                        self._update_job(
-                            job["id"],
-                            message="Generating fixture preview ...",
-                            plan={
-                                "bpm": bpm or 108,
-                                "keyscale": keyscale or "C major",
-                                "timesignature": timesignature,
-                                "duration": duration,
-                                "caption": f"Fixture musical arrangement for: {prompt}",
-                            },
-                            progress={"rendered_seconds": 0.0, "target_seconds": float(duration), "stage": "audio"},
-                        )
-                        time.sleep(0.35)
-                        actual_dur = _generate_fixture_wav(out_path, duration=min(duration, 4), bpm=bpm or 108)
-                        elapsed = time.monotonic() - t0
-                        track_record = {
-                            "id": track_id,
-                            "title": title,
-                            "prompt": prompt,
-                            "lyrics": lyrics,
-                            "instrumental": not bool(lyrics.strip()),
-                            "genre_key": genre_key,
-                            "template_id": template_id,
-                            "audio_path": str(out_path),
-                            "filename": out_path.name,
-                            "format": "wav",
-                            "duration": duration,
-                            "duration_seconds": round(actual_dur, 2),
-                            "elapsed_seconds": round(elapsed, 2),
+                track_id = uuid.uuid4().hex[:12]
+                suffix = f"_take{chr(65 + cfg['idx'])}" if take_count > 1 else ""
+                filename = f"{ts}_{_slugify(title)}{suffix}_{track_id[:6]}.{fmt}"
+                out_path = self.manager.paths.tracks_dir / filename
+                take_title = f"{title}" if take_count == 1 else f"{title} · {cfg['label']}"
+
+                if self.fixture_mode:
+                    self._update_job(
+                        job["id"],
+                        message=f"Generating {cfg['label']} ({cfg['idx'] + 1}/{take_count}) ...",
+                        plan={
                             "bpm": bpm or 108,
                             "keyscale": keyscale or "C major",
                             "timesignature": timesignature,
-                            "seed": seed if seed is not None else 4242,
-                            "plan": {
-                                "bpm": bpm or 108,
-                                "keyscale": keyscale or "C major",
-                                "timesignature": timesignature,
-                                "duration": duration,
-                                "caption": f"Fixture musical arrangement for: {prompt}",
-                            },
-                            "score_abc": "X:1\nT:Fixture\nM:4/4\nK:C\nCDEF GABC|" if abc else None,
-                            "score_path": None,
-                            "favorite": False,
-                            "created_at": datetime.now().isoformat(timespec="seconds"),
-                        }
-                    else:
-                        def on_event(ev: dict[str, Any]) -> None:
-                            stage = ev.get("stage")
-                            if stage == "plan":
-                                self._update_job(job["id"], plan=ev["plan"], message="Musical plan ready, rendering audio ...")
-                            elif stage == "audio":
-                                self._update_job(
-                                    job["id"],
-                                    progress=ev,
-                                    message=f"Rendering audio {ev['rendered_seconds']:.1f}s / {ev['target_seconds']:.0f}s ...",
-                                )
-
-                        res = self.manager.generate(
-                            caption=prompt,
-                            output_path=out_path,
-                            lyrics=lyrics,
-                            duration=duration,
-                            bpm=bpm,
-                            keyscale=keyscale,
-                            timesignature=timesignature,
-                            seed=seed,
-                            language=language,
-                            abc=abc,
-                            plan_caption=plan_caption,
-                            plan_caption_prompt=plan_caption_prompt,
-                            sampler=sampler,
-                            steps=steps,
-                            sampling=sampling,
-                            audio_format=fmt,
-                            auto_start=True,
-                            save_metadata=True,
-                            progress_cb=lambda m: self._update_job(job["id"], message=m),
-                            event_cb=on_event,
-                            cancel_event=cancel,
-                        )
-                        track_record = {
-                            "id": track_id,
-                            "session_id": res.session_id,
-                            "title": title,
-                            "prompt": prompt,
-                            "lyrics": lyrics,
-                            "instrumental": not bool(lyrics.strip()),
-                            "genre_key": genre_key,
-                            "template_id": template_id,
-                            "audio_path": str(res.output_path),
-                            "filename": res.output_path.name,
-                            "format": res.audio_format,
                             "duration": duration,
-                            "duration_seconds": res.duration_seconds,
-                            "elapsed_seconds": round(res.elapsed_seconds, 2),
-                            "bpm": res.plan.get("bpm") or bpm,
-                            "keyscale": res.plan.get("keyscale") or keyscale,
-                            "timesignature": res.plan.get("timesignature") or timesignature,
-                            "seed": res.seed,
-                            "plan": res.plan,
-                            "score_abc": res.score_abc,
-                            "score_path": str(res.score_path) if res.score_path else None,
-                            "favorite": False,
-                            "created_at": datetime.now().isoformat(timespec="seconds"),
-                        }
+                            "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {prompt}",
+                        },
+                        progress={"rendered_seconds": 0.0, "target_seconds": float(duration), "stage": "audio"},
+                    )
+                    time.sleep(0.25)
+                    actual_dur = _generate_fixture_wav(
+                        out_path, duration=min(duration, 4), bpm=bpm or 108, variant=cfg["idx"]
+                    )
+                    elapsed = time.monotonic() - t0
+                    return {
+                        "id": track_id,
+                        "batch_id": batch_id,
+                        "take_index": cfg["idx"],
+                        "take_count": take_count,
+                        "take_label": cfg["label"],
+                        "take_variant": cfg["variant"],
+                        "take_strategy": take_strategy,
+                        "user_direction": user_direction,
+                        "title": take_title,
+                        "base_title": title,
+                        "prompt": prompt,
+                        "lyrics": lyrics,
+                        "instrumental": not bool(lyrics.strip()) or all(
+                            ln.strip().startswith("[") and ln.strip().endswith("]")
+                            for ln in lyrics.splitlines()
+                            if ln.strip()
+                        ),
+                        "genre_key": genre_key,
+                        "template_id": template_id,
+                        "audio_path": str(out_path),
+                        "filename": out_path.name,
+                        "format": "wav",
+                        "duration": duration,
+                        "duration_seconds": round(actual_dur, 2),
+                        "elapsed_seconds": round(elapsed, 2),
+                        "bpm": bpm or 108,
+                        "keyscale": keyscale or "C major",
+                        "timesignature": timesignature,
+                        "seed": cfg["seed"],
+                        "plan": {
+                            "bpm": bpm or 108,
+                            "keyscale": keyscale or "C major",
+                            "timesignature": timesignature,
+                            "duration": duration,
+                            "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {prompt}",
+                        },
+                        "score_abc": "X:1\nT:Fixture\nM:4/4\nK:C\nCDEF GABC|" if (abc or score) else None,
+                        "score_path": None,
+                        "favorite": False,
+                        "created_at": datetime.now().isoformat(timespec="seconds"),
+                    }
 
+                def on_event(ev: dict[str, Any]) -> None:
+                    stage = ev.get("stage")
+                    prefix = f"[{cfg['label']}] " if take_count > 1 else ""
+                    if stage == "plan":
+                        self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Musical plan ready, rendering audio ...")
+                    elif stage == "audio":
+                        self._update_job(
+                            job["id"],
+                            progress=ev,
+                            message=f"{prefix}Rendering audio {ev['rendered_seconds']:.1f}s / {ev['target_seconds']:.0f}s ...",
+                        )
+
+                res = self.manager.generate(
+                    caption=prompt,
+                    output_path=out_path,
+                    lyrics=lyrics,
+                    duration=duration,
+                    bpm=bpm,
+                    keyscale=keyscale,
+                    timesignature=timesignature,
+                    seed=cfg["seed"],
+                    language=language,
+                    abc=abc,
+                    plan_caption=cfg["plan_caption"],
+                    plan_caption_prompt=cfg["plan_caption_prompt"],
+                    sampler=sampler,
+                    steps=steps,
+                    sampling=cfg["sampling"],
+                    cfg_scale=cfg_scale,
+                    score=score,
+                    score_semitones=score_semitones,
+                    score_octaves=score_octaves,
+                    concurrency=(min(2, take_count) if (take_count > 1 and not self.settings.get("staged", False)) else 1),
+                    audio_format=fmt,
+                    auto_start=True,
+                    save_metadata=True,
+                    progress_cb=lambda m: self._update_job(job["id"], message=f"[{cfg['label']}] {m}" if take_count > 1 else m),
+                    event_cb=on_event,
+                    cancel_event=cancel,
+                )
+                return {
+                    "id": track_id,
+                    "batch_id": batch_id,
+                    "take_index": cfg["idx"],
+                    "take_count": take_count,
+                    "take_label": cfg["label"],
+                    "take_variant": cfg["variant"],
+                    "take_strategy": take_strategy,
+                    "user_direction": user_direction,
+                    "session_id": res.session_id,
+                    "title": take_title,
+                    "base_title": title,
+                    "prompt": prompt,
+                    "lyrics": lyrics,
+                    "instrumental": not bool(lyrics.strip()) or all(
+                        ln.strip().startswith("[") and ln.strip().endswith("]")
+                        for ln in lyrics.splitlines()
+                        if ln.strip()
+                    ),
+                    "genre_key": genre_key,
+                    "template_id": template_id,
+                    "audio_path": str(res.output_path),
+                    "filename": res.output_path.name,
+                    "format": res.audio_format,
+                    "duration": duration,
+                    "duration_seconds": res.duration_seconds,
+                    "elapsed_seconds": round(res.elapsed_seconds, 2),
+                    "bpm": res.plan.get("bpm") or bpm,
+                    "keyscale": res.plan.get("keyscale") or keyscale,
+                    "timesignature": res.plan.get("timesignature") or timesignature,
+                    "seed": res.seed,
+                    "plan": res.plan,
+                    "score_abc": res.score_abc,
+                    "score_path": str(res.score_path) if res.score_path else None,
+                    "favorite": False,
+                    "created_at": datetime.now().isoformat(timespec="seconds"),
+                }
+
+            def _run_generate() -> None:
+                try:
+                    configs = [_resolve_take_config(i) for i in range(take_count)]
+                    results: list[dict[str, Any]] = []
+                    # Parallel decode on GPU (non-staged), sequential on fixture / low-VRAM staged
+                    use_parallel = (not self.fixture_mode) and take_count > 1 and (not self.settings.get("staged", False))
+                    if use_parallel:
+                        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                            futs = [pool.submit(_render_single_take, c) for c in configs]
+                            for f in futs:
+                                results.append(f.result())
+                    else:
+                        for c in configs:
+                            if cancel.is_set():
+                                break
+                            results.append(_render_single_take(c))
+
+                    # Keep Take A first (reverse insert into self.tracks so Take A appears above Take B)
+                    results.sort(key=lambda r: r.get("take_index", 0))
                     with self._lock:
-                        self.tracks.insert(0, track_record)
+                        for rec in reversed(results):
+                            self.tracks.insert(0, rec)
                         self._save_tracks()
                     self._update_job(
                         job["id"],
                         status="complete",
-                        message=f"Saved {track_record['filename']}",
-                        result=track_record,
+                        message=f"Saved {len(results)} take(s): {results[0]['filename']}" if results else "Cancelled",
+                        result=results[0] if results else None,
+                        results=results,
                         finished_at=time.time(),
                     )
                 except Exception as exc:

@@ -32,6 +32,7 @@ import type {
   MusicianPaletteOption,
   MusicianPreset,
   MusicianSection,
+  MusicianVariationMacro,
   PlayableItem,
 } from './types';
 
@@ -91,6 +92,7 @@ export function MusicianModeView({
   const presets = catalog?.presets || [];
   const categories = catalog?.categories || [];
   const ensembles = catalog?.ensembles || [];
+  const macros = catalog?.macros || [];
   const palettes = catalog?.palettes;
 
   const [step, setStep] = useState<number>(1);
@@ -100,6 +102,9 @@ export function MusicianModeView({
   const [promptLang, setPromptLang] = useState<'en' | 'zh-CN'>('en');
   const [format, setFormat] = useState<'mp3' | 'flac' | 'wav'>('mp3');
   const [sampler, setSampler] = useState<string>('midpoint');
+  const [ditSteps, setDitSteps] = useState<number>(16);
+  const [takeCount, setTakeCount] = useState<1 | 2 | 4>(2);
+  const [takeStrategy, setTakeStrategy] = useState<'twin-seeds' | 'safe-vs-creative'>('safe-vs-creative');
   const [nativeFilter, setNativeFilter] = useState<boolean>(false);
   const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
   const [compiled, setCompiled] = useState<MusicianCompiledResult | null>(null);
@@ -281,6 +286,31 @@ export function MusicianModeView({
     });
   }
 
+  function applyMacro(macro: MusicianVariationMacro) {
+    setRecipe(prev => {
+      if (!prev) return prev;
+      const nextBpm = Math.max(55, Math.min(185, (prev.bpm || 100) + (macro.bpm_delta || 0)));
+      const tonic = (prev.keyscale || 'C major').split(' ')[0];
+      let nextKey = prev.keyscale;
+      if (macro.force_minor) nextKey = `${tonic} minor`;
+      else if (macro.force_major) nextKey = `${tonic} major`;
+      const nextMix = [...prev.mixing_post];
+      for (const mx of macro.add_mixing || []) {
+        if (!nextMix.includes(mx)) nextMix.push(mx);
+      }
+      return {
+        ...prev,
+        bpm: nextBpm,
+        keyscale: nextKey,
+        mode_flavor: macro.mode_flavor || prev.mode_flavor,
+        emotion: macro.emotion ? { ...macro.emotion } : prev.emotion,
+        dynamic_arc: macro.dynamic_arc ? { ...macro.dynamic_arc } : prev.dynamic_arc,
+        atmosphere: macro.atmosphere ? { ...macro.atmosphere } : prev.atmosphere,
+        mixing_post: nextMix,
+      };
+    });
+  }
+
   function handleSend() {
     const title = pickLocalized(recipe!.name, locale);
     onSendToStudio(
@@ -296,6 +326,8 @@ export function MusicianModeView({
         format,
         seed: recipe!.seed ? String(recipe!.seed) : '',
         abc: recipe!.abc,
+        take_count: takeCount,
+        take_strategy: takeStrategy,
         genre_key: recipe!.category,
         template_id: recipe!.id,
       },
@@ -308,6 +340,8 @@ export function MusicianModeView({
     setSubmitting(true);
     try {
       const title = pickLocalized(recipe.name, locale);
+      const musicTemp = recipe.music_temperature ?? 1.0;
+      const loopPen = recipe.loop_penalty ?? 1.2;
       const payload: Record<string, unknown> = {
         title,
         prompt: activePrompt,
@@ -321,6 +355,18 @@ export function MusicianModeView({
         seed: recipe.seed || null,
         abc: recipe.abc,
         sampler,
+        steps: ditSteps,
+        sampling: {
+          music: { temperature: musicTemp, penalty: loopPen, window: 50 },
+          plan: { temperature: Math.max(0.5, Math.min(1.4, musicTemp)) },
+        },
+        cfg_scale: recipe.cfg_scale && recipe.cfg_scale > 1.0 ? recipe.cfg_scale : null,
+        score: recipe.score?.trim() || null,
+        score_semitones: recipe.score_semitones || null,
+        score_octaves: recipe.score_octaves || null,
+        user_direction: recipe.user_direction?.trim() || '',
+        take_count: takeCount,
+        take_strategy: takeStrategy,
         genre_key: recipe.category,
         template_id: recipe.id,
       };
@@ -1399,9 +1445,86 @@ export function MusicianModeView({
                 </div>
               </section>
 
-              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                <h3 className="mb-3 text-xs font-extrabold">{t('musician.engineAdv')}</h3>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <section className="daw-rack-panel rounded-xl border border-slate-200 bg-white/95 p-4 dark:border-slate-800 dark:bg-slate-900/80 space-y-4">
+                <h3 className="text-xs font-extrabold">{t('musician.engineAdv')}</h3>
+
+                {/* Creativity (Temperature) & Loop-vs-Variety (Penalty) Sliders */}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div className="flex items-center justify-between text-[11.5px] font-bold">
+                      <span>{t('musician.creativityLabel')}</span>
+                      <span className="font-mono text-sky-500">{(recipe.music_temperature ?? 1.0).toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={1.45}
+                      step={0.05}
+                      value={recipe.music_temperature ?? 1.0}
+                      onChange={e => setRecipe({ ...recipe, music_temperature: parseFloat(e.target.value) })}
+                      className="mt-1.5 w-full accent-sky-500"
+                    />
+                    <div className="mt-1.5 flex gap-1">
+                      {[
+                        { v: 0.78, label: t('musician.creativityConservative') },
+                        { v: 1.0, label: t('musician.creativityBalanced') },
+                        { v: 1.18, label: t('musician.creativityExperimental') },
+                      ].map(p => (
+                        <button
+                          key={p.v}
+                          type="button"
+                          onClick={() => setRecipe({ ...recipe, music_temperature: p.v })}
+                          className={`flex-1 rounded-md py-0.5 text-[10.5px] font-semibold ${
+                            Math.abs((recipe.music_temperature ?? 1.0) - p.v) < 0.03
+                              ? 'bg-sky-600 text-white'
+                              : 'bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-300'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div className="flex items-center justify-between text-[11.5px] font-bold">
+                      <span>{t('musician.penaltyLabel')}</span>
+                      <span className="font-mono text-violet-500">{(recipe.loop_penalty ?? 1.2).toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1.0}
+                      max={1.55}
+                      step={0.05}
+                      value={recipe.loop_penalty ?? 1.2}
+                      onChange={e => setRecipe({ ...recipe, loop_penalty: parseFloat(e.target.value) })}
+                      className="mt-1.5 w-full accent-violet-500"
+                    />
+                    <div className="mt-1.5 flex gap-1">
+                      {[
+                        { v: 1.05, label: t('musician.penaltyLoop') },
+                        { v: 1.2, label: t('musician.penaltyBalanced') },
+                        { v: 1.38, label: t('musician.penaltyVariety') },
+                      ].map(p => (
+                        <button
+                          key={p.v}
+                          type="button"
+                          onClick={() => setRecipe({ ...recipe, loop_penalty: p.v })}
+                          className={`flex-1 rounded-md py-0.5 text-[10.5px] font-semibold ${
+                            Math.abs((recipe.loop_penalty ?? 1.2) - p.v) < 0.03
+                              ? 'bg-violet-600 text-white'
+                              : 'bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-300'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Format / Render Quality / CFG / Seed */}
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-500">{t('studio.format')}</label>
                     <select
@@ -1415,17 +1538,34 @@ export function MusicianModeView({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500">{t('musician.sampler')}</label>
+                    <label className="block text-[11px] font-semibold text-slate-500">{t('musician.qualityLabel')}</label>
                     <select
-                      value={sampler}
-                      onChange={e => setSampler(e.target.value)}
+                      value={`${sampler}:${ditSteps}`}
+                      onChange={e => {
+                        const [sm, st] = e.target.value.split(':');
+                        setSampler(sm);
+                        setDitSteps(Number(st));
+                      }}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                     >
-                      <option value="midpoint">midpoint (default, balanced)</option>
-                      <option value="euler16">euler16 (fast)</option>
-                      <option value="euler50">euler50 (high detail)</option>
-                      <option value="ab3">ab3 (smooth)</option>
+                      <option value="euler16:16">{t('musician.qualityFast')}</option>
+                      <option value="midpoint:16">{t('musician.qualityBalanced')}</option>
+                      <option value="euler50:32">{t('musician.qualityHigh')}</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500">
+                      {t('musician.cfgLabel')}: {(recipe.cfg_scale ?? 1.0).toFixed(1)}
+                    </label>
+                    <input
+                      type="range"
+                      min={1.0}
+                      max={6.0}
+                      step={0.5}
+                      value={recipe.cfg_scale ?? 1.0}
+                      onChange={e => setRecipe({ ...recipe, cfg_scale: parseFloat(e.target.value) })}
+                      className="mt-2.5 w-full accent-amber-500"
+                    />
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-500">{t('studio.seed')}</label>
@@ -1433,12 +1573,59 @@ export function MusicianModeView({
                       type="number"
                       value={recipe.seed || ''}
                       onChange={e => setRecipe({ ...recipe, seed: Number(e.target.value) || 0 })}
+                      placeholder={t('studio.seedAuto')}
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
                     />
                   </div>
                 </div>
 
-                <div className="mt-3 space-y-2">
+                {/* ABC Melody Cover / Transpose (Collapsible) */}
+                <details className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+                  <summary className="cursor-pointer text-[11.5px] font-bold text-slate-700 dark:text-slate-200">
+                    {t('musician.abcCoverTitle')}
+                  </summary>
+                  <div className="mt-2.5 space-y-2">
+                    <textarea
+                      rows={3}
+                      value={recipe.score || ''}
+                      onChange={e => setRecipe({ ...recipe, score: e.target.value })}
+                      placeholder={t('musician.abcCoverPlaceholder')}
+                      className="w-full rounded-lg border border-slate-200 bg-white p-2 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10.5px] font-semibold text-slate-500">
+                          {t('musician.transposeLabel')}: {recipe.score_semitones || 0}
+                        </label>
+                        <input
+                          type="range"
+                          min={-12}
+                          max={12}
+                          step={1}
+                          value={recipe.score_semitones || 0}
+                          onChange={e => setRecipe({ ...recipe, score_semitones: Number(e.target.value) })}
+                          className="mt-1 w-full accent-sky-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10.5px] font-semibold text-slate-500">
+                          {t('musician.octaveLabel')}: {recipe.score_octaves || 0}
+                        </label>
+                        <input
+                          type="range"
+                          min={-2}
+                          max={2}
+                          step={1}
+                          value={recipe.score_octaves || 0}
+                          onChange={e => setRecipe({ ...recipe, score_octaves: Number(e.target.value) })}
+                          className="mt-1 w-full accent-sky-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </details>
+
+                <div className="space-y-2">
                   <label className="flex items-center gap-2 text-xs">
                     <input
                       type="checkbox"
@@ -1544,6 +1731,45 @@ export function MusicianModeView({
           </div>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+            {/* Custom User Direction Slot + Quick Variation Macros */}
+            <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-2.5 dark:bg-sky-500/10">
+              <label className="mb-1 block text-[11px] font-extrabold text-sky-700 dark:text-sky-300">
+                {t('musician.directionLabel')}
+              </label>
+              <textarea
+                rows={2}
+                data-testid="musician-user-direction"
+                value={recipe.user_direction || ''}
+                onChange={e => setRecipe({ ...recipe, user_direction: e.target.value })}
+                placeholder={t('musician.directionPlaceholder')}
+                className="w-full resize-none rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11.5px] leading-snug outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-950"
+              />
+              {macros.length > 0 && (
+                <div className="mt-2">
+                  <div className="mb-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                    {t('musician.macrosLabel')}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {macros.map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        data-testid={`musician-macro-${m.id}`}
+                        onClick={() => applyMacro(m)}
+                        title={pickLocalized(m.desc, locale)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-bold text-slate-700 transition hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        <span style={{ color: m.accent }}>
+                          <DawIcon name={m.icon} className="h-3 w-3" />
+                        </span>
+                        <span className="truncate">{pickLocalized(m.name, locale)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold">{t('musician.livePreview')}</span>
               <div className="inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px] dark:border-slate-700">
@@ -1595,12 +1821,55 @@ export function MusicianModeView({
               </button>
             </div>
 
-            <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300">
+            <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-2.5 font-mono text-[10.5px] text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300">
               {activeLyrics || '[Instrumental]'}
             </pre>
           </div>
 
-          <div className="space-y-2 border-t border-slate-200 p-4 dark:border-slate-800">
+          <div className="space-y-2 border-t border-slate-200 p-3.5 dark:border-slate-800">
+            {/* Suno-style Take Count (default x2) & Strategy Selector */}
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900">
+                {([1, 2, 4] as const).map(cnt => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    data-testid={`musician-takes-${cnt}`}
+                    onClick={() => setTakeCount(cnt)}
+                    className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                      takeCount === cnt
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                    }`}
+                  >
+                    ×{cnt}
+                  </button>
+                ))}
+              </div>
+              {takeCount > 1 && (
+                <div className="inline-flex flex-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900">
+                  <button
+                    type="button"
+                    onClick={() => setTakeStrategy('twin-seeds')}
+                    className={`flex-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
+                      takeStrategy === 'twin-seeds' ? 'bg-slate-900 text-white dark:bg-slate-700' : 'text-slate-500'
+                    }`}
+                  >
+                    {t('studio.takeStrategyTwin')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTakeStrategy('safe-vs-creative')}
+                    className={`flex-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
+                      takeStrategy === 'safe-vs-creative' ? 'bg-amber-600 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    {t('studio.takeStrategySafeCreative')}
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               data-testid="musician-generate-btn"
@@ -1613,7 +1882,11 @@ export function MusicianModeView({
               }}
             >
               {submitting || state.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              <span>{t('musician.generateNow')}</span>
+              <span>
+                {takeCount > 1
+                  ? t('musician.generateTakesNow', { count: takeCount })
+                  : t('musician.generateNow')}
+              </span>
             </button>
             <button
               type="button"

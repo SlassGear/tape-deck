@@ -375,6 +375,22 @@ def _build_musician_overrides(args: argparse.Namespace) -> dict[str, Any]:
         ov["mode_flavor"] = args.mode
     if getattr(args, "ensemble", None):
         ov["ensemble_id"] = args.ensemble
+    if getattr(args, "direction", None):
+        ov["user_direction"] = args.direction
+    if getattr(args, "macro", None):
+        ov["macro"] = args.macro
+    if getattr(args, "temp", None) is not None:
+        ov["music_temperature"] = args.temp
+    if getattr(args, "penalty", None) is not None:
+        ov["loop_penalty"] = args.penalty
+    if getattr(args, "cfg", None) is not None:
+        ov["cfg_scale"] = args.cfg
+    if getattr(args, "score_file", None):
+        ov["score"] = Path(args.score_file).read_text(encoding="utf-8")
+    if getattr(args, "transpose", None) is not None:
+        ov["score_semitones"] = args.transpose
+    if getattr(args, "octave", None) is not None:
+        ov["score_octaves"] = args.octave
     if getattr(args, "lead", None):
         ov.setdefault("instruments", {})["lead"] = [s.strip() for s in args.lead.split(",") if s.strip()]
     if getattr(args, "harmony", None):
@@ -465,30 +481,65 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             output_path = mgr.paths.tracks_dir / f"{ts}_{recipe['id']}.{fmt}"
 
-        res = mgr.generate(
-            caption=opts["caption"],
-            output_path=output_path,
-            lyrics=opts["lyrics"],
-            duration=opts["duration"],
-            bpm=opts["bpm"],
-            keyscale=opts["keyscale"],
-            timesignature=opts["timesignature"],
-            seed=opts["seed"],
-            language=opts["language"],
-            abc=opts["abc"],
-            plan_caption=opts.get("plan_caption"),
-            plan_caption_prompt=bool(opts.get("plan_caption_prompt", False)),
-            sampler=args.sampler,
-            steps=args.steps,
-            audio_format=fmt or "mp3",
-            auto_start=not args.no_autostart,
-            save_metadata=True,
-            progress_cb=(None if args.quiet else lambda m: print(f"[musician] {m}", file=sys.stderr, flush=True)),
-        )
+        takes = max(1, min(4, int(args.takes or 1)))
+        strategy = args.take_strategy or "twin-seeds"
+        base_seed = opts.get("seed")
+        all_results: list[dict[str, Any]] = []
+        import secrets as _secrets
+
+        for idx in range(takes):
+            take_seed = (base_seed if idx == 0 else base_seed + 101 * idx) if (base_seed is not None and base_seed >= 0) else _secrets.randbits(31)
+            take_sampling = dict(opts.get("sampling") or {})
+            take_plan_cap = opts.get("plan_caption")
+            take_plan_lock = bool(opts.get("plan_caption_prompt", False))
+            if takes > 1 and strategy == "safe-vs-creative":
+                if idx % 2 == 0:
+                    take_plan_cap = take_plan_cap or opts["caption"]
+                    take_plan_lock = True
+                    take_sampling = {**take_sampling, "music": {**(take_sampling.get("music") or {}), "temperature": 0.85}}
+                else:
+                    take_plan_cap = None
+                    take_plan_lock = False
+                    take_sampling = {**take_sampling, "music": {**(take_sampling.get("music") or {}), "temperature": 1.15}}
+
+            take_path = (
+                output_path
+                if takes == 1
+                else output_path.with_name(f"{output_path.stem}_take{chr(65 + idx)}{output_path.suffix}")
+            )
+            res = mgr.generate(
+                caption=opts["caption"],
+                output_path=take_path,
+                lyrics=opts["lyrics"],
+                duration=opts["duration"],
+                bpm=opts["bpm"],
+                keyscale=opts["keyscale"],
+                timesignature=opts["timesignature"],
+                seed=take_seed,
+                language=opts["language"],
+                abc=opts["abc"],
+                plan_caption=take_plan_cap,
+                plan_caption_prompt=take_plan_lock,
+                sampler=args.sampler or opts.get("sampler"),
+                steps=args.steps or opts.get("steps"),
+                sampling=take_sampling or None,
+                cfg_scale=opts.get("cfg_scale"),
+                score=opts.get("score"),
+                score_semitones=opts.get("score_semitones"),
+                score_octaves=opts.get("score_octaves"),
+                audio_format=fmt or "mp3",
+                auto_start=not args.no_autostart,
+                save_metadata=True,
+                progress_cb=(None if args.quiet else lambda m, _i=idx: print(f"[musician take {chr(65 + _i)}] {m}", file=sys.stderr, flush=True)),
+            )
+            all_results.append(res.to_dict())
+
         if args.json:
-            print(json.dumps({"compiled": compiled, "result": res.to_dict()}, ensure_ascii=False, indent=2))
+            payload = {"compiled": compiled, "result": all_results[0], "results": all_results}
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
         else:
-            print(f"Saved: {res.output_path}")
+            for r in all_results:
+                print(f"Saved: {r['output_path']} (seed={r['seed']})")
         return 0
 
     if action == "qa":
@@ -651,6 +702,14 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--motif", default=None, help="Melodic motif / contour pattern")
         sp.add_argument("--mode", default=None, help="Modal harmony flavor (ionian, aeolian, dorian, mixolydian, lydian, pentatonic, harmonic-minor, phrygian)")
         sp.add_argument("--ensemble", default=None, help="Ensemble kit ID (e.g. nes-2a03-chip, symphony-orchestra)")
+        sp.add_argument("--direction", default=None, help="User custom story/scene/instrument twist fused into preset")
+        sp.add_argument("--macro", choices=("dark-boss", "cozy-healing", "epic-cinema", "night-lofi"), default=None, help="Apply quick Variation Macro")
+        sp.add_argument("--temp", type=float, default=None, help="Music creativity temperature (0.50-1.50, default 1.0)")
+        sp.add_argument("--penalty", type=float, default=None, help="Loop-vs-variety repetition penalty (1.00-1.60, default 1.2)")
+        sp.add_argument("--cfg", type=float, default=None, help="DiT guidance cfg_scale (1.0-10.0, default 1.0)")
+        sp.add_argument("--score-file", default=None, help="Path to ABC score file for melody adaptation / cover")
+        sp.add_argument("--transpose", type=int, default=None, help="Transpose ABC score by semitones (-12..12)")
+        sp.add_argument("--octave", type=int, default=None, help="Shift ABC vocal line by octaves (-2..2)")
         sp.add_argument("--lead", default=None, help="Comma-separated lead instruments")
         sp.add_argument("--harmony", default=None, help="Comma-separated harmony instruments")
         sp.add_argument("--bass", default=None, help="Comma-separated bass instruments")
@@ -669,6 +728,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_mg = mus_sub.add_parser("gen", help="Compile and generate audio from a Musician Mode preset + overrides")
     _add_recipe_flags(p_mg)
     p_mg.add_argument("--lyrics", default="", help="Override lyrics text")
+    p_mg.add_argument("--takes", type=int, choices=(1, 2, 4), default=1, help="Number of candidate takes to generate (1, 2, or 4)")
+    p_mg.add_argument("--take-strategy", choices=("twin-seeds", "safe-vs-creative"), default="twin-seeds", help="Multi-take strategy")
     p_mg.add_argument("--sampler", choices=("midpoint", "euler", "euler16", "euler50", "ab3"), default=None)
     p_mg.add_argument("--steps", type=int, default=None)
     p_mg.add_argument("-f", "--format", choices=("mp3", "flac", "wav"), default=None)

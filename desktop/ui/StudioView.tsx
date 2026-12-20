@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   Download,
   FileMusic,
   FolderOpen,
   Heart,
   Library,
   Loader2,
+  Lock,
   Mic,
   Music,
   Pause,
@@ -34,14 +36,14 @@ interface StudioViewProps {
   setDraft: React.Dispatch<React.SetStateAction<ComposerDraft>>;
   currentPlayable: PlayableItem | null;
   playing: boolean;
-  onPlayItem: (item: PlayableItem, queue?: PlayableItem[]) => void;
+  onPlayItem: (item: PlayableItem, queue?: PlayableItem[], seekSeconds?: number) => void;
   onGenerate: () => void;
   onGoLibrary: () => void;
   onGoSettings: () => void;
   onFavorite: (id: string) => void;
   onDelete: (id: string) => void;
   onExport: (track: TrackRecord) => void;
-  onRemix: (track: TrackRecord) => void;
+  onRemix: (track: TrackRecord, lockSeed?: boolean) => void;
 }
 
 const QUICK_STARTERS: Array<{
@@ -165,15 +167,45 @@ export function StudioView({
 
   const queueItems: PlayableItem[] = useMemo(
     () =>
-      filteredTracks.map(tr => ({
-        id: `track:${tr.id}`,
-        title: tr.title,
-        subtitle: `${tr.bpm || tr.plan?.bpm || '?'} BPM · ${tr.keyscale || tr.plan?.keyscale || 'Auto'} · ${tr.filename}`,
-        audioPath: tr.audio_path,
-        accent: '#38bdf8',
-      })),
+      filteredTracks.map(tr => {
+        const partner = tr.batch_id
+          ? filteredTracks.find(other => other.batch_id === tr.batch_id && other.id !== tr.id)
+          : undefined;
+        return {
+          id: `track:${tr.id}`,
+          title: tr.title,
+          subtitle: `${tr.bpm || tr.plan?.bpm || '?'} BPM · ${tr.keyscale || tr.plan?.keyscale || 'Auto'} · seed ${tr.seed ?? '?'}`,
+          audioPath: tr.audio_path,
+          accent: '#38bdf8',
+          partnerId: partner ? `track:${partner.id}` : undefined,
+        };
+      }),
     [filteredTracks]
   );
+
+  // Group shared batch_id tracks into Suno-style Dual-Take Pair Cards
+  const trackGroups = useMemo(() => {
+    const groups: Array<{
+      key: string;
+      batchId: string | null;
+      items: Array<{ track: TrackRecord; index: number }>;
+    }> = [];
+    const batchMap = new Map<string, number>();
+    filteredTracks.forEach((tr, idx) => {
+      if (tr.batch_id) {
+        const existingIdx = batchMap.get(tr.batch_id);
+        if (existingIdx !== undefined) {
+          groups[existingIdx].items.push({ track: tr, index: idx });
+          return;
+        }
+        batchMap.set(tr.batch_id, groups.length);
+        groups.push({ key: `batch:${tr.batch_id}`, batchId: tr.batch_id, items: [{ track: tr, index: idx }] });
+      } else {
+        groups.push({ key: `single:${tr.id}`, batchId: null, items: [{ track: tr, index: idx }] });
+      }
+    });
+    return groups;
+  }, [filteredTracks]);
 
   function insertSectionTag(tag: string) {
     setDraft(prev => ({
@@ -454,8 +486,51 @@ export function StudioView({
 
         </div>
 
-        {/* Pinned Primary Generate CTA */}
-        <div className="shrink-0 border-t border-slate-100 bg-white px-5 py-3 dark:border-slate-800/80 dark:bg-slate-900">
+        {/* Pinned Primary Generate CTA with Suno-style ×2 Take Selector */}
+        <div className="shrink-0 space-y-2 border-t border-slate-100 bg-white px-5 py-3 dark:border-slate-800/80 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-950">
+              {([1, 2, 4] as const).map(cnt => (
+                <button
+                  key={cnt}
+                  type="button"
+                  data-testid={`studio-takes-${cnt}`}
+                  onClick={() => setDraft(prev => ({ ...prev, take_count: cnt }))}
+                  className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] font-bold transition ${
+                    draft.take_count === cnt
+                      ? 'bg-sky-600 text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                  }`}
+                >
+                  ×{cnt}
+                </button>
+              ))}
+            </div>
+            {draft.take_count > 1 && (
+              <div className="inline-flex flex-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-950">
+                <button
+                  type="button"
+                  onClick={() => setDraft(prev => ({ ...prev, take_strategy: 'twin-seeds' }))}
+                  className={`flex-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
+                    draft.take_strategy === 'twin-seeds'
+                      ? 'bg-slate-900 text-white dark:bg-slate-700'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  {t('studio.takeStrategyTwin')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraft(prev => ({ ...prev, take_strategy: 'safe-vs-creative' }))}
+                  className={`flex-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
+                    draft.take_strategy === 'safe-vs-creative' ? 'bg-amber-600 text-white' : 'text-slate-500'
+                  }`}
+                >
+                  {t('studio.takeStrategySafeCreative')}
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             data-testid="btn-generate"
@@ -464,7 +539,13 @@ export function StudioView({
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 py-2.5 text-sm font-semibold text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {activeGenJob ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            <span>{activeGenJob ? t('studio.generatingBtn') : t('studio.generateBtn')}</span>
+            <span>
+              {activeGenJob
+                ? t('studio.generatingBtn')
+                : draft.take_count > 1
+                  ? t('studio.generateTakesBtn', { count: draft.take_count })
+                  : t('studio.generateBtn')}
+            </span>
           </button>
         </div>
       </section>
@@ -563,130 +644,219 @@ export function StudioView({
               </button>
             </div>
           ) : (
-            <div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
-              {filteredTracks.map((tr, i) => {
-                const playId = `track:${tr.id}`;
-                const isThisPlaying = currentPlayable?.id === playId && playing;
-                const isThisSelected = currentPlayable?.id === playId;
+            <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+              {trackGroups.map(group => {
+                const isPair = group.items.length > 1;
+                const firstTrack = group.items[0].track;
+                const secondTrack = isPair ? group.items[1].track : null;
                 return (
                   <div
-                    key={tr.id}
-                    data-testid={`track-card-${i}`}
-                    className={`group rounded-xl border p-3.5 transition ${
-                      isThisSelected
-                        ? 'border-sky-500/60 bg-sky-50/50 dark:border-sky-500/50 dark:bg-sky-500/10'
-                        : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-slate-700'
-                    }`}
+                    key={group.key}
+                    data-testid={isPair ? `batch-pair-${group.batchId}` : undefined}
+                    className={
+                      isPair
+                        ? 'rounded-2xl border border-sky-500/30 bg-sky-500/[0.03] p-2.5 dark:border-sky-500/25 dark:bg-sky-950/20'
+                        : ''
+                    }
                   >
-                    <div className="flex items-start gap-3">
-                      <button
-                        type="button"
-                        data-testid={`btn-play-track-${i}`}
-                        onClick={() => onPlayItem(queueItems[i], queueItems)}
-                        className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500 text-white shadow-xs transition hover:bg-sky-400"
-                      >
-                        {isThisPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
-                      </button>
+                    {isPair && (
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="rounded-md bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] font-extrabold text-sky-700 dark:text-sky-300">
+                            {t('studio.batchCompare')} · ×{group.items.length}
+                          </span>
+                          <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                            {firstTrack.base_title || firstTrack.title}
+                          </span>
+                          {firstTrack.user_direction && (
+                            <span className="truncate rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                              ✦ {firstTrack.user_direction}
+                            </span>
+                          )}
+                        </div>
+                        {secondTrack && (
+                          <button
+                            type="button"
+                            data-testid="btn-batch-swap-ab"
+                            onClick={() => {
+                              const playingA = currentPlayable?.id === `track:${firstTrack.id}`;
+                              const targetIdx = playingA ? group.items[1].index : group.items[0].index;
+                              onPlayItem(queueItems[targetIdx], queueItems, playingA ? -1 : 0);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10.5px] font-bold text-violet-700 hover:bg-violet-500/25 dark:text-violet-300"
+                          >
+                            <ArrowLeftRight className="h-3 w-3" />
+                            <span>{t('studio.swapTakeAB')}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            {tr.title}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              data-testid={`btn-fav-track-${i}`}
-                              onClick={() => onFavorite(tr.id)}
-                              className={`rounded-lg p-1.5 transition ${
-                                tr.favorite
-                                  ? 'text-rose-500'
-                                  : 'text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                              }`}
-                            >
-                              <Heart className={`h-3.5 w-3.5 ${tr.favorite ? 'fill-current' : ''}`} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onRemix(tr)}
-                              title={t('studio.remix')}
-                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              {t('studio.remix')}
-                            </button>
-                            {tr.score_abc && (
+                    <div className={isPair ? 'space-y-2' : ''}>
+                      {group.items.map(({ track: tr, index: i }) => {
+                        const playId = `track:${tr.id}`;
+                        const isThisPlaying = currentPlayable?.id === playId && playing;
+                        const isThisSelected = currentPlayable?.id === playId;
+                        const variantLabel =
+                          tr.take_variant === 'safe'
+                            ? t('studio.variantSafe')
+                            : tr.take_variant === 'creative'
+                              ? t('studio.variantCreative')
+                              : isPair
+                                ? t('studio.variantTwin')
+                                : null;
+                        return (
+                          <div
+                            key={tr.id}
+                            data-testid={`track-card-${i}`}
+                            className={`group rounded-xl border p-3.5 transition ${
+                              isThisSelected
+                                ? 'border-sky-500/60 bg-sky-50/50 dark:border-sky-500/50 dark:bg-sky-500/10'
+                                : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-slate-700'
+                            }`}
+                          >
+                            <div className="flex items-start gap-3">
                               <button
                                 type="button"
-                                onClick={() => setAbcTrack(tr)}
-                                title={t('studio.abcModalTitle')}
-                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                                data-testid={`btn-play-track-${i}`}
+                                onClick={() => onPlayItem(queueItems[i], queueItems)}
+                                className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500 text-white shadow-xs transition hover:bg-sky-400"
                               >
-                                <FileMusic className="h-3.5 w-3.5" />
+                                {isThisPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              data-testid={`btn-export-track-${i}`}
-                              onClick={() => onExport(tr)}
-                              title={t('studio.export')}
-                              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => window.aceStudio.reveal(tr.audio_path)}
-                              title={t('studio.reveal')}
-                              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
-                            >
-                              <FolderOpen className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              data-testid={`btn-delete-track-${i}`}
-                              onClick={() => onDelete(tr.id)}
-                              title={t('studio.delete')}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {tr.take_label && (
+                                      <span className="shrink-0 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-sky-500/20 dark:text-sky-200">
+                                        {tr.take_label}
+                                      </span>
+                                    )}
+                                    {variantLabel && (
+                                      <span
+                                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                          tr.take_variant === 'creative'
+                                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                        }`}
+                                      >
+                                        {variantLabel}
+                                      </span>
+                                    )}
+                                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                      {tr.title}
+                                    </div>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    <button
+                                      type="button"
+                                      data-testid={`btn-fav-track-${i}`}
+                                      onClick={() => onFavorite(tr.id)}
+                                      className={`rounded-lg p-1.5 transition ${
+                                        tr.favorite
+                                          ? 'text-rose-500'
+                                          : 'text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                                      }`}
+                                    >
+                                      <Heart className={`h-3.5 w-3.5 ${tr.favorite ? 'fill-current' : ''}`} />
+                                    </button>
+                                    {tr.seed != null && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onRemix(tr, true)}
+                                        title={t('studio.lockSeed')}
+                                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-sky-600 hover:bg-sky-500/15 dark:text-sky-300"
+                                      >
+                                        <Lock className="h-3 w-3" />
+                                        {t('studio.lockSeed')}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => onRemix(tr, false)}
+                                      title={t('studio.remix')}
+                                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800"
+                                    >
+                                      <RotateCcw className="h-3 w-3" />
+                                      {t('studio.remix')}
+                                    </button>
+                                    {tr.score_abc && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setAbcTrack(tr)}
+                                        title={t('studio.abcModalTitle')}
+                                        className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                                      >
+                                        <FileMusic className="h-3.5 w-3.5" />
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      data-testid={`btn-export-track-${i}`}
+                                      onClick={() => onExport(tr)}
+                                      title={t('studio.export')}
+                                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                                    >
+                                      <Download className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => window.aceStudio.reveal(tr.audio_path)}
+                                      title={t('studio.reveal')}
+                                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                                    >
+                                      <FolderOpen className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      data-testid={`btn-delete-track-${i}`}
+                                      onClick={() => onDelete(tr.id)}
+                                      title={t('studio.delete')}
+                                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                                  {tr.prompt}
+                                </p>
+
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                                  <span className="rounded bg-slate-200/70 px-1.5 py-0.5 uppercase dark:bg-slate-800">
+                                    {tr.format}
+                                  </span>
+                                  <span className="rounded bg-slate-200/70 px-1.5 py-0.5 dark:bg-slate-800">
+                                    {tr.duration_seconds ?? tr.duration}s
+                                  </span>
+                                  {(tr.bpm || tr.plan?.bpm) && (
+                                    <span className="rounded bg-slate-200/70 px-1.5 py-0.5 dark:bg-slate-800">
+                                      {tr.bpm || tr.plan?.bpm} BPM
+                                    </span>
+                                  )}
+                                  {(tr.keyscale || tr.plan?.keyscale) && (
+                                    <span className="rounded bg-slate-200/70 px-1.5 py-0.5 dark:bg-slate-800">
+                                      {tr.keyscale || tr.plan?.keyscale}
+                                    </span>
+                                  )}
+                                  {tr.elapsed_seconds != null && (
+                                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">
+                                      {tr.elapsed_seconds}s gen
+                                    </span>
+                                  )}
+                                  {tr.seed != null && (
+                                    <span className="rounded bg-slate-200/70 px-1.5 py-0.5 dark:bg-slate-800">
+                                      seed {tr.seed}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-
-                        <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
-                          {tr.prompt}
-                        </p>
-
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
-                          <span className="rounded bg-slate-200/70 px-1.5 py-0.5 uppercase dark:bg-slate-800">
-                            {tr.format}
-                          </span>
-                          <span className="rounded bg-slate-200/70 px-1.5 py-0.5 dark:bg-slate-800">
-                            {tr.duration_seconds ?? tr.duration}s
-                          </span>
-                          {(tr.bpm || tr.plan?.bpm) && (
-                            <span className="rounded bg-slate-200/70 px-1.5 py-0.5 dark:bg-slate-800">
-                              {tr.bpm || tr.plan?.bpm} BPM
-                            </span>
-                          )}
-                          {(tr.keyscale || tr.plan?.keyscale) && (
-                            <span className="rounded bg-slate-200/70 px-1.5 py-0.5 dark:bg-slate-800">
-                              {tr.keyscale || tr.plan?.keyscale}
-                            </span>
-                          )}
-                          {tr.elapsed_seconds != null && (
-                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">
-                              {tr.elapsed_seconds}s gen
-                            </span>
-                          )}
-                          {tr.seed != null && (
-                            <span className="rounded bg-slate-200/70 px-1.5 py-0.5 dark:bg-slate-800">
-                              seed {tr.seed}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );

@@ -284,6 +284,60 @@ ENSEMBLE_KITS: list[dict[str, Any]] = [
 
 ENSEMBLE_BY_ID: dict[str, dict[str, Any]] = {e["id"]: e for e in ENSEMBLE_KITS}
 
+# Quick Variation Macros: keep the preset's ensemble/timbre chassis while transforming mood/mode/tempo
+VARIATION_MACROS: list[dict[str, Any]] = [
+    {
+        "id": "dark-boss",
+        "icon": "swords",
+        "accent": "#ef4444",
+        "name": {"zh-CN": "暗黑 Boss 化", "en": "Dark Boss Twist"},
+        "desc": {"zh-CN": "提速 +16 BPM · 切换小调弗里吉亚张力与高燃压迫感", "en": "+16 BPM · Minor Phrygian tension & urgent boss-battle drive"},
+        "bpm_delta": 16,
+        "mode_flavor": "phrygian",
+        "force_minor": True,
+        "emotion": {"en": "urgent, dark, intense, high-stakes boss adrenaline", "zh-CN": "紧迫、暗黑、高燃压迫与决战张力"},
+        "dynamic_arc": {"en": "tense rhythmic pulse building relentlessly toward dramatic peak", "zh-CN": "紧绷律动持续累积张力，冲向戏剧性顶点"},
+    },
+    {
+        "id": "cozy-healing",
+        "icon": "sprout",
+        "accent": "#10b981",
+        "name": {"zh-CN": "治愈舒缓化", "en": "Cozy Healing Twist"},
+        "desc": {"zh-CN": "降速 -18 BPM · 柔和温暖大调与缓慢呼吸式氛围", "en": "-18 BPM · Warm Lydian softness & slow breathing calm"},
+        "bpm_delta": -18,
+        "mode_flavor": "lydian",
+        "force_major": True,
+        "emotion": {"en": "warm, cozy, gentle, restorative, and peaceful", "zh-CN": "温暖、治愈、柔和舒缓与平和安宁"},
+        "dynamic_arc": {"en": "slow-breathing undulating swells with unhurried harmonic drift", "zh-CN": "缓慢呼吸式起伏，和声从容漂移"},
+    },
+    {
+        "id": "epic-cinema",
+        "icon": "crown",
+        "accent": "#6366f1",
+        "name": {"zh-CN": "史诗宏大化", "en": "Epic Cinematic Twist"},
+        "desc": {"zh-CN": "宽阔银幕空间 · 从稀疏轻起到震撼高潮渐强", "en": "Widescreen hall panorama · Sparse start surging to heroic climax"},
+        "bpm_delta": 0,
+        "mode_flavor": "dorian",
+        "emotion": {"en": "epic, noble, heroic, and awe-inspiring", "zh-CN": "史诗、庄严、英雄气概与震撼人心"},
+        "dynamic_arc": {"en": "starts sparse and intimate, gradually swells to a soaring climax, resolves cleanly", "zh-CN": "稀疏温柔开篇 → 逐步推升至宏大高潮 → 清澈收束"},
+        "add_mixing": ["wide cinematic stereo panorama"],
+    },
+    {
+        "id": "night-lofi",
+        "icon": "moon",
+        "accent": "#f59e0b",
+        "name": {"zh-CN": "深夜微醺化", "en": "Midnight Lo-fi Twist"},
+        "desc": {"zh-CN": "降速 -14 BPM · 深夜怀旧微醺与模拟磁带温暖染色", "en": "-14 BPM · Late-night nostalgic warmth & analog tape saturation"},
+        "bpm_delta": -14,
+        "mode_flavor": "dorian",
+        "emotion": {"en": "nostalgic, hazy, intimate, late-night bittersweet warmth", "zh-CN": "怀旧、微醺、深夜私密与温柔怅惘"},
+        "atmosphere": {"en": "late-night rain-drenched city window glowing softly", "zh-CN": "深夜细雨霓虹窗边温柔夜景"},
+        "add_mixing": ["warm analog tape saturation"],
+    },
+]
+
+VARIATION_MACRO_BY_ID: dict[str, dict[str, Any]] = {m["id"]: m for m in VARIATION_MACROS}
+
 MUSICIAN_PALETTES: dict[str, Any] = {
     "instruments": {
         "lead": [
@@ -1335,13 +1389,52 @@ def validate_recipe_integrity(recipe: dict[str, Any]) -> list[dict[str, str]]:
     return warnings
 
 
+def apply_variation_macro(base_recipe: dict[str, Any], macro_id: str) -> dict[str, Any]:
+    """Transform a preset's mood/mode/tempo via a curated Variation Macro while keeping its instrument chassis."""
+    macro = VARIATION_MACRO_BY_ID.get(macro_id)
+    recipe = deepcopy(base_recipe)
+    if not macro:
+        return recipe
+
+    bpm = int(recipe.get("bpm") or 100) + int(macro.get("bpm_delta") or 0)
+    recipe["bpm"] = max(55, min(185, bpm))
+    if macro.get("mode_flavor"):
+        recipe["mode_flavor"] = macro["mode_flavor"]
+
+    key = str(recipe.get("keyscale") or "C major").strip()
+    tonic = key.split(" ")[0]
+    if macro.get("force_minor"):
+        recipe["keyscale"] = f"{tonic} minor"
+    elif macro.get("force_major"):
+        recipe["keyscale"] = f"{tonic} major"
+
+    for loc_key in ("emotion", "dynamic_arc", "atmosphere"):
+        if macro.get(loc_key):
+            recipe[loc_key] = deepcopy(macro[loc_key])
+
+    for mx in macro.get("add_mixing") or []:
+        cur = list(recipe.get("mixing_post") or [])
+        if mx not in cur:
+            cur.append(mx)
+        recipe["mixing_post"] = cur
+    return recipe
+
+
 def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
     """Return a deep-copied MusicianRecipe with structured overrides applied cleanly."""
     recipe = deepcopy(base_recipe)
     if not overrides:
         return recipe
 
-    for simple_key in ("bpm", "keyscale", "timesignature", "duration", "seed", "language", "ensemble_id", "mode_flavor", "icon"):
+    if overrides.get("macro"):
+        recipe = apply_variation_macro(recipe, str(overrides["macro"]))
+
+    for simple_key in (
+        "bpm", "keyscale", "timesignature", "duration", "seed", "language",
+        "ensemble_id", "mode_flavor", "icon", "user_direction",
+        "music_temperature", "loop_penalty", "cfg_scale", "sampler", "steps",
+        "score", "score_semitones", "score_octaves",
+    ):
         if overrides.get(simple_key) is not None:
             recipe[simple_key] = overrides[simple_key]
 
@@ -1413,9 +1506,12 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     atmo_zh = str(atmo.get("zh-CN") or atmo_en).strip()
 
     mixing = [str(x).strip() for x in (recipe.get("mixing_post") or []) if str(x).strip()]
+    user_direction = str(recipe.get("user_direction") or "").strip()
 
-    # Build 7-layer English production prompt (Genre -> Mode/Motif -> 5-Role Instrumentation -> Emotion -> Arc -> Scene -> Mix)
+    # Build 7-layer English production prompt with high-priority User Direction fusion
     en_parts: list[str] = [style_en]
+    if user_direction:
+        en_parts.append(f"tailored specifically for: {user_direction}")
     if mode_en:
         en_parts.append(f"in {mode_en}")
     if not instrumental and vocal_en:
@@ -1461,6 +1557,8 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
         zh_inst_bits.append(f"氛围质感：{'、'.join(_to_zh_term(x) for x in texture)}")
 
     zh_parts: list[str] = [style_zh]
+    if user_direction:
+        zh_parts.append(f"定制主题与要求：{user_direction}")
     if mode_zh:
         zh_parts.append(f"调式色彩：{mode_zh}")
     if motif_zh:
@@ -1516,6 +1614,31 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     if recipe.get("lock_plan_caption"):
         engine_options["plan_caption"] = active_caption
         engine_options["plan_caption_prompt"] = True
+
+    # High-level musical creativity / loop-vs-variety / guidance / ABC cover controls
+    music_temp = recipe.get("music_temperature")
+    loop_pen = recipe.get("loop_penalty")
+    if music_temp not in (None, "") or loop_pen not in (None, ""):
+        mt = max(0.05, min(2.0, float(music_temp if music_temp not in (None, "") else 1.0)))
+        lp = max(1.0, min(2.0, float(loop_pen if loop_pen not in (None, "") else 1.2)))
+        engine_options["sampling"] = {
+            "music": {"temperature": round(mt, 2), "penalty": round(lp, 2), "window": 50},
+            "plan": {"temperature": round(max(0.5, min(1.4, mt)), 2)},
+        }
+    cfg = recipe.get("cfg_scale")
+    if cfg not in (None, "") and float(cfg) > 1.0:
+        engine_options["cfg_scale"] = round(max(1.0, min(20.0, float(cfg))), 2)
+    if recipe.get("sampler"):
+        engine_options["sampler"] = str(recipe["sampler"])
+    if recipe.get("steps") not in (None, ""):
+        engine_options["steps"] = int(recipe["steps"])
+    if str(recipe.get("score") or "").strip():
+        engine_options["score"] = str(recipe["score"]).strip()
+        engine_options["abc"] = True
+        if recipe.get("score_semitones") not in (None, ""):
+            engine_options["score_semitones"] = int(recipe["score_semitones"])
+        if recipe.get("score_octaves") not in (None, ""):
+            engine_options["score_octaves"] = int(recipe["score_octaves"])
 
     return {
         "prompt_en": prompt_en,
@@ -1582,6 +1705,7 @@ def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any
         "count": len(presets_out),
         "categories": MUSICIAN_CATEGORIES,
         "ensembles": ENSEMBLE_KITS,
+        "macros": VARIATION_MACROS,
         "palettes": MUSICIAN_PALETTES,
         "presets": presets_out,
     }

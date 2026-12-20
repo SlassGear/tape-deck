@@ -43,6 +43,8 @@ const DEFAULT_DRAFT: ComposerDraft = {
   format: 'mp3',
   seed: '',
   abc: false,
+  take_count: 2,
+  take_strategy: 'twin-seeds',
   genre_key: 'custom',
   template_id: null,
 };
@@ -240,10 +242,32 @@ export function App() {
 
   function handleSwapAB() {
     if (!currentPlayable?.partnerId || !state) return;
-    const targetLibId = currentPlayable.partnerId.replace(/^lib:/, '');
-    const entry = state.library.entries.find(e => e.id === targetLibId);
-    if (entry) {
-      handlePlayLibraryEntry(entry, -1);
+    if (currentPlayable.partnerId.startsWith('lib:')) {
+      const targetLibId = currentPlayable.partnerId.replace(/^lib:/, '');
+      const entry = state.library.entries.find(e => e.id === targetLibId);
+      if (entry) {
+        handlePlayLibraryEntry(entry, -1);
+      }
+      return;
+    }
+    if (currentPlayable.partnerId.startsWith('track:')) {
+      const targetTrackId = currentPlayable.partnerId.replace(/^track:/, '');
+      const tr = state.tracks.find(x => x.id === targetTrackId);
+      if (tr) {
+        const partnerBack = currentPlayable.id;
+        playItem(
+          {
+            id: `track:${tr.id}`,
+            title: tr.title,
+            subtitle: `${tr.bpm || '?'} BPM · ${tr.keyscale || 'Auto'} · seed ${tr.seed ?? '?'}`,
+            audioPath: tr.audio_path,
+            accent: '#38bdf8',
+            partnerId: partnerBack,
+          },
+          playQueue,
+          -1
+        );
+      }
     }
   }
 
@@ -268,6 +292,8 @@ export function App() {
       format: 'mp3',
       seed: '',
       abc: false,
+      take_count: 2,
+      take_strategy: 'twin-seeds',
       genre_key: entry.genre_key,
       template_id: entry.id,
     });
@@ -275,9 +301,9 @@ export function App() {
     showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }));
   }
 
-  function handleRemix(track: TrackRecord) {
+  function handleRemix(track: TrackRecord, lockSeed = false) {
     setDraft({
-      title: `${track.title} (Remix)`,
+      title: lockSeed ? `${track.base_title || track.title} (Seed ${track.seed})` : `${track.base_title || track.title} (Remix)`,
       prompt: track.prompt,
       lyrics: track.lyrics || '',
       instrumental: track.instrumental,
@@ -286,12 +312,18 @@ export function App() {
       keyscale: track.keyscale || '',
       timesignature: track.timesignature || 4,
       format: (track.format as 'mp3' | 'flac' | 'wav') || 'mp3',
-      seed: '',
+      seed: lockSeed && track.seed != null ? String(track.seed) : '',
       abc: Boolean(track.score_abc),
+      take_count: 2,
+      take_strategy: 'twin-seeds',
       genre_key: track.genre_key || 'custom',
       template_id: track.template_id || null,
     });
-    showNotice(t('library.appliedTemplate', { title: track.title }));
+    showNotice(
+      lockSeed && track.seed != null
+        ? t('studio.lockSeedNotice', { seed: track.seed })
+        : t('library.appliedTemplate', { title: track.title })
+    );
   }
 
   async function handleGenerate() {
@@ -308,6 +340,8 @@ export function App() {
         format: draft.format,
         seed: draft.seed ? Number(draft.seed) : null,
         abc: draft.abc,
+        take_count: draft.take_count,
+        take_strategy: draft.take_strategy,
         genre_key: draft.genre_key,
         template_id: draft.template_id,
       });
@@ -558,7 +592,7 @@ export function App() {
             setDraft={setDraft}
             currentPlayable={currentPlayable}
             playing={playing}
-            onPlayItem={(item, queue) => playItem(item, queue)}
+            onPlayItem={(item, queue, seek) => playItem(item, queue, seek)}
             onGenerate={handleGenerate}
             onGoLibrary={() => setTab('library')}
             onGoSettings={() => setTab('settings')}

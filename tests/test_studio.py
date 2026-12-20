@@ -141,6 +141,7 @@ class WorkerAndCliTests(unittest.TestCase):
                     "bpm": 128,
                     "keyscale": "C major",
                     "abc": True,
+                    "take_count": 1,
                 },
             )
             deadline = time.time() + 10.0
@@ -297,6 +298,64 @@ class MusicianModeTests(unittest.TestCase):
         codes = {w["code"] for w in warns}
         self.assertIn("rhythm_conflict", codes)
         self.assertIn("reverb_conflict", codes)
+
+    def test_v2_custom_direction_macros_and_dual_take_suno_mode(self) -> None:
+        base = PRESET_BY_ID["01-8bit-virtuoso"]
+        edited = apply_recipe_overrides(
+            base,
+            {
+                "macro": "dark-boss",
+                "user_direction": "snowy midnight castle farewell with lonely music-box solo",
+                "music_temperature": 1.15,
+                "loop_penalty": 1.05,
+                "cfg_scale": 2.5,
+            },
+        )
+        self.assertEqual(edited["bpm"], base["bpm"] + 16)
+        self.assertIn("minor", edited["keyscale"].lower())
+        self.assertEqual(edited["mode_flavor"], "phrygian")
+        compiled = compile_musician_recipe(edited, prompt_lang="zh-CN")
+        self.assertIn("snowy midnight castle farewell", compiled["prompt_en"])
+        self.assertIn("定制主题与要求：snowy midnight castle farewell", compiled["prompt_zh"])
+        self.assertEqual(compiled["engine_options"]["sampling"]["music"]["temperature"], 1.15)
+        self.assertEqual(compiled["engine_options"]["sampling"]["music"]["penalty"], 1.05)
+        self.assertEqual(compiled["engine_options"]["cfg_scale"], 2.5)
+
+        # Suno-style default x2 generation in StudioWorker (safe-vs-creative)
+        with tempfile.TemporaryDirectory(prefix="ace-dualtake-test-") as tmp:
+            tmp_path = Path(tmp)
+            worker = StudioWorker(
+                home_dir=tmp_path / "home",
+                bundled_showcase_dir=ROOT / "examples" / "showcase",
+                fixture_mode=True,
+            )
+            worker.handle(
+                "track.generate",
+                {
+                    "title": "Snowy Castle 8-bit",
+                    "prompt": compiled["prompt_en"],
+                    "user_direction": "snowy midnight castle farewell",
+                    "take_strategy": "safe-vs-creative",
+                    "seed": 7777,
+                    "duration": 30,
+                },
+            )
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                st = worker.handle("state", {})
+                if len(st["tracks"]) >= 2:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(len(st["tracks"]), 2)
+            t_a, t_b = st["tracks"][0], st["tracks"][1]
+            self.assertEqual(t_a["batch_id"], t_b["batch_id"])
+            self.assertEqual(t_a["take_label"], "Take A")
+            self.assertEqual(t_b["take_label"], "Take B")
+            self.assertEqual(t_a["take_variant"], "safe")
+            self.assertEqual(t_b["take_variant"], "creative")
+            self.assertNotEqual(t_a["seed"], t_b["seed"])
+            self.assertTrue(Path(t_a["audio_path"]).is_file())
+            self.assertTrue(Path(t_b["audio_path"]).is_file())
 
 
 if __name__ == "__main__":
