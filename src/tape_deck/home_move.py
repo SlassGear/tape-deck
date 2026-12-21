@@ -96,21 +96,23 @@ def move_old_home(user_home: Path) -> tuple[str, str]:
     return FAILED, str(error)
 
 
-def finish_move(root: Path, user_home: Path | None = None) -> None:
+def finish_move(root: Path, user_home: Path) -> None:
     """Rewrite paths that still name the old folder inside a moved ``root``, then drop the marker.
 
-    With ``user_home`` given and ``root`` being its ``.tape-deck``, a folder the user renamed by
-    hand (no marker) is recognised by settings that still name the old folder, and rewritten too.
+    Only the default folder (``user_home/.tape-deck``) is touched; a folder chosen with
+    TAPE_DECK_HOME or a developer checkout is used as it is. A folder the user renamed by hand
+    (no marker) is recognised by settings that still name the old folder, and rewritten too.
     """
+    if os.path.realpath(root) != os.path.realpath(user_home / HOME_NAME):
+        return
     marker = root / MOVE_MARKER
     if marker.exists():
         _finish_locked(root, _finish_marked_move, root, marker)
         return
-    if user_home is not None:
-        forms = _manual_move_forms(root, user_home)
-        if forms:
-            _finish_locked(root, _rewrite_all, root, forms)
-            return
+    forms = _manual_move_forms(root, user_home)
+    if forms:
+        _finish_locked(root, _rewrite_all, root, forms)
+        return
     # Left behind when racing starts on Windows still had it open; nothing waits on it any more.
     if (root / LOCK_FILE).exists():
         try:
@@ -152,8 +154,6 @@ def _finish_marked_move(root: Path, marker: Path) -> None:
 
 def _manual_move_forms(root: Path, user_home: Path) -> list[str]:
     """The old folder's paths if ``root`` is that folder renamed by hand, else nothing."""
-    if os.path.realpath(root) != os.path.realpath(user_home / HOME_NAME):
-        return []
     forms = list(dict.fromkeys([
         os.path.abspath(user_home / OLD_HOME_NAME),
         os.path.join(os.path.realpath(user_home), OLD_HOME_NAME),
@@ -161,9 +161,16 @@ def _manual_move_forms(root: Path, user_home: Path) -> list[str]:
     # While the old folder exists its paths still work (both folders kept); leave them alone.
     if any(os.path.lexists(form) for form in forms):
         return []
-    probes = [root / "studio_settings.json", root / ".config" / "acemusic" / "settings.json"]
-    probes.extend(root.glob(".runtime/*/venv/pyvenv.cfg"))
-    return forms if any(_mentions(probe, forms) for probe in probes) else []
+    # Checked with the same rules the rewrite applies, so that whatever triggers it is gone
+    # afterwards and later starts do nothing.
+    pairs = _pairs(forms)
+    if any(_json_needs_rewrite(probe, pairs) for probe in (root / "studio_settings.json", root / ".config" / "acemusic" / "settings.json")):
+        return forms
+    for cfg in root.glob(".runtime/*/venv/pyvenv.cfg"):
+        # The rewrite does not follow symlinked folders inside .runtime either.
+        if not (cfg.parent.is_symlink() or cfg.parent.parent.is_symlink()) and _text_needs_rewrite(cfg, pairs):
+            return forms
+    return []
 
 
 @contextlib.contextmanager
@@ -184,8 +191,12 @@ def _exclusive(path: Path):
         os.close(fd)
 
 
+def _pairs(forms: list[str]) -> list[tuple[str, str]]:
+    return [(old, str(Path(old).with_name(HOME_NAME))) for old in forms]
+
+
 def _rewrite_all(root: Path, forms: list[str]) -> None:
-    pairs = [(old, str(Path(old).with_name(HOME_NAME))) for old in forms]
+    pairs = _pairs(forms)
     _rewrite_json_files(root, pairs)
     if _rewrite_runtime(root / ".runtime", pairs):
         _check_runtime(root / ".runtime")
@@ -224,17 +235,16 @@ def _check_runtime(runtime: Path) -> None:
         _warn(f"The engine runtime in {runtime} does not start after the move; deploy it again from Engine & Settings or with `tape-deck deploy`.")
 
 
-def _mentions(path: Path, forms: list[str]) -> bool:
+def _json_needs_rewrite(path: Path, pairs: list[tuple[str, str]]) -> bool:
+    data = _read_json(path)
+    return data is not None and _rewrite_value(data, pairs) != data
+
+
+def _text_needs_rewrite(path: Path, pairs: list[tuple[str, str]]) -> bool:
     try:
-        if path.stat().st_size > _MAX_JSON_BYTES:
-            return False
-        text = path.read_text(encoding="utf-8", errors="replace")
+        return _rewritten_text(path, pairs) is not None
     except OSError:
         return False
-    flags = re.IGNORECASE if os.name == "nt" else 0
-    # JSON escapes backslashes, so look for both spellings of a Windows path.
-    needles = {form for f in forms for form in (f, json.dumps(f)[1:-1])}
-    return any(re.search(re.escape(n) + r"(?![\w.-])", text, flags) for n in needles)
 
 
 def _drop_own_marker(marker: Path, nonce: str) -> None:
@@ -314,13 +324,20 @@ def _json_candidates(root: Path) -> list[Path]:
     return found
 
 
+def _read_json(path: Path) -> Any:
+    """The JSON value stored in ``path``, or None when it is missing, too big or not JSON."""
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > _MAX_JSON_BYTES:
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+
+
 def _rewrite_json_files(root: Path, pairs: list[tuple[str, str]]) -> None:
     for path in _json_candidates(root):
-        try:
-            if path.is_symlink() or not path.is_file() or path.stat().st_size > _MAX_JSON_BYTES:
-                continue
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, UnicodeDecodeError, ValueError):
+        data = _read_json(path)
+        if data is None:
             continue
         updated = _rewrite_value(data, pairs)
         if updated != data:
@@ -381,18 +398,24 @@ def _plain_path(target: str) -> str:
     return target
 
 
-def _rewrite_text(path: Path, pairs: list[tuple[str, str]]) -> bool:
+def _rewritten_text(path: Path, pairs: list[tuple[str, str]]) -> bytes | None:
+    """The new content of a runtime text file, or None when it needs no change."""
     if path.stat().st_size > _MAX_TEXT_BYTES:
-        return False
+        return None
     data = path.read_bytes()
     if b"\0" in data:
-        return False
+        return None
     updated = data
+    flags = re.IGNORECASE if os.name == "nt" else 0
     for old, new in pairs:
         replacement = new.encode("utf-8")
-        flags = re.IGNORECASE if os.name == "nt" else 0
         updated = re.sub(re.escape(old.encode("utf-8")) + rb"(?![\w.-])", lambda _m: replacement, updated, flags=flags)
-    if updated == data:
+    return None if updated == data else updated
+
+
+def _rewrite_text(path: Path, pairs: list[tuple[str, str]]) -> bool:
+    updated = _rewritten_text(path, pairs)
+    if updated is None:
         return False
     _replace_file(path, lambda tmp: tmp.write_bytes(updated))
     return True

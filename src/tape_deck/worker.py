@@ -1555,7 +1555,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--showcase", type=Path, default=None)
     parser.add_argument("--owned-process-tree", action="store_true")
     args = parser.parse_args(argv)
-    # desktop/main.cjs may have just moved ~/.ace-music-studio here; update the paths inside it.
+    # desktop/main.cjs may have just moved ~/.ace-music-studio to ~/.tape-deck; update the paths
+    # inside it (only when that default folder is the home, as the CLI does).
     finish_move(Path(args.home), Path.home())
 
     # Suppress Windows console popups for child subprocesses (acemusic.exe, uv.exe, ffmpeg.exe)

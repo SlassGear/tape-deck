@@ -201,7 +201,7 @@ class HomeMoveTests(unittest.TestCase):
         self.assertTrue((new / home_move.MOVE_MARKER).is_file())
         self.assertIn(str(old), (new / ".runtime" / "abc123" / "venv" / "pyvenv.cfg").read_text(encoding="utf-8"))
 
-        home_move.finish_move(new)
+        home_move.finish_move(new, self.user_home)
 
         self.assertFalse((new / home_move.MOVE_MARKER).exists())
         self.assertNotIn(str(old), (new / ".runtime" / "abc123" / "venv" / "pyvenv.cfg").read_text(encoding="utf-8"))
@@ -301,6 +301,35 @@ class HomeMoveTests(unittest.TestCase):
         self.assertNotIn(str(old), (new / ".runtime" / "abc123" / "venv" / "pyvenv.cfg").read_text(encoding="utf-8"))
         if CAN_SYMLINK:
             self.assertTrue((new / ".runtime" / "abc123" / "venv" / "bin" / "python").is_file())
+
+    def test_hand_move_check_settles_after_one_rewrite(self) -> None:
+        old = _make_old_home(self.user_home)
+        new = self.user_home / ".tape-deck"
+        settings = json.loads((old / "studio_settings.json").read_text(encoding="utf-8"))
+        # Names the old folder, but not as a path the rewrite would change.
+        settings["note"] = f"copied from {old / 'x'}"
+        _write(old / "studio_settings.json", json.dumps(settings))
+        os.rename(old, new)
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            home_move.finish_move(new, self.user_home)
+        self.assertEqual(json.loads((new / "studio_settings.json").read_text(encoding="utf-8"))["models_dir"], str(new / "models"))
+        with mock.patch("tape_deck.home_move._rewrite_all") as rewrite, mock.patch("tape_deck.home_move._exclusive") as lock:
+            home_move.finish_move(new, self.user_home)
+        rewrite.assert_not_called()
+        lock.assert_not_called()
+
+    def test_folder_other_than_the_default_is_not_rewritten(self) -> None:
+        old = _make_old_home(self.user_home)
+        elsewhere = self.user_home / "chosen"
+        os.rename(old, elsewhere)
+        _write(elsewhere / home_move.MOVE_MARKER, json.dumps({"from": [str(old)]}))
+        before = (elsewhere / "studio_settings.json").read_text(encoding="utf-8")
+
+        home_move.finish_move(elsewhere, self.user_home)
+
+        self.assertTrue((elsewhere / home_move.MOVE_MARKER).is_file())
+        self.assertEqual((elsewhere / "studio_settings.json").read_text(encoding="utf-8"), before)
 
     def test_paths_to_an_old_folder_that_still_exists_are_left_alone(self) -> None:
         old = _make_old_home(self.user_home)
