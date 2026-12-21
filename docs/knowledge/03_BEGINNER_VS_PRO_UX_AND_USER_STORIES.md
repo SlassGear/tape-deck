@@ -1,6 +1,6 @@
 # 03 · 新手极简 vs 专业 DAW 交互设计与 7 大核心用户故事
 
-> 音频软件长期面临“两难困境”：要么像传统 DAW（Cubase / Logic / Ableton）一样把上百个旋钮和参数铺满屏幕吓退新手，要么像极简网页生成器一样剥夺专业音乐人的精细控制权。本文档基于 **Suno Simple vs Custom Mode** 行业范式与 **Nielsen Norman Group 渐进式披露（Progressive Disclosure）**原则，确立 ACE Music Studio V5 的双态 UX 架构与 7 条端到端核心用户故事（`US-1` ~ `US-7`）。
+> 音频软件长期面临“两难困境”：要么像传统 DAW（Cubase / Logic / Ableton）一样把上百个旋钮和参数铺满屏幕吓退新手，要么像极简网页生成器一样剥夺专业音乐人的精细控制权。本文档基于 **Suno Simple vs Custom Mode** 行业范式与 **Nielsen Norman Group 渐进式披露（Progressive Disclosure）**原则，确立 Tape Deck V5 的双态 UX 架构与 7 条端到端核心用户故事（`US-1` ~ `US-7`）。
 
 ---
 
@@ -16,7 +16,7 @@
 - **核心机制**：在主界面仅展示最高频、最必要的基础控制项，将低频、高认知负荷的专业选项推迟到次级抽屉或折叠面板中，从而同时提升新手的**可学习性（Learnability）**与专家的**操作效率（Efficiency）**。
 - **严格遵守“两级法则（2-Level Rule）”**：披露层级绝不超过 **2 级**（**Level 1：极简创作主界面** → **Level 2：展开模块化 DAW 积木抽屉 / 引擎高级折叠区**）。如果嵌套 3 级以上弹窗或子菜单，专业用户也会迷失方向。
 
-### 3. ACE Music Studio 的双层参数可见性矩阵
+### 3. Tape Deck 的双层参数可见性矩阵
 
 | 参数 / 控件 | Level 1 · 极简模式（Beginner） | Level 2 · 专业 DAW / 高级抽屉（Pro） | 设计理由 |
 | --- | :---: | :---: | --- |
@@ -73,7 +73,7 @@
 - **角色画像**：预告片剪辑师 / 影视后期包装师，急需无版权、高瞬态冲击力的重击 Braam、转场 Whoosh 或爆炸音效。
 - **核心目标**：在 5 秒内产出直接可拖进 Premiere / DaVinci Resolve 时间线的 48 kHz 立体声短音效。
 - **操作路径**：
-  1. 在预设分类切换至 **影视 SFX 拟音（`sfx-cinema-film`）**，选取 `37-sfx-cinema-boom-braam`（或使用 CLI `./acemusic-cli sfx --preset 37-sfx-cinema-boom-braam`）。
+  1. 在预设分类切换至 **影视 SFX 拟音（`sfx-cinema-film`）**，选取 `37-sfx-cinema-boom-braam`（或使用 CLI `./tape-deck sfx --preset 37-sfx-cinema-boom-braam`）。
   2. 系统自动配置 SFX 极速通道：`duration=3.5–4.5s`、`abc=False`（跳过乐谱提速 10×）、`plan_caption_prompt=True`（锁死纯音效描述）。
   3. 按 **Attack → Body → Tail** 三段式微调描述（如强化次低频冲击与峡谷回声尾音）并点击生成（RTX 4070 SUPER 约 4 秒完成）。
   4. 系统自动完成 `-45 dBFS` 静音裁切、`5ms/35ms` 边缘淡化与 `-1 dBFS` 峰值归一化，零削波直接入轨剪辑。
@@ -100,7 +100,7 @@
   1. 在 **专业模式** 中展开 **引擎高级控制区**，载入 `34-cyberpunk-synthwave` 配方。
   2. **快速探索阶段**：切换求解器为 `ab3`（`15 steps = 16 NFE`，提速 ~2×），配合 `A 稳健 (temp=0.85) / B 灵感 (temp=1.15)` 批量寻找最佳主旋律种子。
   3. **两步 ABC 乐谱与移调工作流**：① 选中满意候选后锁死 `seed`，开启 `abc=True` 与 `lockPlanCaption=True` 生成并导出 `.abc` 乐谱；② 二次渲染时传入 `score`（或 CLI `--score-file`）并指定 `score_semitones` 实现精准移调（或直接手工修订 `.abc` 音符后重渲染）。
-  4. **最终母带渲染**：切回 `midpoint`（32 NFE）或 `euler50`（50 NFE）保持 `cfg_scale=1.0`，渲染 48 kHz 立体声无损 `FLAC/WAV`，并运行 `./acemusic-cli musician qa` 复核声学与硬参数 100 分体检。
+  4. **最终母带渲染**：切回 `midpoint`（32 NFE）或 `euler50`（50 NFE）保持 `cfg_scale=1.0`，渲染 48 kHz 立体声无损 `FLAC/WAV`，并运行 `./tape-deck musician qa` 复核声学与硬参数 100 分体检。
 - **推荐模式与起始预设**：`pro` · `34-cyberpunk-synthwave`
 
 ---

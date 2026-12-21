@@ -142,7 +142,7 @@ export function AboutNameplateModal({
             </p>
 
             <div className="pt-1 font-mono text-[10.5px] tracking-wide text-muted-foreground">
-              MIT License · Offline-First · formerly ACE Music Studio
+              MIT License · Offline-First
             </div>
           </div>
         </div>

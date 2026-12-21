@@ -1,6 +1,6 @@
-# ACE Music Studio 知识库（Knowledge Hub）
+# Tape Deck 知识库（Knowledge Hub）
 
-> 面向 **ACE Music Studio V5**（基于本地 `ACE-Music/ACE-Music-V1-Flash` 引擎）的权威参考知识库。本目录与 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)（提示词六层实战教学）、[`docs/MODULAR_STUDIO_DESIGN.md`](../MODULAR_STUDIO_DESIGN.md)（模块化 DAW 架构设计）及 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)（四层质检体系）互补协同，同时由后端模块 [`src/ace_music_studio/knowledge.py`](../../src/ace_music_studio/knowledge.py) 提供结构化双语数据以驱动桌面端内嵌知识面板。
+> 面向 **Tape Deck V5**（基于本地 `ACE-Music/ACE-Music-V1-Flash` 引擎）的权威参考知识库。本目录与 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)（提示词六层实战教学）、[`docs/MODULAR_STUDIO_DESIGN.md`](../MODULAR_STUDIO_DESIGN.md)（模块化 DAW 架构设计）及 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)（四层质检体系）互补协同，同时由后端模块 [`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 提供结构化双语数据以驱动桌面端内嵌知识面板。
 
 ---
 
@@ -25,7 +25,7 @@
 4. 进阶阅读：[03 · 新手极简 vs 专业 DAW 交互设计（US-1 ~ US-3）](03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md)。
 
 ### 2. 影视剪辑师 / 游戏音效师（极速 SFX 资产）
-1. 选择 `37`–`42` 号影视 SFX 预设（或使用 `./acemusic-cli sfx`）。
+1. 选择 `37`–`42` 号影视 SFX 预设（或使用 `./tape-deck sfx`）。
 2. 确保引擎参数 **`abc=False`**（跳过乐谱阶段，RTX 4070 SUPER 仅需约 `3.7–4.5s`）且 **`plan_caption_prompt=True`**（锁定声学描述不被 LM 改写为旋律音乐）。
 3. 自动通过内置 SFX DSP 管线（`-45 dBFS` 静音裁切、`5ms/35ms` 边缘微淡化、`-1 dBFS` 峰值归一化）直接导出可用素材。
 4. 进阶阅读：[02 · 影视 SFX 与拟音三段式包络与 DSP](02_MUSIC_THEORY_AND_ARRANGEMENT.md#四影视-sfx-与拟音设计三段式包络与-dsp-管线)。
@@ -40,5 +40,5 @@
 
 ## 与代码库的同步关系
 
-- **桌面端知识弹窗 / API 数据源**：[`src/ace_music_studio/knowledge.py`](../../src/ace_music_studio/knowledge.py) 中的 `get_knowledge_payload()` 导出与本目录完全对齐的双语（`zh-CN` / `en`）JSON 结构（版本 `5.0`）。
+- **桌面端知识弹窗 / API 数据源**：[`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 中的 `get_knowledge_payload()` 导出与本目录完全对齐的双语（`zh-CN` / `en`）JSON 结构（版本 `5.0`）。
 - **静态与声学 QA 验收**：详见 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md) 与最新实测报告 [`docs/QA_REPORT.md`](../QA_REPORT.md)（42 预设全员通过，综合分 98.21/100）。

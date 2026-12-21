@@ -1,4 +1,4 @@
-# ACE Music Studio · Agent Rules
+# SG-03 Tape Deck · Agent Rules
 
 ## Capability Scoring Gate (Mandatory)
 
@@ -17,5 +17,5 @@ After adding or updating **any** generation, control, analysis, DSP, preset, or 
 ## Verification Commands
 
 - Python strict suite: `PYTHONUTF8=1 PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v`
-- Static QA gate: `PYTHONUTF8=1 PYTHONPATH=src python3 -m ace_music_studio.cli qa check-static --root .`
+- Static QA gate: `PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-static --root .`
 - Desktop build & E2E: `npm --prefix desktop run build && npm --prefix desktop test`

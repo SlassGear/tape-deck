@@ -1,4 +1,4 @@
-"""Objective acoustic + metadata + 6-axis control-effectiveness QA evaluator for ACE Music Studio."""
+"""Objective acoustic + metadata + 6-axis control-effectiveness QA evaluator for Tape Deck."""
 
 from __future__ import annotations
 
@@ -1154,7 +1154,7 @@ def write_qa_markdown_report(summary: dict[str, Any], dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     ca = summary.get("catalog_audit") or {}
     lines: list[str] = [
-        "# ACE Music Studio — 全项目质检与 6 维控制力实测验收报告 (QA Report)",
+        "# Tape Deck — 全项目质检与 6 维控制力实测验收报告 (QA Report)",
         "",
         f"- **评测模型**：`{summary['model']}`（本地 RTX 4070 SUPER GPU 实测）",
         f"- **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md)",
@@ -1214,7 +1214,7 @@ def write_qa_markdown_report(summary: dict[str, Any], dest: Path) -> None:
         "## 四、双语试听与回归命令",
         "",
         "- 交互式试听页：`review/musician_qa.html`（`http://127.0.0.1:8788/review/musician_qa.html`）",
-        "- 一键复现全套 3 层质检：`./acemusic-cli musician qa --skip-existing`",
+        "- 一键复现全套 3 层质检：`./tape-deck musician qa --skip-existing`",
         "",
     ]
     dest.write_text("\n".join(lines), encoding="utf-8")
@@ -1267,7 +1267,7 @@ def build_musician_qa_html(summary: dict[str, Any], dest_html: Path, project_roo
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>ACE Music Studio · 6 维控制力 &amp; 36 预设质检试听室</title>
+<title>Tape Deck · 6 维控制力 &amp; 36 预设质检试听室</title>
 <style>
   :root {{ --bg:#080c14; --card:#101726; --border:#1f2d45; --text:#e6edf7; --muted:#8fa3be; --accent:#38bdf8; --ok:#22c55e; }}
   * {{ box-sizing:border-box; }}
@@ -1296,7 +1296,7 @@ def build_musician_qa_html(summary: dict[str, Any], dest_html: Path, project_roo
 </head>
 <body>
 <header>
-  <h1>ACE Music Studio · 全项目 6 维控制力 &amp; 36 预设质检试听室</h1>
+  <h1>Tape Deck · 全项目 6 维控制力 &amp; 36 预设质检试听室</h1>
   <div style="color:var(--muted);font-size:14px;">ACE-Music-V1-Flash 本地 GPU 实测 · 乐器/动机/调式/情感/速度/混音 6 轴控制消融 · 双语提示词</div>
   <div class="stats" id="stats"></div>
 </header>

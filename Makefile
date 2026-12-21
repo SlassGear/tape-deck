@@ -43,7 +43,7 @@ dev: build-ui
 	env -u ELECTRON_RUN_AS_NODE npm --prefix desktop start
 
 dev-demo: build-ui
-	env -u ELECTRON_RUN_AS_NODE ACE_MUSIC_TEST_MODE=fixture npm --prefix desktop start
+	env -u ELECTRON_RUN_AS_NODE TAPE_DECK_TEST_MODE=fixture npm --prefix desktop start
 
 dev-hot:
 	@if [ ! -d desktop/node_modules ]; then npm --prefix desktop ci; fi

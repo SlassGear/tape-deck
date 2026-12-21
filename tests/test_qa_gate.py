@@ -15,17 +15,17 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ace_music_studio.catalog import sha256_file
-from ace_music_studio.cli import main as cli_main
-from ace_music_studio.client import AceMusicManager, ProjectPaths
-from ace_music_studio.qa_gate import (
+from tape_deck.catalog import sha256_file
+from tape_deck.cli import main as cli_main
+from tape_deck.client import AceMusicManager, ProjectPaths
+from tape_deck.qa_gate import (
     REQUIRED_KNOWLEDGE_FILES,
     check_single_case,
     lint_prompt_and_recipe,
     resolve_qa_root,
     run_static_hard_gate,
 )
-from ace_music_studio.worker import _generate_fixture_wav
+from tape_deck.worker import _generate_fixture_wav
 
 
 class PromptLinterTests(unittest.TestCase):

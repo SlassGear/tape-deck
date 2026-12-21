@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, shell } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
-const { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, realpathSync, statSync } = require('node:fs');
+const { createReadStream, createWriteStream, existsSync, mkdirSync, realpathSync, statSync } = require('node:fs');
+const { moveOldFolder } = require('./home-move.cjs');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
@@ -45,6 +46,17 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.setName('Tape Deck');
+
+// Tape Deck 0.1.0 shipped as "ACE Music Studio". Its Electron profile and its data folder
+// (~/.ace-music-studio) are moved once to the new names; the old names are not read after that.
+// Electron has already created an empty userData folder here, which moveOldFolder replaces. The
+// profile only holds preferences, so a failed move there is logged and Tape Deck starts anyway.
+const moveNotices = [];
+if (app.getPath('userData') === path.join(app.getPath('appData'), 'Tape Deck')) {
+  const oldUserData = path.join(app.getPath('appData'), 'ACE Music Studio');
+  const res = moveOldFolder(oldUserData, app.getPath('userData'));
+  if (res.status === 'kept-both' || res.status === 'failed') moveNotices.push({ ...res, from: oldUserData, to: app.getPath('userData') });
+}
 
 let win = null;
 let worker = null;
@@ -103,38 +115,9 @@ function offline() {
   pending.clear();
 }
 
-const HOME_STATE_MARKERS = [
-  'studio_settings.json',
-  'tracks_index.json',
-  'custom_presets.json',
-  'models',
-  '.runtime',
-  'bin',
-  'outputs',
-];
-
-function dirHasStudioState(dir) {
-  if (!dir || !existsSync(dir)) return false;
-  for (const marker of HOME_STATE_MARKERS) {
-    const candidate = path.join(dir, marker);
-    if (!existsSync(candidate)) continue;
-    try {
-      const st = statSync(candidate);
-      if (st.isFile()) return true;
-      if (st.isDirectory() && readdirSync(candidate).length > 0) return true;
-    } catch {
-      // Ignore unreadable/broken entry
-    }
-  }
-  return false;
-}
-
 function resolveDefaultHome(repo) {
   if (process.env.TAPE_DECK_HOME) {
     return path.resolve(process.env.TAPE_DECK_HOME);
-  }
-  if (process.env.ACE_MUSIC_STUDIO_HOME) {
-    return path.resolve(process.env.ACE_MUSIC_STUDIO_HOME);
   }
   if (!app.isPackaged) {
     if (existsSync(path.join(repo, 'models')) && existsSync(path.join(repo, 'bin', process.platform === 'win32' ? 'acemusic.exe' : 'acemusic'))) {
@@ -142,13 +125,10 @@ function resolveDefaultHome(repo) {
     }
   }
   const newHome = path.join(os.homedir(), '.tape-deck');
-  const legacyHome = path.join(os.homedir(), '.ace-music-studio');
-  if (dirHasStudioState(newHome)) {
-    return newHome;
-  }
-  if (dirHasStudioState(legacyHome)) {
-    return legacyHome;
-  }
+  const oldHome = path.join(os.homedir(), '.ace-music-studio');
+  // The worker rewrites the paths stored inside the moved folder (src/tape_deck/home_move.py).
+  const res = moveOldFolder(oldHome, newHome, { marker: true });
+  if (res.status === 'kept-both' || res.status === 'failed') moveNotices.push({ ...res, from: oldHome, to: newHome, home: true });
   return newHome;
 }
 
@@ -163,21 +143,20 @@ function launchWorker() {
   let pythonExe;
   if (app.isPackaged) {
     pythonExe = bundledPython;
-  } else if (process.env.ACE_MUSIC_STUDIO_PYTHON) {
-    pythonExe = process.env.ACE_MUSIC_STUDIO_PYTHON;
+  } else if (process.env.TAPE_DECK_PYTHON) {
+    pythonExe = process.env.TAPE_DECK_PYTHON;
   } else if (existsSync(path.join(repo, '.venv', isWin ? 'Scripts' : 'bin', isWin ? 'python.exe' : 'python'))) {
     pythonExe = path.join(repo, '.venv', isWin ? 'Scripts' : 'bin', isWin ? 'python.exe' : 'python');
   } else {
     pythonExe = isWin ? 'python' : 'python3';
   }
 
-  homeDir = resolveDefaultHome(repo);
   mkdirSync(homeDir, { recursive: true });
   showcaseDir = app.isPackaged
     ? path.join(bundle, 'showcase')
     : path.join(repo, 'examples', 'showcase');
 
-  const args = ['-s', '-B', '-u', '-m', 'ace_music_studio.worker', '--owned-process-tree', '--home', homeDir];
+  const args = ['-s', '-B', '-u', '-m', 'tape_deck.worker', '--owned-process-tree', '--home', homeDir];
   if (existsSync(path.join(showcaseDir, 'catalog.json'))) {
     args.push('--showcase', showcaseDir);
   }
@@ -188,7 +167,7 @@ function launchWorker() {
     PYTHONUTF8: '1',
     PYTHONNOUSERSITE: '1',
     PYTHONIOENCODING: 'utf-8',
-    ACE_MUSIC_GUI_WORKER: '1',
+    TAPE_DECK_GUI_WORKER: '1',
   };
   for (const key of ['PYTHONHOME', 'PYTHONSTARTUP', 'VIRTUAL_ENV', 'CONDA_PREFIX']) delete env[key];
 
@@ -201,6 +180,9 @@ function launchWorker() {
   });
 
   const log = createWriteStream(path.join(homeDir, 'worker.log'), { flags: 'a' });
+  for (const notice of moveNotices) {
+    log.write(`[tape-deck] Not moved (${notice.status}): ${notice.from} -> ${notice.to}${notice.error ? ` (${notice.error})` : ''}\n`);
+  }
   worker.stderr.pipe(log);
   log.on('error', () => {});
   worker.stdin.on('error', offline);
@@ -435,12 +417,18 @@ function nativeThemeSource(theme) {
   return theme === 'slassgear' ? 'dark' : theme;
 }
 
-app.whenReady().then(() => {
-  const userDataDir = app.getPath('userData');
-  const userDataFile = path.join(userDataDir, 'preferences.json');
-  const legacyPrefsFile = path.join(path.dirname(userDataDir), 'ACE Music Studio', 'preferences.json');
-  prefs = preferences(userDataFile, app.getLocale(), legacyPrefsFile);
+app.whenReady().then(async () => {
+  prefs = preferences(path.join(app.getPath('userData'), 'preferences.json'), app.getLocale());
   nativeTheme.themeSource = nativeThemeSource(prefs.get().theme);
+
+  homeDir = resolveDefaultHome(path.resolve(__dirname, '..'));
+  const homeMoveFailed = moveNotices.find(notice => notice.home && notice.status === 'failed');
+  if (homeMoveFailed) {
+    // Starting would create a fresh data folder beside the old one and stop the move from being retried.
+    await showMoveNotice(homeMoveFailed);
+    app.quit();
+    return;
+  }
 
   registerAssetProtocol();
   launchWorker();
@@ -521,7 +509,22 @@ app.whenReady().then(() => {
   });
 
   createWindow();
+  for (const notice of moveNotices) {
+    if (notice.status === 'kept-both') showMoveNotice(notice, win);
+  }
 });
+
+function showMoveNotice(notice, parent) {
+  const fill = text => text.replaceAll('{from}', notice.from).replaceAll('{to}', notice.to).replaceAll('{error}', notice.error || '');
+  const key = notice.status === 'failed' ? 'move.failed' : 'move.keptBoth';
+  const options = {
+    type: notice.status === 'failed' ? 'error' : 'info',
+    title: prefs.text('app.title'),
+    message: fill(prefs.text(`${key}.title`)),
+    detail: fill(prefs.text(`${key}.detail`)),
+  };
+  return (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)).catch(() => {});
+}
 
 app.on('window-all-closed', () => {
   app.quit();

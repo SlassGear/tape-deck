@@ -1,6 +1,6 @@
 # 04 · 权威参考来源与引用索引（Sources & Citations）
 
-> 本索引集中收录 ACE Music Studio 知识库（`01` ~ `05`）及内置后端模块 [`src/ace_music_studio/knowledge.py`](../../src/ace_music_studio/knowledge.py) 所引用的全部权威外部与项目内部规范来源。所有外部链接均为规范可直达的原始 `https://` 地址。
+> 本索引集中收录 Tape Deck 知识库（`01` ~ `05`）及内置后端模块 [`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 所引用的全部权威外部与项目内部规范来源。所有外部链接均为规范可直达的原始 `https://` 地址。
 
 ---
 
@@ -67,4 +67,4 @@
   - [`docs/MODULAR_STUDIO_DESIGN.md`](../MODULAR_STUDIO_DESIGN.md) — 模块化拖放画布与数据结构设计
   - [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md) — 四层自动化质检与 6 维控制力消融方法
   - [`docs/QA_REPORT.md`](../QA_REPORT.md) — 本地 RTX 4070 SUPER 42 预设（36 音乐 + 6 影视 SFX）实测报告
-- **项目内部 SFX DSP 实现**：[`src/ace_music_studio/sfx.py`](../../src/ace_music_studio/sfx.py)（`-45 dBFS` 智能裁切、`5ms/35ms` 边缘淡化、`-1.0 dBFS` 峰值归一化）。
+- **项目内部 SFX DSP 实现**：[`src/tape_deck/sfx.py`](../../src/tape_deck/sfx.py)（`-45 dBFS` 智能裁切、`5ms/35ms` 边缘淡化、`-1.0 dBFS` 峰值归一化）。

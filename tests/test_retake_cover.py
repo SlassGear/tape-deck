@@ -24,9 +24,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ace_music_studio.cli import build_parser, main as cli_main
-from ace_music_studio.client import AceMusicError, AceMusicManager, ProjectPaths
-from ace_music_studio.worker import StudioWorker, _generate_fixture_wav
+from tape_deck.cli import build_parser, main as cli_main
+from tape_deck.client import AceMusicError, AceMusicManager, ProjectPaths
+from tape_deck.worker import StudioWorker, _generate_fixture_wav
 
 
 FAKE_MP3_BYTES = b"ID3\x03\x00\x00\x00\x00\x00\x21fake-mp3-audio-payload" * 4
@@ -496,7 +496,7 @@ class RetakeUploadCoverClientTests(unittest.TestCase):
         out_retake = self.tmp_dir / "cli_retake.mp3"
         stdout_buf = io.StringIO()
         stderr_buf = io.StringIO()
-        env_patch = mock.patch.dict(os.environ, {"ACE_STUDIO_ROOT": str(self.paths.root)})
+        env_patch = mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.paths.root)})
         with env_patch, redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
             rc = cli_main(
                 [
@@ -581,7 +581,7 @@ class RetakeUploadCoverClientTests(unittest.TestCase):
     def test_cli_reverse_without_generate_does_not_start_service(self) -> None:
         ref = self.tmp_dir / "ref_style.wav"
         ref.write_bytes(FAKE_WAV_BYTES)
-        fake_mod = types.ModuleType("ace_music_studio.style_reverse")
+        fake_mod = types.ModuleType("tape_deck.style_reverse")
         fake_mod.analyze_reference_audio = lambda p: {  # type: ignore[attr-defined]
             "file": str(p),
             "bpm": 124,
@@ -593,8 +593,8 @@ class RetakeUploadCoverClientTests(unittest.TestCase):
         stdout_buf = io.StringIO()
         stderr_buf = io.StringIO()
         with (
-            mock.patch.dict(os.environ, {"ACE_STUDIO_ROOT": str(self.paths.root)}),
-            mock.patch.dict(sys.modules, {"ace_music_studio.style_reverse": fake_mod}),
+            mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.paths.root)}),
+            mock.patch.dict(sys.modules, {"tape_deck.style_reverse": fake_mod}),
             mock.patch.object(AceMusicManager, "ensure_ready") as ensure_mock,
             mock.patch.object(AceMusicManager, "start_service") as start_mock,
             redirect_stdout(stdout_buf),
@@ -612,7 +612,7 @@ class RetakeUploadCoverClientTests(unittest.TestCase):
         stdout_buf = io.StringIO()
         stderr_buf = io.StringIO()
         with (
-            mock.patch.dict(os.environ, {"ACE_STUDIO_ROOT": str(self.paths.root)}),
+            mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.paths.root)}),
             redirect_stdout(stdout_buf),
             redirect_stderr(stderr_buf),
         ):
@@ -626,7 +626,7 @@ class RetakeUploadCoverClientTests(unittest.TestCase):
         stdout_buf = io.StringIO()
         stderr_buf = io.StringIO()
         with (
-            mock.patch.dict(os.environ, {"ACE_STUDIO_ROOT": str(self.paths.root)}),
+            mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.paths.root)}),
             mock.patch.object(AceMusicManager, "transcribe_audio_to_abc") as tr_mock,
             redirect_stdout(stdout_buf),
             redirect_stderr(stderr_buf),
@@ -718,7 +718,7 @@ class WorkerV6SecurityAndRetakeTests(unittest.TestCase):
             worker.shutdown()
 
         # Real mode: missing/blank session_id rejected
-        with mock.patch.dict(os.environ, {"ACE_MUSIC_NO_AUTOSTART": "1"}):
+        with mock.patch.dict(os.environ, {"TAPE_DECK_NO_AUTOSTART": "1"}):
             worker_real = StudioWorker(home_dir=self.tmp_dir / "home_real", fixture_mode=False)
             try:
                 wav = worker_real.manager.paths.tracks_dir / "no_sess.wav"
@@ -833,7 +833,7 @@ class WorkerV6SecurityAndRetakeTests(unittest.TestCase):
             worker.shutdown()
 
     def test_cover_status_persists_only_when_available_or_cleared(self) -> None:
-        with mock.patch.dict(os.environ, {"ACE_MUSIC_NO_AUTOSTART": "1"}):
+        with mock.patch.dict(os.environ, {"TAPE_DECK_NO_AUTOSTART": "1"}):
             worker = StudioWorker(home_dir=self.tmp_dir / "home_cover", fixture_mode=False)
             try:
                 with mock.patch.object(

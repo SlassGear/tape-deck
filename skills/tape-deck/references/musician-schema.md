@@ -2,7 +2,7 @@
 
 ## CLI Subcommands
 
-All `acemusic-cli musician` subcommands accept `--json` for machine-readable output.
+All `tape-deck musician` subcommands accept `--json` for machine-readable output.
 
 | Subcommand | Purpose |
 | --- | --- |

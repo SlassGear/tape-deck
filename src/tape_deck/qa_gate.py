@@ -1,4 +1,4 @@
-"""Hard-Spec QA Admission Gate for ACE Music Studio (zero-GPU static & prompt linter + single-case evaluator)."""
+"""Hard-Spec QA Admission Gate for Tape Deck (zero-GPU static & prompt linter + single-case evaluator)."""
 
 from __future__ import annotations
 

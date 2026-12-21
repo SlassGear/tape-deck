@@ -1,4 +1,4 @@
-# ACE Music Studio V3 产品与交互设计方案：统一模块化自由拼装音乐工坊
+# Tape Deck V3 产品与交互设计方案：统一模块化自由拼装音乐工坊
 
 - **状态**：待用户评审确认（Review Draft）
 - **核心目标**：将「创作工坊」与「音乐家模式」合并为统一的 **模块化音乐工坊（Unified Modular Studio）**，支持**自由拖放 + 快捷插入**将任意乐器、乐团、调式、动机、情感、混音与引擎控制积木组合到**全局**或**任意曲式阶段**，并支持将拼装画布保存为**「我的自定义预设」**；同时 100% 兼容原有 36 种预设、极简自由写作、双首 A/B 对比、人声歌词、CLI 与 6 维 QA 体系。
@@ -147,7 +147,7 @@ export interface ModularComposition {
 
 ## 四、编译与无损兼容机制（`compile_modular_composition()`）
 
-在 `src/ace_music_studio/musician.py` 新增统一模块化编译器：
+在 `src/tape_deck/musician.py` 新增统一模块化编译器：
 1. **纯自由写作模式**（`globalBlocks` 为空且 `styleEn` 为空）：直接使用 `freePrompt` 作为最终提示词，100% 保持原「创作工坊」极简体验。
 2. **模块化 / 混合编译模式**：
    - 过滤掉 `enabled === false` 的积木。
@@ -155,7 +155,7 @@ export interface ModularComposition {
    - **阶段局部积木精准编译到 DiT**：对每个 `stage.enabled === true` 的阶段，合并其所有启用的局部积木与 `customCue`：
      - 纯音乐模式：`[Intro - warm felt upright piano, sparse intimate 3-note breathing motif, snowy castle opening]`
      - 人声模式：在标签行下方紧跟 `stage.lyrics`，并锁定 `language`。
-   - **向后兼容**：原有 `compile_musician_recipe()`、36 预设、CLI (`acemusic-cli musician ...`)、AI Skill 与 6 维 QA 全部保持原接口与分数不变，且新增 `preset_to_modular()` 双向转换函数确保预设展开前后编译语义一致。
+   - **向后兼容**：原有 `compile_musician_recipe()`、36 预设、CLI (`tape-deck musician ...`)、AI Skill 与 6 维 QA 全部保持原接口与分数不变，且新增 `preset_to_modular()` 双向转换函数确保预设展开前后编译语义一致。
 
 ---
 

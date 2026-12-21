@@ -52,7 +52,7 @@
 
 **Tape Deck (`SG-03`)** is a cross-platform, offline-first desktop application and CLI for local AI music composition, sound effect design, and audio-driven remixing. It runs **48 kHz stereo** inference locally on your own GPU (powered by [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)), requires zero cloud subscriptions, and ships with an offline 24-track audio showcase you can audition without a GPU.
 
-> **Upgrading from ACE Music Studio?** Tape Deck automatically detects and reuses existing `~/.ace-music-studio` settings, track libraries, caches, and mounted 8.6 GiB model weights in-place — no re-download or reconfiguration required. Legacy CLI aliases (`acemusic-cli`, `ace-music-studio`) remain fully supported.
+> **Upgrading from ACE Music Studio?** See [Upgrading from ACE Music Studio](#upgrading-from-ace-music-studio).
 
 ---
 
@@ -115,7 +115,7 @@ make dev         # Launch Electron with full local Python backend
 
 ## CLI Reference
 
-The primary command is `tape-deck` (or `./tape-deck` from a source checkout). Legacy aliases `acemusic-cli` and `ace-music-studio` invoke the exact same CLI.
+The command is `tape-deck` (or `./tape-deck` from a source checkout).
 
 ```bash
 # Check local binary, Python/GPU runtime, model weights, and service health
@@ -158,7 +158,20 @@ The primary command is `tape-deck` (or `./tape-deck` from a source checkout). Le
 
 ## AI Agent Skill
 
-Tape Deck ships a ready-to-use Agent Skill at [`skills/tape-deck/`](skills/tape-deck/SKILL.md) (with legacy compatibility pointer at [`skills/ace-music-studio/`](skills/ace-music-studio/SKILL.md)). Copy `skills/tape-deck/` into `~/.agents/skills/tape-deck/` or `.claude/skills/tape-deck/` so coding assistants can select presets, edit instrumentation/harmony/mixing, render local audio, and run QA checks automatically.
+Tape Deck ships a ready-to-use Agent Skill at [`skills/tape-deck/`](skills/tape-deck/SKILL.md). Copy `skills/tape-deck/` into `~/.agents/skills/tape-deck/` or `.claude/skills/tape-deck/` so coding assistants can select presets, edit instrumentation/harmony/mixing, render local audio, and run QA checks automatically.
+
+---
+
+<a id="upgrading-from-ace-music-studio"></a>
+
+## Upgrading from ACE Music Studio
+
+Tape Deck 0.1.0 shipped as ACE Music Studio. Newer versions no longer read anything under the old name:
+
+- **Your data moves once.** On first start, Tape Deck (desktop or CLI) renames `~/.ace-music-studio` to `~/.tape-deck` and updates the paths stored inside it (settings, track library, model folder, GPU runtime), so nothing is downloaded again. The desktop app also moves its preferences from the `ACE Music Studio` app-data folder (`%APPDATA%` on Windows, `~/.config` on Linux) to `Tape Deck`. Close ACE Music Studio first; if the move fails, nothing is changed and Tape Deck says why and exits, so the move is tried again at the next start.
+- **If both folders exist**, Tape Deck uses the new one, leaves the old one untouched and shows a notice at each start. Move anything you still need into the new folder, then delete the old one.
+- **The old install stays separate.** Tape Deck installs as a new app instead of upgrading ACE Music Studio in place. On Windows, uninstall *ACE Music Studio* from *Settings → Apps* (its uninstaller keeps your data); on Linux, delete the old `ACE-Music-Studio-*.AppImage` or unpacked folder and any menu entry it added.
+- **Commands and skill:** `acemusic-cli` and `ace-music-studio` are gone; use `tape-deck`. If you copied `skills/ace-music-studio/`, replace it with [`skills/tape-deck/`](skills/tape-deck/SKILL.md).
 
 ---
 
@@ -216,7 +229,11 @@ Contributions, bug reports, preset improvements, and platform packaging fixes ar
 
 **SG-03 Tape Deck（本地作曲工坊，原 ACE Music Studio）** 是 [SlassGear](https://slassgear.com) 开源创作者工具系列中的本地 AI 作曲桌面客户端与命令行工具，底层引擎 **Powered by [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)**。支持 Windows 与 Linux 自动打包、本地 GPU 一键部署、离线包原地挂载，以及与 `slassgear.com` 同步的在线提示词模板与音频案例库。
 
-> **老用户无损升级**：从旧版 ACE Music Studio 升级至 Tape Deck 时，启动会自动继承原有配置、偏好、作品库、缓存与已挂载的 8.6 GiB 模型权重路径，无需重新下载或配置；命令行旧别名 `acemusic-cli` / `ace-music-studio` 与旧 Skill 路径持续兼容。
+> **从 ACE Music Studio 升级**：新版本不再读取旧名下的任何内容。
+> - **数据只搬一次**：首次启动（桌面端或命令行）会把 `~/.ace-music-studio` 改名为 `~/.tape-deck`，并更新其中保存的路径（设置、作品库、模型目录、GPU 运行时），无需重新下载。桌面端同时把偏好设置从应用数据目录（Windows 为 `%APPDATA%`，Linux 为 `~/.config`）下的 `ACE Music Studio` 搬到 `Tape Deck`。请先关闭 ACE Music Studio；搬迁失败时不会改动任何文件，Tape Deck 会说明原因并退出，下次启动再重试。
+> - **新旧目录同时存在时**：使用新目录，旧目录原样保留，每次启动都会提示。把仍需要的内容移到新目录后删除旧目录即可。
+> - **旧版本需要单独卸载**：Tape Deck 作为新应用安装，不会覆盖升级 ACE Music Studio。Windows 在「设置 → 应用」里卸载 *ACE Music Studio*（卸载不会删除数据）；Linux 删除旧的 `ACE-Music-Studio-*.AppImage` 或解压目录及其菜单项。
+> - **命令与 Skill**：`acemusic-cli` 和 `ace-music-studio` 已删除，请用 `tape-deck`；如果复制过 `skills/ace-music-studio/`，换成 `skills/tape-deck/`。
 
 ### 核心特性
 
@@ -238,7 +255,7 @@ Contributions, bug reports, preset improvements, and platform packaging fixes ar
 ### 常用命令行与开发指令
 
 ```bash
-# 主命令 ./tape-deck（旧命令 ./acemusic-cli 与 ace-music-studio 同样可用）
+# 命令行入口 ./tape-deck（安装版为 tape-deck）
 ./tape-deck doctor
 ./tape-deck deploy --source modelscope
 ./tape-deck gen --preset 8bit-bgm -d 30 -o outputs/tracks/game.mp3

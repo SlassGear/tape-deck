@@ -1,4 +1,4 @@
-"""Command-line entrypoint for ACE Music Studio."""
+"""Command-line entrypoint for Tape Deck."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .client import AceMusicError, AceMusicManager, ProjectPaths
+from .home_move import HomeMoveError
 from .constants import APP_VERSION
 from .musician import (
     MUSICIAN_CATEGORIES,
@@ -144,7 +145,7 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
 
     if not caption:
         raise AceMusicError(
-            "Please provide a prompt string or `--preset <name>`. Run `./acemusic-cli presets` to list presets."
+            "Please provide a prompt string or `--preset <name>`. Run `./tape-deck presets` to list presets."
         )
 
     lyrics = args.lyrics or ""
@@ -331,7 +332,7 @@ def _cmd_review(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     if args.build or not review_html.exists():
         if not results_file.exists():
             raise AceMusicError(
-                f"No results manifest found at {results_file}. Run `./acemusic-cli batch configs/showcase_8genres.json` first."
+                f"No results manifest found at {results_file}. Run `./tape-deck batch configs/showcase_8genres.json` first."
             )
         build_review_page(results_file, review_html, mgr.paths.root)
         print(f"Built review page: {review_html}")
@@ -439,7 +440,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     if action == "show":
         preset = PRESET_BY_ID.get(args.preset_id)
         if not preset:
-            raise AceMusicError(f"Unknown musician preset '{args.preset_id}'. Run `acemusic-cli musician presets`.")
+            raise AceMusicError(f"Unknown musician preset '{args.preset_id}'. Run `tape-deck musician presets`.")
         compiled = compile_musician_recipe(preset, prompt_lang=args.lang)
         payload = {"preset": preset, "compiled": compiled}
         if args.json:
@@ -585,7 +586,7 @@ def _cmd_sfx(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     slug = "sfx"
     if args.preset:
         if args.preset not in PRESET_BY_ID:
-            raise AceMusicError(f"Unknown SFX preset '{args.preset}'. Run `acemusic-cli musician presets --category sfx-cinema-film`.")
+            raise AceMusicError(f"Unknown SFX preset '{args.preset}'. Run `tape-deck musician presets --category sfx-cinema-film`.")
         preset = PRESET_BY_ID[args.preset]
         compiled = compile_musician_recipe(preset, prompt_lang="en")
         if not caption:
@@ -933,10 +934,8 @@ def _cmd_cover(mgr: AceMusicManager, args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    invoked = Path(sys.argv[0]).name if sys.argv else "tape-deck"
-    prog = invoked if invoked in ("tape-deck", "acemusic-cli", "ace-music-studio") else "tape-deck"
     parser = argparse.ArgumentParser(
-        prog=prog,
+        prog="tape-deck",
         description="SG-03 Tape Deck — Local AI Music Workshop & CLI (Powered by ACE-Music-V1-Flash)",
     )
     parser.add_argument(
@@ -1211,7 +1210,11 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
-    paths = ProjectPaths.discover()
+    try:
+        paths = ProjectPaths.discover()
+    except HomeMoveError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     mgr = AceMusicManager(paths=paths, host=args.host, port=args.port)
 
     prev_handlers: list[tuple[Any, Any]] = []

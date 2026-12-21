@@ -1,6 +1,6 @@
-# ACE Music Studio — 全项目质检与验收方法规范 (QA & Acceptance Methodology)
+# Tape Deck — 全项目质检与验收方法规范 (QA & Acceptance Methodology)
 
-本规范确立 **ACE Music Studio**（面向 `ACE-Music-V1-Flash` 的游戏音乐工作台、音乐家模式与 AI Skill）从**配置静态完整性 → 提示词 6 维控制力实测 → 36 预设声学回归 → 跨平台客户端验收**的四层自动化质检与发布准入体系。参考业界细粒度文生音乐基准（MusicBench / CMI-Bench）与音乐信息检索（MIR）客观声学指标设计。
+本规范确立 **Tape Deck**（面向 `ACE-Music-V1-Flash` 的游戏音乐工作台、音乐家模式与 AI Skill）从**配置静态完整性 → 提示词 6 维控制力实测 → 36 预设声学回归 → 跨平台客户端验收**的四层自动化质检与发布准入体系。参考业界细粒度文生音乐基准（MusicBench / CMI-Bench）与音乐信息检索（MIR）客观声学指标设计。
 
 ---
 
@@ -9,8 +9,8 @@
 | 层级 | 验收对象 | 权重 / 门禁 | 自动化入口 |
 | --- | --- | --- | --- |
 | **Tier 1 · 静态配置与音乐逻辑质检** | 6 分类、8 乐团声道编制、57 乐器选项、10 动机、8 调式、16 混音工艺、36 预设 | **≥ 95 分且 0 Error**（占综合分 15%） | `audit_music_options_catalog()` / `unittest` |
-| **Tier 2 · 提示词 6 维控制力消融打分** | 乐器、旋律动机、调式调性、情感动态、速度拍号、氛围混音与双语人声 | **6/6 全通且每轴 ≥ 90 分**（占综合分 35%） | `./acemusic-cli musician qa` (`run_control_ablations`) |
-| **Tier 3 · 36 预设全量真实音频回归** | 全部 36 首本地 GPU 实测 48 kHz 立体声输出 | **36/36 全员 ≥ 90 分**（占综合分 50%） | `./acemusic-cli musician qa --skip-existing` |
+| **Tier 2 · 提示词 6 维控制力消融打分** | 乐器、旋律动机、调式调性、情感动态、速度拍号、氛围混音与双语人声 | **6/6 全通且每轴 ≥ 90 分**（占综合分 35%） | `./tape-deck musician qa` (`run_control_ablations`) |
+| **Tier 3 · 36 预设全量真实音频回归** | 全部 36 首本地 GPU 实测 48 kHz 立体声输出 | **36/36 全员 ≥ 90 分**（占综合分 50%） | `./tape-deck musician qa --skip-existing` |
 | **Tier 4 · 客户端 UI/UX 与跨平台构建** | TypeScript 编译、Electron Playwright E2E（US-1~US-5）、截图视觉审阅、Linux/Windows 打包 | **100% PASS，CI 全绿** | `npm --prefix desktop run build && npm --prefix desktop test` + GitHub Actions |
 
 **项目综合发布验收公式**：
@@ -20,7 +20,7 @@ $$\text{Overall Score} = 0.15 \times \text{Tier1}_{\text{Static}} + 0.50 \times 
 
 ## 二、Tier 1：乐器、乐团关联与选项库静态质检规则
 
-每次修改 `src/ace_music_studio/musician.py` 中的乐器、乐团套件、调式、动机、混音或预设时，必须通过以下 5 项强制校验：
+每次修改 `src/tape_deck/musician.py` 中的乐器、乐团套件、调式、动机、混音或预设时，必须通过以下 5 项强制校验：
 
 1. **双语零遗漏**：所有乐器、动机、调式、情感、弧线、氛围、混音词条必须同时具备 `en` 与 `zh-CN` 文本，且中文编译产物不能出现大面积未翻译英文残留。
 2. **乐团 ↔ 乐器 / 混音图谱完整**：
@@ -87,4 +87,4 @@ $$\text{Overall Score} = 0.15 \times \text{Tier1}_{\text{Static}} + 0.50 \times 
 2. 若 **语义/混音词被 LM 改写** → 开启 `lock_plan_caption=True`（`--lock-plan`），并在动机/乐器字段改用具象声学术语（避免空洞形容词）。
 3. 若 **人声或乐段仓促截断** → 将 `duration` 调整至 `35–60s` 并精简段落词数。
 4. 若 **乐团与混音风格互斥** → 点击工作台「同步乐团推荐混音」，确保 `validate_recipe_integrity` 0 警告。
-5. 删除对应旧音频后重跑 `./acemusic-cli musician qa --presets <id> --skip-existing`，确认复测 ≥ 90 后再纳入发布。
+5. 删除对应旧音频后重跑 `./tape-deck musician qa --presets <id> --skip-existing`，确认复测 ≥ 90 后再纳入发布。

@@ -1,4 +1,4 @@
-# ACE Music Studio — 36 Musician Mode Presets
+# Tape Deck — 36 Musician Mode Presets
 
 All 36 presets are structured, editable recipes with both Simplified Chinese (`prompt_zh`) and English (`prompt_en`) prompts.
 

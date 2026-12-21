@@ -1,6 +1,6 @@
 # ACE Music V1 Flash 专业音乐家使用与提示词教学手册
 
-> 本手册基于 `ACE-Music/ACE-Music-V1-Flash` 源码级逆向分析（`lm/contract.py`、`lm/conditions.py`、`lm/stages.py`、`options.py`、`solver.py`、`data/examples.json` 200 条官方基准）与本机 RTX 4070 SUPER 实测质检总结而成，适用于 **ACE Music Studio 桌面端（音乐家模式）**、**CLI** 与 **AI Skill**。
+> 本手册基于 `ACE-Music/ACE-Music-V1-Flash` 源码级逆向分析（`lm/contract.py`、`lm/conditions.py`、`lm/stages.py`、`options.py`、`solver.py`、`data/examples.json` 200 条官方基准）与本机 RTX 4070 SUPER 实测质检总结而成，适用于 **Tape Deck 桌面端（音乐家模式）**、**CLI** 与 **AI Skill**。
 
 ---
 
@@ -192,7 +192,7 @@
 
 ## 七、进阶编曲技法：乐团声道关联、旋律动机与调式色彩（DAW 最佳实践）
 
-结合游戏配乐编排与现代文生音乐最佳实践，**ACE Music Studio 游戏音乐 DAW 工作台**内置三项高阶控制机制：
+结合游戏配乐编排与现代文生音乐最佳实践，**Tape Deck 游戏音乐 DAW 工作台**内置三项高阶控制机制：
 
 ### 1. 硬件声道 ↔ 交响乐团 5 声部映射（8 套智能联动编制）
 

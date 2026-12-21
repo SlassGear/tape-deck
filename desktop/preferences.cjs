@@ -40,19 +40,8 @@ function atomicWriteJson(file, payload) {
   }
 }
 
-function preferences(file, systemLanguage, legacyFile) {
-  let { found, data: stored } = readJsonSafe(file);
-  if (!found && legacyFile && legacyFile !== file) {
-    const legacy = readJsonSafe(legacyFile);
-    if (legacy.found) {
-      stored = legacy.data;
-      try {
-        atomicWriteJson(file, stored);
-      } catch {
-        // Non-fatal: still inherit in-memory preferences if destination cannot be written yet
-      }
-    }
-  }
+function preferences(file, systemLanguage) {
+  const { data: stored } = readJsonSafe(file);
 
   let theme = themes.has(stored.theme) ? stored.theme : 'dark';
   let locale = Object.hasOwn(catalogs, stored.locale) ? stored.locale : undefined;

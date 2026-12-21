@@ -462,5 +462,9 @@
   "about.close": "关闭机体铭牌卡",
   "about.role": "SG-03 本地作曲工坊",
   "about.archiveLine1": "防滚架内双开盘磁带同轴咬合，中央 Seed Lock 卡销锁死每一次随机波动。",
-  "about.archiveLine2": "左前四格段落槽与三路 Bypass 拨杆串联声学号角，在离线暗室中刻录 48 kHz 立体声母带。"
+  "about.archiveLine2": "左前四格段落槽与三路 Bypass 拨杆串联声学号角，在离线暗室中刻录 48 kHz 立体声母带。",
+  "move.keptBoth.title": "Tape Deck 不再读取 {from}",
+  "move.keptBoth.detail": "Tape Deck 使用 {to}；ACE Music Studio 留下的文件夹 {from} 仍在。把里面还需要的内容移到 {to}，然后删除它。",
+  "move.failed.title": "无法移动 {from}",
+  "move.failed.detail": "把 {from} 移到 {to} 失败（{error}），没有改动任何文件，Tape Deck 将关闭。关掉 ACE Music Studio 和其他正在使用这个文件夹的程序后重新打开 Tape Deck，或手动移动这个文件夹。"
 }

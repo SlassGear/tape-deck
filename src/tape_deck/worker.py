@@ -1,4 +1,4 @@
-"""Persistent JSON-RPC worker for ACE Music Studio Electron desktop app."""
+"""Persistent JSON-RPC worker for Tape Deck Electron desktop app."""
 
 from __future__ import annotations
 
@@ -25,7 +25,8 @@ from typing import Any
 
 from .catalog import TemplateLibrary
 from .client import AceMusicError, AceMusicManager, ProjectPaths
-from .constants import APP_VERSION, UPDATE_SCHEMA, UPDATE_URL
+from .constants import APP_VERSION, DOWNLOAD_PAGE_PATH, UPDATE_SCHEMA, UPDATE_URL
+from .home_move import finish_move
 from .knowledge import get_knowledge_payload
 from .musician import (
     compile_modular_composition,
@@ -222,12 +223,12 @@ class StudioWorker:
 
         self.manager = self._build_manager()
         online_enabled = self.settings.get("online_library_enabled", True) and not fixture_mode
-        custom_origin = os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN") or self.settings.get("library_origin")
+        custom_origin = os.environ.get("TAPE_DECK_LIBRARY_ORIGIN") or self.settings.get("library_origin")
         self.library = TemplateLibrary(
             home_dir=self.home_dir,
             bundled_dir=self.bundled_showcase_dir,
             origin=custom_origin or None,
-            enabled=bool(online_enabled or bool(os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN"))),
+            enabled=bool(online_enabled or bool(os.environ.get("TAPE_DECK_LIBRARY_ORIGIN"))),
         )
         # Background non-blocking refresh of online library & update notice
         if self.library.enabled:
@@ -236,7 +237,7 @@ class StudioWorker:
             threading.Thread(target=self._check_updates, daemon=True).start()
         # Auto-start local GPU service alongside desktop app (unless an external service is
         # already running, local models are not deployed yet, or disabled via env var).
-        if not fixture_mode and os.environ.get("ACE_MUSIC_NO_AUTOSTART", "").lower() not in ("1", "true", "yes"):
+        if not fixture_mode and os.environ.get("TAPE_DECK_NO_AUTOSTART", "").lower() not in ("1", "true", "yes"):
             threading.Thread(target=self._auto_start_service_on_launch, name="ace-service-autostart", daemon=True).start()
 
     def _rebuild_manager(self) -> None:
@@ -404,7 +405,7 @@ class StudioWorker:
                         self.update_info = {
                             "version": data["version"],
                             "notes": str(data.get("notes", "")),
-                            "url": f"{self.library.origin}/downloads/#ace-music-studio",
+                            "url": f"{self.library.origin}{DOWNLOAD_PAGE_PATH}",
                         }
         except Exception:
             pass
@@ -518,17 +519,16 @@ class StudioWorker:
                 self._rebuild_manager()
                 online_lib_enabled = bool(self.settings.get("online_library_enabled", True))
             if "library_origin" in params or "online_library_enabled" in params:
-                origin = params.get("library_origin") or os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN") or None
+                origin = params.get("library_origin") or os.environ.get("TAPE_DECK_LIBRARY_ORIGIN") or None
                 self.library.origin = (origin or self.library.origin).rstrip("/")
                 self.library.enabled = online_lib_enabled
             return self.state()
 
         if method == "setup.auto":
-            # Auto-detect existing local installation (e.g. developer checkout or ~/.ace-music-studio)
+            # Auto-detect existing local installation (e.g. developer checkout or ~/.tape-deck)
             candidates = [
                 self.home_dir / "models",
                 Path.home() / ".tape-deck" / "models",
-                Path.home() / ".ace-music-studio" / "models",
                 Path.home() / ".local" / "share" / "acemusic" / "models",
             ]
             for cand in candidates:
@@ -549,7 +549,7 @@ class StudioWorker:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             except Exception as exc:
                 raise AceMusicError(f"Invalid JSON manifest: {exc}") from exc
-            if manifest.get("schema") not in ("ace-offline-bundle", "tape-deck-offline-bundle") or manifest.get("schema_version") != 1:
+            if manifest.get("schema") != "tape-deck-offline-bundle" or manifest.get("schema_version") != 1:
                 raise AceMusicError(
                     f"Unsupported bundle schema: {manifest.get('schema')!r}"
                 )
@@ -1544,15 +1544,17 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
 
-    parser = argparse.ArgumentParser(description="ACE Music Studio Desktop JSON-RPC Worker")
+    parser = argparse.ArgumentParser(description="Tape Deck Desktop JSON-RPC Worker")
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--showcase", type=Path, default=None)
     parser.add_argument("--owned-process-tree", action="store_true")
     args = parser.parse_args(argv)
+    # desktop/main.cjs may have just moved ~/.ace-music-studio here; update the paths inside it.
+    finish_move(args.home)
 
     # Suppress Windows console popups for child subprocesses (acemusic.exe, uv.exe, ffmpeg.exe)
     # spawned by the Electron desktop worker.
-    os.environ.setdefault("ACE_MUSIC_GUI_WORKER", "1")
+    os.environ.setdefault("TAPE_DECK_GUI_WORKER", "1")
 
     # Dedicate original FD 1 exclusively to JSON-RPC responses and redirect FD 1 -> stderr
     # so child subprocesses (acemusic, uv, etc.) can never corrupt the Electron JSON-RPC stream.
@@ -1573,7 +1575,7 @@ def main(argv: list[str] | None = None) -> int:
             except (ValueError, OSError):
                 pass
 
-    fixture_mode = os.environ.get("ACE_MUSIC_TEST_MODE", "").lower() == "fixture"
+    fixture_mode = os.environ.get("TAPE_DECK_TEST_MODE", "").lower() == "fixture"
     worker = StudioWorker(
         home_dir=args.home,
         bundled_showcase_dir=args.showcase,

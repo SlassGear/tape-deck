@@ -25,12 +25,13 @@ jobs:
       - name: Run Python unit tests
         run: PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v
       - name: Run Hard QA Static Gate
-        run: PYTHONUTF8=1 PYTHONPATH=src python3 -m ace_music_studio.cli qa check-static
+        run: PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-static
       - name: Build desktop UI & run source E2E
         run: |
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
           node --check desktop/preferences.cjs
+          node --check desktop/home-move.cjs
           npm --prefix desktop ci
           npm --prefix desktop run build
           npm --prefix desktop test
@@ -39,18 +40,15 @@ jobs:
           python3 desktop/package.py desktop --uv uv
           CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run pack
           python3 desktop/package.py checksums --os linux
-          mkdir -p /tmp/ams-tar
-          tar -xzf desktop/release/Tape-Deck-*-linux-x64.tar.gz -C /tmp/ams-tar
-          EXE=$(find /tmp/ams-tar -maxdepth 3 -type f -name ace-music-studio-desktop | head -n 1)
-          CLI=$(find /tmp/ams-tar -maxdepth 6 -type f -path '*/resources/studio/bin/tape-deck' | head -n 1)
-          CLI_COMPAT=$(find /tmp/ams-tar -maxdepth 6 -type f -path '*/resources/studio/bin/ace-music-studio' | head -n 1)
+          mkdir -p /tmp/tape-deck-tar
+          tar -xzf desktop/release/Tape-Deck-*-linux-x64.tar.gz -C /tmp/tape-deck-tar
+          EXE=$(find /tmp/tape-deck-tar -maxdepth 3 -type f -name tape-deck-desktop | head -n 1)
+          CLI=$(find /tmp/tape-deck-tar -maxdepth 6 -type f -path '*/resources/studio/bin/tape-deck' | head -n 1)
           test -x "$EXE"
           test -x "$CLI"
-          test -x "$CLI_COMPAT"
           "$CLI" --version
           "$CLI" doctor --json
-          "$CLI_COMPAT" --version
-          ACE_MUSIC_TEST_EXECUTABLE="$EXE" npm --prefix desktop test
+          TAPE_DECK_TEST_EXECUTABLE="$EXE" npm --prefix desktop test
 
   verify-windows:
     runs-on: windows-2025
@@ -85,13 +83,14 @@ jobs:
         run: PYTHONUTF8=1 PYTHONPATH=src python -W error::ResourceWarning -m unittest discover -s tests -v
       - name: Run Hard QA Static Gate
         shell: bash
-        run: PYTHONUTF8=1 PYTHONPATH=src python -m ace_music_studio.cli qa check-static
+        run: PYTHONUTF8=1 PYTHONPATH=src python -m tape_deck.cli qa check-static
       - name: Check Electron main syntax, build desktop UI & run source E2E
         shell: bash
         run: |
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
           node --check desktop/preferences.cjs
+          node --check desktop/home-move.cjs
           npm --prefix desktop ci
           npm --prefix desktop run build
           npm --prefix desktop test
@@ -103,9 +102,6 @@ jobs:
           $env:PYTHONUTF8 = '1'
           python desktop/package.py desktop --uv uv
           $cli = Join-Path 'desktop/resources/bin' 'tape-deck.cmd'
-          $cliCompat = Join-Path 'desktop/resources/bin' 'ace-music-studio.cmd'
           if (-not (Test-Path $cli)) { throw 'tape-deck.cmd not found' }
-          if (-not (Test-Path $cliCompat)) { throw 'ace-music-studio.cmd not found' }
           & $cli --version
           & $cli doctor --json
-          & $cliCompat --version

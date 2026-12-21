@@ -46,7 +46,7 @@ def binary_name() -> str:
 
 
 def _is_gui_worker_env() -> bool:
-    return os.environ.get("ACE_MUSIC_GUI_WORKER", "").lower() in ("1", "true", "yes")
+    return os.environ.get("TAPE_DECK_GUI_WORKER", "").lower() in ("1", "true", "yes")
 
 
 def windows_no_window_kwargs(*, force: bool = False) -> dict[str, Any]:
@@ -86,11 +86,7 @@ class ProjectPaths:
         models_dir: Path | None = None,
     ) -> "ProjectPaths":
         if root is None:
-            env_root = (
-                os.environ.get("TAPE_DECK_HOME")
-                or os.environ.get("ACE_STUDIO_ROOT")
-                or os.environ.get("ACE_MUSIC_STUDIO_HOME")
-            )
+            env_root = os.environ.get("TAPE_DECK_HOME")
             if env_root:
                 root = Path(env_root).expanduser().resolve()
             else:
@@ -706,7 +702,7 @@ class AceMusicManager:
                     with self._service_lock:
                         self._owns_service = False
                 raise AceMusicError(
-                    f"ACE Music binary not found at {self.paths.acemusic_bin}. Run `acemusic-cli deploy` first."
+                    f"ACE Music binary not found at {self.paths.acemusic_bin}. Run `tape-deck deploy` first."
                 )
 
             env = self.build_env(extra_env)
