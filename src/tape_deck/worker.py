@@ -549,6 +549,12 @@ class StudioWorker:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             except Exception as exc:
                 raise AceMusicError(f"Invalid JSON manifest: {exc}") from exc
+            if manifest.get("schema") == "ace-offline-bundle":
+                raise AceMusicError(
+                    "This offline bundle is from ACE Music Studio 0.1.0 and no longer imports. "
+                    f"Download the Tape Deck {APP_VERSION} offline bundle from "
+                    f"{self.library.origin}{DOWNLOAD_PAGE_PATH} and import its tape-deck-offline-*.json."
+                )
             if manifest.get("schema") != "tape-deck-offline-bundle" or manifest.get("schema_version") != 1:
                 raise AceMusicError(
                     f"Unsupported bundle schema: {manifest.get('schema')!r}"
@@ -1550,7 +1556,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--owned-process-tree", action="store_true")
     args = parser.parse_args(argv)
     # desktop/main.cjs may have just moved ~/.ace-music-studio here; update the paths inside it.
-    finish_move(args.home)
+    finish_move(Path(args.home), Path.home())
 
     # Suppress Windows console popups for child subprocesses (acemusic.exe, uv.exe, ffmpeg.exe)
     # spawned by the Electron desktop worker.

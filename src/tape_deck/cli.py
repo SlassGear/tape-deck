@@ -351,6 +351,8 @@ def _cmd_doctor(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         print(f"  Home:    {doc['home_dir']}")
         print(f"  Binary:  {'OK' if doc['binary_ready'] else 'MISSING'} ({doc['binary_path'] or '-'})")
         print(f"  Runtime: {'OK' if doc['runtime_ready'] else 'MISSING'} ({doc['runtime_python'] or '-'})")
+        if doc.get("runtime_issue"):
+            print(f"           {doc['runtime_issue']} Run `tape-deck deploy`.")
         print(f"  Models:  {'OK' if doc['models_ready'] else 'MISSING'} ({doc['models']['path']})")
         print(f"  Service: {doc['service_readiness']} ({doc['service_host']})")
     return 0

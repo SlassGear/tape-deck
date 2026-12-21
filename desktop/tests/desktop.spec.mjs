@@ -1,5 +1,6 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import os from 'node:os';
@@ -7,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DESKTOP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { moveOldFolder } = createRequire(import.meta.url)('../home-move.cjs');
+const HOME_MOVE = path.join(DESKTOP_DIR, 'home-move.cjs');
+const { moveOldFolder } = createRequire(import.meta.url)(HOME_MOVE);
 const SCREENSHOT_DIR =
   process.env.TAPE_DECK_SCREENSHOT_DIR || path.join(DESKTOP_DIR, 'test-results', 'screenshots');
 
@@ -770,6 +772,35 @@ test.describe('Folders from ACE Music Studio', () => {
     }
   });
 
+  test('make Tape Deck quit without touching them when the profile cannot move', async () => {
+    const fakeHome = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-profile-fail-'));
+    const config = path.join(fakeHome, '.config');
+    const oldPrefs = path.join(config, 'ACE Music Studio', 'preferences.json');
+    writeJson(oldPrefs, { theme: 'light', locale: 'en', studioMode: 'pro' });
+    writeJson(path.join(fakeHome, '.ace-music-studio', 'studio_settings.json'), {});
+    // Electron has created the empty "Tape Deck" profile, but it cannot be replaced.
+    mkdirSync(path.join(config, 'Tape Deck'));
+    chmodSync(config, 0o555);
+    const app = await launchWithFakeHome(fakeHome);
+    try {
+      // It explains the failure in a dialog, then quits; nothing is written beside the old folders.
+      await expect
+        .poll(() => app.evaluate(({ app: electronApp }) => electronApp.getPath('userData')))
+        .toContain(`${path.sep}tape-deck-profile-`);
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      expect(app.windows()).toHaveLength(0);
+      expect(readdirSync(config).sort()).toEqual(['ACE Music Studio', 'Tape Deck']);
+      expect(readdirSync(path.join(config, 'Tape Deck'))).toEqual([]);
+      expect(readJson(oldPrefs).studioMode).toBe('pro');
+      expect(existsSync(path.join(fakeHome, '.tape-deck'))).toBeFalsy();
+      expect(existsSync(path.join(fakeHome, '.ace-music-studio', 'studio_settings.json'))).toBeTruthy();
+    } finally {
+      app.process().kill('SIGKILL');
+      chmodSync(config, 0o755);
+      safeCleanup(fakeHome);
+    }
+  });
+
   test('stay as they were when the move fails', async () => {
     const parent = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-fail-'));
     const oldHome = path.join(parent, '.ace-music-studio');
@@ -787,4 +818,69 @@ test.describe('Folders from ACE Music Studio', () => {
       safeCleanup(parent);
     }
   });
+});
+
+function runNode(script, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['-e', script, ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.on('data', chunk => {
+      out += chunk;
+    });
+    child.on('error', reject);
+    child.on('exit', code => (code === 0 ? resolve(out.trim()) : reject(new Error(`exit ${code}`))));
+  });
+}
+
+test('concurrent starts move the data folder once', async () => {
+  for (let round = 0; round < 3; round++) {
+    const parent = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-race-'));
+    const oldHome = path.join(parent, '.ace-music-studio');
+    const newHome = path.join(parent, '.tape-deck');
+    try {
+      writeJson(path.join(oldHome, 'studio_settings.json'), { models_dir: path.join(oldHome, 'models') });
+      const startAt = Date.now() + 1500;
+      const script = `const { moveOldFolder } = require(${JSON.stringify(HOME_MOVE)});
+        while (Date.now() < ${startAt});
+        console.log(moveOldFolder(process.argv[1], process.argv[2], { marker: true }).status);`;
+      const statuses = await Promise.all(Array.from({ length: 6 }, () => runNode(script, [oldHome, newHome])));
+      expect(statuses.filter(status => status === 'moved')).toHaveLength(1);
+      expect(statuses.filter(status => status !== 'moved')).toEqual(Array(5).fill('none'));
+      expect(existsSync(oldHome)).toBeFalsy();
+      // The marker came along for the worker, whichever start wrote it last.
+      expect(readJson(path.join(newHome, '.moved-from.json')).from).toContain(oldHome);
+    } finally {
+      safeCleanup(parent);
+    }
+  }
+});
+
+test('a second start hands over to the running one', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-single-'));
+  const userDataDir = path.join(root, 'profile');
+  const app = await launchApp(userDataDir, { TAPE_DECK_TEST_MODE: 'fixture', TAPE_DECK_NO_AUTOSTART: '1' });
+  try {
+    const page = await app.firstWindow();
+    await expect(page.locator('body')).toBeVisible();
+    const executable = process.env.TAPE_DECK_TEST_EXECUTABLE || createRequire(import.meta.url)('electron');
+    const args = ['--no-sandbox', '--disable-gpu', `--user-data-dir=${userDataDir}`];
+    if (process.platform === 'linux') args.push('--ozone-platform=x11');
+    const env = { ...process.env, TAPE_DECK_HOME: path.join(root, 'other-home') };
+    delete env.WAYLAND_DISPLAY;
+    delete env.ELECTRON_RUN_AS_NODE;
+    const second = spawn(executable, process.env.TAPE_DECK_TEST_EXECUTABLE ? args : [DESKTOP_DIR, ...args], { env, stdio: 'ignore' });
+    const code = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('second start did not exit')), 30000);
+      second.on('exit', exitCode => {
+        clearTimeout(timer);
+        resolve(exitCode);
+      });
+    });
+    expect(code).toBe(0);
+    expect(app.windows()).toHaveLength(1);
+    expect(existsSync(path.join(root, 'other-home'))).toBeFalsy();
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
 });

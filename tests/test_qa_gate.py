@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -372,6 +373,12 @@ class StaticHardGateTests(unittest.TestCase):
 class SingleCaseAndCliTests(unittest.TestCase):
     def setUp(self) -> None:
         self.mgr = AceMusicManager(paths=ProjectPaths.discover(ROOT))
+        # cli_main resolves the data folder; keep it off the developer's real home.
+        home = tempfile.TemporaryDirectory(prefix="tape-deck-qa-home-")
+        self.addCleanup(home.cleanup)
+        env = mock.patch.dict(os.environ, {"TAPE_DECK_HOME": home.name})
+        env.start()
+        self.addCleanup(env.stop)
 
     def test_resolve_qa_root_falls_back_from_non_repo_home_dir(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ace-home-nonrepo-") as tmp:

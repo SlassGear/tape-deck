@@ -2,6 +2,10 @@ PYTHON ?= python3
 UV ?= uv
 CLI := ./tape-deck
 DEV_PORT ?= 5173
+# Targets use the checkout as the data folder, so running them never moves a developer's
+# real ~/.ace-music-studio into ~/.tape-deck.
+TAPE_DECK_HOME ?= $(CURDIR)
+export TAPE_DECK_HOME
 
 .PHONY: help dev dev-hot dev-demo bootstrap build-ui test e2e pack clean \
         deploy start stop restart status hardware presets showcase review serve-review

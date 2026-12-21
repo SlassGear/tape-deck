@@ -1,4 +1,5 @@
-const { lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } = require('node:fs');
+const { randomBytes } = require('node:crypto');
+const { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 
 // Same file as MOVE_MARKER in src/tape_deck/home_move.py: written into the old folder before the
@@ -40,40 +41,59 @@ function pathForms(dir) {
   return forms;
 }
 
+function removeQuietly(file) {
+  try {
+    unlinkSync(file);
+  } catch {
+    // Not there
+  }
+}
+
+// Remove the marker only if this start wrote it: a start racing this one may own it.
+function dropOwnMarker(markerFile, nonce) {
+  try {
+    if (JSON.parse(readFileSync(markerFile, 'utf8')).nonce === nonce) unlinkSync(markerFile);
+  } catch {
+    // Gone, moved with the folder, or not ours
+  }
+}
+
 /**
  * Rename oldDir to newDir once. Returns { status: 'none' | 'moved' | 'kept-both' | 'failed', error? }.
  * Nothing is deleted except an empty newDir; when the rename fails, oldDir is left as it was.
+ * Several starts may race (the app twice, the CLI beside it): the one that loses the rename
+ * finds oldDir gone and newDir there, and reports 'none'.
  */
 function moveOldFolder(oldDir, newDir, { marker = false } = {}) {
   if (!isDir(oldDir)) return { status: 'none' };
+  const settled = () => (isDir(oldDir) ? { status: 'kept-both' } : { status: 'none' });
   let removedEmpty = false;
   if (exists(newDir)) {
-    if (!isEmptyDir(newDir)) return { status: 'kept-both' };
+    if (!isEmptyDir(newDir)) return settled();
     try {
       rmdirSync(newDir);
       removedEmpty = true;
-    } catch {
-      return { status: 'kept-both' };
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        return isDir(oldDir) ? { status: 'failed', error: error instanceof Error ? error.message : String(error) } : { status: 'none' };
+      }
     }
   }
   const markerFile = path.join(oldDir, MOVE_MARKER);
+  const nonce = randomBytes(8).toString('hex');
+  const draft = `${markerFile}.${process.pid}-${randomBytes(4).toString('hex')}.tape-deck-move.tmp`;
   try {
     if (marker) {
-      const temporary = `${markerFile}.tmp`;
-      writeFileSync(temporary, JSON.stringify({ from: pathForms(oldDir) }, null, 2) + '\n', 'utf8');
-      renameSync(temporary, markerFile);
+      writeFileSync(draft, JSON.stringify({ from: pathForms(oldDir), nonce }, null, 2) + '\n', 'utf8');
+      renameSync(draft, markerFile);
     }
     renameSync(oldDir, newDir);
   } catch (error) {
     if (marker) {
-      for (const file of [markerFile, `${markerFile}.tmp`]) {
-        try {
-          unlinkSync(file);
-        } catch {
-          // Not written
-        }
-      }
+      removeQuietly(draft);
+      dropOwnMarker(markerFile, nonce);
     }
+    if (!isDir(oldDir) && isDir(newDir)) return { status: 'none' };
     if (removedEmpty) {
       try {
         mkdirSync(newDir, { recursive: true });

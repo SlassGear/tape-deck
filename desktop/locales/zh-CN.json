@@ -466,5 +466,5 @@
   "move.keptBoth.title": "Tape Deck 不再读取 {from}",
   "move.keptBoth.detail": "Tape Deck 使用 {to}；ACE Music Studio 留下的文件夹 {from} 仍在。把里面还需要的内容移到 {to}，然后删除它。",
   "move.failed.title": "无法移动 {from}",
-  "move.failed.detail": "把 {from} 移到 {to} 失败（{error}），没有改动任何文件，Tape Deck 将关闭。关掉 ACE Music Studio 和其他正在使用这个文件夹的程序后重新打开 Tape Deck，或手动移动这个文件夹。"
+  "move.failed.detail": "把 {from} 移到 {to} 失败（{error}），没有改动任何文件，Tape Deck 将关闭。多半是有程序正在使用这个文件夹：关掉 ACE Music Studio 以及打开在其中的终端或文件管理器，再重新打开 Tape Deck，它会再试一次。"
 }

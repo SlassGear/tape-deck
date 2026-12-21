@@ -31,6 +31,7 @@ from .constants import (
     PYPI_MIRRORS,
     default_studio_home,
 )
+from .home_move import RUNTIME_BROKEN_FLAG, broken_venvs
 
 
 ALLOWED_UPLOAD_AUDIO_EXTS = {".mp3", ".mpga", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
@@ -215,6 +216,10 @@ class AceMusicManager:
             return Path(found)
         return None
 
+    def runtime_broken(self) -> bool:
+        """Whether the moved engine runtime failed to start (see home_move._check_runtime)."""
+        return (self.paths.runtime_dir / RUNTIME_BROKEN_FLAG).exists()
+
     def detect_runtime_python(self) -> Path | None:
         """Return project-local inference venv Python if installed."""
         explicit = os.environ.get("ACEMUSIC_PYTHON")
@@ -226,6 +231,8 @@ class AceMusicManager:
             if is_windows()
             else ["*/venv/bin/python", "*/venv/bin/python3"]
         )
+        if self.runtime_broken():
+            patterns = []
         for pat in patterns:
             for cand in sorted(self.paths.runtime_dir.glob(pat)):
                 if cand.is_file():
@@ -427,6 +434,12 @@ class AceMusicManager:
         pypi_mirror: str = "default",
         progress_cb: Callable[[str], None] | None = None,
     ) -> None:
+        broken_flag = self.paths.runtime_dir / RUNTIME_BROKEN_FLAG
+        if broken_flag.exists():
+            # Moving the data folder left this environment unable to start; build it again
+            # instead of letting setup accept it as already installed.
+            for venv in broken_venvs(self.paths.runtime_dir):
+                shutil.rmtree(venv)
         args = ["setup"]
         if with_drafter:
             args.append("--with-drafter")
@@ -474,6 +487,7 @@ class AceMusicManager:
                 )
             else:
                 raise
+        broken_flag.unlink(missing_ok=True)
 
     def download_models(
         self,
@@ -598,6 +612,11 @@ class AceMusicManager:
             "binary_ready": bin_path is not None,
             "runtime_python": str(py_path) if py_path else None,
             "runtime_ready": py_path is not None,
+            "runtime_issue": (
+                "The engine runtime stopped working when the data folder moved; deploy it again."
+                if self.runtime_broken()
+                else None
+            ),
             "models": models,
             "models_ready": models["ready"],
             "service_running": bool(svc.get("running")),

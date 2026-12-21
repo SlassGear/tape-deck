@@ -74,5 +74,5 @@ def default_studio_home(
         _NOTICE_SHOWN = True
         print(f"[tape-deck] {message}", file=sys.stderr, flush=True)
     new_home = (home_base / HOME_NAME).resolve()
-    finish_move(new_home)
+    finish_move(new_home, home_base)
     return new_home

@@ -1014,6 +1014,7 @@ class ServiceLifecycleTests(unittest.TestCase):
 
         with mock.patch.object(cli_mod.signal, "SIGBREAK", fake_sigbreak, create=True), \
              mock.patch.object(cli_mod.signal, "signal", side_effect=fake_signal), \
+             mock.patch.object(cli_mod.ProjectPaths, "discover", return_value=ProjectPaths.discover(ROOT)), \
              contextlib.redirect_stdout(io.StringIO()):
             rc = cli_mod.main(["presets", "--json"])
             self.assertEqual(rc, 0)

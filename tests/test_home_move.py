@@ -5,7 +5,9 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import multiprocessing
 import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -16,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from tape_deck import home_move  # noqa: E402
+from tape_deck.client import AceMusicManager, ProjectPaths  # noqa: E402
 from tape_deck.constants import default_studio_home  # noqa: E402
 
 CAN_SYMLINK = os.name != "nt"
@@ -41,7 +44,8 @@ def _make_old_home(user_home: Path) -> Path:
     _write(old / ".config" / "acemusic" / "settings.json", json.dumps({"models": str(old / "models")}))
     runtime = old / ".runtime"
     base = runtime / "python" / "cpython-3.13.0-linux"
-    _write(base / "bin" / "python3.13", "#!/bin/sh\n")
+    # Stands in for the interpreter: the move checks that the runtime still starts.
+    os.chmod(_write(base / "bin" / "python3.13", "#!/bin/sh\nexit 0\n"), 0o755)
     venv = runtime / "abc123" / "venv"
     _write(venv / "pyvenv.cfg", f"home = {runtime / 'python' / 'cpython-3.13-linux' / 'bin'}\nversion_info = 3.13\n")
     _write(venv / "bin" / "fastapi", f"#!{venv / 'bin' / 'python'}\nimport sys\n")
@@ -156,6 +160,14 @@ class HomeMoveTests(unittest.TestCase):
         home, _err = self.resolve()
         self.assertTrue((home / "models" / "dit" / "model.safetensors").is_file())
 
+    def test_empty_new_folder_that_cannot_be_replaced_fails_the_move(self) -> None:
+        old = _make_old_home(self.user_home)
+        (self.user_home / ".tape-deck").mkdir()
+        with mock.patch("pathlib.Path.rmdir", side_effect=PermissionError("read-only")):
+            with self.assertRaisesRegex(home_move.HomeMoveError, "read-only"):
+                self.resolve()
+        self.assertTrue((old / "models" / "dit" / "model.safetensors").is_file())
+
     def test_cli_refuses_to_start_when_the_move_fails(self) -> None:
         from tape_deck import cli
 
@@ -206,6 +218,151 @@ class HomeMoveTests(unittest.TestCase):
         self.assertEqual(home, elsewhere)
         settings = json.loads((elsewhere / "studio_settings.json").read_text(encoding="utf-8"))
         self.assertEqual(settings["models_dir"], str(link / "models"))
+
+    @unittest.skipUnless(os.name == "posix", "file modes")
+    def test_rewritten_files_keep_their_mode(self) -> None:
+        old = _make_old_home(self.user_home)
+        os.chmod(old / "studio_settings.json", 0o600)
+        home, _err = self.resolve()
+        self.assertEqual(stat.S_IMODE((home / "studio_settings.json").stat().st_mode), 0o600)
+        self.assertIn(str(home), (home / "studio_settings.json").read_text(encoding="utf-8"))
+
+    def test_failed_start_keeps_a_marker_another_start_wrote(self) -> None:
+        old = _make_old_home(self.user_home)
+        theirs = {"from": [str(old)], "nonce": "someone-else"}
+
+        def rename_after_another_start_wrote(_src, _dst):
+            (old / home_move.MOVE_MARKER).write_text(json.dumps(theirs), encoding="utf-8")
+            raise PermissionError("in use")
+
+        with mock.patch("tape_deck.home_move.os.rename", side_effect=rename_after_another_start_wrote):
+            status, _detail = home_move.move_old_home(self.user_home)
+        self.assertEqual(status, home_move.FAILED)
+        self.assertEqual(json.loads((old / home_move.MOVE_MARKER).read_text(encoding="utf-8")), theirs)
+
+    def test_start_that_loses_the_rename_uses_the_moved_folder(self) -> None:
+        old = _make_old_home(self.user_home)
+        new = self.user_home / ".tape-deck"
+        real_rename = os.rename
+
+        def another_start_renames_first(src, dst):
+            real_rename(src, dst)
+            raise FileNotFoundError(2, "No such file or directory", str(src))
+
+        with mock.patch("tape_deck.home_move.os.rename", side_effect=another_start_renames_first):
+            home, err = self.resolve()
+        self.assertEqual((home, err), (new, ""))
+        self.assertFalse(old.exists())
+        self.assertFalse((new / home_move.MOVE_MARKER).exists())
+        self.assertEqual(json.loads((new / "studio_settings.json").read_text(encoding="utf-8"))["models_dir"], str(new / "models"))
+
+    def test_concurrent_starts_move_once(self) -> None:
+        ctx = multiprocessing.get_context("spawn")
+        for round_no in range(4):
+            user_home = self.user_home / f"round{round_no}"
+            old = _make_old_home(user_home)
+            new = user_home / ".tape-deck"
+            barrier = ctx.Barrier(4)
+            results = ctx.Queue()
+            procs = [ctx.Process(target=_start_concurrently, args=(str(user_home), barrier, results)) for _ in range(4)]
+            for proc in procs:
+                proc.start()
+            for proc in procs:
+                proc.join(60)
+                self.assertEqual(proc.exitcode, 0)
+            statuses = sorted(results.get(timeout=5) for _ in procs)
+            results.close()
+            self.assertNotIn(home_move.FAILED, statuses, statuses)
+            self.assertLessEqual(statuses.count(home_move.MOVED), 1, statuses)
+            self.assertFalse(old.exists())
+            self.assertFalse((new / home_move.MOVE_MARKER).exists())
+            self.assertEqual(json.loads((new / "studio_settings.json").read_text(encoding="utf-8"))["models_dir"], str(new / "models"))
+            self.assertNotIn(str(old), (new / ".runtime" / "abc123" / "venv" / "pyvenv.cfg").read_text(encoding="utf-8"))
+            self.assertEqual(list(new.rglob("*.tape-deck-move.tmp")), [])
+
+    def test_folder_moved_by_hand_is_rewritten(self) -> None:
+        old = _make_old_home(self.user_home)
+        new = self.user_home / ".tape-deck"
+        os.rename(old, new)
+
+        home, _err = self.resolve()
+
+        self.assertEqual(home, new)
+        self.assertEqual(json.loads((new / "studio_settings.json").read_text(encoding="utf-8"))["models_dir"], str(new / "models"))
+        self.assertEqual(json.loads((new / ".config" / "acemusic" / "settings.json").read_text(encoding="utf-8"))["models"], str(new / "models"))
+        self.assertNotIn(str(old), (new / ".runtime" / "abc123" / "venv" / "pyvenv.cfg").read_text(encoding="utf-8"))
+        if CAN_SYMLINK:
+            self.assertTrue((new / ".runtime" / "abc123" / "venv" / "bin" / "python").is_file())
+
+    def test_paths_to_an_old_folder_that_still_exists_are_left_alone(self) -> None:
+        old = _make_old_home(self.user_home)
+        new = self.user_home / ".tape-deck"
+        _write(new / "studio_settings.json", json.dumps({"models_dir": str(old / "models")}))
+
+        self.resolve()
+        self.assertEqual(json.loads((new / "studio_settings.json").read_text(encoding="utf-8"))["models_dir"], str(old / "models"))
+
+    @unittest.skipUnless(CAN_SYMLINK, "symlinked interpreter")
+    def test_runtime_that_no_longer_starts_must_be_deployed_again(self) -> None:
+        old = _make_old_home(self.user_home)
+        (old / ".runtime" / "python" / "cpython-3.13.0-linux" / "bin" / "python3.13").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+
+        home, err = self.resolve()
+
+        self.assertIn("deploy it again", err)
+        runtime = home / ".runtime"
+        self.assertTrue((runtime / home_move.RUNTIME_BROKEN_FLAG).is_file())
+        mgr = AceMusicManager(paths=ProjectPaths.discover(home))
+        self.assertTrue(mgr.runtime_broken())
+        self.assertIsNone(mgr.detect_runtime_python())
+
+        with mock.patch.object(AceMusicManager, "run_native") as run_native, contextlib.redirect_stderr(io.StringIO()):
+            mgr.setup_runtime()
+        run_native.assert_called_once()
+        self.assertFalse((runtime / "abc123" / "venv").exists())
+        self.assertFalse((runtime / home_move.RUNTIME_BROKEN_FLAG).exists())
+        self.assertFalse(mgr.runtime_broken())
+
+    @unittest.skipUnless(os.name == "nt", "junctions are Windows-only")
+    def test_windows_junctions_point_into_the_moved_folder(self) -> None:
+        import _winapi
+
+        old = _make_old_home(self.user_home)
+        python_dir = old / ".runtime" / "python"
+        junction = python_dir / "cpython-3.13-windows"
+        _winapi.CreateJunction(str(python_dir / "cpython-3.13.0-linux"), str(junction))
+        new = self.user_home / ".tape-deck"
+
+        self.resolve()
+
+        moved = new / ".runtime" / "python" / "cpython-3.13-windows"
+        self.assertTrue(home_move._is_junction(moved))
+        self.assertEqual(
+            os.path.normcase(home_move._plain_path(os.readlink(moved))),
+            os.path.normcase(str(new / ".runtime" / "python" / "cpython-3.13.0-linux")),
+        )
+        self.assertTrue((moved / "bin" / "python3.13").is_file())
+
+
+class OldOfflineBundleTests(unittest.TestCase):
+    def test_bundle_from_ace_music_studio_asks_for_the_new_one(self) -> None:
+        from tape_deck.client import AceMusicError
+        from tape_deck.worker import StudioWorker
+
+        with tempfile.TemporaryDirectory(prefix="tape-deck-old-bundle-") as tmp:
+            manifest = _write(Path(tmp) / "ace-offline" / "ace-offline-v0.1.0-windows-x64.json", json.dumps({"schema": "ace-offline-bundle", "schema_version": 1}))
+            worker = StudioWorker(home_dir=Path(tmp) / "home", bundled_showcase_dir=ROOT / "examples" / "showcase", fixture_mode=True)
+            with self.assertRaisesRegex(AceMusicError, r"ACE Music Studio 0\.1\.0.*Download the Tape Deck .* offline bundle"):
+                worker.handle("setup.importOfflineBundle", {"manifest_path": str(manifest)})
+
+
+def _start_concurrently(user_home: str, barrier, results) -> None:
+    home = Path(user_home)
+    barrier.wait()
+    status, _detail = home_move.move_old_home(home)
+    if status != home_move.FAILED:
+        home_move.finish_move(home / home_move.HOME_NAME, home)
+    results.put(status)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, shell } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
-const { createReadStream, createWriteStream, existsSync, mkdirSync, realpathSync, statSync } = require('node:fs');
+const { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } = require('node:fs');
 const { moveOldFolder } = require('./home-move.cjs');
 const os = require('node:os');
 const path = require('node:path');
@@ -49,14 +49,33 @@ app.setName('Tape Deck');
 
 // Tape Deck 0.1.0 shipped as "ACE Music Studio". Its Electron profile and its data folder
 // (~/.ace-music-studio) are moved once to the new names; the old names are not read after that.
-// Electron has already created an empty userData folder here, which moveOldFolder replaces. The
-// profile only holds preferences, so a failed move there is logged and Tape Deck starts anyway.
+// Electron has already created an empty userData folder here, which moveOldFolder replaces.
+// If either move fails, Tape Deck explains why and quits, so the next start retries it.
 const moveNotices = [];
+let scratchProfile = null;
 if (app.getPath('userData') === path.join(app.getPath('appData'), 'Tape Deck')) {
   const oldUserData = path.join(app.getPath('appData'), 'ACE Music Studio');
-  const res = moveOldFolder(oldUserData, app.getPath('userData'));
-  if (res.status === 'kept-both' || res.status === 'failed') moveNotices.push({ ...res, from: oldUserData, to: app.getPath('userData') });
+  const newUserData = app.getPath('userData');
+  const res = moveOldFolder(oldUserData, newUserData);
+  if (res.status === 'kept-both' || res.status === 'failed') moveNotices.push({ ...res, from: oldUserData, to: newUserData });
+  if (res.status === 'failed') {
+    // Chromium would otherwise fill the empty "Tape Deck" profile, and the next start would find
+    // two folders and never retry the move.
+    scratchProfile = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-profile-'));
+    app.setPath('userData', scratchProfile);
+  }
 }
+
+// One start at a time past this point, so only one of them moves ~/.ace-music-studio. The lock
+// lives in userData, which is why it is taken only after that folder has moved.
+const primaryInstance = app.requestSingleInstanceLock();
+if (!primaryInstance) app.quit();
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
 
 let win = null;
 let worker = null;
@@ -418,14 +437,15 @@ function nativeThemeSource(theme) {
 }
 
 app.whenReady().then(async () => {
+  if (!primaryInstance) return;
   prefs = preferences(path.join(app.getPath('userData'), 'preferences.json'), app.getLocale());
   nativeTheme.themeSource = nativeThemeSource(prefs.get().theme);
 
-  homeDir = resolveDefaultHome(path.resolve(__dirname, '..'));
-  const homeMoveFailed = moveNotices.find(notice => notice.home && notice.status === 'failed');
-  if (homeMoveFailed) {
-    // Starting would create a fresh data folder beside the old one and stop the move from being retried.
-    await showMoveNotice(homeMoveFailed);
+  if (!scratchProfile) homeDir = resolveDefaultHome(path.resolve(__dirname, '..'));
+  const moveFailed = moveNotices.find(notice => notice.status === 'failed');
+  if (moveFailed) {
+    // Starting would create fresh folders beside the old ones and stop the move from being retried.
+    await showMoveNotice(moveFailed);
     app.quit();
     return;
   }
@@ -528,6 +548,15 @@ function showMoveNotice(notice, parent) {
 
 app.on('window-all-closed', () => {
   app.quit();
+});
+
+app.on('quit', () => {
+  if (!scratchProfile) return;
+  try {
+    rmSync(scratchProfile, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // Still in use; it is in the temp folder anyway
+  }
 });
 
 app.on('before-quit', event => {

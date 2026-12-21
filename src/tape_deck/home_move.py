@@ -12,7 +12,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
+import stat
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -33,6 +36,10 @@ _MAX_JSON_BYTES = 16 * 1024 * 1024
 # the folder it was created in; the package trees below never do.
 _RUNTIME_SKIP_DIRS = frozenset({"site-packages", "__pycache__", "include", "share", "lib", "Lib", "lib64"})
 _MAX_TEXT_BYTES = 1024 * 1024
+# Written into .runtime when a moved engine runtime no longer starts (see _check_runtime); the
+# runtime then counts as missing until a deploy replaces the broken environment.
+RUNTIME_BROKEN_FLAG = ".tape-deck-needs-redeploy"
+_TMP_SUFFIX = ".tape-deck-move.tmp"
 
 class HomeMoveError(RuntimeError):
     """The old folder could not be moved; nothing should start until it is."""
@@ -56,47 +63,136 @@ def move_old_home(user_home: Path) -> tuple[str, str]:
         return NOTHING, ""
     if os.path.lexists(new):
         if not _is_empty_dir(new):
-            return KEPT_BOTH, ""
+            return (KEPT_BOTH if old.is_dir() else NOTHING), ""
         try:
             new.rmdir()
-        except OSError:
-            return KEPT_BOTH, ""
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            return (FAILED, str(exc)) if old.is_dir() else (NOTHING, "")
+    # Several starts can race here (two clicks, the CLI beside the app). The nonce lets each one
+    # clean up only its own marker; whoever loses the rename finds the move already done.
+    nonce = secrets.token_hex(8)
     marker = old / MOVE_MARKER
     try:
-        _write_json_atomic(marker, {"from": _path_forms(old)})
+        _write_json_atomic(marker, {"from": _path_forms(old), "nonce": nonce})
         os.rename(old, new)
     except OSError as exc:
-        for leftover in (marker, _tmp_path(marker)):
-            try:
-                leftover.unlink()
-            except OSError:
-                pass
+        _drop_own_marker(marker, nonce)
+        if not old.is_dir() and new.is_dir():
+            return NOTHING, ""
         return FAILED, str(exc)
     return MOVED, ""
 
 
-def finish_move(root: Path) -> None:
-    """Rewrite paths that still name the old folder inside a moved ``root``, then drop the marker."""
+def finish_move(root: Path, user_home: Path | None = None) -> None:
+    """Rewrite paths that still name the old folder inside a moved ``root``, then drop the marker.
+
+    With ``user_home`` given and ``root`` being its ``.tape-deck``, a folder the user renamed by
+    hand (no marker) is recognised by settings that still name the old folder, and rewritten too.
+    """
     marker = root / MOVE_MARKER
     try:
         data = json.loads(marker.read_text(encoding="utf-8"))
     except FileNotFoundError:
+        if user_home is not None:
+            _finish_manual_move(root, user_home)
         return
     except (OSError, ValueError) as exc:
         _warn(f"Could not read {marker}: {exc}")
         return
     olds = data.get("from") if isinstance(data, dict) else None
-    pairs = [
-        (old, str(Path(old).with_name(HOME_NAME)))
-        for old in (olds if isinstance(olds, list) else [])
-        if isinstance(old, str) and old
-    ]
+    forms = [old for old in (olds if isinstance(olds, list) else []) if isinstance(old, str) and old]
     try:
-        _rewrite_json_files(root, pairs)
-        _rewrite_runtime(root / ".runtime", pairs)
-        marker.unlink()
+        _rewrite_all(root, forms)
+        # A start that lost the race may have left its marker draft here when the folder moved.
+        for stray in root.glob(f"{MOVE_MARKER}.*{_TMP_SUFFIX}"):
+            stray.unlink(missing_ok=True)
+        marker.unlink(missing_ok=True)
     except OSError as exc:
         _warn(f"Could not finish updating paths in {root} after the move (retried at next start): {exc}")
+
+
+def _finish_manual_move(root: Path, user_home: Path) -> None:
+    if os.path.realpath(root) != os.path.realpath(user_home / HOME_NAME):
+        return
+    forms = list(dict.fromkeys([
+        os.path.abspath(user_home / OLD_HOME_NAME),
+        os.path.join(os.path.realpath(user_home), OLD_HOME_NAME),
+    ]))
+    # While the old folder exists its paths still work (both folders kept); leave them alone.
+    if any(os.path.lexists(form) for form in forms):
+        return
+    probes = [root / "studio_settings.json", root / ".config" / "acemusic" / "settings.json"]
+    probes.extend(root.glob(".runtime/*/venv/pyvenv.cfg"))
+    if not any(_mentions(probe, forms) for probe in probes):
+        return
+    try:
+        _rewrite_all(root, forms)
+    except OSError as exc:
+        _warn(f"Could not update paths in {root} that still name {forms[0]} (retried at next start): {exc}")
+
+
+def _rewrite_all(root: Path, forms: list[str]) -> None:
+    pairs = [(old, str(Path(old).with_name(HOME_NAME))) for old in forms]
+    _rewrite_json_files(root, pairs)
+    if _rewrite_runtime(root / ".runtime", pairs):
+        _check_runtime(root / ".runtime")
+
+
+def broken_venvs(runtime: Path) -> list[Path]:
+    """Return the engine venvs under ``runtime`` whose Python no longer starts."""
+    broken = []
+    for venv in sorted(runtime.glob("*/venv")):
+        if not (venv / "pyvenv.cfg").is_file():
+            continue
+        python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if not os.path.lexists(python):
+            continue  # never finished installing; deploy handles that already
+        try:
+            ok = subprocess.run(
+                [str(python), "-I", "-c", "pass"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=60,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            ).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+        if not ok:
+            broken.append(venv)
+    return broken
+
+
+def _check_runtime(runtime: Path) -> None:
+    # The rewrite covers what uv writes on Linux, macOS and Windows; if the moved runtime still
+    # does not start, say so instead of failing later inside the engine.
+    if broken_venvs(runtime):
+        (runtime / RUNTIME_BROKEN_FLAG).write_text("moved from ~/.ace-music-studio\n", encoding="utf-8")
+        _warn(f"The engine runtime in {runtime} does not start after the move; deploy it again from Engine & Settings or with `tape-deck deploy`.")
+
+
+def _mentions(path: Path, forms: list[str]) -> bool:
+    try:
+        if path.stat().st_size > _MAX_JSON_BYTES:
+            return False
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    # JSON escapes backslashes, so look for both spellings of a Windows path.
+    needles = {form for f in forms for form in (f, json.dumps(f)[1:-1])}
+    return any(re.search(re.escape(n) + r"(?![\w.-])", text, flags) for n in needles)
+
+
+def _drop_own_marker(marker: Path, nonce: str) -> None:
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(data, dict) and data.get("nonce") == nonce:
+        marker.unlink(missing_ok=True)
 
 
 def notice(status: str, user_home: Path, detail: str = "") -> str:
@@ -111,8 +207,8 @@ def notice(status: str, user_home: Path, detail: str = "") -> str:
     if status == FAILED:
         return (
             f"Could not move {old} to {new} ({detail}); nothing was changed. "
-            "Close ACE Music Studio and anything else using that folder, then try again, "
-            "or move the folder yourself."
+            "Another program is probably using that folder: close ACE Music Studio and any "
+            "terminal or file manager open inside it, then start Tape Deck again to retry the move."
         )
     return ""
 
@@ -169,73 +265,129 @@ def _json_candidates(root: Path) -> list[Path]:
 
 def _rewrite_json_files(root: Path, pairs: list[tuple[str, str]]) -> None:
     for path in _json_candidates(root):
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > _MAX_JSON_BYTES:
-            continue
         try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > _MAX_JSON_BYTES:
+                continue
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except (FileNotFoundError, UnicodeDecodeError, ValueError):
             continue
         updated = _rewrite_value(data, pairs)
         if updated != data:
             _write_json_atomic(path, updated)
 
 
-def _rewrite_runtime(runtime: Path, pairs: list[tuple[str, str]]) -> None:
+def _rewrite_runtime(runtime: Path, pairs: list[tuple[str, str]]) -> bool:
+    """Rewrite the engine runtime; return whether anything in it named the old folder."""
     if not runtime.is_dir():
-        return
+        return False
+    changed = False
     for dirpath, dirnames, filenames in os.walk(runtime):
         here = Path(dirpath)
+        # Another start finishing the same move may be swapping files here at the same time;
+        # skip its drafts and whatever it has just replaced.
+        filenames = [f for f in filenames if not f.endswith(_TMP_SUFFIX)]
         for name in dirnames + filenames:
             entry = here / name
-            if entry.is_symlink():
-                target = os.readlink(entry)
-                moved = _replace_prefix(target, pairs)
-                if moved != target:
-                    _relink(entry, moved)
-        dirnames[:] = [d for d in dirnames if d not in _RUNTIME_SKIP_DIRS and not (here / d).is_symlink()]
+            if not (entry.is_symlink() or _is_junction(entry)):
+                continue
+            try:
+                target = _plain_path(os.readlink(entry))
+            except FileNotFoundError:
+                continue
+            moved = _replace_prefix(target, pairs)
+            if moved != target:
+                _relink(entry, moved)
+                changed = True
+        dirnames[:] = [
+            d for d in dirnames
+            if d not in _RUNTIME_SKIP_DIRS and not (here / d).is_symlink() and not _is_junction(here / d)
+        ]
         for name in filenames:
             entry = here / name
             if entry.is_symlink():
                 continue
             if name == "pyvenv.cfg" or here.name in ("bin", "Scripts"):
-                _rewrite_text(entry, pairs)
+                try:
+                    changed = _rewrite_text(entry, pairs) or changed
+                except FileNotFoundError:
+                    continue
+    return changed
 
 
-def _rewrite_text(path: Path, pairs: list[tuple[str, str]]) -> None:
+def _is_junction(path: Path) -> bool:
+    # uv links each Python minor version to its patch release with a junction on Windows, which
+    # is_symlink() does not report.
+    try:
+        tag = getattr(os.lstat(path), "st_reparse_tag", 0)
+    except OSError:
+        return False
+    return tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+
+
+def _plain_path(target: str) -> str:
+    if target.startswith("\\\\?\\") and not target.startswith("\\\\?\\UNC\\"):
+        return target[4:]
+    return target
+
+
+def _rewrite_text(path: Path, pairs: list[tuple[str, str]]) -> bool:
     if path.stat().st_size > _MAX_TEXT_BYTES:
-        return
+        return False
     data = path.read_bytes()
     if b"\0" in data:
-        return
+        return False
     updated = data
     for old, new in pairs:
         replacement = new.encode("utf-8")
         flags = re.IGNORECASE if os.name == "nt" else 0
         updated = re.sub(re.escape(old.encode("utf-8")) + rb"(?![\w.-])", lambda _m: replacement, updated, flags=flags)
     if updated == data:
-        return
-    tmp = _tmp_path(path)
-    tmp.write_bytes(updated)
-    shutil.copymode(path, tmp)
-    os.replace(tmp, path)
+        return False
+    _replace_file(path, lambda tmp: tmp.write_bytes(updated))
+    return True
 
 
 def _relink(link: Path, target: str) -> None:
     tmp = _tmp_path(link)
-    if os.path.lexists(tmp):
-        tmp.unlink()
+    if _is_junction(link):
+        import _winapi  # Windows only, like junctions
+
+        _winapi.CreateJunction(target, str(tmp))
+        # A junction cannot be replaced in place; the gap is fine because only one start moves.
+        os.rmdir(link)
+        os.rename(tmp, link)
+        return
     os.symlink(target, tmp, target_is_directory=os.path.isdir(target))
-    os.replace(tmp, link)
+    try:
+        os.replace(tmp, link)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _tmp_path(path: Path) -> Path:
-    return path.with_name(f"{path.name}.tape-deck-move.tmp")
+    # Unique per call so that concurrent starts never write to or clean up each other's files.
+    return path.with_name(f"{path.name}.{os.getpid()}-{secrets.token_hex(4)}{_TMP_SUFFIX}")
+
+
+def _replace_file(path: Path, write) -> None:
+    tmp = _tmp_path(path)
+    try:
+        write(tmp)
+        if path.exists():
+            shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def _write_json_atomic(path: Path, payload: Any) -> None:
-    tmp = _tmp_path(path)
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    _replace_file(path, lambda tmp: tmp.write_text(text, encoding="utf-8"))
 
 
 def _warn(message: str) -> None:
