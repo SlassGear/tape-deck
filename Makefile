@@ -6,6 +6,9 @@ DEV_PORT ?= 5173
 # real ~/.ace-music-studio into ~/.tape-deck.
 TAPE_DECK_HOME ?= $(CURDIR)
 export TAPE_DECK_HOME
+# The dev app keeps its Electron profile in the checkout too, so it never moves the
+# "ACE Music Studio" / "Tape Deck" profiles under ~/.config (or %APPDATA%).
+DEV_USER_DATA := "--user-data-dir=$(CURDIR)/.dev-user-data"
 
 .PHONY: help dev dev-hot dev-demo bootstrap build-ui test e2e pack clean \
         deploy start stop restart status hardware presets showcase review serve-review
@@ -44,10 +47,10 @@ build-ui:
 	npm --prefix desktop run build
 
 dev: build-ui
-	env -u ELECTRON_RUN_AS_NODE npm --prefix desktop start
+	env -u ELECTRON_RUN_AS_NODE npm --prefix desktop start -- $(DEV_USER_DATA)
 
 dev-demo: build-ui
-	env -u ELECTRON_RUN_AS_NODE TAPE_DECK_TEST_MODE=fixture npm --prefix desktop start
+	env -u ELECTRON_RUN_AS_NODE TAPE_DECK_TEST_MODE=fixture npm --prefix desktop start -- $(DEV_USER_DATA)
 
 dev-hot:
 	@if [ ! -d desktop/node_modules ]; then npm --prefix desktop ci; fi
@@ -59,7 +62,7 @@ dev-hot:
 		if $(PYTHON) -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:$(DEV_PORT)', timeout=1)" >/dev/null 2>&1; then break; fi; \
 		sleep 0.25; \
 	done; \
-	env -u ELECTRON_RUN_AS_NODE VITE_DEV_SERVER_URL="http://127.0.0.1:$(DEV_PORT)" npm --prefix desktop start
+	env -u ELECTRON_RUN_AS_NODE VITE_DEV_SERVER_URL="http://127.0.0.1:$(DEV_PORT)" npm --prefix desktop start -- $(DEV_USER_DATA)
 
 test:
 	PYTHONPATH=src $(PYTHON) -m unittest discover -s tests -v

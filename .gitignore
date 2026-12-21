@@ -12,6 +12,7 @@ music-library/
 outputs/
 review/
 worker.log
+.dev-user-data/
 tracks_index.json
 custom_presets.json
 studio_settings.json
