@@ -243,6 +243,20 @@ class HomeMoveTests(unittest.TestCase):
         self.assertEqual(status, home_move.FAILED)
         self.assertEqual(json.loads((old / home_move.MOVE_MARKER).read_text(encoding="utf-8")), theirs)
 
+    def test_marker_removed_by_a_racing_start_is_restored(self) -> None:
+        old = _make_old_home(self.user_home)
+        new = self.user_home / ".tape-deck"
+        real_rename = os.rename
+
+        def racing_start_drops_its_marker_first(src, dst):
+            (Path(src) / home_move.MOVE_MARKER).unlink()
+            real_rename(src, dst)
+
+        with mock.patch("tape_deck.home_move.os.rename", side_effect=racing_start_drops_its_marker_first):
+            status, _detail = home_move.move_old_home(self.user_home)
+        self.assertEqual(status, home_move.MOVED)
+        self.assertIn(str(old), json.loads((new / home_move.MOVE_MARKER).read_text(encoding="utf-8"))["from"])
+
     def test_start_that_loses_the_rename_uses_the_moved_folder(self) -> None:
         old = _make_old_home(self.user_home)
         new = self.user_home / ".tape-deck"

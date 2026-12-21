@@ -83,8 +83,10 @@ def move_old_home(user_home: Path) -> tuple[str, str]:
     marker = old / MOVE_MARKER
     for attempt in range(_RENAME_ATTEMPTS):
         try:
-            _write_json_atomic(marker, {"from": _path_forms(old), "nonce": nonce})
+            payload = {"from": _path_forms(old), "nonce": nonce}
+            _write_json_atomic(marker, payload)
             os.rename(old, new)
+            _ensure_marker(new / MOVE_MARKER, payload)
             return MOVED, ""
         except OSError as exc:
             _drop_own_marker(marker, nonce)
@@ -245,6 +247,18 @@ def _text_needs_rewrite(path: Path, pairs: list[tuple[str, str]]) -> bool:
         return _rewritten_text(path, pairs) is not None
     except OSError:
         return False
+
+
+def _ensure_marker(marker: Path, payload: dict[str, Any]) -> None:
+    # A racing start overwrites the marker with its own, and removes it again when its rename
+    # fails; if that lands between this start's write and rename, the folder moves without one.
+    # The start whose rename succeeded puts it back.
+    if marker.exists():
+        return
+    try:
+        _write_json_atomic(marker, payload)
+    except OSError as exc:
+        _warn(f"Could not write {marker}: {exc}")
 
 
 def _drop_own_marker(marker: Path, nonce: str) -> None:
