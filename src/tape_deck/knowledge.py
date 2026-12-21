@@ -1,4 +1,4 @@
-"""Structured bilingual Knowledge Hub data for ACE Music Studio V5.
+"""Structured bilingual Knowledge Hub data for Tape Deck V5.
 
 Provides authoritative engine specifications for ACE-Music-V1-Flash, music theory &
 arrangement matrices, Beginner-vs-Pro progressive disclosure UX user stories,
@@ -260,13 +260,13 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "选择影视 SFX 分类中的 37-sfx-cinema-boom-braam（或运行 ./acemusic-cli sfx）。",
+                    "选择影视 SFX 分类中的 37-sfx-cinema-boom-braam（或运行 ./tape-deck sfx）。",
                     "确认开启极速 SFX 管线：duration=3.5–4.5s、abc=False（10× 提速）、plan_caption_prompt=True（防改写为音乐）。",
                     "按 Attack（瞬态起音）→ Body（主体能量）→ Tail（尾音衰减）三段式包络微调描述。",
                     "约 4 秒渲染完成后，自动通过 -45 dBFS 智能裁切、5ms/35ms 边缘微淡化与 -1 dBFS 峰值归一化直接入轨。",
                 ],
                 "en": [
-                    "Pick 37-sfx-cinema-boom-braam from the Film SFX category (or run ./acemusic-cli sfx).",
+                    "Pick 37-sfx-cinema-boom-braam from the Film SFX category (or run ./tape-deck sfx).",
                     "Keep fast SFX mode active: duration 3.5–4.5s, abc=False (~10x faster), plan_caption_prompt=True (locks non-musical SFX).",
                     "Refine the Attack -> Body -> Tail acoustic envelope description as needed.",
                     "Render in ~4s and receive auto-processed audio (-45 dBFS trim, 5ms/35ms edge fades, -1 dBFS peak normalize).",
@@ -849,7 +849,7 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Tier 1 · Zero-GPU Static Hard Gate & Conflict Audit",
             },
             "threshold": "100/100 (0 errors)",
-            "command": "./acemusic-cli qa check-static",
+            "command": "./tape-deck qa check-static",
             "detail": {
                 "zh-CN": "校验全部 42 预设、9 套乐团 5 声道覆盖、79 乐器/音效积木双语零遗漏、案例库 SHA-256 + ffprobe 时长、知识库规范及默认提示词 Lint（配合单元测试）。",
                 "en": "Audits all 42 presets, 9 ensemble 5-channel mappings, 79 bilingual blocks, showcase SHA-256 + ffprobe duration, knowledge integrity, and default prompt lint.",
@@ -862,10 +862,10 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Tier 2 · Zero-GPU Prompt Linter & 6-Axis Control Ablation",
             },
             "threshold": "Lint >= 80/100; Ablation 6/6 PASS (>= 90)",
-            "command": "./acemusic-cli qa check-prompt \"<prompt>\" --mode instrumental --duration 60",
+            "command": "./tape-deck qa check-prompt \"<prompt>\" --mode instrumental --duration 60",
             "detail": {
-                "zh-CN": "生成前先用 qa check-prompt 拦截结构/时长错配、[Chorus x2] 简写与 SFX 违禁词；并用 ./acemusic-cli musician qa --skip-existing 执行 6 维波形 MIR 消融。",
-                "en": "Run qa check-prompt before GPU inference to catch duration/section mismatch, [Chorus x2] shorthand, and SFX melody terms; run ./acemusic-cli musician qa --skip-existing for 6-axis MIR ablations.",
+                "zh-CN": "生成前先用 qa check-prompt 拦截结构/时长错配、[Chorus x2] 简写与 SFX 违禁词；并用 ./tape-deck musician qa --skip-existing 执行 6 维波形 MIR 消融。",
+                "en": "Run qa check-prompt before GPU inference to catch duration/section mismatch, [Chorus x2] shorthand, and SFX melody terms; run ./tape-deck musician qa --skip-existing for 6-axis MIR ablations.",
             },
         },
         {
@@ -875,10 +875,10 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Tier 3 · Single-Case Gate & 42-Preset 100-Point Audio Regression",
             },
             "threshold": "42/42 PASS (each >= 90/100, avg >= 95)",
-            "command": "./acemusic-cli qa check-case --id <preset-id>",
+            "command": "./tape-deck qa check-case --id <preset-id>",
             "detail": {
-                "zh-CN": "单条验收用 qa check-case（全量 42 预设用 ./acemusic-cli musician qa --skip-existing）。音乐 100 分制：乐理硬参数（30）+ 音频工程/零削波（25）+ 语义对齐（25）+ 声学画像（20）；影视 SFX 100 分制：时长适配（25）+ 信号质量（25）+ 频谱特征（25）+ 包络瞬态（25）。",
-                "en": "Gate individual cases with qa check-case (or full 42-preset sweep via ./acemusic-cli musician qa --skip-existing). Music 100-pt rubric: metadata (30) + engineering/zero-clipping (25) + semantic alignment (25) + acoustic profile (20); Film SFX 100-pt rubric: duration fit (25) + signal quality (25) + spectral character (25) + envelope/transients (25).",
+                "zh-CN": "单条验收用 qa check-case（全量 42 预设用 ./tape-deck musician qa --skip-existing）。音乐 100 分制：乐理硬参数（30）+ 音频工程/零削波（25）+ 语义对齐（25）+ 声学画像（20）；影视 SFX 100 分制：时长适配（25）+ 信号质量（25）+ 频谱特征（25）+ 包络瞬态（25）。",
+                "en": "Gate individual cases with qa check-case (or full 42-preset sweep via ./tape-deck musician qa --skip-existing). Music 100-pt rubric: metadata (30) + engineering/zero-clipping (25) + semantic alignment (25) + acoustic profile (20); Film SFX 100-pt rubric: duration fit (25) + signal quality (25) + spectral character (25) + envelope/transients (25).",
             },
         },
         {
@@ -888,10 +888,10 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Film SFX 3-Stage Envelope & Auto DSP Gate",
             },
             "threshold": ">= 90/100 (25+25+25+25), Peak <= -1.0 dBFS, 0 clicks",
-            "command": "./acemusic-cli qa check-case --id 37-sfx-cinema-boom-braam --generate",
+            "command": "./tape-deck qa check-case --id 37-sfx-cinema-boom-braam --generate",
             "detail": {
-                "zh-CN": "强制 abc=False 与 plan_caption_prompt=True；自动执行 -45 dBFS 智能静音裁切（15ms 前置 / 80ms 尾音留白）、5ms/35ms 边缘微淡化与 -1.0 dBFS 峰值归一化（亦可用 ./acemusic-cli sfx 生成）。",
-                "en": "Enforces abc=False and plan_caption_prompt=True, then applies -45 dBFS silence trim (15ms lead / 80ms tail pads), 5ms/35ms edge fades, and -1.0 dBFS peak normalization (or render via ./acemusic-cli sfx).",
+                "zh-CN": "强制 abc=False 与 plan_caption_prompt=True；自动执行 -45 dBFS 智能静音裁切（15ms 前置 / 80ms 尾音留白）、5ms/35ms 边缘微淡化与 -1.0 dBFS 峰值归一化（亦可用 ./tape-deck sfx 生成）。",
+                "en": "Enforces abc=False and plan_caption_prompt=True, then applies -45 dBFS silence trim (15ms lead / 80ms tail pads), 5ms/35ms edge fades, and -1.0 dBFS peak normalization (or render via ./tape-deck sfx).",
             },
         },
         {

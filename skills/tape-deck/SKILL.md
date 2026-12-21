@@ -1,14 +1,13 @@
 ---
 name: tape-deck
-description: Compose, customize, and QA-verify local AI music with SG-03 Tape Deck (Powered by ACE-Music-V1-Flash; formerly ACE Music Studio) using 42 structured Musician Mode & Film SFX presets. Use when asked to generate BGM, songs, game audio, lo-fi, orchestral, pop/rock, jazz/folk, guofeng, ambient, or Film SFX tracks, edit instrumentation/BPM/key/emotion/atmosphere/mixing, reverse-engineer reference audio style, retake from a cut point, or run music quality checks.
+description: Compose, customize, and QA-verify local AI music with SG-03 Tape Deck (Powered by ACE-Music-V1-Flash) using 42 structured Musician Mode & Film SFX presets. Use when asked to generate BGM, songs, game audio, lo-fi, orchestral, pop/rock, jazz/folk, guofeng, ambient, or Film SFX tracks, edit instrumentation/BPM/key/emotion/atmosphere/mixing, reverse-engineer reference audio style, retake from a cut point, or run music quality checks.
 ---
 
 # SG-03 Tape Deck — Musician Mode & Audio Skill
 
-> Powered by **ACE-Music-V1-Flash** · SlassGear Series (`SG-03`)  
-> Legacy compatibility: `acemusic-cli` and `ace-music-studio` remain supported CLI aliases; `skills/ace-music-studio/` is kept as a compatibility pointer.
+> Powered by **ACE-Music-V1-Flash** · SlassGear Series (`SG-03`)
 
-Use `./tape-deck` (or installed `tape-deck` / legacy `./acemusic-cli`) to select from 42 studio presets (36 music + 6 Film SFX), customize musical parameters (5 instrument roles, BPM, key/mode, meter, duration, emotion, atmosphere, post-production mixing, sections/lyrics), compile bilingual (`en` / `zh-CN`) prompts, generate 48 kHz stereo audio locally, and verify quality via the 100-point QA evaluator.
+Use `./tape-deck` (or the installed `tape-deck`) to select from 42 studio presets (36 music + 6 Film SFX), customize musical parameters (5 instrument roles, BPM, key/mode, meter, duration, emotion, atmosphere, post-production mixing, sections/lyrics), compile bilingual (`en` / `zh-CN`) prompts, generate 48 kHz stereo audio locally, and verify quality via the 100-point QA evaluator.
 
 ## Quick Reference
 

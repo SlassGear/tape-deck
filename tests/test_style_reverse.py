@@ -1,4 +1,4 @@
-"""Unit tests for ACE Music Studio reference-audio Style Reverse analyzer (Layer 1 MIR + Layer 2 Multimodal)."""
+"""Unit tests for Tape Deck reference-audio Style Reverse analyzer (Layer 1 MIR + Layer 2 Multimodal)."""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ from typing import Any
 from unittest import mock
 import wave
 
-from ace_music_studio.musician import ENSEMBLE_BY_ID, MUSICIAN_PALETTES, PRESET_BY_ID
-from ace_music_studio.qa_gate import lint_prompt_and_recipe
-from ace_music_studio.style_reverse import (
+from tape_deck.musician import ENSEMBLE_BY_ID, MUSICIAN_PALETTES, PRESET_BY_ID
+from tape_deck.qa_gate import lint_prompt_and_recipe
+from tape_deck.style_reverse import (
     MAX_MULTIMODAL_SNIPPET_BYTES,
     _SafeHttpRedirectHandler,
     _prepare_multimodal_audio_snippet,
@@ -426,7 +426,7 @@ class StyleReverseTests(unittest.TestCase):
     def test_stdlib_wave_fallback_without_ffmpeg(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ace-sr-nofm-") as tmpdir:
             wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "cmaj_fallback.wav")
-            with mock.patch("ace_music_studio.style_reverse.shutil.which", return_value=None):
+            with mock.patch("tape_deck.style_reverse.shutil.which", return_value=None):
                 res = analyze_reference_audio(wav_path)
             self._assert_base_schema(res)
             self.assertEqual(res["key_label"], "C major")
@@ -567,7 +567,7 @@ class StyleReverseTests(unittest.TestCase):
                 wf.writeframes(pcm_bytes)
             self.assertGreater(big_wav.stat().st_size, MAX_MULTIMODAL_SNIPPET_BYTES)
 
-            with mock.patch("ace_music_studio.style_reverse.shutil.which", return_value=None):
+            with mock.patch("tape_deck.style_reverse.shutil.which", return_value=None):
                 b64_data, fmt = _prepare_multimodal_audio_snippet(big_wav)
             raw_snippet = base64.b64decode(b64_data)
             self.assertEqual(fmt, "wav")
@@ -578,7 +578,7 @@ class StyleReverseTests(unittest.TestCase):
             # Unsupported non-mp3/wav format without ffmpeg raises clear error
             fake_flac = Path(tmpdir) / "track.flac"
             fake_flac.write_bytes(b"fLaC" + b"\x00" * 256)
-            with mock.patch("ace_music_studio.style_reverse.shutil.which", return_value=None):
+            with mock.patch("tape_deck.style_reverse.shutil.which", return_value=None):
                 with self.assertRaises(RuntimeError) as ctx:
                     _prepare_multimodal_audio_snippet(fake_flac)
                 self.assertIn("ffmpeg", str(ctx.exception).lower())

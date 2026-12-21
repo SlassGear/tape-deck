@@ -1,16 +1,20 @@
 import { test, expect, _electron as electron } from '@playwright/test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DESKTOP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const HOME_MOVE = path.join(DESKTOP_DIR, 'home-move.cjs');
+const { moveOldFolder } = createRequire(import.meta.url)(HOME_MOVE);
 const SCREENSHOT_DIR =
-  process.env.ACE_MUSIC_SCREENSHOT_DIR || path.join(DESKTOP_DIR, 'test-results', 'screenshots');
+  process.env.TAPE_DECK_SCREENSHOT_DIR || path.join(DESKTOP_DIR, 'test-results', 'screenshots');
 
 function launchApp(userDataDir, extraEnv = {}) {
-  const executablePath = process.env.ACE_MUSIC_TEST_EXECUTABLE || undefined;
+  const executablePath = process.env.TAPE_DECK_TEST_EXECUTABLE || undefined;
   const baseArgs = ['--no-sandbox', '--disable-gpu', `--user-data-dir=${userDataDir}`];
   if (process.platform === 'linux') {
     baseArgs.push('--ozone-platform=x11');
@@ -18,7 +22,7 @@ function launchApp(userDataDir, extraEnv = {}) {
   const args = executablePath ? baseArgs : [DESKTOP_DIR, ...baseArgs];
   const env = {
     ...process.env,
-    ACE_MUSIC_STUDIO_HOME: path.join(userDataDir, 'home'),
+    TAPE_DECK_HOME: path.join(userDataDir, 'home'),
     ...extraEnv,
   };
   delete env.WAYLAND_DISPLAY;
@@ -52,10 +56,10 @@ async function ensureZhLocale(page) {
 }
 
 test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply template & generate with ABC score', async () => {
-  const { root, dir } = makeTempDir('ams-e2e-flow-');
+  const { root, dir } = makeTempDir('tape-deck-e2e-flow-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const exportPath = path.join(dir, 'exported-8bit.wav');
-  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
 
   try {
     await app.evaluate(async ({ dialog }, targetFile) => {
@@ -80,7 +84,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     await page.getByTestId('btn-view-sfx').click();
     await expect(page.getByTestId('library-sfx-grid')).toBeVisible();
     await expect(page.getByTestId('library-card-37-sfx-cinema-boom-braam')).toBeVisible();
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '13-library-sfx-zh-dark.png') });
     }
     await page.getByTestId('btn-view-compare').click();
@@ -89,7 +93,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     await page.getByTestId('btn-play-lib-01-8bit-bgm-generic').click();
     await expect(page.getByTestId('player-title')).toContainText('8-bit');
     await expect(page.getByTestId('btn-dock-swap-ab')).toBeVisible();
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02-library-zh-dark.png') });
     }
 
@@ -113,7 +117,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     await expect(page.getByTestId('banner-notice')).toContainText(/exported|已导出/i, { timeout: 15_000 });
     expect(existsSync(exportPath)).toBeTruthy();
 
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-studio-zh-dark.png') });
     }
   } finally {
@@ -123,7 +127,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
 });
 
 test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & light/dark switching', async () => {
-  const { root, dir } = makeTempDir('ams-e2e-online-');
+  const { root, dir } = makeTempDir('tape-deck-e2e-online-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
   // Local mock server serving /music/library/index.json
@@ -167,8 +171,8 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
   const port = server.address().port;
 
   const app = await launchApp(dir, {
-    ACE_MUSIC_TEST_MODE: 'fixture',
-    ACE_MUSIC_LIBRARY_ORIGIN: `http://127.0.0.1:${port}`,
+    TAPE_DECK_TEST_MODE: 'fixture',
+    TAPE_DECK_LIBRARY_ORIGIN: `http://127.0.0.1:${port}`,
   });
 
   try {
@@ -188,7 +192,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     await page.getByTestId('nav-settings').click();
     await expect(page.getByTestId('settings-view')).toBeVisible();
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-settings-zh-dark.png') });
     }
 
@@ -199,7 +203,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
 
     await page.getByTestId('btn-toggle-theme').click();
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-settings-en-light.png') });
     }
 
@@ -208,7 +212,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     await page.getByTestId('nav-library').click();
     await page.getByTestId('btn-view-compare').click();
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-library-en-dark.png') });
     }
 
@@ -220,7 +224,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     await expect(page.getByTestId('input-lyrics')).toBeVisible();
     await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Chorus/i, { timeout: 10_000 });
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-studio-en-vocal.png') });
     }
   } finally {
@@ -231,9 +235,9 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
 });
 
 test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage blocks, bypass, custom preset, compact dock, Suno x2)', async () => {
-  const { root, dir } = makeTempDir('ams-e2e-modular-');
+  const { root, dir } = makeTempDir('tape-deck-e2e-modular-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
 
   try {
     const page = await app.firstWindow();
@@ -261,7 +265,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('select-advanced-sampler').selectOption('ab3');
     await page.getByTestId('select-advanced-sampler').scrollIntoViewIfNeeded();
     await page.waitForTimeout(150);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '17-pro-advanced-open-zh-dark.png') });
     }
     await page.getByTestId('advanced-engine-collapsible').click();
@@ -290,7 +294,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('btn-dur-90').click();
     await expect(page.getByTestId('lcd-duration')).toHaveText('90s');
     await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-modular-studio-zh-dark.png') });
     }
 
@@ -332,7 +336,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('musician-lang-zh').click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText('雪夜古堡告别', { timeout: 10_000 });
     await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-modular-stage-blocks-zh-dark.png') });
     }
 
@@ -355,7 +359,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('btn-sfx-dur-2').click();
     await expect(page.getByTestId('lcd-duration')).toHaveText('2s');
     await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '12-modular-sfx-mode-zh-dark.png') });
     }
 
@@ -366,7 +370,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('musician-lang-en').click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
     await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09-modular-custom-preset-en-dark.png') });
     }
 
@@ -375,7 +379,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('btn-toggle-dock').click();
     await expect(page.getByTestId('module-dock')).toBeHidden();
     await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10-modular-compact-zh-dark.png') });
     }
     await page.getByTestId('btn-toggle-dock').click();
@@ -389,7 +393,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('btn-play-track-0').click();
     await page.getByTestId('btn-batch-swap-ab').click();
     await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '11-studio-dual-take-zh.png') });
     }
   } finally {
@@ -399,9 +403,9 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
 });
 
 test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops, Knowledge Hub & Light theme', async () => {
-  const { root, dir } = makeTempDir('ams-e2e-simple-');
+  const { root, dir } = makeTempDir('tape-deck-e2e-simple-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
 
   try {
     const page = await app.firstWindow();
@@ -450,7 +454,7 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
       el.scrollTop = 0;
     });
     await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '14-simple-studio-zh-dark.png') });
     }
 
@@ -461,7 +465,7 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
       el.scrollTop = 0;
     });
     await page.waitForTimeout(200);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '15-simple-studio-en-light.png') });
     }
     await page.getByTestId('btn-toggle-theme').click();
@@ -472,7 +476,7 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     await expect(page.getByTestId('knowledge-view')).toBeVisible();
     await expect(page.getByTestId('knowledge-panel-stories')).toBeVisible();
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '16-knowledge-hub-zh-dark.png') });
     }
     await page.getByTestId('btn-story-US-5').click();
@@ -485,7 +489,7 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
 });
 
 test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Retake Dialog & SheetSage2 Cover)', async () => {
-  const { root, dir } = makeTempDir('ams-e2e-us7-');
+  const { root, dir } = makeTempDir('tape-deck-e2e-us7-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const sampleAudioPath = path.resolve(
     DESKTOP_DIR,
@@ -497,7 +501,7 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
   );
   expect(existsSync(sampleAudioPath)).toBeTruthy();
 
-  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
 
   try {
     // Stub Electron native file picker to return the real bundled showcase MP3
@@ -551,7 +555,7 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
 
     await reverseCard.scrollIntoViewIfNeeded();
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '18-style-reverse-zh-dark.png') });
     }
 
@@ -572,7 +576,7 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await expect(cutSlider).toBeVisible();
 
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '19-retake-dialog-zh-dark.png') });
     }
 
@@ -608,9 +612,9 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
 });
 
 test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear dark theme & Seed Lock', async () => {
-  const { root, dir } = makeTempDir('ams-e2e-slassgear-');
+  const { root, dir } = makeTempDir('tape-deck-e2e-slassgear-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
 
   try {
     const page = await app.firstWindow();
@@ -635,7 +639,7 @@ test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear
     await expect(page.getByTestId('about-unit-sg-02')).toBeVisible();
     await expect(page.getByTestId('about-unit-sg-03')).toBeVisible();
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '20-about-nameplate-zh-dark.png') });
     }
     await page.getByTestId('btn-close-about').click();
@@ -668,7 +672,7 @@ test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear
     await expect(page.getByTestId('simple-locked-seed-badge')).toBeVisible();
 
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '21-slassgear-theme-simple-zh.png') });
     }
 
@@ -676,9 +680,207 @@ test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await page.waitForTimeout(180);
-    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '22-slassgear-theme-pro-zh.png') });
     }
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
+});
+
+// The folders ACE Music Studio 0.1.0 used move once to Tape Deck's. Electron resolves appData from
+// HOME / XDG_CONFIG_HOME only on Linux; elsewhere this would touch the real profile folder.
+function launchWithFakeHome(fakeHome) {
+  const executablePath = process.env.TAPE_DECK_TEST_EXECUTABLE || undefined;
+  const baseArgs = ['--no-sandbox', '--disable-gpu', '--ozone-platform=x11'];
+  const args = executablePath ? baseArgs : [DESKTOP_DIR, ...baseArgs];
+  const env = {
+    ...process.env,
+    HOME: fakeHome,
+    XDG_CONFIG_HOME: path.join(fakeHome, '.config'),
+    TAPE_DECK_TEST_MODE: 'fixture',
+    TAPE_DECK_NO_AUTOSTART: '1',
+  };
+  delete env.TAPE_DECK_HOME;
+  delete env.WAYLAND_DISPLAY;
+  delete env.ELECTRON_RUN_AS_NODE;
+  return electron.launch({ executablePath, args, env });
+}
+
+function writeJson(file, data) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(data));
+}
+
+function readJson(file) {
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+test.describe('Folders from ACE Music Studio', () => {
+  test.skip(process.platform !== 'linux', 'appData follows a fake HOME only on Linux');
+
+  test('are moved once and the paths inside are rewritten', async () => {
+    const fakeHome = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-move-'));
+    const oldHome = path.join(fakeHome, '.ace-music-studio');
+    const newHome = path.join(fakeHome, '.tape-deck');
+    writeJson(path.join(oldHome, 'studio_settings.json'), { models_dir: path.join(oldHome, 'models') });
+    writeJson(path.join(fakeHome, '.config', 'ACE Music Studio', 'preferences.json'), {
+      theme: 'light',
+      locale: 'en',
+      studioMode: 'pro',
+    });
+    const app = await launchWithFakeHome(fakeHome);
+    try {
+      const page = await app.firstWindow();
+      // Preferences came along with the Electron profile: Pro studio instead of the default Simple one.
+      await expect(page.getByTestId('studio-view')).toBeVisible();
+      expect(existsSync(oldHome)).toBeFalsy();
+      expect(existsSync(path.join(fakeHome, '.config', 'ACE Music Studio'))).toBeFalsy();
+      expect(readJson(path.join(fakeHome, '.config', 'Tape Deck', 'preferences.json')).theme).toBe('light');
+      await expect
+        .poll(() => readJson(path.join(newHome, 'studio_settings.json')).models_dir)
+        .toBe(path.join(newHome, 'models'));
+      await expect.poll(() => existsSync(path.join(newHome, '.moved-from.json'))).toBeFalsy();
+    } finally {
+      await app.close();
+      safeCleanup(fakeHome);
+    }
+  });
+
+  test('are left alone when Tape Deck already has its own', async () => {
+    const fakeHome = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-keep-'));
+    const oldHome = path.join(fakeHome, '.ace-music-studio');
+    const newHome = path.join(fakeHome, '.tape-deck');
+    const oldPrefs = path.join(fakeHome, '.config', 'ACE Music Studio', 'preferences.json');
+    writeJson(path.join(oldHome, 'studio_settings.json'), { models_dir: path.join(oldHome, 'models') });
+    writeJson(path.join(newHome, 'studio_settings.json'), {});
+    writeJson(oldPrefs, { theme: 'light', locale: 'en', studioMode: 'pro' });
+    writeJson(path.join(fakeHome, '.config', 'Tape Deck', 'preferences.json'), { theme: 'dark', locale: 'en', studioMode: 'simple' });
+    const app = await launchWithFakeHome(fakeHome);
+    try {
+      const page = await app.firstWindow();
+      await expect(page.getByTestId('simple-studio-view')).toBeVisible();
+      expect(readJson(path.join(oldHome, 'studio_settings.json')).models_dir).toBe(path.join(oldHome, 'models'));
+      expect(readJson(oldPrefs).studioMode).toBe('pro');
+      const log = readFileSync(path.join(newHome, 'worker.log'), 'utf8');
+      expect(log).toContain(`Not moved (kept-both): ${oldHome} -> ${newHome}`);
+      expect(log).toContain(`Not moved (kept-both): ${path.dirname(oldPrefs)} -> ${path.join(fakeHome, '.config', 'Tape Deck')}`);
+    } finally {
+      await app.close();
+      safeCleanup(fakeHome);
+    }
+  });
+
+  test('make Tape Deck quit without touching them when the profile cannot move', async () => {
+    const fakeHome = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-profile-fail-'));
+    const config = path.join(fakeHome, '.config');
+    const oldPrefs = path.join(config, 'ACE Music Studio', 'preferences.json');
+    writeJson(oldPrefs, { theme: 'light', locale: 'en', studioMode: 'pro' });
+    writeJson(path.join(fakeHome, '.ace-music-studio', 'studio_settings.json'), {});
+    // Electron has created the empty "Tape Deck" profile, but it cannot be replaced.
+    mkdirSync(path.join(config, 'Tape Deck'));
+    chmodSync(config, 0o555);
+    const app = await launchWithFakeHome(fakeHome);
+    try {
+      // It explains the failure in a dialog, then quits; nothing is written beside the old folders.
+      await expect
+        .poll(() => app.evaluate(({ app: electronApp }) => electronApp.getPath('userData')))
+        .toContain(`${path.sep}tape-deck-profile-`);
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      expect(app.windows()).toHaveLength(0);
+      expect(readdirSync(config).sort()).toEqual(['ACE Music Studio', 'Tape Deck']);
+      expect(readdirSync(path.join(config, 'Tape Deck'))).toEqual([]);
+      expect(readJson(oldPrefs).studioMode).toBe('pro');
+      expect(existsSync(path.join(fakeHome, '.tape-deck'))).toBeFalsy();
+      expect(existsSync(path.join(fakeHome, '.ace-music-studio', 'studio_settings.json'))).toBeTruthy();
+    } finally {
+      app.process().kill('SIGKILL');
+      chmodSync(config, 0o755);
+      safeCleanup(fakeHome);
+    }
+  });
+
+  test('stay as they were when the move fails', async () => {
+    const parent = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-fail-'));
+    const oldHome = path.join(parent, '.ace-music-studio');
+    const newHome = path.join(parent, '.tape-deck');
+    writeJson(path.join(oldHome, 'studio_settings.json'), { models_dir: path.join(oldHome, 'models') });
+    // A folder that cannot be renamed: its parent is read-only.
+    chmodSync(parent, 0o555);
+    try {
+      const res = moveOldFolder(oldHome, newHome, { marker: true });
+      expect(res.status).toBe('failed');
+      expect(readdirSync(oldHome)).toEqual(['studio_settings.json']);
+      expect(existsSync(newHome)).toBeFalsy();
+    } finally {
+      chmodSync(parent, 0o755);
+      safeCleanup(parent);
+    }
+  });
+});
+
+function runNode(script, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['-e', script, ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.on('data', chunk => {
+      out += chunk;
+    });
+    child.on('error', reject);
+    child.on('exit', code => (code === 0 ? resolve(out.trim()) : reject(new Error(`exit ${code}`))));
+  });
+}
+
+test('concurrent starts move the data folder once', async () => {
+  for (let round = 0; round < 3; round++) {
+    const parent = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-race-'));
+    const oldHome = path.join(parent, '.ace-music-studio');
+    const newHome = path.join(parent, '.tape-deck');
+    try {
+      writeJson(path.join(oldHome, 'studio_settings.json'), { models_dir: path.join(oldHome, 'models') });
+      const startAt = Date.now() + 1500;
+      const script = `const { moveOldFolder } = require(${JSON.stringify(HOME_MOVE)});
+        while (Date.now() < ${startAt});
+        console.log(moveOldFolder(process.argv[1], process.argv[2], { marker: true }).status);`;
+      const statuses = await Promise.all(Array.from({ length: 6 }, () => runNode(script, [oldHome, newHome])));
+      expect(statuses.filter(status => status !== 'moved' && status !== 'none')).toEqual([]);
+      // Windows renames through a handle, so a start that opened the folder just before another
+      // moved it "renames" it again to its new name and reports moved as well.
+      if (process.platform !== 'win32') expect(statuses.filter(status => status === 'moved')).toHaveLength(1);
+      expect(existsSync(oldHome)).toBeFalsy();
+      // The marker came along for the worker, whichever start wrote it last.
+      expect(readJson(path.join(newHome, '.moved-from.json')).from).toContain(oldHome);
+    } finally {
+      safeCleanup(parent);
+    }
+  }
+});
+
+test('a second start hands over to the running one', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-e2e-single-'));
+  const userDataDir = path.join(root, 'profile');
+  const app = await launchApp(userDataDir, { TAPE_DECK_TEST_MODE: 'fixture', TAPE_DECK_NO_AUTOSTART: '1' });
+  try {
+    const page = await app.firstWindow();
+    await expect(page.locator('body')).toBeVisible();
+    const executable = process.env.TAPE_DECK_TEST_EXECUTABLE || createRequire(import.meta.url)('electron');
+    const args = ['--no-sandbox', '--disable-gpu', `--user-data-dir=${userDataDir}`];
+    if (process.platform === 'linux') args.push('--ozone-platform=x11');
+    const env = { ...process.env, TAPE_DECK_HOME: path.join(root, 'other-home') };
+    delete env.WAYLAND_DISPLAY;
+    delete env.ELECTRON_RUN_AS_NODE;
+    const second = spawn(executable, process.env.TAPE_DECK_TEST_EXECUTABLE ? args : [DESKTOP_DIR, ...args], { env, stdio: 'ignore' });
+    const code = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('second start did not exit')), 30000);
+      second.on('exit', exitCode => {
+        clearTimeout(timer);
+        resolve(exitCode);
+      });
+    });
+    expect(code).toBe(0);
+    expect(app.windows()).toHaveLength(1);
+    expect(existsSync(path.join(root, 'other-home'))).toBeFalsy();
   } finally {
     await app.close();
     safeCleanup(root);

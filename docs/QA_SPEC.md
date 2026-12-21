@@ -1,8 +1,8 @@
-# ACE Music Studio — Hard-Spec QA Admission Gate (`QA_SPEC.md`)
+# Tape Deck — Hard-Spec QA Admission Gate (`QA_SPEC.md`)
 
-This document is the **authoritative, machine-enforced Hard Specification** for adding **any** new showcase case, Musician Mode preset, prompt template, SFX asset, or generation capability to **ACE Music Studio**.
+This document is the **authoritative, machine-enforced Hard Specification** for adding **any** new showcase case, Musician Mode preset, prompt template, SFX asset, or generation capability to **Tape Deck**.
 
-Every Pull Request and release candidate MUST satisfy all **7 Hard Admission Rules** below via the automated `qa` CLI gate (`src/ace_music_studio/qa_gate.py`). Rules 1–5 execute in **zero-GPU CI** on Linux and Windows; Rules 6–7 govern acoustic/plan sign-off and mandatory capability scoring for every new or updated capability.
+Every Pull Request and release candidate MUST satisfy all **7 Hard Admission Rules** below via the automated `qa` CLI gate (`src/tape_deck/qa_gate.py`). Rules 1–5 execute in **zero-GPU CI** on Linux and Windows; Rules 6–7 govern acoustic/plan sign-off and mandatory capability scoring for every new or updated capability.
 
 ---
 
@@ -106,14 +106,14 @@ Every Pull Request and release candidate MUST satisfy all **7 Hard Admission Rul
 
 ## 2. Enforceable CLI Commands
 
-ACE Music Studio provides three first-class QA Gate subcommands under `./acemusic-cli qa` (or `PYTHONPATH=src python3 -m ace_music_studio.cli qa`):
+Tape Deck provides three first-class QA Gate subcommands under `./tape-deck qa` (or `PYTHONPATH=src python3 -m tape_deck.cli qa`):
 
 ### 1. Zero-GPU Static Hard Gate (CI Mandatory)
 Runs all 5 static admission checks (Tier-1 100/100 audit, all 42 preset lyrics/SFX/structure rules, showcase SHA-256 + `ffprobe` duration match, knowledge & QA spec integrity, and default prompt lint sweep across all 42 presets):
 
 ```bash
-./acemusic-cli qa check-static
-./acemusic-cli qa check-static --json
+./tape-deck qa check-static
+./tape-deck qa check-static --json
 ```
 
 Exit code: `0` on **PASS**, `1` on **FAIL**.
@@ -123,17 +123,17 @@ Validates any candidate prompt, lyrics, mode, duration, BPM, and key before spen
 
 ```bash
 # Instrumental prompt check
-./acemusic-cli qa check-prompt \
+./tape-deck qa check-prompt \
   "Virtuoso 8-bit NES chiptune adventure theme with square-wave lead and triangle bass, instrumental." \
   --mode instrumental --duration 60 --bpm 132 --key "C major"
 
 # Vocal prompt + lyrics file check
-./acemusic-cli qa check-prompt \
+./tape-deck qa check-prompt \
   "Modern sparkling synth-pop with bright female lead vocals and analog bass." \
   --mode vocal --lyrics-file lyrics.txt --duration 135 --bpm 118 --key "A major"
 
 # Film SFX prompt check
-./acemusic-cli qa check-prompt \
+./tape-deck qa check-prompt \
   "Massive Hollywood trailer sub-bass impact boom, no musical melody or rhythm loop." \
   --mode sfx --duration 4.0 --json
 ```
@@ -145,16 +145,16 @@ Evaluates any preset ID (from `PRESET_BY_ID`) or showcase ID (from `examples/sho
 
 ```bash
 # Verify a bundled music showcase without GPU
-./acemusic-cli qa check-case --id 01-8bit-bgm-generic
+./tape-deck qa check-case --id 01-8bit-bgm-generic
 
 # Verify a bundled Film SFX showcase without GPU
-./acemusic-cli qa check-case --id 37-sfx-cinema-boom-braam --json
+./tape-deck qa check-case --id 37-sfx-cinema-boom-braam --json
 
 # Verify an external audio candidate against a preset
-./acemusic-cli qa check-case --id 20-synthpop-vocal-en --audio outputs/candidate.mp3
+./tape-deck qa check-case --id 20-synthpop-vocal-en --audio outputs/candidate.mp3
 
 # Generate + evaluate on local GPU (runs SFX DSP automatically for SFX presets)
-./acemusic-cli qa check-case --id 37-sfx-cinema-boom-braam --generate --json
+./tape-deck qa check-case --id 37-sfx-cinema-boom-braam --generate --json
 ```
 
 Exit code: `0` when both prompt lint (`>= 80`) and acoustic/plan evaluation (`>= 90` S/A) **PASS**, `1` on **FAIL**.
@@ -166,10 +166,10 @@ Exit code: `0` when both prompt lint (`>= 80`) and acoustic/plan evaluation (`>=
 1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` on every push and Pull Request. Any failure blocks merge.
 2. **Adding a New Preset or Template**:
    - Author bilingual (`en` + `zh-CN`) copy, valid `icon`, ensemble mapping, and matching `sections`/`duration`.
-   - Run `./acemusic-cli qa check-prompt ...` on the compiled prompt & lyrics.
-   - Run `./acemusic-cli qa check-case --id <new-id> --generate` on GPU and verify **`>= 90.0` (S/A)**.
+   - Run `./tape-deck qa check-prompt ...` on the compiled prompt & lyrics.
+   - Run `./tape-deck qa check-case --id <new-id> --generate` on GPU and verify **`>= 90.0` (S/A)**.
 3. **Promoting a Showcase Audio File**:
    - Place the verified audio file in `examples/showcase/audio/`, update exact `size`, `sha256`, `duration`, `duration_seconds`, and `plan` in `examples/showcase/catalog.json`, and bump `revision`.
-   - Run `./acemusic-cli qa check-static` and `./acemusic-cli qa check-case --id <showcase-id>` to confirm 100% PASS.
+   - Run `./tape-deck qa check-static` and `./tape-deck qa check-case --id <showcase-id>` to confirm 100% PASS.
 4. **Adding or Updating Any Capability (Rule 7)**:
    - Run objective 100-point scoring on real or controlled benchmark inputs, record the score + evidence in `docs/QA_REPORT.md`, and add automated regression tests before marking the capability complete.

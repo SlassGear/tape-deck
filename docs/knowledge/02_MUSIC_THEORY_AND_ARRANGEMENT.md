@@ -1,6 +1,6 @@
 # 02 · 现代乐理、曲式编排、影视 SFX 与母带质检标准
 
-> 本文档将经典音乐理论、现代 DAW 编曲工程、影视拟音（Foley/SFX）设计与国际广播/流媒体响度及 AI 音频客观评测标准转化为可直接落地的 **ACE Music Studio 创作与验收规范**。
+> 本文档将经典音乐理论、现代 DAW 编曲工程、影视拟音（Foley/SFX）设计与国际广播/流媒体响度及 AI 音频客观评测标准转化为可直接落地的 **Tape Deck 创作与验收规范**。
 
 ---
 
@@ -45,7 +45,7 @@ $$T_{\text{sec}} = \frac{B \times \text{Bars} \times 60}{\text{BPM}}$$
 
 ## 二、七大调式情绪色彩矩阵（Modal Color Matrix）
 
-在 ACE Music Studio 中，`keyscale` 硬参数锁定主调（如 `C major` / `D minor`），而**调式色彩（Mode）**决定作品的基因气质。下表列出 7 个最常用调式的音阶公式、特征音、情绪画像与实测高效的英文 Prompt 提示词：
+在 Tape Deck 中，`keyscale` 硬参数锁定主调（如 `C major` / `D minor`），而**调式色彩（Mode）**决定作品的基因气质。下表列出 7 个最常用调式的音阶公式、特征音、情绪画像与实测高效的英文 Prompt 提示词：
 
 | 调式 | 音阶公式（相对自然大调） | 特征色彩音 | 核心情绪与听感 | 典型适用流派 | 推荐 Prompt 提示词 |
 | --- | --- | :---: | --- | --- | --- |
@@ -61,7 +61,7 @@ $$T_{\text{sec}} = \frac{B \times \text{Bars} \times 60}{\text{BPM}}$$
 
 ## 三、现代配器与频谱遮蔽防治（Orchestration & Frequency Masking）
 
-多轨编曲听起来“糊成一团”，几乎都是因为**两件以上乐器在同一核心频段抢占能量**（频谱遮蔽，Frequency Masking）。ACE Music Studio 的 **5 声道模块化机架**直接对应工业混音的 5 大频段分工：
+多轨编曲听起来“糊成一团”，几乎都是因为**两件以上乐器在同一核心频段抢占能量**（频谱遮蔽，Frequency Masking）。Tape Deck 的 **5 声道模块化机架**直接对应工业混音的 5 大频段分工：
 
 | 频段分区 | 频率范围 | 声学职责 | 典型乐器与音色 | 对应 DAW 声道 | 避坑原则（防浑浊 / 防打架） |
 | --- | :---: | --- | --- | :---: | --- |
@@ -83,7 +83,7 @@ $$T_{\text{sec}} = \frac{B \times \text{Bars} \times 60}{\text{BPM}}$$
 - **Body（主体能量，0.2–3.0s）**：决定材质与体量感（如 `massive rumbling Hollywood brass braam`、`roaring fire shockwave and rattling stone debris`、`escalating dissonant violin-synth tension sweep`）。
 - **Tail（自然尾音，0.3–2.5s）**：决定空间归属感与剪辑衔接（如 `deep canyon echo decay`、`clean abrupt silence cutoff`、`shimmering sci-fi harmonic dissipate`）。
 
-### 2. ACE Music Studio SFX 引擎与自动 DSP 管线（核验 `src/ace_music_studio/sfx.py`）
+### 2. Tape Deck SFX 引擎与自动 DSP 管线（核验 `src/tape_deck/sfx.py`）
 生成影视 SFX 时，系统执行以下标准化流程：
 1. **生成约束**：强制 `abc=False`（跳过乐谱，提速 ~10×）、`plan_caption_prompt=True`（锁死纯音效描述）、`instrumental=True` + 无节奏/无旋律负向限定后缀（精确编译字符串：`sound effect only, no musical melody or rhythm loop.`）。
 2. **智能静音裁切（Smart Silence Trim）**：以 **`-45 dBFS`** 为静音门限（兼顾峰值比例自适应），保留 **`15ms`** 自然起音前置余量（lead pad）与 **`80ms`** 自然尾音释放（tail pad），确保不切头、不留死寂。
@@ -108,7 +108,7 @@ $$T_{\text{sec}} = \frac{B \times \text{Bars} \times 60}{\text{BPM}}$$
 在学术与工业界，AI 音乐生成质量通常结合两类主流深度学习指标与确定性 MIR（音乐信息检索）指标共同评估：
 - **FAD（Fréchet Audio Distance）**：在预训练音频嵌入空间（如 VGGish / CLAP / EnCodec）计算生成集与真实参考集分布的 Fréchet 距离，越低代表整体听感保真度与编曲自然度越接近真实录音（[Kilgour et al., 2019](https://arxiv.org/abs/1812.08466)）。
 - **CLAP Score（Contrastive Language-Audio Pretraining）**：通过双塔对比学习对齐文本与音频向量，衡量“生成音频与提示词语义是否一致”（[Wu et al., 2023](https://arxiv.org/abs/2211.06687)）。
-- **ACE Music Studio 本地零开销四层质检体系**（详见 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)）：
+- **Tape Deck 本地零开销四层质检体系**（详见 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)）：
   - **Tier 1 静态配置审计**：双语零缺失、乐团-声道引用完整性、0 冲突守卫、曲式-时长适配（门槛 **100/100，0 Error**）。
   - **Tier 2 六维控制消融实测**：乐器频谱质心分离、动机瞬态起音密度、调式色度能量、动态增长、速度拍号锁死、混音宽场与语种分离（门槛 **6/6 且 ≥ 90 分**）。
   - **Tier 3 全预设 100 分声学评估**：覆盖 36 首音乐 + 6 条影视 SFX（共 42 预设），最低单条 ≥ 90 分：

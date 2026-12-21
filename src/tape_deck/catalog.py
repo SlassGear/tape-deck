@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .constants import (
+    APP_VERSION,
     LIBRARY_INDEX_PATH,
     LIBRARY_ORIGIN,
     LIBRARY_SCHEMA,
@@ -119,7 +120,7 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
             float(row["duration_seconds"]) if row.get("duration_seconds") is not None else None
         ),
         "plan": row.get("plan") if isinstance(row.get("plan"), dict) else {},
-        "author": str(row.get("author", "ACE Music Studio"))[:120],
+        "author": str(row.get("author", "SG-03 Tape Deck"))[:120],
         "license": str(row.get("license", "MIT / ACE Music Community License"))[:120],
     }
 
@@ -185,7 +186,7 @@ class TemplateLibrary:
     ) -> None:
         self.home_dir = home_dir
         self.bundled_dir = bundled_dir
-        self.origin = (origin or os.environ.get("ACE_MUSIC_LIBRARY_ORIGIN") or LIBRARY_ORIGIN).rstrip("/")
+        self.origin = (origin or os.environ.get("TAPE_DECK_LIBRARY_ORIGIN") or LIBRARY_ORIGIN).rstrip("/")
         self.enabled = enabled
         self.cache_root = home_dir / "music-library"
         self.cache_root.mkdir(parents=True, exist_ok=True)
@@ -236,7 +237,7 @@ class TemplateLibrary:
         url = f"{self.origin}{rel_path}"
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "ACE-Music-Studio/0.1.0", "Accept": "application/json, */*"},
+            headers={"User-Agent": f"Tape-Deck/{APP_VERSION}", "Accept": "application/json, */*"},
         )
         opener = urllib.request.build_opener(_NoRedirect())
         return opener.open(req, timeout=timeout)
@@ -431,7 +432,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "A major",
             "timesignature": 4,
             "seed": 5101,
-            "author": "ACE Music Studio",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -470,7 +471,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "G major",
             "timesignature": 4,
             "seed": 5102,
-            "author": "ACE Music Studio",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -500,7 +501,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "E minor",
             "timesignature": 4,
             "seed": 5103,
-            "author": "ACE Music Studio",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -530,7 +531,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "F major",
             "timesignature": 4,
             "seed": 5104,
-            "author": "ACE Music Studio",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -560,7 +561,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "D major",
             "timesignature": 3,
             "seed": 5105,
-            "author": "ACE Music Studio",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -590,7 +591,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "C minor",
             "timesignature": 4,
             "seed": 5106,
-            "author": "ACE Music Studio",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
     ]

@@ -1,4 +1,4 @@
-# ACE Music Studio — 全项目质检与 6 维控制力实测验收报告 (QA Report)
+# Tape Deck — 全项目质检与 6 维控制力实测验收报告 (QA Report)
 
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（本地 RTX 4070 SUPER GPU 实测）
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md)
@@ -81,4 +81,4 @@
 ## 四、双语试听与回归命令
 
 - 交互式试听页：`review/musician_qa.html`（`http://127.0.0.1:8788/review/musician_qa.html`）
-- 一键复现全套 3 层质检：`./acemusic-cli musician qa --skip-existing`
+- 一键复现全套 3 层质检：`./tape-deck musician qa --skip-existing`

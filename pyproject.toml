@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ace-music-studio"
-version = "0.1.0"
+name = "tape-deck"
+version = "0.2.0"
 description = "SG-03 Tape Deck — Local AI music workshop & CLI powered by ACE-Music-V1-Flash"
 readme = "README.md"
 license = { text = "MIT" }
@@ -16,9 +16,7 @@ Repository = "https://github.com/slassgear/tape-deck"
 Issues = "https://github.com/slassgear/tape-deck/issues"
 
 [project.scripts]
-tape-deck = "ace_music_studio.cli:main"
-acemusic-cli = "ace_music_studio.cli:main"
-ace-music-studio = "ace_music_studio.cli:main"
+tape-deck = "tape_deck.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

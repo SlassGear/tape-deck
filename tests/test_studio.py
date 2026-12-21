@@ -1,4 +1,4 @@
-"""Unit tests for ACE Music Studio backend, catalog, worker, and CLI."""
+"""Unit tests for Tape Deck backend, catalog, worker, and CLI."""
 
 from __future__ import annotations
 
@@ -17,9 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ace_music_studio.catalog import TemplateLibrary, parse_library_index, sha256_file
-from ace_music_studio.constants import APP_VERSION, LIBRARY_SCHEMA, LIBRARY_SCHEMA_VERSION
-from ace_music_studio.musician import (
+from tape_deck.catalog import TemplateLibrary, parse_library_index, sha256_file
+from tape_deck.constants import APP_VERSION, LIBRARY_SCHEMA, LIBRARY_SCHEMA_VERSION
+from tape_deck.musician import (
     ENSEMBLE_KITS,
     MUSICIAN_CATEGORIES,
     MUSICIAN_PRESETS,
@@ -31,8 +31,8 @@ from ace_music_studio.musician import (
     preset_to_modular,
     validate_recipe_integrity,
 )
-from ace_music_studio.qa import audit_music_options_catalog, evaluate_track
-from ace_music_studio.worker import StudioWorker, _generate_fixture_wav
+from tape_deck.qa import audit_music_options_catalog, evaluate_track
+from tape_deck.worker import StudioWorker, _generate_fixture_wav
 
 
 class CatalogTests(unittest.TestCase):
@@ -204,15 +204,15 @@ class WorkerAndCliTests(unittest.TestCase):
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT / "src")
         with tempfile.TemporaryDirectory(prefix="ace-cli-test-") as tmp:
-            env["ACE_MUSIC_STUDIO_HOME"] = tmp
+            env["TAPE_DECK_HOME"] = tmp
             ver = subprocess.check_output(
-                [sys.executable, "-m", "ace_music_studio.cli", "--version"],
+                [sys.executable, "-m", "tape_deck.cli", "--version"],
                 env=env,
                 text=True,
             )
             self.assertIn(APP_VERSION, ver)
             doc_raw = subprocess.check_output(
-                [sys.executable, "-m", "ace_music_studio.cli", "doctor", "--json"],
+                [sys.executable, "-m", "tape_deck.cli", "doctor", "--json"],
                 env=env,
                 text=True,
             )
@@ -263,7 +263,7 @@ class MusicianModeTests(unittest.TestCase):
         env["PYTHONUTF8"] = "1"
         out_raw = subprocess.check_output(
             [
-                sys.executable, "-m", "ace_music_studio.cli",
+                sys.executable, "-m", "tape_deck.cli",
                 "musician", "compile", "--preset", "07-lofi-study-classic",
                 "--lang", "zh-CN", "--bpm", "72", "--json",
             ],
@@ -578,7 +578,7 @@ class MusicianModeTests(unittest.TestCase):
             self.assertEqual(st4["tracks"][0]["duration"], 90)
 
     def test_client_retries_transient_events_enoent_and_drains_paginated_abc(self) -> None:
-        from ace_music_studio.client import AceMusicManager, ProjectPaths
+        from tape_deck.client import AceMusicManager, ProjectPaths
 
         with tempfile.TemporaryDirectory(prefix="ace-client-enoent-") as tmp:
             tmp_path = Path(tmp)
@@ -685,8 +685,8 @@ class MusicianModeTests(unittest.TestCase):
                     httpd.shutdown()
 
     def test_v4_blueprints_structure_health_sfx_dsp_and_explicit_abc_false(self) -> None:
-        from ace_music_studio.musician import STRUCTURE_BLUEPRINTS, analyze_structure_duration_fit
-        from ace_music_studio.sfx import evaluate_sfx_track, process_sfx_audio
+        from tape_deck.musician import STRUCTURE_BLUEPRINTS, analyze_structure_duration_fit
+        from tape_deck.sfx import evaluate_sfx_track, process_sfx_audio
 
         # 1. Modern vocal preset has full 10-stage dual-Chorus + Bridge structure (135s)
         pop_zh = PRESET_BY_ID["21-guofeng-vocal-zh"]
@@ -779,8 +779,8 @@ class MusicianModeTests(unittest.TestCase):
 class ServiceLifecycleTests(unittest.TestCase):
     def test_managed_vs_external_service_lifecycle_in_manager_cli_and_worker(self) -> None:
         from unittest import mock
-        from ace_music_studio import cli as cli_mod
-        from ace_music_studio.client import AceMusicManager, ProjectPaths
+        from tape_deck import cli as cli_mod
+        from tape_deck.client import AceMusicManager, ProjectPaths
 
         with tempfile.TemporaryDirectory(prefix="ace-lifecycle-") as tmp:
             root = Path(tmp) / "proj"
@@ -937,9 +937,9 @@ class ServiceLifecycleTests(unittest.TestCase):
     def test_windows_no_window_sigbreak_and_electron_hardening(self) -> None:
         from unittest import mock
         import subprocess
-        from ace_music_studio import cli as cli_mod
-        from ace_music_studio import client as client_mod
-        from ace_music_studio.client import AceMusicManager, ProjectPaths, windows_no_window_kwargs
+        from tape_deck import cli as cli_mod
+        from tape_deck import client as client_mod
+        from tape_deck.client import AceMusicManager, ProjectPaths, windows_no_window_kwargs
 
         # 1. windows_no_window_kwargs behavior on mocked Windows (GUI vs interactive CLI vs force)
         fake_flag = 0x08000000
@@ -947,7 +947,7 @@ class ServiceLifecycleTests(unittest.TestCase):
              mock.patch.object(subprocess, "CREATE_NO_WINDOW", fake_flag, create=True):
             # force=True always returns CREATE_NO_WINDOW (even in interactive terminal)
             with mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop("ACE_MUSIC_GUI_WORKER", None)
+                os.environ.pop("TAPE_DECK_GUI_WORKER", None)
                 with mock.patch.object(sys.stderr, "isatty", return_value=True):
                     self.assertEqual(windows_no_window_kwargs(force=True), {"creationflags": fake_flag})
                     # Interactive Windows terminal CLI does NOT suppress parent console
@@ -956,7 +956,7 @@ class ServiceLifecycleTests(unittest.TestCase):
                 with mock.patch.object(sys.stderr, "isatty", return_value=False):
                     self.assertEqual(windows_no_window_kwargs(force=False), {"creationflags": fake_flag})
             # Explicit GUI worker env always suppresses popup window
-            with mock.patch.dict(os.environ, {"ACE_MUSIC_GUI_WORKER": "1"}, clear=False), \
+            with mock.patch.dict(os.environ, {"TAPE_DECK_GUI_WORKER": "1"}, clear=False), \
                  mock.patch.object(sys.stderr, "isatty", return_value=True):
                 self.assertEqual(windows_no_window_kwargs(force=False), {"creationflags": fake_flag})
 
@@ -985,7 +985,7 @@ class ServiceLifecycleTests(unittest.TestCase):
 
             with mock.patch.object(client_mod, "is_windows", return_value=True), \
                  mock.patch.object(subprocess, "CREATE_NO_WINDOW", fake_flag, create=True), \
-                 mock.patch.dict(os.environ, {"ACE_MUSIC_GUI_WORKER": "1"}, clear=False), \
+                 mock.patch.dict(os.environ, {"TAPE_DECK_GUI_WORKER": "1"}, clear=False), \
                  mock.patch.object(mgr, "detect_binary", return_value=fake_bin), \
                  mock.patch.object(mgr, "service_status", return_value={"running": False, "host": "http://127.0.0.1:23765"}), \
                  mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run_mock, \
@@ -1014,6 +1014,7 @@ class ServiceLifecycleTests(unittest.TestCase):
 
         with mock.patch.object(cli_mod.signal, "SIGBREAK", fake_sigbreak, create=True), \
              mock.patch.object(cli_mod.signal, "signal", side_effect=fake_signal), \
+             mock.patch.object(cli_mod.ProjectPaths, "discover", return_value=ProjectPaths.discover(ROOT)), \
              contextlib.redirect_stdout(io.StringIO()):
             rc = cli_mod.main(["presets", "--json"])
             self.assertEqual(rc, 0)
@@ -1026,7 +1027,7 @@ class ServiceLifecycleTests(unittest.TestCase):
         main_cjs = main_cjs_path.read_text(encoding="utf-8")
         self.assertIn("windowsHide: true", main_cjs)
         self.assertIn("taskkill", main_cjs)
-        self.assertIn("ACE_MUSIC_GUI_WORKER", main_cjs)
+        self.assertIn("TAPE_DECK_GUI_WORKER", main_cjs)
         self.assertIn("SIGBREAK", main_cjs)
         node_bin = shutil.which("node")
         if node_bin:
@@ -1035,60 +1036,15 @@ class ServiceLifecycleTests(unittest.TestCase):
 
 
 class SlassGearBrandingAndMigrationTests(unittest.TestCase):
-    def test_lossless_legacy_home_inheritance_and_fresh_install(self) -> None:
-        from unittest import mock
-        from ace_music_studio.constants import default_studio_home
-
-        with tempfile.TemporaryDirectory(prefix="tape-deck-home-mig-") as tmp:
-            fake_home = Path(tmp)
-            clean_env = {
-                k: v
-                for k, v in os.environ.items()
-                if k not in ("TAPE_DECK_HOME", "ACE_MUSIC_STUDIO_HOME", "ACE_STUDIO_ROOT")
-            }
-
-            with mock.patch.dict(os.environ, clean_env, clear=True):
-                # 1. Clean fresh install defaults to ~/.tape-deck
-                resolved_fresh = default_studio_home(repo_root=None, user_home=fake_home)
-                self.assertEqual(resolved_fresh, (fake_home / ".tape-deck").resolve())
-
-                # 2. Existing legacy ~/.ace-music-studio with config / 8.6 GiB models is reused in-place
-                legacy_dir = fake_home / ".ace-music-studio"
-                (legacy_dir / "models" / "dit").mkdir(parents=True)
-                (legacy_dir / "models" / "dit" / "model.safetensors").write_bytes(b"weights")
-                (legacy_dir / "studio_settings.json").write_text(
-                    json.dumps({"models_dir": str(legacy_dir / "models")}),
-                    encoding="utf-8",
-                )
-                resolved_legacy = default_studio_home(repo_root=None, user_home=fake_home)
-                self.assertEqual(resolved_legacy, legacy_dir.resolve())
-
-                # 3. Even if empty ~/.tape-deck directory exists, non-empty legacy ~/.ace-music-studio still wins
-                (fake_home / ".tape-deck").mkdir(parents=True, exist_ok=True)
-                resolved_empty_new = default_studio_home(repo_root=None, user_home=fake_home)
-                self.assertEqual(resolved_empty_new, legacy_dir.resolve())
-
-                # 4. Once ~/.tape-deck holds its own state, ~/.tape-deck takes precedence
-                (fake_home / ".tape-deck" / "studio_settings.json").write_text("{}", encoding="utf-8")
-                resolved_new = default_studio_home(repo_root=None, user_home=fake_home)
-                self.assertEqual(resolved_new, (fake_home / ".tape-deck").resolve())
-
-            # 5. Explicit TAPE_DECK_HOME and ACE_MUSIC_STUDIO_HOME overrides both work
-            explicit_td = fake_home / "custom-td"
-            with mock.patch.dict(os.environ, {**clean_env, "TAPE_DECK_HOME": str(explicit_td)}, clear=True):
-                self.assertEqual(default_studio_home(repo_root=None, user_home=fake_home), explicit_td.resolve())
-
-            explicit_ace = fake_home / "custom-ace"
-            with mock.patch.dict(os.environ, {**clean_env, "ACE_MUSIC_STUDIO_HOME": str(explicit_ace)}, clear=True):
-                self.assertEqual(default_studio_home(repo_root=None, user_home=fake_home), explicit_ace.resolve())
-
-    def test_tape_deck_primary_cli_and_acemusic_compat_alias(self) -> None:
+    def test_tape_deck_is_the_only_cli(self) -> None:
         td_ver = subprocess.check_output([sys.executable, str(ROOT / "tape-deck"), "--version"], text=True).strip()
-        ace_ver = subprocess.check_output([sys.executable, str(ROOT / "acemusic-cli"), "--version"], text=True).strip()
-        self.assertEqual(td_ver, ace_ver)
         self.assertIn("SG-03 Tape Deck", td_ver)
         self.assertIn("ACE-Music-V1-Flash", td_ver)
         self.assertIn(APP_VERSION, td_ver)
+        self.assertFalse((ROOT / "acemusic-cli").exists())
+        pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        scripts = pyproject.split("[project.scripts]", 1)[1].split("[", 1)[0]
+        self.assertEqual([line for line in scripts.splitlines() if line.strip()], ['tape-deck = "tape_deck.cli:main"'])
 
     def test_nearest_neighbor_icons_ico_and_skills_present(self) -> None:
         import struct
@@ -1110,8 +1066,7 @@ class SlassGearBrandingAndMigrationTests(unittest.TestCase):
         self.assertTrue((ROOT / "desktop" / "public" / "favicon.svg").is_file())
         self.assertTrue((ROOT / "desktop" / "ui" / "assets" / "sg-03-unit-64.png").is_file())
         self.assertTrue((ROOT / "skills" / "tape-deck" / "SKILL.md").is_file())
-        self.assertTrue((ROOT / "skills" / "ace-music-studio" / "SKILL.md").is_file())
-        self.assertIn("skills/tape-deck/SKILL.md", (ROOT / "skills" / "ace-music-studio" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual([p.name for p in (ROOT / "skills").iterdir()], ["tape-deck"])
 
 
 if __name__ == "__main__":

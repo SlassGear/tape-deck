@@ -1,6 +1,6 @@
 # Third-Party Components and Licenses
 
-ACE Music Studio itself is licensed under the MIT License (`LICENSE`).
+Tape Deck itself is licensed under the MIT License (`LICENSE`).
 It orchestrates or bundles the following third-party software and models, which remain under their own licenses:
 
 | Component | Source | License |

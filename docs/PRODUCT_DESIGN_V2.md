@@ -1,7 +1,7 @@
-# ACE Music Studio V2 产品设计文档：用户创意融合、高阶生成控制与 Suno 式双首候选工作流
+# Tape Deck V2 产品设计文档：用户创意融合、高阶生成控制与 Suno 式双首候选工作流
 
 - **文档版本**：v2.0
-- **适用范围**：ACE Music Studio 桌面端（Electron + React）、CLI（`acemusic-cli`）与 AI Agent Skill
+- **适用范围**：Tape Deck 桌面端（Electron + React）、CLI（`tape-deck`）与 AI Agent Skill
 - **底层模型**：`ACE-Music/ACE-Music-V1-Flash`
 
 ---

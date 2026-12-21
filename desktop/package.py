@@ -1,8 +1,7 @@
 """Cross-platform (Linux & Windows) build-host packager for SG-03 Tape Deck.
 
-Stages a relocatable CPython 3.12 seed, ace_music_studio Python source, bundled
-audio showcase + prompt templates, licenses, and standalone CLI launchers
-(`tape-deck`, plus compatibility aliases `acemusic-cli` and `ace-music-studio`)
+Stages a relocatable CPython 3.12 seed, tape_deck Python source, bundled
+audio showcase + prompt templates, licenses, and the standalone `tape-deck` CLI launcher
 into `desktop/resources/` for electron-builder (`extraResources -> studio`).
 """
 
@@ -24,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 sys.path.insert(0, str(REPO / "src"))
 
-from ace_music_studio.constants import APP_VERSION, DEFAULT_RELEASE_BASE  # noqa: E402
+from tape_deck.constants import APP_VERSION, DEFAULT_RELEASE_BASE  # noqa: E402
 
 PYTHON_VERSION = "3.12.12"
 IS_WIN = sys.platform == "win32"
@@ -100,7 +99,7 @@ def make_desktop(args: argparse.Namespace) -> None:
         shutil.rmtree(stage)
     stage.mkdir(parents=True)
 
-    with tempfile.TemporaryDirectory(prefix="ams-stage-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="tape-deck-stage-") as tmp:
         scratch = Path(tmp)
         seed = managed_python(args.uv, scratch)
         py_dest = stage / "python"
@@ -116,8 +115,8 @@ def make_desktop(args: argparse.Namespace) -> None:
             raise RuntimeError(f"Bundled Python is not relocatable: {prefix} != {py_dest}")
 
     shutil.copytree(
-        REPO / "src" / "ace_music_studio",
-        stage / "source" / "ace_music_studio",
+        REPO / "src" / "tape_deck",
+        stage / "source" / "tape_deck",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
     shutil.copytree(REPO / "examples" / "showcase", stage / "showcase")
@@ -130,7 +129,6 @@ def make_desktop(args: argparse.Namespace) -> None:
 
     bin_dir = stage / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    cli_names = ("tape-deck", "acemusic-cli", "ace-music-studio")
     if IS_WIN:
         cmd_body = (
             "@echo off\r\n"
@@ -141,10 +139,9 @@ def make_desktop(args: argparse.Namespace) -> None:
             "set PYTHONNOUSERSITE=1\r\n"
             "set PYTHONHOME=\r\n"
             "set VIRTUAL_ENV=\r\n"
-            "\"%STUDIO_ROOT%\\python\\python.exe\" -s -B -m ace_music_studio.cli %*\r\n"
+            "\"%STUDIO_ROOT%\\python\\python.exe\" -s -B -m tape_deck.cli %*\r\n"
         )
-        for name in cli_names:
-            (bin_dir / f"{name}.cmd").write_text(cmd_body, encoding="utf-8")
+        (bin_dir / "tape-deck.cmd").write_text(cmd_body, encoding="utf-8")
         out = subprocess.check_output(["cmd", "/c", str(bin_dir / "tape-deck.cmd"), "--version"], text=True).strip()
     else:
         sh_body = (
@@ -157,12 +154,11 @@ def make_desktop(args: argparse.Namespace) -> None:
             "export PYTHONUTF8=1\n"
             "export PYTHONNOUSERSITE=1\n"
             "unset PYTHONHOME PYTHONSTARTUP VIRTUAL_ENV CONDA_PREFIX\n"
-            "exec \"${STUDIO_ROOT}/python/bin/python3\" -s -B -m ace_music_studio.cli \"$@\"\n"
+            "exec \"${STUDIO_ROOT}/python/bin/python3\" -s -B -m tape_deck.cli \"$@\"\n"
         )
-        for name in cli_names:
-            launcher = bin_dir / name
-            launcher.write_text(sh_body, encoding="utf-8")
-            launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        launcher = bin_dir / "tape-deck"
+        launcher.write_text(sh_body, encoding="utf-8")
+        launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         out = subprocess.check_output([str(bin_dir / "tape-deck"), "--version"], text=True).strip()
 
     print(f"Staged SG-03 Tape Deck {APP_VERSION} resources OK ({out}) -> {stage}")
@@ -175,7 +171,7 @@ def make_checksums(args: argparse.Namespace) -> None:
     artifacts = sorted(
         p
         for p in rel_dir.iterdir()
-        if p.is_file() and p.name.startswith(("Tape-Deck-", "ACE-Music-Studio-")) and p.name.endswith(exts)
+        if p.is_file() and p.name.startswith("Tape-Deck-") and p.name.endswith(exts)
     )
     if not artifacts:
         raise RuntimeError(f"No packaged {os_tag} artifacts found in {rel_dir}")
@@ -202,7 +198,7 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
     if out.exists() and any(out.iterdir()):
         raise RuntimeError(f"Output directory must be empty: {out}")
     out.mkdir(parents=True, exist_ok=True)
-    inner = out / "ace-offline"
+    inner = out / "tape-deck-offline"
     inner.mkdir(parents=True, exist_ok=True)
 
     target_os = args.target_os
@@ -257,9 +253,9 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         sums[rel_str] = digest
         model_records.append({"path": rel_str, "size": dest.stat().st_size, "sha256": digest})
 
-    manifest_name = f"ace-offline-v{version}-{target_os}-x64.json"
+    manifest_name = f"tape-deck-offline-v{version}-{target_os}-x64.json"
     manifest = {
-        "schema": "ace-offline-bundle",
+        "schema": "tape-deck-offline-bundle",
         "schema_version": 1,
         "release": f"v{version}",
         "platform": f"{target_os}-x64",
@@ -280,19 +276,19 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
 
     readme = (
         f"SG-03 Tape Deck v{version} ({target_os.capitalize()} x64) 离线包使用说明\n"
-        f"（原 ACE Music Studio · Powered by ACE-Music-V1-Flash）\n"
+        f"（Powered by ACE-Music-V1-Flash）\n"
         f"=====================================================================\n\n"
-        f"1. 保持本文件夹的完整目录结构不变（不要把 ace-offline 里的文件拆散）。\n"
+        f"1. 保持本文件夹的完整目录结构不变（不要把 tape-deck-offline 里的文件拆散）。\n"
         f"2. 先双击运行根目录的安装包（Tape-Deck-{version}-win-x64.exe）完成客户端安装。\n"
         f"   （安装后即可直接打开「模板与案例库」，无需显卡也能离线试听全部演示曲目！）\n"
         f"3. 如需在本地 NVIDIA 显卡（8 GB 及以上显存）上生成新音乐：\n"
         f"   a) 打开 Tape Deck → 顶部进入「引擎与设置」\n"
         f"   b) 点击「导入离线包」，选中本目录中的：\n"
-        f"      ace-offline/{manifest_name}\n"
+        f"      tape-deck-offline/{manifest_name}\n"
         f"   c) 应用会自动校验并提取 Windows 原生 acemusic.exe，原地挂载 8.6 GiB 模型权重（不重复占空间）。\n"
         f"   d) 若首次在本机运行，点击「一键自动部署环境与模型」（已选清华镜像源，仅补齐 Python/vLLM GPU 运行时，不再重复下载 8.6 GiB 权重）。\n"
         f"   e) 点击「启动本地推理服务」，等待状态变为「本地引擎就绪」即可开始创作！\n\n"
-        f"可用 ace-offline/SHA256SUMS.txt 核对所有文件完整性。\n"
+        f"可用 tape-deck-offline/SHA256SUMS.txt 核对所有文件完整性。\n"
     )
     (out / "README-使用说明.txt").write_text(readme, encoding="utf-8")
     total_gb = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / (1024**3)

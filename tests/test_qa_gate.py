@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -15,17 +16,17 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ace_music_studio.catalog import sha256_file
-from ace_music_studio.cli import main as cli_main
-from ace_music_studio.client import AceMusicManager, ProjectPaths
-from ace_music_studio.qa_gate import (
+from tape_deck.catalog import sha256_file
+from tape_deck.cli import main as cli_main
+from tape_deck.client import AceMusicManager, ProjectPaths
+from tape_deck.qa_gate import (
     REQUIRED_KNOWLEDGE_FILES,
     check_single_case,
     lint_prompt_and_recipe,
     resolve_qa_root,
     run_static_hard_gate,
 )
-from ace_music_studio.worker import _generate_fixture_wav
+from tape_deck.worker import _generate_fixture_wav
 
 
 class PromptLinterTests(unittest.TestCase):
@@ -372,6 +373,12 @@ class StaticHardGateTests(unittest.TestCase):
 class SingleCaseAndCliTests(unittest.TestCase):
     def setUp(self) -> None:
         self.mgr = AceMusicManager(paths=ProjectPaths.discover(ROOT))
+        # cli_main resolves the data folder; keep it off the developer's real home.
+        home = tempfile.TemporaryDirectory(prefix="tape-deck-qa-home-")
+        self.addCleanup(home.cleanup)
+        env = mock.patch.dict(os.environ, {"TAPE_DECK_HOME": home.name})
+        env.start()
+        self.addCleanup(env.stop)
 
     def test_resolve_qa_root_falls_back_from_non_repo_home_dir(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ace-home-nonrepo-") as tmp:

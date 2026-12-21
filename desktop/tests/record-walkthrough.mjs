@@ -1,5 +1,5 @@
 /**
- * Automated visual walkthrough recorder for ACE Music Studio.
+ * Automated visual walkthrough recorder for Tape Deck.
  * Connects to the real local GPU home (RTX 4070 SUPER) and captures both
  * crisp high-res screenshots and a smooth video frame sequence -> MP4.
  */
@@ -30,7 +30,7 @@ async function hold(page, count = 12, delayMs = 80) {
 async function main() {
   const userDataDir = path.join(OUT_DIR, '.userdata');
   mkdirSync(userDataDir, { recursive: true });
-  const env = { ...process.env, ACE_MUSIC_STUDIO_HOME: REPO_DIR };
+  const env = { ...process.env, TAPE_DECK_HOME: REPO_DIR };
   delete env.WAYLAND_DISPLAY;
   delete env.ELECTRON_RUN_AS_NODE;
 
@@ -117,7 +117,7 @@ async function main() {
 
   // Encode walkthrough MP4 with soundtrack from our real 01_8bit-bgm_ambient.mp3!
   const bgm = path.join(REPO_DIR, 'examples', 'showcase', 'audio', '01_8bit-bgm_ambient.mp3');
-  const outMp4 = path.join(OUT_DIR, 'ace-music-studio-walkthrough.mp4');
+  const outMp4 = path.join(OUT_DIR, 'tape-deck-walkthrough.mp4');
   execFileSync('ffmpeg', [
     '-y', '-v', 'error',
     '-framerate', '12',

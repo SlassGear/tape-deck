@@ -462,5 +462,9 @@
   "about.close": "Close Unit Nameplate",
   "about.role": "SG-03 Local Music Workshop",
   "about.archiveLine1": "Twin open-reel spools locked inside a smoked-glass roll cage, bound by a central Seed Lock latch.",
-  "about.archiveLine2": "Four section slots and three bypass switches feed the acoustic horn turret to cut 48 kHz stereo masters offline."
+  "about.archiveLine2": "Four section slots and three bypass switches feed the acoustic horn turret to cut 48 kHz stereo masters offline.",
+  "move.keptBoth.title": "Tape Deck no longer reads {from}",
+  "move.keptBoth.detail": "Tape Deck uses {to}, and the folder {from} from ACE Music Studio is still there. Move anything you still need from it into {to}, then delete it.",
+  "move.failed.title": "Could not move {from}",
+  "move.failed.detail": "Moving {from} to {to} failed ({error}); nothing was changed and Tape Deck will close now. Another program is probably using that folder: close ACE Music Studio and any terminal or file manager open inside it, then start Tape Deck again to retry the move."
 }

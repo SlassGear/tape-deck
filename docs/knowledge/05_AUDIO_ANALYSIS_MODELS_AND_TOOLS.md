@@ -1,12 +1,12 @@
 # 05 · 外部音频分析、音乐理解与乐谱反推模型选型指南（Audio Analysis, MIR & Audio-to-Score）
 
-> 本文档面向 **ACE Music Studio** 的「参考音频风格反推（Style Reverse）」与「旋律保真翻唱（Audio-to-Score Cover）」能力，系统梳理当前业界开源与云端音频分析、音乐信息检索（MIR）、多模态音频大模型（Audio LLM）以及音频转谱（Audio-to-Score）模型的分层选型、显存预算与工程落地规范。
+> 本文档面向 **Tape Deck** 的「参考音频风格反推（Style Reverse）」与「旋律保真翻唱（Audio-to-Score Cover）」能力，系统梳理当前业界开源与云端音频分析、音乐信息检索（MIR）、多模态音频大模型（Audio LLM）以及音频转谱（Audio-to-Score）模型的分层选型、显存预算与工程落地规范。
 
 ---
 
 ## 一、三层互补音频理解架构矩阵
 
-为了在「**开箱零配置离线可用**」「**语义级音色与编曲洞察**」和「**精准主旋律保真翻唱**」三者之间取得最佳工程平衡，ACE Music Studio 采用 **三层互补（3-Layer Complementary）** 音频理解架构：
+为了在「**开箱零配置离线可用**」「**语义级音色与编曲洞察**」和「**精准主旋律保真翻唱**」三者之间取得最佳工程平衡，Tape Deck 采用 **三层互补（3-Layer Complementary）** 音频理解架构：
 
 | 层级 | 定位与触发方式 | 核心技术 / 代表模型 | 离线与依赖 | 显存 / 算力需求 | 擅长输出 | 局限与补位关系 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -18,7 +18,7 @@
 
 ## 二、Layer 1：本地零依赖 MIR 声学剖析器（默认层）
 
-### 1. ACE Music Studio 本地管线设计（`src/ace_music_studio/style_reverse.py`）
+### 1. Tape Deck 本地管线设计（`src/tape_deck/style_reverse.py`）
 
 1. **音频解码（跨平台、有界内存）**：
    - 优先通过 `ffmpeg` 将输入音频（最长截取前 **90 秒**）统一解码为 `22050 Hz` 立体声 `float32` PCM，并在 Windows 桌面端强制传递 `CREATE_NO_WINDOW` 与 `stdin=DEVNULL` 避免黑框弹窗。
@@ -43,8 +43,8 @@
 - **[Essentia](https://essentia.upf.edu/)**：由西班牙庞培法布拉大学 MTG 实验室维护的 C++/Python 高性能 MIR 框架，内置流派/情绪/乐器分类器与响度/调性提取管线。
 - **[Beat This! (ISMIR 2024)](https://arxiv.org/abs/2407.21658)**：Foscarin 等人提出的免 DBN（Dynamic Bayesian Network）端到端节拍与小节首拍（Downbeat）追踪模型，通过 Transformer 与旋转位置编码显著降低对复杂拍号与变速音乐的后处理依赖。
 
-**为何 ACE Music Studio 坚持 Layer 1 零 Python 依赖？**
-1. **跨平台轻量打包**：ACE Music Studio 同时分发 Electron 桌面端（Windows / Linux / macOS）与纯 Python CLI；引入 `numpy` / `scipy` / `librosa` / `torch` / `essentia` 会使核心客户端安装包膨胀数百 MB 到数 GB，且在 Windows/ARM64 及不同 Python 次版本间带来繁重的二进制 Wheel 兼容风险。
+**为何 Tape Deck 坚持 Layer 1 零 Python 依赖？**
+1. **跨平台轻量打包**：Tape Deck 同时分发 Electron 桌面端（Windows / Linux / macOS）与纯 Python CLI；引入 `numpy` / `scipy` / `librosa` / `torch` / `essentia` 会使核心客户端安装包膨胀数百 MB 到数 GB，且在 Windows/ARM64 及不同 Python 次版本间带来繁重的二进制 Wheel 兼容风险。
 2. **确定性与 CI 极速验证**：纯标准库（`math` / `array` / `wave` / `struct`）配合预计算旋转因子的 Radix-2 FFT 在 90 秒音频上仅耗时约 `0.2–0.4s`，在无 GPU、无三方包的裸 Python CI 环境与用户本地机器上行为 100% 一致。
 3. **清晰职责边界**：本地 MIR 负责确定性、低延迟的客观声学基线（BPM、调性、能量、声场、动态）；更深层的神经语义理解与转谱则通过松耦合的 Layer 2（HTTP `input_audio` 接口）与 Layer 3（独立 `SheetSage2` 转谱引擎）按需接入。
 
@@ -115,7 +115,7 @@ Layer 2 采用业界已广泛标准化的 OpenAI 兼容 Chat Completions 音频�
 1. **节奏倍/半速漂移与 BPM 数值幻觉**（将 120 BPM 写成 90 或 140 BPM，或混淆 72 / 144 BPM）；
 2. **调号估测不稳定**（尤其在移调、复杂爵士延伸和弦或短片段中容易臆测错误主调）。
 
-因此，ACE Music Studio 在 `style_reverse.py` 中强制采用 **Hybrid MIR + LLM Fusion（混合融合）** 范式：
+因此，Tape Deck 在 `style_reverse.py` 中强制采用 **Hybrid MIR + LLM Fusion（混合融合）** 范式：
 1. **先执行 Layer 1 本地 MIR**：提取确定性的 `duration_seconds`、`bpm`（及置信度）、`key_label`、`suggested_mode` 与 4 维声学描述符；
 2. **将 MIR 事实锚定注入 Prompt**：在发往 Layer 2 的 `user` 消息中明确声明本地测得的 BPM、调性与声场动态为 Ground Truth，指示 LLM 专注补充高阶语义维度（具体乐器演奏法、合成器/复古硬件音色、人声性别与唱腔、音乐年代、混音空间与母带质感）；
 3. **严格超时与零警告优雅降级**：若 Layer 2 出现网络超时、HTTP 4xx/5xx 或非法 JSON，自动记录 `multimodal_error` 并无缝回退至 Layer 1 结果（`analyzer="local-mir"`），保证反推流程永不中断且零套接字泄漏。
@@ -131,11 +131,11 @@ Layer 2 采用业界已广泛标准化的 OpenAI 兼容 Chat Completions 音频�
   - **输出资产**：标准 `score.abc`（ABC Music Notation v2.1）、MIDI 文件以及时间戳事件序列（events）。
   - **原生 `acemusic` 引擎集成**：
     - 权重配置与自检：`acemusic sheetsage2 <folder>` 用于配置并校验本地 SheetSage2 权重目录；
-    - 实际转谱与翻唱：通过 `./acemusic-cli cover <reference_audio>` 或服务 API `POST /api/library/upload` + `POST /api/sessions/{id}/score`（结合 `score`、`score_semitones`、`score_octaves` 与 `abc=True`）提取 `score.abc` 并驱动 ACE-Music-V1-Flash Stage 1b/2 进行高保真旋律约束生成。
+    - 实际转谱与翻唱：通过 `./tape-deck cover <reference_audio>` 或服务 API `POST /api/library/upload` + `POST /api/sessions/{id}/score`（结合 `score`、`score_semitones`、`score_octaves` 与 `abc=True`）提取 `score.abc` 并驱动 ACE-Music-V1-Flash Stage 1b/2 进行高保真旋律约束生成。
 - **与 Layer 1 / Layer 2 的黄金联动工作流**：
   1. **Layer 1 + Layer 2** 反推目标风格参考曲（Style Reference）的编曲、乐器、混音与调式提示词；
   2. **Layer 3（SheetSage2）** 提取源旋律音频（Melody Reference）的 `score.abc`；
-  3. 在 ACE Music Studio 中将「风格提示词 + `score.abc` + 可选移调 `score_semitones`」组合生成，实现真正的 **Melody-Preserving Style-Transfer Cover（旋律保真风格迁移翻唱）**。
+  3. 在 Tape Deck 中将「风格提示词 + `score.abc` + 可选移调 `score_semitones`」组合生成，实现真正的 **Melody-Preserving Style-Transfer Cover（旋律保真风格迁移翻唱）**。
 
 ---
 

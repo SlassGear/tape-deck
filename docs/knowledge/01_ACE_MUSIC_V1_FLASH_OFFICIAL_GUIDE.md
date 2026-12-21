@@ -1,6 +1,6 @@
 # 01 · ACE-Music-V1-Flash 官方引擎架构、求解器数学与提示词契约指南
 
-> 本文档整理并核验了 **`ACE-Music/ACE-Music-V1-Flash`** 官方发布规格与本地运行态源码（`acemusic/solver.py`、`/api/info`、LM/DiT 管线契约），为 ACE Music Studio 的专业调参、SFX 加速及高分质检提供精确的工程依据。
+> 本文档整理并核验了 **`ACE-Music/ACE-Music-V1-Flash`** 官方发布规格与本地运行态源码（`acemusic/solver.py`、`/api/info`、LM/DiT 管线契约），为 Tape Deck 的专业调参、SFX 加速及高分质检提供精确的工程依据。
 >
 > **官方来源**：
 > - Hugging Face 模型页：[ACE-Music/ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)
@@ -100,7 +100,7 @@ ABC 记谱法（[ABC Notation v2.1](https://abcnotation.com/wiki/abc:standard:v2
 
 ## 五、官方提示词与歌词契约（Prompting & Lyrics Contract）
 
-结合官方示例分布与 ACE Music Studio 6 维控制消融实测，遵循以下 4 条硬性契约可显著提升出曲成功率：
+结合官方示例分布与 Tape Deck 6 维控制消融实测，遵循以下 4 条硬性契约可显著提升出曲成功率：
 
 1. **逗号分隔的具象录音棚描述 > 抽象诗意散文**
    - 推荐：`Late-night Tokyo lo-fi chillhop, dusty Rhodes maj7 chords, muted nylon guitar, warm tape saturation, brushed snare, gentle vinyl crackle, instrumental`
@@ -118,7 +118,7 @@ ABC 记谱法（[ABC Notation v2.1](https://abcnotation.com/wiki/abc:standard:v2
 
 ## 六、原生局部重做（Retake）与扒谱翻唱（Cover / SheetSage2）契约
 
-> **能力边界澄清**：`ACE-Music-V1-Flash` **没有原生的“参考音频风格条件注入（Audio-Reference Style Conditioning）”接口**——不能直接将一首参考 MP3/WAV 喂入 DiT 来模仿其音色、混音或配器氛围。因此，ACE Music Studio 将「**参考音频风格逆向工程（Style Reverse）**」（详见 [05 · 外部音频分析、音乐理解与乐谱反推模型选型指南](05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md)）与引擎原生的 **Retake** 和 **SheetSage2 Cover** 组合成完整的音频驱动创作闭环。
+> **能力边界澄清**：`ACE-Music-V1-Flash` **没有原生的“参考音频风格条件注入（Audio-Reference Style Conditioning）”接口**——不能直接将一首参考 MP3/WAV 喂入 DiT 来模仿其音色、混音或配器氛围。因此，Tape Deck 将「**参考音频风格逆向工程（Style Reverse）**」（详见 [05 · 外部音频分析、音乐理解与乐谱反推模型选型指南](05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md)）与引擎原生的 **Retake** 和 **SheetSage2 Cover** 组合成完整的音频驱动创作闭环。
 
 ### 1. 局部续写重做：Retake（`POST /api/sessions/{id}/retake`）
 - **适用前提**：目标曲目由本地引擎生成并保留有效的 `session_id`；切点 `seconds` 需位于有效时长区间内（建议 `2s` 至 `duration - 2s`）。
