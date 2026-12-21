@@ -120,7 +120,7 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
             float(row["duration_seconds"]) if row.get("duration_seconds") is not None else None
         ),
         "plan": row.get("plan") if isinstance(row.get("plan"), dict) else {},
-        "author": str(row.get("author", "Tape Deck"))[:120],
+        "author": str(row.get("author", "SG-03 Tape Deck"))[:120],
         "license": str(row.get("license", "MIT / ACE Music Community License"))[:120],
     }
 
@@ -432,7 +432,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "A major",
             "timesignature": 4,
             "seed": 5101,
-            "author": "Tape Deck",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -471,7 +471,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "G major",
             "timesignature": 4,
             "seed": 5102,
-            "author": "Tape Deck",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -501,7 +501,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "E minor",
             "timesignature": 4,
             "seed": 5103,
-            "author": "Tape Deck",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -531,7 +531,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "F major",
             "timesignature": 4,
             "seed": 5104,
-            "author": "Tape Deck",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -561,7 +561,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "D major",
             "timesignature": 3,
             "seed": 5105,
-            "author": "Tape Deck",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
         {
@@ -591,7 +591,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "keyscale": "C minor",
             "timesignature": 4,
             "seed": 5106,
-            "author": "Tape Deck",
+            "author": "SG-03 Tape Deck",
             "license": "MIT",
         },
     ]
