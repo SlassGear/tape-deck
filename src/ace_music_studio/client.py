@@ -33,7 +33,7 @@ from .constants import (
 )
 
 
-ALLOWED_UPLOAD_AUDIO_EXTS = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
+ALLOWED_UPLOAD_AUDIO_EXTS = {".mp3", ".mpga", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
 MAX_UPLOAD_AUDIO_BYTES = 200 * 1024 * 1024
 
 

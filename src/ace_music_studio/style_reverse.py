@@ -910,8 +910,22 @@ def _preset_is_sfx(preset: dict[str, Any]) -> bool:
     )
 
 
+def _is_pure_mono_chip_signature(mir: dict[str, Any]) -> bool:
+    """Detect raw mono hardware chiptune (e.g., NES 2A03 / VRC6) across all tempos including quiet ballads."""
+    metrics = mir["metrics"]
+    return (
+        float(metrics["stereo_width"]) < 0.02
+        and float(metrics["spectral_flatness"]) >= 0.50
+        and float(metrics["spectral_centroid_hz"]) >= 2600.0
+        and float(metrics["high_band_ratio"]) >= 0.035
+        and abs(float(metrics["dynamic_swell_db"])) < 2.5
+    )
+
+
 def _is_dry_chip_signature(mir: dict[str, Any]) -> bool:
-    """Detect dry, bright, high-flatness, high-onset console chiptune signatures (NES 2A03 / VRC6)."""
+    """Detect dry, bright, high-flatness console chiptune signatures (NES 2A03 / VRC6)."""
+    if _is_pure_mono_chip_signature(mir):
+        return True
     metrics = mir["metrics"]
     desc = mir["descriptors"]
     return (
@@ -1110,7 +1124,8 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
         is_ambient_other = (not is_orch_cinema) and ("ambient" in cue_text)
         is_chiptune_preset = (
             str(preset.get("ensemble_id") or "") == "nes-2a03-chip"
-            or any(k in f"{pid.lower()} {style_text}" for k in ("8bit", "8-bit", "chiptune", "nes"))
+            or any(k in f"{pid.lower()} {style_text}" for k in ("8bit", "8-bit", "chiptune"))
+            or bool(re.search(r"\bnes\b", f"{pid.lower()} {style_text}"))
         )
         is_rock_punk_chip = is_chiptune_preset or any(
             k in f"{pid.lower()} {cat.lower()} {style_text}"
@@ -1136,14 +1151,24 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
             s_timbre += 2.5
 
         if is_dry_chip_profile:
+            pure_mono_chip = _is_pure_mono_chip_signature(mir)
             if is_chiptune_preset:
-                s_timbre += 14.0
+                s_timbre += 20.0 if pure_mono_chip else 14.0
                 if (not p_wide) or ("dry" in mix_text):
                     s_timbre += 4.0
+                # For slow/gentle mono chip ballads & pastorales, reward gentle chip presets
+                # and penalize high-energy percussive boss-battle chip presets.
+                if pure_mono_chip and rhythm_d != "driving":
+                    if (not p_perc) or p_energy != "high":
+                        s_timbre += 12.0
+                    elif p_energy == "high" and p_perc:
+                        s_timbre -= 8.0
             elif cat == "game-retro":
-                s_timbre += 5.0
+                s_timbre += 6.0 if pure_mono_chip else 5.0
             elif is_orch_cinema:
-                s_timbre -= 7.0
+                s_timbre -= 8.0
+            elif pure_mono_chip:
+                s_timbre -= 6.0
             elif p_wide:
                 s_timbre -= 4.0
 
@@ -1347,6 +1372,8 @@ def _synthesize_mir_prompts(
         inst_bits.append(f"anchored by {bass[0]}")
     if rhythm and desc["rhythm"] != "ambient":
         inst_bits.append(f"with {rhythm[0]}")
+    elif desc["rhythm"] == "ambient":
+        inst_bits.append("drumless, no drums, no percussion")
     inst_clause = ", ".join(inst_bits)
 
     mode_entry = _MODE_BY_ID.get(str(mir["suggested_mode"]))

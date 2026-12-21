@@ -711,6 +711,52 @@ class StyleReverseTests(unittest.TestCase):
             self.assertIn("authentic dry console chip acoustics", res["suggested_blocks"])
             self.assertIn("authentic dry console chip acoustics", res["prompt_en"])
 
+    def test_quiet_pure_mono_8bit_ballad_maps_to_gentle_chip_and_explicit_drumless(self) -> None:
+        """Quiet pure-mono 8-bit campfire ballad (low onset, high flatness) must map to gentle 8-bit chip + explicit drumless."""
+        with tempfile.TemporaryDirectory(prefix="ace-sr-quiet-chip-") as tmpdir:
+            wav_path = Path(tmpdir) / "quiet_chip_90_fsharp_minor.wav"
+            sr = 22050
+            dur = 12.0
+            n = int(sr * dur)
+            buf = array.array("h", [0] * (n * 2))
+            # Slow 90 BPM gentle pure-mono pulse-wave arpeggio in F# minor (F#4=369.99, A4=440, C#5=554.37)
+            notes = [369.99, 440.0, 554.37, 440.0, 329.63, 369.99, 440.0, 369.99]
+            ph_lead = ph_bass = 0.0
+            step_sec = 60.0 / 90.0 * 2.0  # slow half-note phrasing -> low onset density (<1.2 Hz)
+            lfsr = 0x4000
+            nv = 1.0
+            for i in range(n):
+                t = i / float(sr)
+                idx = int(t / step_sec) % len(notes)
+                f = notes[idx]
+                ph_lead += f / sr
+                ph_bass += (f * 0.25) / sr
+                # 12.5% narrow duty pulse + subtle chip shimmer gives authentic bright mono chip harmonics
+                s_lead = (1.0 if (ph_lead % 1.0) < 0.125 else -1.0) * 0.22
+                s_bass = (2.0 * abs(2.0 * ((ph_bass % 1.0) - 0.5)) - 1.0) * 0.24
+                if (i & 1) == 0:
+                    bit = (lfsr ^ (lfsr >> 1)) & 1
+                    lfsr = (lfsr >> 1) | (bit << 14)
+                    nv = 1.0 if (lfsr & 1) else -1.0
+                # Soft chip breath texture (mono)
+                s = max(-0.9, min(0.9, s_lead + s_bass + nv * 0.045))
+                iv = int(s * 32767)
+                buf[i * 2] = iv
+                buf[i * 2 + 1] = iv  # pure mono (width == 0.0)
+
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(buf.tobytes())
+
+            res = analyze_reference_audio(wav_path)
+            self._assert_base_schema(res)
+            self.assertEqual(res["descriptors"]["rhythm"], "ambient")
+            self.assertEqual(res["top_presets"][0]["preset_id"], "02-8bit-twilight-town")
+            self.assertIn("nes-2a03-chip", res["suggested_blocks"])
+            self.assertIn("drumless", res["prompt_en"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

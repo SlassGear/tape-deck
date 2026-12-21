@@ -100,7 +100,7 @@ export async function readDroppedTextFile(
   return null;
 }
 
-export const AUDIO_FILE_EXTENSIONS = ['.mp3', '.wav', '.flac', '.ogg', '.m4a', '.aac'];
+export const AUDIO_FILE_EXTENSIONS = ['.mp3', '.mpga', '.wav', '.flac', '.ogg', '.m4a', '.aac'];
 
 export function hasDraggedAudioFiles(e: React.DragEvent): boolean {
   const dt = e.dataTransfer;

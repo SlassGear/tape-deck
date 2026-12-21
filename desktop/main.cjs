@@ -35,7 +35,7 @@ const ALLOWED_OPS = new Set([
   'job.cancel',
 ]);
 
-const ALLOWED_AUDIO_EXTS = new Set(['.wav', '.mp3', '.flac', '.ogg', '.m4a', '.aac']);
+const ALLOWED_AUDIO_EXTS = new Set(['.wav', '.mp3', '.mpga', '.flac', '.ogg', '.m4a', '.aac']);
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -442,7 +442,7 @@ app.whenReady().then(() => {
     if (kind === 'audioFile') {
       const res = await dialog.showOpenDialog(win, {
         properties: ['openFile'],
-        filters: [{ name: 'Audio Files', extensions: ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'] }],
+        filters: [{ name: 'Audio Files', extensions: ['mp3', 'mpga', 'wav', 'flac', 'ogg', 'm4a', 'aac'] }],
       });
       return res.canceled ? null : res.filePaths[0] || null;
     }
