@@ -40,13 +40,16 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run pack
           python3 desktop/package.py checksums --os linux
           mkdir -p /tmp/ams-tar
-          tar -xzf desktop/release/ACE-Music-Studio-*-linux-x64.tar.gz -C /tmp/ams-tar
+          tar -xzf desktop/release/Tape-Deck-*-linux-x64.tar.gz -C /tmp/ams-tar
           EXE=$(find /tmp/ams-tar -maxdepth 3 -type f -name ace-music-studio-desktop | head -n 1)
-          CLI=$(find /tmp/ams-tar -maxdepth 6 -type f -path '*/resources/studio/bin/ace-music-studio' | head -n 1)
+          CLI=$(find /tmp/ams-tar -maxdepth 6 -type f -path '*/resources/studio/bin/tape-deck' | head -n 1)
+          CLI_COMPAT=$(find /tmp/ams-tar -maxdepth 6 -type f -path '*/resources/studio/bin/ace-music-studio' | head -n 1)
           test -x "$EXE"
           test -x "$CLI"
+          test -x "$CLI_COMPAT"
           "$CLI" --version
           "$CLI" doctor --json
+          "$CLI_COMPAT" --version
           ACE_MUSIC_TEST_EXECUTABLE="$EXE" npm --prefix desktop test
 
   verify-windows:
@@ -99,7 +102,10 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $env:PYTHONUTF8 = '1'
           python desktop/package.py desktop --uv uv
-          $cli = Join-Path 'desktop/resources/bin' 'ace-music-studio.cmd'
-          if (-not (Test-Path $cli)) { throw 'ace-music-studio.cmd not found' }
+          $cli = Join-Path 'desktop/resources/bin' 'tape-deck.cmd'
+          $cliCompat = Join-Path 'desktop/resources/bin' 'ace-music-studio.cmd'
+          if (-not (Test-Path $cli)) { throw 'tape-deck.cmd not found' }
+          if (-not (Test-Path $cliCompat)) { throw 'ace-music-studio.cmd not found' }
           & $cli --version
           & $cli doctor --json
+          & $cliCompat --version

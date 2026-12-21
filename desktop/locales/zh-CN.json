@@ -1,11 +1,13 @@
 {
-  "app.title": "ACE Music Studio",
-  "app.subtitle": "本地 AI 音乐创作工作台 · ACE-Music-V1-Flash",
+  "app.title": "Tape Deck",
+  "app.subtitle": "SG-03 本地作曲工坊 · Powered by ACE-Music-V1-Flash",
   "nav.studio": "音乐工坊",
   "nav.musician": "音乐家模式",
   "nav.library": "模板与案例库",
   "nav.settings": "引擎与设置",
-  "status.checking": "正在初始化 ACE Music Studio…",
+  "status.checking": "正在初始化 SG-03 Tape Deck…",
+  "status.bootError": "本地后台引擎连接异常，卡带已弹出保护",
+  "status.retry": "重新接入",
   "status.ready": "本地引擎就绪",
   "status.warming": "模型预热中…",
   "status.stopped": "引擎未启动",
@@ -153,6 +155,8 @@
   "settings.themeDark": "深色工作室",
   "settings.themeLight": "浅色明亮",
   "settings.themeSystem": "跟随系统",
+  "settings.themeSlassGear": "SlassGear 战术暗色 (SG-03)",
+  "settings.serviceErrorTitle": "本地推理引擎异常",
   "settings.logsTitle": "服务运行日志",
   "settings.refreshLogs": "刷新日志",
   "settings.noLogs": "暂无日志输出",
@@ -452,5 +456,11 @@
   "track.confirmRename": "确认重命名",
   "track.cancelRename": "取消重命名",
   "track.rename": "重命名",
-  "track.favorite": "收藏"
+  "track.favorite": "收藏",
+
+  "about.badgeTitle": "查看 SG-03 Tape Deck 机体铭牌卡",
+  "about.close": "关闭机体铭牌卡",
+  "about.role": "SG-03 本地作曲工坊",
+  "about.archiveLine1": "防滚架内双开盘磁带同轴咬合，中央 Seed Lock 卡销锁死每一次随机波动。",
+  "about.archiveLine2": "左前四格段落槽与三路 Bypass 拨杆串联声学号角，在离线暗室中刻录 48 kHz 立体声母带。"
 }

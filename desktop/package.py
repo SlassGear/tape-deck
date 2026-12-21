@@ -1,7 +1,8 @@
-"""Cross-platform (Linux & Windows) build-host packager for ACE Music Studio.
+"""Cross-platform (Linux & Windows) build-host packager for SG-03 Tape Deck.
 
 Stages a relocatable CPython 3.12 seed, ace_music_studio Python source, bundled
-16-track audio showcase + prompt templates, licenses, and a standalone CLI launcher
+audio showcase + prompt templates, licenses, and standalone CLI launchers
+(`tape-deck`, plus compatibility aliases `acemusic-cli` and `ace-music-studio`)
 into `desktop/resources/` for electron-builder (`extraResources -> studio`).
 """
 
@@ -129,9 +130,9 @@ def make_desktop(args: argparse.Namespace) -> None:
 
     bin_dir = stage / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
+    cli_names = ("tape-deck", "acemusic-cli", "ace-music-studio")
     if IS_WIN:
-        launcher = bin_dir / "ace-music-studio.cmd"
-        launcher.write_text(
+        cmd_body = (
             "@echo off\r\n"
             "setlocal\r\n"
             "set STUDIO_ROOT=%~dp0..\r\n"
@@ -140,13 +141,13 @@ def make_desktop(args: argparse.Namespace) -> None:
             "set PYTHONNOUSERSITE=1\r\n"
             "set PYTHONHOME=\r\n"
             "set VIRTUAL_ENV=\r\n"
-            "\"%STUDIO_ROOT%\\python\\python.exe\" -s -B -m ace_music_studio.cli %*\r\n",
-            encoding="utf-8",
+            "\"%STUDIO_ROOT%\\python\\python.exe\" -s -B -m ace_music_studio.cli %*\r\n"
         )
-        out = subprocess.check_output(["cmd", "/c", str(launcher), "--version"], text=True).strip()
+        for name in cli_names:
+            (bin_dir / f"{name}.cmd").write_text(cmd_body, encoding="utf-8")
+        out = subprocess.check_output(["cmd", "/c", str(bin_dir / "tape-deck.cmd"), "--version"], text=True).strip()
     else:
-        launcher = bin_dir / "ace-music-studio"
-        launcher.write_text(
+        sh_body = (
             "#!/usr/bin/env bash\n"
             "set -euo pipefail\n"
             "SCRIPT_PATH=\"$(readlink -f \"${BASH_SOURCE[0]}\")\"\n"
@@ -156,13 +157,15 @@ def make_desktop(args: argparse.Namespace) -> None:
             "export PYTHONUTF8=1\n"
             "export PYTHONNOUSERSITE=1\n"
             "unset PYTHONHOME PYTHONSTARTUP VIRTUAL_ENV CONDA_PREFIX\n"
-            "exec \"${STUDIO_ROOT}/python/bin/python3\" -s -B -m ace_music_studio.cli \"$@\"\n",
-            encoding="utf-8",
+            "exec \"${STUDIO_ROOT}/python/bin/python3\" -s -B -m ace_music_studio.cli \"$@\"\n"
         )
-        launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-        out = subprocess.check_output([str(launcher), "--version"], text=True).strip()
+        for name in cli_names:
+            launcher = bin_dir / name
+            launcher.write_text(sh_body, encoding="utf-8")
+            launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        out = subprocess.check_output([str(bin_dir / "tape-deck"), "--version"], text=True).strip()
 
-    print(f"Staged ACE Music Studio {APP_VERSION} resources OK ({out}) -> {stage}")
+    print(f"Staged SG-03 Tape Deck {APP_VERSION} resources OK ({out}) -> {stage}")
 
 
 def make_checksums(args: argparse.Namespace) -> None:
@@ -172,7 +175,7 @@ def make_checksums(args: argparse.Namespace) -> None:
     artifacts = sorted(
         p
         for p in rel_dir.iterdir()
-        if p.is_file() and p.name.startswith("ACE-Music-Studio-") and p.name.endswith(exts)
+        if p.is_file() and p.name.startswith(("Tape-Deck-", "ACE-Music-Studio-")) and p.name.endswith(exts)
     )
     if not artifacts:
         raise RuntimeError(f"No packaged {os_tag} artifacts found in {rel_dir}")
@@ -276,13 +279,14 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
     (inner / "SHA256SUMS.txt").write_text("\n".join(sum_lines) + "\n", encoding="utf-8")
 
     readme = (
-        f"ACE Music Studio v{version} ({target_os.capitalize()} x64) 离线包使用说明\n"
+        f"SG-03 Tape Deck v{version} ({target_os.capitalize()} x64) 离线包使用说明\n"
+        f"（原 ACE Music Studio · Powered by ACE-Music-V1-Flash）\n"
         f"=====================================================================\n\n"
         f"1. 保持本文件夹的完整目录结构不变（不要把 ace-offline 里的文件拆散）。\n"
-        f"2. 先双击运行根目录的安装包（ACE-Music-Studio-{version}-win-x64.exe）完成客户端安装。\n"
-        f"   （安装后即可直接打开「模板与案例库」，无需显卡也能离线试听全部 16 首 8 大风格演示曲目！）\n"
+        f"2. 先双击运行根目录的安装包（Tape-Deck-{version}-win-x64.exe）完成客户端安装。\n"
+        f"   （安装后即可直接打开「模板与案例库」，无需显卡也能离线试听全部演示曲目！）\n"
         f"3. 如需在本地 NVIDIA 显卡（8 GB 及以上显存）上生成新音乐：\n"
-        f"   a) 打开 ACE Music Studio → 顶部进入「引擎与设置」\n"
+        f"   a) 打开 Tape Deck → 顶部进入「引擎与设置」\n"
         f"   b) 点击「导入离线包」，选中本目录中的：\n"
         f"      ace-offline/{manifest_name}\n"
         f"   c) 应用会自动校验并提取 Windows 原生 acemusic.exe，原地挂载 8.6 GiB 模型权重（不重复占空间）。\n"
@@ -296,7 +300,7 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="ACE Music Studio build-host packager")
+    parser = argparse.ArgumentParser(description="SG-03 Tape Deck build-host packager")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_desk = sub.add_parser("desktop", help="Stage relocatable Python 3.12, source, showcase, and CLI launcher")

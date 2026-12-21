@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AudioLines,
   BookOpen,
   CheckCircle2,
   Languages,
   Library,
   Loader2,
   Moon,
+  RefreshCw,
   Settings,
   SlidersHorizontal,
   Sparkles,
@@ -14,6 +14,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
+import { AboutNameplateModal, TapeDeckLoading, TapeDeckLockup } from './components/brand';
 import { Badge, Button, SegmentedTabs } from './components/ui';
 import { RetakeDialog } from './components/daw';
 import { KnowledgeView } from './KnowledgeView';
@@ -53,8 +54,12 @@ function formatMmSs(sec?: number | null): string {
 }
 
 function normalizePrefs(raw?: Partial<Preferences> | null): Preferences {
+  const theme =
+    raw?.theme === 'light' || raw?.theme === 'system' || raw?.theme === 'slassgear'
+      ? raw.theme
+      : 'dark';
   return {
-    theme: raw?.theme === 'light' || raw?.theme === 'system' ? raw.theme : 'dark',
+    theme,
     locale: raw?.locale === 'en' ? 'en' : 'zh-CN',
     studioMode: raw?.studioMode === 'pro' ? 'pro' : 'simple',
   };
@@ -73,6 +78,8 @@ export function App() {
   const [initializedPreset, setInitializedPreset] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   // V6 Reference Audio Style Reverse, ABC Cover Transcription & Retake state
   const [reverseResult, setReverseResult] = useState<StyleReverseResult | null>(null);
@@ -104,9 +111,15 @@ export function App() {
   const t = useMemo(() => createTranslator(prefs.locale), [prefs.locale]);
 
   const applyThemeClass = useCallback((theme: Preferences['theme']) => {
+    const isSlassGear = theme === 'slassgear';
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-    const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+    const isDark = isSlassGear || theme === 'dark' || (theme === 'system' && prefersDark);
     document.documentElement.classList.toggle('dark', isDark);
+    if (isSlassGear) {
+      document.documentElement.setAttribute('data-theme', 'slassgear');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
   }, []);
 
   const applyState = useCallback((next: AppState, seq?: number) => {
@@ -123,6 +136,7 @@ export function App() {
   const refresh = useCallback(async () => {
     const seq = ++pollSeq.current;
     const next = await window.aceStudio.call<AppState>('state');
+    setBootError(null);
     applyState(next, seq);
   }, [applyState]);
 
@@ -139,7 +153,11 @@ export function App() {
       .finally(() => {
         setPrefsLoaded(true);
       });
-    refresh().catch(err => setError(err instanceof Error ? err.message : String(err)));
+    refresh().catch(err => {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBootError(msg);
+      setError(msg);
+    });
   }, [applyThemeClass, refresh]);
 
   // Seed default canvas once with flagship 8-bit preset after preferences finish loading so title uses real locale
@@ -550,9 +568,41 @@ export function App() {
 
   if (!state) {
     return (
-      <div className="flex h-screen items-center justify-center gap-2 bg-background text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin text-foreground" />
-        <span>{t('status.checking')}</span>
+      <div
+        data-testid="boot-loading-screen"
+        className="flex h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center"
+      >
+        <TapeDeckLoading
+          scale={3}
+          mode={bootError ? 'error' : 'boot'}
+          label={bootError ? t('status.bootError') : t('status.checking')}
+        />
+        <div className="space-y-1">
+          <div className="font-mono text-[11px] tracking-[0.2em] text-muted-foreground">
+            SG-03 // TAPE DECK
+          </div>
+          <div className="text-sm font-medium text-foreground">
+            {bootError ? t('status.bootError') : t('status.checking')}
+          </div>
+          {bootError && (
+            <div className="max-w-md font-mono text-xs text-destructive">{bootError}</div>
+          )}
+        </div>
+        {bootError && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setBootError(null);
+              refresh().catch(err =>
+                setBootError(err instanceof Error ? err.message : String(err))
+              );
+            }}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>{t('status.retry')}</span>
+          </Button>
+        )}
       </div>
     );
   }
@@ -570,6 +620,7 @@ export function App() {
           : t('status.notConfigured');
 
   const isDarkActive =
+    prefs.theme === 'slassgear' ||
     prefs.theme === 'dark' ||
     (prefs.theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
@@ -582,22 +633,14 @@ export function App() {
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <audio ref={audioRef} preload="metadata" />
 
-      {/* Top Navigation Bar (ShadcnUI Zinc 4-Tab Shell) */}
+      {/* Top Navigation Bar (SG-03 Tape Deck Lockup + 4-Tab Shell) */}
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-5 py-2.5">
         <div className="flex items-center gap-5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-              <AudioLines className="h-4 w-4" />
-            </span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-bold tracking-tight text-foreground">
-                {t('app.title')}
-              </span>
-              <Badge variant="outline" className="font-mono text-[10px] text-muted-foreground">
-                v{state.app_version}
-              </Badge>
-            </div>
-          </div>
+          <TapeDeckLockup
+            scale={2}
+            onOpenAbout={() => setAboutOpen(true)}
+            badgeTitle={t('about.badgeTitle')}
+          />
 
           <nav aria-label="Primary">
             <SegmentedTabs<TabKey>
@@ -811,6 +854,7 @@ export function App() {
                 onRenameTrack={handleRenameTrack}
                 onDeleteTrack={handleDeleteTrack}
                 onExportTrack={handleExport}
+                onLockSeed={track => handleRemix(track, true)}
                 reverseResult={reverseResult}
                 reversingAudio={reversingAudio}
                 transcribingCover={transcribingCover}
@@ -986,6 +1030,15 @@ export function App() {
           setRetakeError(null);
         }}
         onSubmit={handleRetakeSubmit}
+      />
+      {/* SG-03 Tape Deck Unit Nameplate About Modal */}
+      <AboutNameplateModal
+        open={aboutOpen}
+        appVersion={state.app_version}
+        locale={prefs.locale}
+        t={t}
+        onClose={() => setAboutOpen(false)}
+        onOpenExternal={url => window.aceStudio.openExternal(url)}
       />
     </div>
   );

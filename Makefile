@@ -1,13 +1,13 @@
 PYTHON ?= python3
 UV ?= uv
-CLI := ./acemusic-cli
+CLI := ./tape-deck
 DEV_PORT ?= 5173
 
 .PHONY: help dev dev-hot dev-demo bootstrap build-ui test e2e pack clean \
         deploy start stop restart status hardware presets showcase review serve-review
 
 help:
-	@echo "ACE Music Studio — Desktop Dev & Local ACE-Music-V1-Flash CLI"
+	@echo "SG-03 Tape Deck — Local Music Workshop (Powered by ACE-Music-V1-Flash)"
 	@echo ""
 	@echo "Desktop Development:"
 	@echo "  make dev           Build desktop UI and launch the Electron app in dev mode"

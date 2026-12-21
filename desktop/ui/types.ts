@@ -1,5 +1,5 @@
 export type Locale = 'zh-CN' | 'en';
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = 'system' | 'light' | 'dark' | 'slassgear';
 export type StudioExperienceMode = 'simple' | 'pro';
 
 export interface Preferences {

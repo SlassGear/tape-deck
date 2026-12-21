@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Primary CLI entrypoint for SG-03 Tape Deck (Powered by ACE-Music-V1-Flash)."""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from ace_music_studio.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())

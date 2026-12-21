@@ -395,7 +395,7 @@ class StudioWorker:
 
     def _check_updates(self) -> None:
         try:
-            req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": f"ACE-Music-Studio/{APP_VERSION}"})
+            req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": f"Tape-Deck/{APP_VERSION}"})
             with urllib.request.urlopen(req, timeout=8.0) as resp:
                 data = json.loads(resp.read(65536).decode("utf-8"))
             if data.get("schema") == UPDATE_SCHEMA and isinstance(data.get("version"), str):
@@ -527,8 +527,9 @@ class StudioWorker:
             # Auto-detect existing local installation (e.g. developer checkout or ~/.ace-music-studio)
             candidates = [
                 self.home_dir / "models",
-                Path.home() / ".local" / "share" / "acemusic" / "models",
+                Path.home() / ".tape-deck" / "models",
                 Path.home() / ".ace-music-studio" / "models",
+                Path.home() / ".local" / "share" / "acemusic" / "models",
             ]
             for cand in candidates:
                 st = self.manager.detect_models_status(cand)
@@ -548,7 +549,7 @@ class StudioWorker:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             except Exception as exc:
                 raise AceMusicError(f"Invalid JSON manifest: {exc}") from exc
-            if manifest.get("schema") != "ace-offline-bundle" or manifest.get("schema_version") != 1:
+            if manifest.get("schema") not in ("ace-offline-bundle", "tape-deck-offline-bundle") or manifest.get("schema_version") != 1:
                 raise AceMusicError(
                     f"Unsupported bundle schema: {manifest.get('schema')!r}"
                 )

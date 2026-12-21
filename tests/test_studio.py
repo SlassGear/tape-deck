@@ -1034,5 +1034,85 @@ class ServiceLifecycleTests(unittest.TestCase):
             self.assertEqual(chk.returncode, 0, chk.stderr)
 
 
+class SlassGearBrandingAndMigrationTests(unittest.TestCase):
+    def test_lossless_legacy_home_inheritance_and_fresh_install(self) -> None:
+        from unittest import mock
+        from ace_music_studio.constants import default_studio_home
+
+        with tempfile.TemporaryDirectory(prefix="tape-deck-home-mig-") as tmp:
+            fake_home = Path(tmp)
+            clean_env = {
+                k: v
+                for k, v in os.environ.items()
+                if k not in ("TAPE_DECK_HOME", "ACE_MUSIC_STUDIO_HOME", "ACE_STUDIO_ROOT")
+            }
+
+            with mock.patch.dict(os.environ, clean_env, clear=True):
+                # 1. Clean fresh install defaults to ~/.tape-deck
+                resolved_fresh = default_studio_home(repo_root=None, user_home=fake_home)
+                self.assertEqual(resolved_fresh, (fake_home / ".tape-deck").resolve())
+
+                # 2. Existing legacy ~/.ace-music-studio with config / 8.6 GiB models is reused in-place
+                legacy_dir = fake_home / ".ace-music-studio"
+                (legacy_dir / "models" / "dit").mkdir(parents=True)
+                (legacy_dir / "models" / "dit" / "model.safetensors").write_bytes(b"weights")
+                (legacy_dir / "studio_settings.json").write_text(
+                    json.dumps({"models_dir": str(legacy_dir / "models")}),
+                    encoding="utf-8",
+                )
+                resolved_legacy = default_studio_home(repo_root=None, user_home=fake_home)
+                self.assertEqual(resolved_legacy, legacy_dir.resolve())
+
+                # 3. Even if empty ~/.tape-deck directory exists, non-empty legacy ~/.ace-music-studio still wins
+                (fake_home / ".tape-deck").mkdir(parents=True, exist_ok=True)
+                resolved_empty_new = default_studio_home(repo_root=None, user_home=fake_home)
+                self.assertEqual(resolved_empty_new, legacy_dir.resolve())
+
+                # 4. Once ~/.tape-deck holds its own state, ~/.tape-deck takes precedence
+                (fake_home / ".tape-deck" / "studio_settings.json").write_text("{}", encoding="utf-8")
+                resolved_new = default_studio_home(repo_root=None, user_home=fake_home)
+                self.assertEqual(resolved_new, (fake_home / ".tape-deck").resolve())
+
+            # 5. Explicit TAPE_DECK_HOME and ACE_MUSIC_STUDIO_HOME overrides both work
+            explicit_td = fake_home / "custom-td"
+            with mock.patch.dict(os.environ, {**clean_env, "TAPE_DECK_HOME": str(explicit_td)}, clear=True):
+                self.assertEqual(default_studio_home(repo_root=None, user_home=fake_home), explicit_td.resolve())
+
+            explicit_ace = fake_home / "custom-ace"
+            with mock.patch.dict(os.environ, {**clean_env, "ACE_MUSIC_STUDIO_HOME": str(explicit_ace)}, clear=True):
+                self.assertEqual(default_studio_home(repo_root=None, user_home=fake_home), explicit_ace.resolve())
+
+    def test_tape_deck_primary_cli_and_acemusic_compat_alias(self) -> None:
+        td_ver = subprocess.check_output([sys.executable, str(ROOT / "tape-deck"), "--version"], text=True).strip()
+        ace_ver = subprocess.check_output([sys.executable, str(ROOT / "acemusic-cli"), "--version"], text=True).strip()
+        self.assertEqual(td_ver, ace_ver)
+        self.assertIn("SG-03 Tape Deck", td_ver)
+        self.assertIn("ACE-Music-V1-Flash", td_ver)
+        self.assertIn(APP_VERSION, td_ver)
+
+    def test_nearest_neighbor_icons_ico_and_skills_present(self) -> None:
+        import struct
+
+        icons_dir = ROOT / "desktop" / "branding" / "icons"
+        for sz in (16, 32, 48, 64, 128, 256, 512):
+            png = icons_dir / f"{sz}x{sz}.png"
+            self.assertTrue(png.is_file(), f"Missing desktop icon: {png}")
+            header = png.read_bytes()[:24]
+            self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
+            w, h = struct.unpack(">II", header[16:24])
+            self.assertEqual((w, h), (sz, sz))
+        self.assertFalse((icons_dir / "24x24.png").exists(), "Non-integer 24x24 icon must not exist")
+
+        ico = (ROOT / "desktop" / "branding" / "icon.ico").read_bytes()
+        _, ico_type, count = struct.unpack_from("<HHH", ico, 0)
+        self.assertEqual(ico_type, 1)
+        self.assertEqual(count, 6)
+        self.assertTrue((ROOT / "desktop" / "public" / "favicon.svg").is_file())
+        self.assertTrue((ROOT / "desktop" / "ui" / "assets" / "sg-03-unit-64.png").is_file())
+        self.assertTrue((ROOT / "skills" / "tape-deck" / "SKILL.md").is_file())
+        self.assertTrue((ROOT / "skills" / "ace-music-studio" / "SKILL.md").is_file())
+        self.assertIn("skills/tape-deck/SKILL.md", (ROOT / "skills" / "ace-music-studio" / "SKILL.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

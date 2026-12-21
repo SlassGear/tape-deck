@@ -3,9 +3,11 @@ name: ace-music-studio
 description: Compose, customize, and QA-verify local AI music with ACE Music Studio (ACE-Music-V1-Flash) using 36 structured Musician Mode presets. Use when asked to generate BGM, songs, game audio, lo-fi, orchestral, pop/rock, jazz/folk, guofeng, or ambient tracks, edit instrumentation/BPM/key/emotion/atmosphere/mixing, or run music quality checks.
 ---
 
-# ACE Music Studio — Musician Mode Skill
+# ACE Music Studio (Legacy Path → SG-03 Tape Deck) — Musician Mode Skill
 
-Use `acemusic-cli musician` to select from 36 studio presets, customize musical parameters (5 instrument roles, BPM, key/mode, meter, duration, emotion, atmosphere, post-production mixing, sections/lyrics), compile bilingual (`en` / `zh-CN`) prompts, generate 48 kHz stereo audio locally, and verify quality via the 100-point QA evaluator.
+> **Compatibility Notice**: ACE Music Studio has been upgraded to **SG-03 Tape Deck** (Powered by `ACE-Music-V1-Flash`). The canonical skill now lives at [`skills/tape-deck/SKILL.md`](../tape-deck/SKILL.md) using the primary `./tape-deck` CLI. This legacy path (`skills/ace-music-studio/`) and the `./acemusic-cli` / `ace-music-studio` commands remain fully supported compatibility aliases so existing agent workflows keep working without changes.
+
+Use `tape-deck musician` (or compatible alias `acemusic-cli musician`) to select from 42 studio presets, customize musical parameters (5 instrument roles, BPM, key/mode, meter, duration, emotion, atmosphere, post-production mixing, sections/lyrics), compile bilingual (`en` / `zh-CN`) prompts, generate 48 kHz stereo audio locally, and verify quality via the 100-point QA evaluator.
 
 ## Quick Reference
 

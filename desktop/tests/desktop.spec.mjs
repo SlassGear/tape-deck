@@ -606,3 +606,81 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     safeCleanup(root);
   }
 });
+
+test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear dark theme & Seed Lock', async () => {
+  const { root, dir } = makeTempDir('ams-e2e-slassgear-');
+  mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  const app = await launchApp(dir, { ACE_MUSIC_TEST_MODE: 'fixture' });
+
+  try {
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await ensureZhLocale(page);
+
+    // 1. Verify window title, dynamic micro-cartridge wordmark & clickable [SG-03] badge
+    expect(await page.title()).toBe('Tape Deck');
+    await expect(page.locator('svg[aria-label="Tape Deck"]')).toBeVisible();
+    await expect(page.getByTestId('btn-about-sg03')).toBeVisible();
+
+    // 2. Click [SG-03] badge -> About Unit Nameplate Modal
+    await page.getByTestId('btn-about-sg03').click();
+    const aboutModal = page.getByTestId('about-nameplate-modal');
+    await expect(aboutModal).toBeVisible();
+    await expect(aboutModal).toContainText('SG-03 Tape Deck');
+    await expect(aboutModal).toContainText('Powered by ACE-Music-V1-Flash');
+    await expect(aboutModal).toContainText('MIT License');
+    await expect(page.getByTestId('about-unit-sprite')).toBeVisible();
+    await expect(page.getByTestId('about-unit-sg-00')).toBeVisible();
+    await expect(page.getByTestId('about-unit-sg-01')).toBeVisible();
+    await expect(page.getByTestId('about-unit-sg-02')).toBeVisible();
+    await expect(page.getByTestId('about-unit-sg-03')).toBeVisible();
+    await page.waitForTimeout(180);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '20-about-nameplate-zh-dark.png') });
+    }
+    await page.getByTestId('btn-close-about').click();
+    await expect(aboutModal).toBeHidden();
+
+    // 3. Switch to optional SlassGear Tactical Dark theme (#14171D + #252A34 + #4ADE80)
+    await page.getByTestId('nav-settings').click();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await page.getByTestId('select-theme').selectOption('slassgear');
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          themeAttr: document.documentElement.getAttribute('data-theme'),
+          bg: getComputedStyle(document.body).backgroundColor,
+        })),
+      )
+      .toEqual({ themeAttr: 'slassgear', bg: 'rgb(20, 23, 29)' });
+
+    // 4. Generate A/B takes in Simple Studio under SlassGear theme & test oscilloscope-green Seed Lock
+    await page.getByTestId('nav-studio').click();
+    await expect(page.getByTestId('simple-studio-view')).toBeVisible();
+    await page.getByTestId('simple-prompt-input').fill('深夜霓虹像素城市合成器旋律');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('simple-track-card-0')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('simple-track-card-1')).toBeVisible({ timeout: 25_000 });
+
+    const lockBtn = page.locator('[data-testid^="btn-lock-seed-"]').first();
+    await expect(lockBtn).toBeVisible();
+    await lockBtn.click();
+    await expect(page.getByTestId('simple-locked-seed-badge')).toBeVisible();
+
+    await page.waitForTimeout(180);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '21-slassgear-theme-simple-zh.png') });
+    }
+
+    // 5. Switch to Pro DAW Studio under SlassGear theme & verify screenshot
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await page.waitForTimeout(180);
+    if (!process.env.ACE_MUSIC_TEST_EXECUTABLE) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '22-slassgear-theme-pro-zh.png') });
+    }
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
+});

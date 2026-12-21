@@ -346,7 +346,7 @@ def _cmd_doctor(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(doc, ensure_ascii=False, indent=2))
     else:
-        print(f"ACE Music Studio v{APP_VERSION} ({doc['platform']}/{doc['arch']})")
+        print(f"SG-03 Tape Deck v{APP_VERSION} · Powered by ACE-Music-V1-Flash ({doc['platform']}/{doc['arch']})")
         print(f"  Home:    {doc['home_dir']}")
         print(f"  Binary:  {'OK' if doc['binary_ready'] else 'MISSING'} ({doc['binary_path'] or '-'})")
         print(f"  Runtime: {'OK' if doc['runtime_ready'] else 'MISSING'} ({doc['runtime_python'] or '-'})")
@@ -426,7 +426,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if args.json:
             print(json.dumps({"count": len(presets), "categories": MUSICIAN_CATEGORIES, "presets": presets}, ensure_ascii=False, indent=2))
             return 0
-        print(f"ACE Music Studio Musician Mode Presets ({len(presets)}):\n")
+        print(f"SG-03 Tape Deck Musician Mode Presets ({len(presets)}):\n")
         for p in presets:
             voc = f"Vocal({p['language']})" if not p["instrumental"] else "Inst"
             qa = f" | QA {p['qa_score']}" if p.get("qa_score") is not None else ""
@@ -933,11 +933,17 @@ def _cmd_cover(mgr: AceMusicManager, args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    invoked = Path(sys.argv[0]).name if sys.argv else "tape-deck"
+    prog = invoked if invoked in ("tape-deck", "acemusic-cli", "ace-music-studio") else "tape-deck"
     parser = argparse.ArgumentParser(
-        prog="acemusic-cli",
-        description="ACE Music Studio — Local deployment manager & music generation CLI for ACE-Music-V1-Flash",
+        prog=prog,
+        description="SG-03 Tape Deck — Local AI Music Workshop & CLI (Powered by ACE-Music-V1-Flash)",
     )
-    parser.add_argument("--version", action="version", version=f"ACE Music Studio {APP_VERSION}")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"SG-03 Tape Deck {APP_VERSION} (Powered by ACE-Music-V1-Flash)",
+    )
     parser.add_argument(
         "--host",
         default=None,

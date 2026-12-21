@@ -86,7 +86,11 @@ class ProjectPaths:
         models_dir: Path | None = None,
     ) -> "ProjectPaths":
         if root is None:
-            env_root = os.environ.get("ACE_STUDIO_ROOT") or os.environ.get("ACE_MUSIC_STUDIO_HOME")
+            env_root = (
+                os.environ.get("TAPE_DECK_HOME")
+                or os.environ.get("ACE_STUDIO_ROOT")
+                or os.environ.get("ACE_MUSIC_STUDIO_HOME")
+            )
             if env_root:
                 root = Path(env_root).expanduser().resolve()
             else:

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <!-- SG-03 Tape Deck: cut-corner cartridge with dual green reels + 3 VU bars. -->
+  <style>
+    .o { fill: #0b0d11; }
+    .s { fill: #252a34; }
+    .h { fill: #4d576b; }
+    .g { fill: #14171d; }
+    .l { fill: #4ade80; }
+    .p { fill: #d4a13e; }
+    @media (prefers-color-scheme: dark) {
+      .o { fill: #0b0d11; }
+      .s { fill: #2a303c; }
+      .h { fill: #5e6b82; }
+    }
+  </style>
+  <!-- Outer 45-degree chamfered cartridge shell -->
+  <rect class="o" x="4" y="0" width="10" height="1"/>
+  <rect class="o" x="3" y="1" width="1" height="1"/>
+  <rect class="o" x="14" y="1" width="1" height="1"/>
+  <rect class="o" x="2" y="2" width="1" height="1"/>
+  <rect class="o" x="1" y="3" width="1" height="11"/>
+  <rect class="o" x="15" y="2" width="1" height="12"/>
+  <rect class="o" x="2" y="14" width="1" height="1"/>
+  <rect class="o" x="14" y="14" width="1" height="1"/>
+  <rect class="o" x="3" y="15" width="11" height="1"/>
+  <!-- Top bevel & dark slate shell -->
+  <rect class="h" x="4" y="1" width="10" height="1"/>
+  <rect class="h" x="3" y="2" width="1" height="1"/>
+  <rect class="h" x="2" y="3" width="1" height="1"/>
+  <rect class="s" x="4" y="2" width="11" height="2"/>
+  <rect class="s" x="3" y="3" width="1" height="1"/>
+  <rect class="s" x="2" y="4" width="13" height="10"/>
+  <!-- Top grip groove & top-right oscilloscope green LED -->
+  <rect class="o" x="5" y="2" width="4" height="1"/>
+  <rect class="o" x="10" y="2" width="4" height="2"/>
+  <rect class="l" x="11" y="2" width="2" height="2"/>
+  <!-- Smoked glass window -->
+  <rect class="g" x="3" y="5" width="11" height="7"/>
+  <!-- Left & right dual gear tape reels -->
+  <rect class="l" x="5" y="5" width="1" height="1"/>
+  <rect class="l" x="4" y="6" width="1" height="1"/>
+  <rect class="l" x="6" y="6" width="1" height="1"/>
+  <rect class="l" x="5" y="7" width="1" height="1"/>
+  <rect class="l" x="11" y="5" width="1" height="1"/>
+  <rect class="l" x="10" y="6" width="1" height="1"/>
+  <rect class="l" x="12" y="6" width="1" height="1"/>
+  <rect class="l" x="11" y="7" width="1" height="1"/>
+  <!-- 3 vertical oscilloscope green VU level bars -->
+  <rect class="l" x="5" y="10" width="1" height="2"/>
+  <rect class="l" x="8" y="9" width="1" height="3"/>
+  <rect class="l" x="11" y="11" width="1" height="1"/>
+  <!-- Gold edge connector pins -->
+  <rect class="o" x="4" y="13" width="9" height="2"/>
+  <rect class="p" x="5" y="13" width="1" height="2"/>
+  <rect class="p" x="7" y="13" width="1" height="2"/>
+  <rect class="p" x="9" y="13" width="1" height="2"/>
+  <rect class="p" x="11" y="13" width="1" height="2"/>
+</svg>

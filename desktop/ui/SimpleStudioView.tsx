@@ -29,6 +29,7 @@ import {
   SegmentedTabs,
   Separator,
 } from './components/ui';
+import { PixelSeedLock, TapeDeckLoading } from './components/brand';
 import { DropZone, InspirationBar, StyleReverseCard, TakeCompareCard } from './components/daw';
 import {
   DND_MIME_VIBE,
@@ -83,6 +84,7 @@ export interface SimpleStudioViewProps {
   onRenameTrack: (id: string, title: string) => void;
   onDeleteTrack: (id: string) => void;
   onExportTrack: (track: TrackRecord) => void;
+  onLockSeed?: (track: TrackRecord) => void;
   reverseResult?: StyleReverseResult | null;
   reversingAudio?: boolean;
   transcribingCover?: boolean;
@@ -427,6 +429,7 @@ export function SimpleStudioView({
   onRenameTrack,
   onDeleteTrack,
   onExportTrack,
+  onLockSeed,
   reverseResult,
   reversingAudio = false,
   transcribingCover = false,
@@ -977,7 +980,7 @@ export function SimpleStudioView({
         timesignature: composition.timesignature || 4,
         language: isVocal ? activeVocalLang : null,
         format: isSfx ? 'wav' : 'mp3',
-        seed: null,
+        seed: composition.seed.trim() ? Number(composition.seed) : null,
         abc: false,
         user_direction: composition.freePrompt.trim(),
         take_count: isSfx ? 4 : 2,
@@ -1197,6 +1200,24 @@ export function SimpleStudioView({
                         {t('simple.promptLabel')}
                       </label>
                       <div className="flex items-center gap-2">
+                        {composition.seed.trim() && (
+                          <Badge
+                            variant="outline"
+                            data-testid="simple-locked-seed-badge"
+                            className="gap-1.5 border-[#4ADE80]/50 bg-[#4ADE80]/10 pr-1 font-mono text-[10.5px] text-[#15803d] dark:text-[#4ADE80]"
+                          >
+                            <PixelSeedLock locked size={11} />
+                            <span>#{composition.seed.trim()}</span>
+                            <button
+                              type="button"
+                              onClick={() => onChangeComposition({ ...composition, seed: '' })}
+                              className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
+                              aria-label="Clear Seed Lock"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          </Badge>
+                        )}
                         {hasLoadedStyle && activeStyleName && (
                           <Badge variant="secondary" className="gap-1.5 pr-1">
                             <Sparkles className="h-3 w-3" />
@@ -1464,24 +1485,34 @@ export function SimpleStudioView({
           {/* RIGHT COLUMN: Live Job Progress + My Generated Works */}
           <div className="space-y-4 lg:sticky lg:top-0 lg:self-start">
             {runningJob && (
-              <Card data-testid="simple-active-job" className="border-primary/40">
+              <Card data-testid="simple-active-job" className="border-[#4ADE80]/45">
                 <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="inline-flex items-center gap-2 text-sm">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>{runningJob.label || t('studio.activeJob')}</span>
-                    </CardTitle>
-                    <Badge variant="secondary">{t('status.running')}</Badge>
+                  <div className="flex items-center gap-3">
+                    <TapeDeckLoading
+                      scale={1.5}
+                      mode="generating"
+                      label={runningJob.label || t('studio.activeJob')}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <CardTitle className="truncate text-sm">
+                          {runningJob.label || t('studio.activeJob')}
+                        </CardTitle>
+                        <Badge variant="success" className="shrink-0">
+                          {t('status.running')}
+                        </Badge>
+                      </div>
+                      <CardDescription className="mt-1">
+                        {runningJob.message || t('simple.generatingJob')}
+                      </CardDescription>
+                    </div>
                   </div>
-                  <CardDescription>
-                    {runningJob.message || t('simple.generatingJob')}
-                  </CardDescription>
                 </CardHeader>
                 {progressPct !== null && (
                   <CardContent className="pt-0">
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-primary transition-all duration-300"
+                        className="h-full rounded-full bg-[#4ADE80] transition-all duration-300"
                         style={{ width: `${progressPct}%` }}
                       />
                     </div>
@@ -1535,6 +1566,11 @@ export function SimpleStudioView({
                             onExport={() => onExportTrack(track)}
                             onDelete={() => onDeleteTrack(track.id)}
                             onRetake={onRetakeTrack}
+                            onLockSeed={onLockSeed}
+                            seedLocked={
+                              track.seed != null &&
+                              composition.seed.trim() === String(track.seed)
+                            }
                             onOpenInPro={() => {
                               onChangeComposition(trackToModular(track, false));
                               onOpenProMode();
@@ -1546,6 +1582,7 @@ export function SimpleStudioView({
                               delete: t('studio.delete'),
                               openInPro: t('simple.tweakInPro'),
                               retake: t('retake.button'),
+                              lockSeed: t('studio.lockSeed'),
                               sfxReady: locale === 'zh-CN' ? '剪辑直用 SFX' : 'NLE-Ready SFX',
                               score: 'ABC',
                             }}

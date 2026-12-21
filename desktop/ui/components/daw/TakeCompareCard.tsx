@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Locale, TrackRecord } from '../../types';
+import { PixelSeedLock } from '../brand';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
@@ -32,6 +33,8 @@ export interface TakeCompareCardProps {
   onDelete: () => void;
   onOpenInPro?: () => void;
   onRetake?: (track: TrackRecord) => void;
+  onLockSeed?: (track: TrackRecord) => void;
+  seedLocked?: boolean;
   labels: {
     play: string;
     pause: string;
@@ -39,6 +42,7 @@ export interface TakeCompareCardProps {
     delete: string;
     openInPro?: string;
     retake?: string;
+    lockSeed?: string;
     renamePlaceholder?: string;
     sfxReady?: string;
     score?: string;
@@ -72,6 +76,8 @@ export function TakeCompareCard({
   onDelete,
   onOpenInPro,
   onRetake,
+  onLockSeed,
+  seedLocked = false,
   labels,
 }: TakeCompareCardProps): React.ReactElement {
   const [editing, setEditing] = useState(false);
@@ -132,7 +138,7 @@ export function TakeCompareCard({
       className={cn(
         'daw-rack-panel rounded-xl border bg-card text-card-foreground p-3.5 transition-all',
         isActive
-          ? 'border-foreground/50 ring-1 ring-foreground/15 shadow-sm'
+          ? 'border-[#4ADE80]/60 ring-1 ring-[#4ADE80]/25 shadow-sm'
           : 'border-border hover:border-foreground/25',
       )}
     >
@@ -156,7 +162,13 @@ export function TakeCompareCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
             {displayBadge && (
-              <Badge variant={isActive ? 'default' : 'secondary'} className="font-mono text-[10px]">
+              <Badge
+                variant={isActive ? 'success' : 'secondary'}
+                className={cn(
+                  'font-mono text-[10px]',
+                  isActive && 'border-[#4ADE80]/50 bg-[#4ADE80]/15 text-[#15803d] dark:text-[#4ADE80]',
+                )}
+              >
                 {displayBadge}
               </Badge>
             )}
@@ -184,9 +196,9 @@ export function TakeCompareCard({
             )}
             {isPlaying && (
               <span className="ml-0.5 inline-flex h-3 items-end gap-0.5" aria-hidden="true">
-                <span className="eq-bar w-0.5 h-full rounded-full bg-foreground" style={{ animationDelay: '0ms' }} />
-                <span className="eq-bar w-0.5 h-full rounded-full bg-foreground" style={{ animationDelay: '140ms' }} />
-                <span className="eq-bar w-0.5 h-full rounded-full bg-foreground" style={{ animationDelay: '280ms' }} />
+                <span className="eq-bar w-0.5 h-full rounded-full bg-[#4ADE80]" style={{ animationDelay: '0ms' }} />
+                <span className="eq-bar w-0.5 h-full rounded-full bg-[#4ADE80]" style={{ animationDelay: '140ms' }} />
+                <span className="eq-bar w-0.5 h-full rounded-full bg-[#4ADE80]" style={{ animationDelay: '280ms' }} />
               </span>
             )}
           </div>
@@ -273,6 +285,22 @@ export function TakeCompareCard({
             {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
             <span>{isPlaying ? labels.pause : labels.play}</span>
           </Button>
+          {onLockSeed && track.seed != null && (
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid={`btn-lock-seed-${track.id}`}
+              onClick={() => onLockSeed(track)}
+              className={cn(
+                seedLocked
+                  ? 'border-[#4ADE80]/60 bg-[#4ADE80]/12 text-[#15803d] dark:text-[#4ADE80]'
+                  : 'hover:border-[#4ADE80]/45',
+              )}
+            >
+              <PixelSeedLock locked={seedLocked} size={11} />
+              <span>{labels.lockSeed || (t ? t('studio.lockSeed') : 'Seed Lock')}</span>
+            </Button>
+          )}
           {onRetake && track.session_id && (
             <Button
               variant="outline"

@@ -30,6 +30,7 @@ import {
   Separator,
   cn,
 } from './components/ui';
+import { TapeDeckLoading } from './components/brand';
 import type {
   AppState,
   CoverStatus,
@@ -86,6 +87,10 @@ export function SettingsView({
   const activeOps = state.jobs.find(
     j => (j.kind === 'deploy' || j.kind === 'service') && (j.status === 'running' || j.status === 'queued')
   );
+  const latestFailedOp = !activeOps && !state.setup.ready_to_generate
+    ? state.jobs.find(j => (j.kind === 'deploy' || j.kind === 'service') && j.status === 'failed')
+    : undefined;
+  const isWarming = !activeOps && state.setup.service_readiness === 'warming';
 
   async function refreshLogs() {
     setLoadingLogs(true);
@@ -171,12 +176,36 @@ export function SettingsView({
         <p className="mt-1 text-xs text-muted-foreground">{t('settings.subtitle')}</p>
       </div>
 
-      {activeOps && (
-        <Card className="mb-5 flex items-center gap-3 border-border bg-muted/60 p-4 text-xs">
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-foreground" />
-          <div>
-            <div className="font-semibold text-foreground">{activeOps.label}</div>
-            <div className="mt-0.5 text-muted-foreground">{activeOps.message}</div>
+      {(activeOps || isWarming || latestFailedOp) && (
+        <Card
+          data-testid="settings-engine-cartridge-card"
+          className={cn(
+            'mb-5 flex items-center gap-4 p-4 text-xs',
+            latestFailedOp
+              ? 'border-destructive/40 bg-destructive/10'
+              : 'border-[#4ADE80]/35 bg-muted/60'
+          )}
+        >
+          <TapeDeckLoading
+            scale={1.5}
+            mode={latestFailedOp ? 'error' : 'boot'}
+            label={
+              latestFailedOp
+                ? t('settings.serviceErrorTitle')
+                : activeOps?.label || t('status.warming')
+            }
+          />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-foreground">
+              {latestFailedOp
+                ? t('settings.serviceErrorTitle')
+                : activeOps?.label || t('status.warming')}
+            </div>
+            <div className="mt-0.5 text-muted-foreground">
+              {latestFailedOp
+                ? latestFailedOp.error || latestFailedOp.message
+                : activeOps?.message || t('status.warming')}
+            </div>
           </div>
         </Card>
       )}
@@ -477,6 +506,7 @@ export function SettingsView({
                 >
                   <option value="dark">{t('settings.themeDark')}</option>
                   <option value="light">{t('settings.themeLight')}</option>
+                  <option value="slassgear">{t('settings.themeSlassGear')}</option>
                   <option value="system">{t('settings.themeSystem')}</option>
                 </select>
               </div>

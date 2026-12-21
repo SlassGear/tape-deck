@@ -36,6 +36,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { PixelSeedLock, TapeDeckLoading } from './components/brand';
 import { Badge, Button, CollapsibleSection, cn } from './components/ui';
 import { StyleReverseCard, TransportLcd } from './components/daw';
 import {
@@ -2233,17 +2234,17 @@ export function ModularStudioView({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-medium text-muted-foreground">
-                      {t('studio.seed')}
+                    <label className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                      <PixelSeedLock locked={Boolean(composition.seed.trim())} size={11} />
+                      <span>{t('studio.seed')}</span>
                     </label>
                     {composition.seed && (
                       <button
                         type="button"
                         onClick={() => setComposition(prev => ({ ...prev, seed: '' }))}
-                        className="inline-flex items-center gap-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-[#15803d] dark:text-[#4ADE80] hover:underline cursor-pointer"
                       >
-                        <Lock className="h-2.5 w-2.5" />
-                        <span>{locale === 'zh-CN' ? '清除' : 'Clear'}</span>
+                        <span>{locale === 'zh-CN' ? '解锁' : 'Unlock'}</span>
                       </button>
                     )}
                   </div>
@@ -2641,26 +2642,34 @@ export function ModularStudioView({
 
           {/* Right Panel Body */}
           <div className="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3">
-            {/* Active Generation Banner */}
+            {/* Active Generation Banner (Plan A Cartridge + Dual Reels + VU Bars) */}
             {activeGenJob && (
               <div
                 data-testid="active-generation-card"
-                className="rounded-xl border border-border bg-muted/60 p-3"
+                className="rounded-xl border border-[#4ADE80]/45 bg-muted/60 p-3"
               >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-foreground" />
-                    {activeGenJob.label}
-                  </span>
-                  <span className="font-mono text-[10.5px] text-muted-foreground">
-                    {activeGenJob.message || `${pct}%`}
-                  </span>
-                </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-                  <div
-                    className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${Math.max(8, pct)}%` }}
+                <div className="flex items-center gap-3">
+                  <TapeDeckLoading
+                    scale={1.5}
+                    mode="generating"
+                    label={activeGenJob.label}
                   />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-semibold text-foreground">
+                        {activeGenJob.label}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">
+                        {activeGenJob.message || `${pct}%`}
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className="h-full rounded-full bg-[#4ADE80] transition-all"
+                        style={{ width: `${Math.max(8, pct)}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -2837,7 +2846,7 @@ export function ModularStudioView({
                                   className={cn(
                                     'rounded-xl border bg-card p-2.5 text-card-foreground transition-colors',
                                     currentPlayable?.id === playId
-                                      ? 'border-foreground/45 ring-1 ring-foreground/15'
+                                      ? 'border-[#4ADE80]/60 ring-1 ring-[#4ADE80]/25'
                                       : 'border-border hover:border-foreground/25'
                                   )}
                                 >
@@ -2896,10 +2905,19 @@ export function ModularStudioView({
                                         {tr.seed != null && (
                                           <button
                                             type="button"
+                                            data-testid={`btn-pro-lock-seed-${tr.id}`}
                                             onClick={() => onRemixTrack(tr, true)}
-                                            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent cursor-pointer"
+                                            className={cn(
+                                              'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer',
+                                              composition.seed.trim() === String(tr.seed)
+                                                ? 'border-[#4ADE80]/60 bg-[#4ADE80]/15 text-[#15803d] dark:text-[#4ADE80]'
+                                                : 'border-transparent text-foreground hover:border-[#4ADE80]/40 hover:bg-accent'
+                                            )}
                                           >
-                                            <Lock className="h-2.5 w-2.5" />
+                                            <PixelSeedLock
+                                              locked={composition.seed.trim() === String(tr.seed)}
+                                              size={11}
+                                            />
                                             <span>{t('studio.lockSeed')}</span>
                                           </button>
                                         )}

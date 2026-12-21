@@ -1,11 +1,13 @@
 {
-  "app.title": "ACE Music Studio",
-  "app.subtitle": "Local AI Music Creation Studio · ACE-Music-V1-Flash",
+  "app.title": "Tape Deck",
+  "app.subtitle": "SG-03 Local Music Workshop · Powered by ACE-Music-V1-Flash",
   "nav.studio": "Studio",
   "nav.musician": "Musician Mode",
   "nav.library": "Templates & Showcase",
   "nav.settings": "Engine & Settings",
-  "status.checking": "Initializing ACE Music Studio…",
+  "status.checking": "Initializing SG-03 Tape Deck…",
+  "status.bootError": "Local worker offline — cartridge ejected",
+  "status.retry": "Reconnect",
   "status.ready": "Engine Ready",
   "status.warming": "Warming Up…",
   "status.stopped": "Engine Stopped",
@@ -153,6 +155,8 @@
   "settings.themeDark": "Dark Studio",
   "settings.themeLight": "Light",
   "settings.themeSystem": "System",
+  "settings.themeSlassGear": "SlassGear Tactical Dark (SG-03)",
+  "settings.serviceErrorTitle": "Local Inference Engine Error",
   "settings.logsTitle": "Service Logs",
   "settings.refreshLogs": "Refresh Logs",
   "settings.noLogs": "No service logs yet",
@@ -452,5 +456,11 @@
   "track.confirmRename": "Confirm rename",
   "track.cancelRename": "Cancel rename",
   "track.rename": "Rename",
-  "track.favorite": "Favorite"
+  "track.favorite": "Favorite",
+
+  "about.badgeTitle": "Open SG-03 Tape Deck Unit Nameplate",
+  "about.close": "Close Unit Nameplate",
+  "about.role": "SG-03 Local Music Workshop",
+  "about.archiveLine1": "Twin open-reel spools locked inside a smoked-glass roll cage, bound by a central Seed Lock latch.",
+  "about.archiveLine2": "Four section slots and three bypass switches feed the acoustic horn turret to cut 48 kHz stereo masters offline."
 }

@@ -1,6 +1,6 @@
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, shell } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
-const { createReadStream, createWriteStream, existsSync, mkdirSync, realpathSync, statSync } = require('node:fs');
+const { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, realpathSync, statSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
@@ -44,7 +44,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-app.setName('ACE Music Studio');
+app.setName('Tape Deck');
 
 let win = null;
 let worker = null;
@@ -103,7 +103,36 @@ function offline() {
   pending.clear();
 }
 
+const HOME_STATE_MARKERS = [
+  'studio_settings.json',
+  'tracks_index.json',
+  'custom_presets.json',
+  'models',
+  '.runtime',
+  'bin',
+  'outputs',
+];
+
+function dirHasStudioState(dir) {
+  if (!dir || !existsSync(dir)) return false;
+  for (const marker of HOME_STATE_MARKERS) {
+    const candidate = path.join(dir, marker);
+    if (!existsSync(candidate)) continue;
+    try {
+      const st = statSync(candidate);
+      if (st.isFile()) return true;
+      if (st.isDirectory() && readdirSync(candidate).length > 0) return true;
+    } catch {
+      // Ignore unreadable/broken entry
+    }
+  }
+  return false;
+}
+
 function resolveDefaultHome(repo) {
+  if (process.env.TAPE_DECK_HOME) {
+    return path.resolve(process.env.TAPE_DECK_HOME);
+  }
   if (process.env.ACE_MUSIC_STUDIO_HOME) {
     return path.resolve(process.env.ACE_MUSIC_STUDIO_HOME);
   }
@@ -112,7 +141,15 @@ function resolveDefaultHome(repo) {
       return repo;
     }
   }
-  return path.join(os.homedir(), '.ace-music-studio');
+  const newHome = path.join(os.homedir(), '.tape-deck');
+  const legacyHome = path.join(os.homedir(), '.ace-music-studio');
+  if (dirHasStudioState(newHome)) {
+    return newHome;
+  }
+  if (dirHasStudioState(legacyHome)) {
+    return legacyHome;
+  }
+  return newHome;
 }
 
 function launchWorker() {
@@ -370,7 +407,7 @@ function createWindow() {
     height: 880,
     minWidth: 1024,
     minHeight: 700,
-    title: 'ACE Music Studio',
+    title: 'Tape Deck',
     icon: existsSync(iconPath) ? iconPath : undefined,
     backgroundColor: '#0b0e14',
     webPreferences: {
@@ -394,9 +431,16 @@ function createWindow() {
   });
 }
 
+function nativeThemeSource(theme) {
+  return theme === 'slassgear' ? 'dark' : theme;
+}
+
 app.whenReady().then(() => {
-  prefs = preferences(path.join(app.getPath('userData'), 'preferences.json'), app.getLocale());
-  nativeTheme.themeSource = prefs.get().theme;
+  const userDataDir = app.getPath('userData');
+  const userDataFile = path.join(userDataDir, 'preferences.json');
+  const legacyPrefsFile = path.join(path.dirname(userDataDir), 'ACE Music Studio', 'preferences.json');
+  prefs = preferences(userDataFile, app.getLocale(), legacyPrefsFile);
+  nativeTheme.themeSource = nativeThemeSource(prefs.get().theme);
 
   registerAssetProtocol();
   launchWorker();
@@ -420,7 +464,7 @@ app.whenReady().then(() => {
   ipcMain.handle('ace:preferences', (_event, change) => {
     if (!change) return prefs.get();
     const next = prefs.set(change);
-    nativeTheme.themeSource = next.theme;
+    nativeTheme.themeSource = nativeThemeSource(next.theme);
     return next;
   });
 

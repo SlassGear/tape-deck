@@ -1,0 +1,95 @@
+---
+name: tape-deck
+description: Compose, customize, and QA-verify local AI music with SG-03 Tape Deck (Powered by ACE-Music-V1-Flash; formerly ACE Music Studio) using 42 structured Musician Mode & Film SFX presets. Use when asked to generate BGM, songs, game audio, lo-fi, orchestral, pop/rock, jazz/folk, guofeng, ambient, or Film SFX tracks, edit instrumentation/BPM/key/emotion/atmosphere/mixing, reverse-engineer reference audio style, retake from a cut point, or run music quality checks.
+---
+
+# SG-03 Tape Deck — Musician Mode & Audio Skill
+
+> Powered by **ACE-Music-V1-Flash** · SlassGear Series (`SG-03`)  
+> Legacy compatibility: `acemusic-cli` and `ace-music-studio` remain supported CLI aliases; `skills/ace-music-studio/` is kept as a compatibility pointer.
+
+Use `./tape-deck` (or installed `tape-deck` / legacy `./acemusic-cli`) to select from 42 studio presets (36 music + 6 Film SFX), customize musical parameters (5 instrument roles, BPM, key/mode, meter, duration, emotion, atmosphere, post-production mixing, sections/lyrics), compile bilingual (`en` / `zh-CN`) prompts, generate 48 kHz stereo audio locally, and verify quality via the 100-point QA evaluator.
+
+## Quick Reference
+
+- All preset IDs, categories, BPM, keys, and use cases: [references/presets.md](references/presets.md)
+- Full CLI flags, `--recipe-json` schema, and QA rubric: [references/musician-schema.md](references/musician-schema.md)
+- Complete music prompting handbook: `docs/MUSICIAN_HANDBOOK.md`
+
+## Workflow
+
+### Step 1 — Verify Local Engine Readiness
+
+Run:
+```bash
+./tape-deck doctor --json
+./tape-deck service status
+```
+Done when `service status` reports `"running": true` and `info.readiness == "ready"`. If stopped, start it with `./tape-deck service start`.
+
+### Step 2 — Pick a Base Preset (from 42 Presets)
+
+List presets or filter by category (`game-retro`, `lofi-chill`, `orchestral-cinema`, `pop-rock-vocal`, `jazz-folk-acoustic`, `world-electronic-ambient`, `sfx-cinema-film`):
+```bash
+./tape-deck musician presets --category game-retro --json
+./tape-deck musician show 01-8bit-virtuoso --json
+```
+Done when you have chosen the closest preset ID from [references/presets.md](references/presets.md).
+
+### Step 3 — Customize & Preview Bilingual Compilation
+
+Override any musical dimension with CLI flags (`--ensemble`, `--mode`, `--motif`, `--bpm`, `--key`, `--lead`, `--mixing`, etc.) or `--recipe-json`, and inspect the compiled English and Simplified Chinese prompts (plus real-time conflict warnings) before rendering audio:
+```bash
+./tape-deck musician compile \
+  --preset 08-lofi-tokyo-rain \
+  --lang en \
+  --ensemble lofi-tape-rig \
+  --bpm 72 \
+  --key "D minor" \
+  --mode dorian \
+  --motif "sparse intimate 3-note breathing motif" \
+  --duration 30 \
+  --lead "warm felt upright piano" \
+  --mixing "gentle tape wow-and-flutter,vintage spring reverb" \
+  --lock-plan \
+  --json
+```
+Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero `error` conflicts), and `compiled.engine_options` match the user's musical intent.
+
+**Control rules (source-verified for ACE-Music-V1-Flash):**
+- Always pass `--bpm`, `--key`, `--meter`, and `-d/--duration` as explicit flags so they hard-inject into the engine's YAML Plan.
+- Default `--duration` to `30` (1 single 30.72s DiT window, zero splice seam) or `60–135` for full structured BGM / vocal songs.
+- Pass `--lock-plan` (`plan_caption_prompt=true`) whenever exact mixing, reverb, or niche instrument phrasing must remain verbatim in the DiT conditioning.
+- Pass `--lang en` for strongest English timbre/production adherence, or `--lang zh-CN` when the user explicitly requests Chinese prompt input or Chinese vocal songs (`21-guofeng-vocal-zh`).
+- Keep instrumental tracks lyric-free (bracket cues like `[Intro - Solo Guzheng]` only) so the engine keeps `language: zxx` and avoids unintended vocals.
+
+### Step 4 — Generate Audio, Film SFX, Style Reverse, or Retake
+
+```bash
+# Music generation
+./tape-deck musician gen \
+  --preset 08-lofi-tokyo-rain \
+  --bpm 72 --key "D minor" --duration 30 --seed 7202 \
+  --lock-plan \
+  -o outputs/tracks/tokyo_rain_custom.mp3 \
+  --json
+
+# Film & Cinema SFX (1.0s-10.0s with automatic silence trim & -1 dBFS normalize)
+./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav --json
+
+# Reference audio style reverse-engineering (CPU-only unless --generate)
+./tape-deck reverse reference.mp3 --json
+
+# Native engine retake / continuation from cut point
+./tape-deck retake <session_id> --at 18.0 --seed 2026 -o outputs/tracks/retake.mp3 --json
+```
+Done when the JSON output returns `output_path` (existing file > 10 KB) and `plan` shows the requested `bpm`, `keyscale`, and `timesignature`.
+
+### Step 5 — Run Acoustic & Static QA Gates
+
+Run zero-GPU static QA or objective 100-point acoustic QA:
+```bash
+./tape-deck qa check-static --json
+./tape-deck musician qa --presets 01-8bit-virtuoso,08-lofi-tokyo-rain --no-ablations --skip-existing --json
+```
+Done when `qa check-static` scores `100/100` and every target track scores `total_score >= 90.0` (`passed: true`).

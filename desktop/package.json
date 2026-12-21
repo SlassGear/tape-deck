@@ -2,10 +2,15 @@
   "name": "ace-music-studio-desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "Local-first AI music generation desktop studio powered by ACE-Music-V1-Flash",
+  "description": "SG-03 Tape Deck — Local-first AI music workshop powered by ACE-Music-V1-Flash",
   "desktopName": "io.github.winkidney.ace-music-studio.desktop",
-  "author": "ACE Music Studio contributors",
+  "author": "SlassGear · winkidney",
   "license": "MIT",
+  "homepage": "https://slassgear.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/slassgear/tape-deck.git"
+  },
   "main": "main.cjs",
   "scripts": {
     "dev": "vite",
@@ -33,8 +38,8 @@
   },
   "build": {
     "appId": "io.github.winkidney.ace-music-studio",
-    "productName": "ACE Music Studio",
-    "artifactName": "ACE-Music-Studio-${version}-${os}-${arch}.${ext}",
+    "productName": "Tape Deck",
+    "artifactName": "Tape-Deck-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -87,7 +92,7 @@
         }
       ],
       "category": "AudioVideo;Audio",
-      "maintainer": "ACE Music Studio contributors"
+      "maintainer": "SlassGear · winkidney"
     }
   }
 }

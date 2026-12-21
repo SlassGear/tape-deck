@@ -63,10 +63,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ams-linux"
-          tar -xzf desktop/release/ACE-Music-Studio-*-linux-x64.tar.gz -C "$RUNNER_TEMP/ams-linux"
+          tar -xzf desktop/release/Tape-Deck-*-linux-x64.tar.gz -C "$RUNNER_TEMP/ams-linux"
           export ACE_MUSIC_TEST_EXECUTABLE="$(find "$RUNNER_TEMP/ams-linux" -maxdepth 3 -type f -name ace-music-studio-desktop | head -n 1)"
           test -x "$ACE_MUSIC_TEST_EXECUTABLE"
-          CLI="$(find "$RUNNER_TEMP/ams-linux" -maxdepth 6 -type f -path '*/resources/studio/bin/ace-music-studio' | head -n 1)"
+          CLI="$(find "$RUNNER_TEMP/ams-linux" -maxdepth 6 -type f -path '*/resources/studio/bin/tape-deck' | head -n 1)"
           test -x "$CLI"
           "$CLI" --version
           "$CLI" doctor --json
@@ -76,14 +76,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $installer = Get-ChildItem -Path 'desktop/release' -Filter 'ACE-Music-Studio-*-win-x64.exe' | Select-Object -First 1
+          $installer = Get-ChildItem -Path 'desktop/release' -Filter 'Tape-Deck-*-win-x64.exe' | Select-Object -First 1
           if (-not $installer) { throw 'Windows NSIS installer not found' }
-          $installDir = Join-Path $env:RUNNER_TEMP 'ACEMusicStudioInstall'
+          $installDir = Join-Path $env:RUNNER_TEMP 'TapeDeckInstall'
           $proc = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', ('/D=' + $installDir)) -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw ('NSIS install failed: ' + $proc.ExitCode) }
-          $env:ACE_MUSIC_TEST_EXECUTABLE = Join-Path $installDir 'ACE Music Studio.exe'
+          $env:ACE_MUSIC_TEST_EXECUTABLE = Join-Path $installDir 'Tape Deck.exe'
           if (-not (Test-Path $env:ACE_MUSIC_TEST_EXECUTABLE)) { throw 'Installed EXE not found' }
-          $cli = Join-Path $installDir 'resources\studio\bin\ace-music-studio.cmd'
+          $cli = Join-Path $installDir 'resources\studio\bin\tape-deck.cmd'
           & $cli --version
           npm --prefix desktop test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -94,16 +94,16 @@ jobs:
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "ACE Music Studio $TAG" --notes "Local-first AI music generation desktop studio & CLI powered by ACE-Music-V1-Flash. Includes Windows x64 installer/portable zip, Linux x64 AppImage/tar.gz, and bundled 8-genre A/B audio showcase." || true
+            gh release create "$TAG" --title "SG-03 Tape Deck $TAG (formerly ACE Music Studio)" --notes "SG-03 Tape Deck — Local-first AI music workshop & CLI powered by ACE-Music-V1-Flash (formerly ACE Music Studio). Includes Windows x64 installer/portable zip, Linux x64 AppImage/tar.gz, and bundled 8-genre A/B audio showcase." || true
           fi
           if [ "${{ matrix.os }}" = "linux" ]; then
             gh release upload "$TAG" \
-              desktop/release/ACE-Music-Studio-*-linux-x86_64.AppImage \
-              desktop/release/ACE-Music-Studio-*-linux-x64.tar.gz \
+              desktop/release/Tape-Deck-*-linux-x86_64.AppImage \
+              desktop/release/Tape-Deck-*-linux-x64.tar.gz \
               desktop/release/SHA256SUMS-linux.txt --clobber
           else
             gh release upload "$TAG" \
-              desktop/release/ACE-Music-Studio-*-win-x64.exe \
-              desktop/release/ACE-Music-Studio-*-win-x64.zip \
+              desktop/release/Tape-Deck-*-win-x64.exe \
+              desktop/release/Tape-Deck-*-win-x64.zip \
               desktop/release/SHA256SUMS-windows.txt --clobber
           fi
