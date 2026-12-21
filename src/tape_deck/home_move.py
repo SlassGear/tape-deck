@@ -17,6 +17,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,10 @@ _MAX_TEXT_BYTES = 1024 * 1024
 # runtime then counts as missing until a deploy replaces the broken environment.
 RUNTIME_BROKEN_FLAG = ".tape-deck-needs-redeploy"
 _TMP_SUFFIX = ".tape-deck-move.tmp"
+# Windows refuses to rename a folder while anything holds a file in it open (a racing start
+# writing its marker, a virus scanner), so a failed rename is retried for a moment.
+_RENAME_ATTEMPTS = 10
+_RENAME_RETRY_DELAY = 0.2
 
 class HomeMoveError(RuntimeError):
     """The old folder could not be moved; nothing should start until it is."""
@@ -74,15 +79,19 @@ def move_old_home(user_home: Path) -> tuple[str, str]:
     # clean up only its own marker; whoever loses the rename finds the move already done.
     nonce = secrets.token_hex(8)
     marker = old / MOVE_MARKER
-    try:
-        _write_json_atomic(marker, {"from": _path_forms(old), "nonce": nonce})
-        os.rename(old, new)
-    except OSError as exc:
-        _drop_own_marker(marker, nonce)
-        if not old.is_dir() and new.is_dir():
-            return NOTHING, ""
-        return FAILED, str(exc)
-    return MOVED, ""
+    for attempt in range(_RENAME_ATTEMPTS):
+        try:
+            _write_json_atomic(marker, {"from": _path_forms(old), "nonce": nonce})
+            os.rename(old, new)
+            return MOVED, ""
+        except OSError as exc:
+            _drop_own_marker(marker, nonce)
+            if not old.is_dir():
+                return (NOTHING, "") if new.is_dir() else (FAILED, str(exc))
+            error = exc
+        if attempt + 1 < _RENAME_ATTEMPTS:
+            time.sleep(_RENAME_RETRY_DELAY)
+    return FAILED, str(error)
 
 
 def finish_move(root: Path, user_home: Path | None = None) -> None:

@@ -41,6 +41,15 @@ function pathForms(dir) {
   return forms;
 }
 
+// Windows refuses to rename a folder while anything holds a file in it open (a racing start
+// writing its marker, a virus scanner), so a failed rename is retried for a moment.
+const RENAME_ATTEMPTS = 10;
+const RENAME_RETRY_MS = 200;
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 function removeQuietly(file) {
   try {
     unlinkSync(file);
@@ -81,29 +90,35 @@ function moveOldFolder(oldDir, newDir, { marker = false } = {}) {
   }
   const markerFile = path.join(oldDir, MOVE_MARKER);
   const nonce = randomBytes(8).toString('hex');
-  const draft = `${markerFile}.${process.pid}-${randomBytes(4).toString('hex')}.tape-deck-move.tmp`;
-  try {
-    if (marker) {
-      writeFileSync(draft, JSON.stringify({ from: pathForms(oldDir), nonce }, null, 2) + '\n', 'utf8');
-      renameSync(draft, markerFile);
-    }
-    renameSync(oldDir, newDir);
-  } catch (error) {
-    if (marker) {
-      removeQuietly(draft);
-      dropOwnMarker(markerFile, nonce);
-    }
-    if (!isDir(oldDir) && isDir(newDir)) return { status: 'none' };
-    if (removedEmpty) {
-      try {
-        mkdirSync(newDir, { recursive: true });
-      } catch {
-        // Electron recreates it when needed
+  let failure = null;
+  for (let attempt = 0; attempt < RENAME_ATTEMPTS; attempt++) {
+    if (attempt > 0) sleep(RENAME_RETRY_MS);
+    const draft = `${markerFile}.${process.pid}-${randomBytes(4).toString('hex')}.tape-deck-move.tmp`;
+    try {
+      if (marker) {
+        writeFileSync(draft, JSON.stringify({ from: pathForms(oldDir), nonce }, null, 2) + '\n', 'utf8');
+        renameSync(draft, markerFile);
       }
+      renameSync(oldDir, newDir);
+      return { status: 'moved' };
+    } catch (error) {
+      if (marker) {
+        removeQuietly(draft);
+        dropOwnMarker(markerFile, nonce);
+      }
+      failure = error;
+      if (!isDir(oldDir)) break;
     }
-    return { status: 'failed', error: error instanceof Error ? error.message : String(error) };
   }
-  return { status: 'moved' };
+  if (!isDir(oldDir) && isDir(newDir)) return { status: 'none' };
+  if (removedEmpty) {
+    try {
+      mkdirSync(newDir, { recursive: true });
+    } catch {
+      // Electron recreates it when needed
+    }
+  }
+  return { status: 'failed', error: failure instanceof Error ? failure.message : String(failure) };
 }
 
 module.exports = { MOVE_MARKER, moveOldFolder };

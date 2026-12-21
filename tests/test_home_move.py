@@ -69,6 +69,9 @@ class HomeMoveTests(unittest.TestCase):
         notice_patch = mock.patch("tape_deck.constants._NOTICE_SHOWN", False)
         notice_patch.start()
         self.addCleanup(notice_patch.stop)
+        delay_patch = mock.patch("tape_deck.home_move._RENAME_RETRY_DELAY", 0)
+        delay_patch.start()
+        self.addCleanup(delay_patch.stop)
 
     def resolve(self) -> tuple[Path, str]:
         err = io.StringIO()
