@@ -626,6 +626,91 @@ class StyleReverseTests(unittest.TestCase):
                 self.assertNotEqual(str(preset.get("creation_mode") or "").lower(), "vocal")
                 self.assertFalse(bool((preset.get("expected_profile") or {}).get("vocal")))
 
+    def test_fast_152bpm_dry_vrc6_chiptune_no_subharmonic_fold(self) -> None:
+        """Fast 152 BPM syncopated dry VRC6/8-bit chiptune must stay ~152 BPM and rank game-retro chip #1."""
+        with tempfile.TemporaryDirectory(prefix="ace-sr-vrc6-") as tmpdir:
+            wav_path = Path(tmpdir) / "vrc6_152_amin.wav"
+            sr = 22050
+            bpm = 152.0
+            step_sec = 60.0 / bpm / 4.0
+            total_steps = 128  # 8 bars (~12.6s)
+            n = int(round(total_steps * step_sec * sr))
+            buf = array.array("h", [0] * (n * 2))
+            chords = [
+                (220.0, 261.63, 329.63),  # Am
+                (174.61, 220.0, 261.63),  # F
+                (146.83, 174.61, 220.0),  # Dm
+                (220.0, 261.63, 329.63),  # Am
+            ]
+            lead_pattern = [440.0, 0.0, 523.25, 0.0, 440.0, 659.25, 880.0, 0.0, 659.25, 0.0, 523.25, 440.0, 440.0, 0.0, 523.25, 0.0]
+            lfsr = 0x4000
+            noise_val = 1.0
+            ph_lead = ph_arp = ph_saw = ph_kick = 0.0
+            for i in range(n):
+                t = i / float(sr)
+                sf = t / step_sec
+                si = min(total_steps - 1, int(sf))
+                frac = sf - si
+                bar = si // 16
+                in_bar = si % 16
+                chord = chords[bar % len(chords)]
+
+                lf = lead_pattern[in_bar]
+                if lf > 0.0:
+                    ph_lead += lf / sr
+                    s_lead = (1.0 if (ph_lead % 1.0) < 0.25 else -1.0) * 0.24 * max(0.3, 1.0 - 0.6 * frac)
+                else:
+                    s_lead = 0.0
+
+                arp_f = chord[in_bar % 3] * (2.0 if (in_bar % 4 == 3) else 1.0)
+                ph_arp += arp_f / sr
+                s_arp = (1.0 if (ph_arp % 1.0) < 0.125 else -1.0) * 0.14 * max(0.0, 1.0 - 1.3 * frac)
+
+                saw_f = chord[0] * (0.5 if (in_bar % 4 != 2) else 1.0)
+                ph_saw += saw_f / sr
+                s_saw = (2.0 * ((int((ph_saw % 1.0) * 14.0)) / 13.0) - 1.0) * 0.24
+
+                s_kick = 0.0
+                if in_bar in (0, 6, 8, 10) and frac < 0.65:
+                    ph_kick += (150.0 * (0.3 ** (frac / 0.65)) + 42.0) / sr
+                    s_kick = math.sin(2.0 * math.pi * ph_kick) * 0.28 * (1.0 - frac / 0.65)
+                elif in_bar in (0, 6, 8, 10):
+                    ph_kick = 0.0
+
+                if (i & 1) == 0:
+                    bit = (lfsr ^ (lfsr >> 1)) & 1
+                    lfsr = (lfsr >> 1) | (bit << 14)
+                    noise_val = 1.0 if (lfsr & 1) else -1.0
+                s_noise = 0.0
+                if in_bar in (4, 12) and frac < 0.7:
+                    s_noise = noise_val * 0.22 * (1.0 - frac / 0.7)
+                elif (in_bar % 2 == 1) and frac < 0.28:
+                    s_noise = noise_val * 0.08 * (1.0 - frac / 0.28)
+
+                left = max(-0.92, min(0.92, (s_lead + s_arp * 0.85 + s_saw + s_kick + s_noise) * 0.85))
+                right = max(-0.92, min(0.92, (s_lead + s_arp * 1.15 + s_saw + s_kick + s_noise) * 0.85))
+                buf[i * 2] = int(left * 32767)
+                buf[i * 2 + 1] = int(right * 32767)
+
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(buf.tobytes())
+
+            res = analyze_reference_audio(wav_path)
+            self._assert_base_schema(res)
+            self.assertGreaterEqual(res["bpm"], 148, f"Expected ~152 BPM (no 2/3 or 1/2 fold), got {res['bpm']}")
+            self.assertLessEqual(res["bpm"], 156, f"Expected ~152 BPM, got {res['bpm']}")
+            self.assertEqual(res["key_label"], "A minor")
+            self.assertEqual(res["descriptors"]["brightness"], "bright")
+            self.assertEqual(res["descriptors"]["rhythm"], "driving")
+            self.assertEqual(res["descriptors"]["space"], "dry")
+            self.assertEqual(res["top_presets"][0]["category"], "game-retro")
+            self.assertIn("nes-2a03-chip", res["suggested_blocks"])
+            self.assertIn("authentic dry console chip acoustics", res["suggested_blocks"])
+            self.assertIn("authentic dry console chip acoustics", res["prompt_en"])
+
 
 if __name__ == "__main__":
     unittest.main()

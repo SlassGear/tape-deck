@@ -520,7 +520,20 @@ def _estimate_bpm_and_onsets(
         denom = math.sqrt(e1 * e2)
         corr[lag] = (dot / denom) if denom > 1e-12 else 0.0
 
-    # Score candidate lags in [lag_min, lag_max] with gentle musical tempo prior + octave disambiguation
+    # Score candidate lags in [lag_min, lag_max] with onset-density-aware musical tempo
+    # prior + octave & 3/2 hemiola/gallop sub-harmonic disambiguation.
+    # Low-onset tracks keep a ~96-100 BPM prior (protecting slow 65-85 BPM tracks from
+    # 2x doubling); dense percussive tracks (>= 4.0 Hz onsets, e.g., 150+ BPM 8-bit boss
+    # or anime rock) smoothly shift the prior upward so they do not fold to 1/2 or 2/3 BPM.
+    if onset_density_hz <= 2.2:
+        prior_center = 96.0
+    elif onset_density_hz < 4.0:
+        t_od = (onset_density_hz - 2.2) / 1.8
+        prior_center = 96.0 + t_od * 26.0
+    else:
+        t_od = min(1.0, (onset_density_hz - 4.0) / 1.5)
+        prior_center = 122.0 + t_od * 26.0  # up to 148 BPM for >= 5.5 Hz fast tracks
+
     best_lag = lag_min
     best_score = -1.0
     cand_corrs: list[float] = []
@@ -529,9 +542,8 @@ def _estimate_bpm_and_onsets(
         cand_corrs.append(r)
         bpm_cand = 60.0 * fps / float(lag)
 
-        # Gentle log-normal prior centered at 100 BPM with wide sigma (~0.95) so slow
-        # 65-85 BPM tracks are not heavily penalized against 2x 130-165 BPM aliases.
-        prior = math.exp(-0.5 * ((math.log2(bpm_cand / 100.0)) / 0.95) ** 2)
+        # Gentle log-normal prior with wide sigma (~0.95) centered on onset-density regime
+        prior = math.exp(-0.5 * ((math.log2(bpm_cand / prior_center)) / 0.95) ** 2)
 
         # Mild harmonic confirmation at double period (2*lag = half tempo) without
         # letting a 2x subdivision steal a slow beat's primary autocorrelation peak.
@@ -539,15 +551,40 @@ def _estimate_bpm_and_onsets(
         r_dbl = corr.get(dbl, 0.0) if dbl in corr else 0.0
         harm = r + 0.08 * r_dbl
 
-        # Octave/double-period alias penalty: only penalize when the 2x subdivision is
-        # nearly as strong (>= 0.90*r), and never penalize when the slower lag has clearly
-        # stronger accent periodicity (r > 1.06 * r_half).
+        # 1. Octave/double-period alias penalty:
+        #    - Standard tracks: only penalize when 2x subdivision is nearly as strong (>= 0.90*r)
+        #      and slower lag is not clearly stronger (r > 1.06 * r_half).
+        #    - High-onset fast tracks (>= 3.8 Hz): if bpm_cand < 100 and its 2x tempo (<= 180 BPM)
+        #      also shows strong periodicity (>= 0.72*r), penalize the half-tempo fold.
         half = lag // 2
         alias_factor = 1.0
-        if half >= lag_min and (bpm_cand * 2.0) <= 175.0:
+        if half >= lag_min and (bpm_cand * 2.0) <= 180.0:
             r_half = max(corr.get(half, 0.0), corr.get(half + 1, 0.0))
-            if r > 0.05 and r_half >= 0.90 * r and not (r > 1.06 * r_half):
+            if onset_density_hz >= 3.8 and bpm_cand < 100.0 and r > 0.05 and r_half >= 0.72 * r:
+                alias_factor = 0.58
+            elif (bpm_cand * 2.0) <= 175.0 and r > 0.05 and r_half >= 0.90 * r and not (r > 1.06 * r_half):
                 alias_factor = 0.68
+
+        # 2. 3/2 sub-harmonic (dotted-quarter / gallop) alias penalty on dense fast tracks:
+        #    e.g., 152 BPM syncopated gallop can show a strong 3-sixteenth/dotted-quarter lag at
+        #    101 BPM (= 152 * 2/3). If the 1.5x tempo lag (lag * 2/3) AND its 2-beat period
+        #    (2 * lag_23) are both strong, penalize the 2/3 sub-harmonic alias.
+        if onset_density_hz >= 4.0 and bpm_cand < 120.0 and (bpm_cand * 1.5) <= 185.0:
+            lag_23 = int(round(lag * (2.0 / 3.0)))
+            if lag_23 >= lag_min:
+                r_23 = max(
+                    corr.get(lag_23 - 1, 0.0),
+                    corr.get(lag_23, 0.0),
+                    corr.get(lag_23 + 1, 0.0),
+                )
+                lag_43 = lag_23 * 2
+                r_43 = max(
+                    corr.get(lag_43 - 1, 0.0),
+                    corr.get(lag_43, 0.0),
+                    corr.get(lag_43 + 1, 0.0),
+                )
+                if r > 0.05 and r_23 >= 0.75 * r and r_43 >= 0.75 * r_23:
+                    alias_factor *= 0.68
 
         score = harm * prior * alias_factor
         if score > best_score:
@@ -873,6 +910,20 @@ def _preset_is_sfx(preset: dict[str, Any]) -> bool:
     )
 
 
+def _is_dry_chip_signature(mir: dict[str, Any]) -> bool:
+    """Detect dry, bright, high-flatness, high-onset console chiptune signatures (NES 2A03 / VRC6)."""
+    metrics = mir["metrics"]
+    desc = mir["descriptors"]
+    return (
+        float(metrics["stereo_width"]) < 0.12
+        and float(metrics["spectral_flatness"]) >= 0.30
+        and float(metrics["spectral_centroid_hz"]) >= 1700.0
+        and float(metrics["onset_density_hz"]) >= 3.5
+        and abs(float(metrics["dynamic_swell_db"])) < 2.0
+        and desc["rhythm"] == "driving"
+    )
+
+
 def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
     """Rank built-in MUSICIAN_PRESETS against extracted MIR profile and return Top-3."""
     is_sfx = mir["recommended_mode"] == "sfx"
@@ -1019,8 +1070,10 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
         dyn_d = desc["dynamics"]
         low_r = float(metrics["low_band_ratio"])
         mid_r = float(metrics["mid_band_ratio"])
+        flat = float(metrics["spectral_flatness"])
         cent = float(metrics["spectral_centroid_hz"])
         swell_db = float(metrics["dynamic_swell_db"])
+        width = float(metrics["stereo_width"])
         inst_obj = preset.get("instruments") or {}
         inst_text = " ".join(
             str(x).lower()
@@ -1055,10 +1108,18 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
             or pid == "36-space-ambient-drift"
         )
         is_ambient_other = (not is_orch_cinema) and ("ambient" in cue_text)
-        is_rock_punk_chip = any(
-            k in f"{pid.lower()} {cat.lower()} {style_text}"
-            for k in ("rock", "punk", "8bit", "8-bit", "chiptune", "16bit", "16-bit")
+        is_chiptune_preset = (
+            str(preset.get("ensemble_id") or "") == "nes-2a03-chip"
+            or any(k in f"{pid.lower()} {style_text}" for k in ("8bit", "8-bit", "chiptune", "nes"))
         )
+        is_rock_punk_chip = is_chiptune_preset or any(
+            k in f"{pid.lower()} {cat.lower()} {style_text}"
+            for k in ("rock", "punk", "16bit", "16-bit")
+        )
+
+        # Dry, bright, high-flatness (square/sawtooth harmonics + chip noise), driving
+        # flat-envelope signature strongly identifies dry console chiptune (e.g., NES 2A03 / VRC6).
+        is_dry_chip_profile = _is_dry_chip_signature(mir)
 
         if dyn_d == "cinematic-swell":
             if is_orch_cinema and (low_r >= 0.60 or cent < 1600.0):
@@ -1073,6 +1134,18 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
             s_timbre += 4.0
         else:
             s_timbre += 2.5
+
+        if is_dry_chip_profile:
+            if is_chiptune_preset:
+                s_timbre += 14.0
+                if (not p_wide) or ("dry" in mix_text):
+                    s_timbre += 4.0
+            elif cat == "game-retro":
+                s_timbre += 5.0
+            elif is_orch_cinema:
+                s_timbre -= 7.0
+            elif p_wide:
+                s_timbre -= 4.0
 
         # Steady loopable arc (minimal swell) + strong mid presence + steady pulse favors
         # game-retro / pop-rock-vocal / lofi-chill over sweeping symphony-orchestra.
@@ -1167,10 +1240,11 @@ def _build_suggested_blocks(
         _push("mode", mode_id, m["zh-CN"], m["en"])
 
     # Space mixing block (avoiding chip-dry + cathedral conflict)
+    is_dry_chip_sig = _is_dry_chip_signature(mir)
     if desc["space"] == "dry":
         space_mix = (
             "authentic dry console chip acoustics"
-            if ens_id == "nes-2a03-chip"
+            if (ens_id == "nes-2a03-chip" or is_dry_chip_sig)
             else "close-miked intimate wooden room bloom"
         )
     elif desc["space"] == "wide":
@@ -1223,12 +1297,18 @@ def _synthesize_mir_prompts(
     }[desc["rhythm"]]
     rhythm_zh = {"ambient": "舒缓流动的氛围铺陈", "mid-groove": "稳定自然的中速律动", "driving": "紧凑推进的高能节奏"}[desc["rhythm"]]
 
+    top_ens_id = str((top_preset or {}).get("ensemble_id") or "")
+    is_dry_chip_prompt = top_ens_id == "nes-2a03-chip" or _is_dry_chip_signature(mir)
     space_en = {
-        "dry": "close-miked intimate dry studio space",
+        "dry": "authentic dry console chip acoustics" if is_dry_chip_prompt else "close-miked intimate dry studio space",
         "studio": "polished balanced studio room reverb",
         "wide": "wide stereo cinematic hall panorama",
     }[desc["space"]]
-    space_zh = {"dry": "近场贴耳干爽空间", "studio": "精致均衡录音室混响", "wide": "宽阔立体声场大厅空间"}[desc["space"]]
+    space_zh = {
+        "dry": "纯正干爽复古芯片直出" if is_dry_chip_prompt else "近场贴耳干爽空间",
+        "studio": "精致均衡录音室混响",
+        "wide": "宽阔立体声场大厅空间",
+    }[desc["space"]]
 
     dyn_en = {
         "compressed": "tight punchy modern mastered dynamics",
