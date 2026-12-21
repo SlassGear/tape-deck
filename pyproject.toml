@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tape-deck"
-version = "0.1.0"
+version = "0.2.0"
 description = "SG-03 Tape Deck — Local AI music workshop & CLI powered by ACE-Music-V1-Flash"
 readme = "README.md"
 license = { text = "MIT" }
