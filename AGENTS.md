@@ -1,0 +1,21 @@
+# ACE Music Studio · Agent Rules
+
+## Capability Scoring Gate (Mandatory)
+
+After adding or updating **any** generation, control, analysis, DSP, preset, or showcase capability:
+
+1. **Score the new capability** with an explicit 100-point objective rubric and concrete measured evidence (acoustic metrics, plan adherence, or A/B ablation).
+2. **Record the score** in `docs/QA_REPORT.md` (add a new control axis or preset/case row with measured evidence and date) before declaring the task complete.
+3. **Pass all hard gates** (`qa check-static` = 100/100; promoted audio/presets ≥ 90.0 S/A; capability evaluations explicitly scored and passing).
+
+## Reference Pointers
+
+- **Hard admission rules & CLI gates** (presets, lyrics, SFX, showcase integrity, capability scoring): read `docs/QA_SPEC.md` before adding/changing any preset, showcase, or capability.
+- **Recorded capability & 42-preset scorecards**: read and update `docs/QA_REPORT.md` after every capability update.
+- **6-axis ablation scoring design**: read `docs/QA_METHODOLOGY.md` when designing a new control-axis test.
+
+## Verification Commands
+
+- Python strict suite: `PYTHONUTF8=1 PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v`
+- Static QA gate: `PYTHONUTF8=1 PYTHONPATH=src python3 -m ace_music_studio.cli qa check-static --root .`
+- Desktop build & E2E: `npm --prefix desktop run build && npm --prefix desktop test`

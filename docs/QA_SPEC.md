@@ -2,11 +2,11 @@
 
 This document is the **authoritative, machine-enforced Hard Specification** for adding **any** new showcase case, Musician Mode preset, prompt template, SFX asset, or generation capability to **ACE Music Studio**.
 
-Every Pull Request and release candidate MUST satisfy all **6 Hard Admission Rules** below via the automated `qa` CLI gate (`src/ace_music_studio/qa_gate.py`). Rules 1–5 execute in **zero-GPU CI** on Linux and Windows; Rule 6 governs acoustic/plan sign-off for any promoted audio asset.
+Every Pull Request and release candidate MUST satisfy all **7 Hard Admission Rules** below via the automated `qa` CLI gate (`src/ace_music_studio/qa_gate.py`). Rules 1–5 execute in **zero-GPU CI** on Linux and Windows; Rules 6–7 govern acoustic/plan sign-off and mandatory capability scoring for every new or updated capability.
 
 ---
 
-## 1. The 6 Hard Admission Rules
+## 1. The 7 Hard Admission Rules
 
 ### Rule 1 — Static Catalog & Knowledge Integrity (`100 / 100`, 0 Errors)
 - `audit_music_options_catalog()` MUST return **`score == 100.0`** with **`0` errors**.
@@ -96,6 +96,14 @@ Every Pull Request and release candidate MUST satisfy all **6 Hard Admission Rul
 
 ---
 
+### Rule 7 — Mandatory Scoring & Evaluation for Every Capability Update
+- **Every** newly added or updated capability (including control parameters, style reverse-engineering, retake/continuation, audio-to-ABC cover, DSP chains, presets, or showcase templates) MUST undergo explicit objective scoring before sign-off:
+  1. **Define or reuse a transparent 100-point rubric** (for audio/presets: Rule 6 `evaluate_track` / `evaluate_sfx_track`, threshold `>= 90.0`; for new control/analysis axes such as Style Reverse extraction & audio-to-audio fidelity, Retake seam continuity, or Cover melody adherence: explicit multi-axis 100-point rubric with concrete measured acoustic/plan evidence).
+  2. **Record the score and measured evidence in `docs/QA_REPORT.md`** (appending or updating the corresponding control-axis row or preset/case row with date and actual numbers — never ship an unscored capability).
+  3. **Lock regressions into automated tests** (`tests/`) so future changes cannot silently degrade the scored capability.
+
+---
+
 ## 2. Enforceable CLI Commands
 
 ACE Music Studio provides three first-class QA Gate subcommands under `./acemusic-cli qa` (or `PYTHONPATH=src python3 -m ace_music_studio.cli qa`):
@@ -163,3 +171,5 @@ Exit code: `0` when both prompt lint (`>= 80`) and acoustic/plan evaluation (`>=
 3. **Promoting a Showcase Audio File**:
    - Place the verified audio file in `examples/showcase/audio/`, update exact `size`, `sha256`, `duration`, `duration_seconds`, and `plan` in `examples/showcase/catalog.json`, and bump `revision`.
    - Run `./acemusic-cli qa check-static` and `./acemusic-cli qa check-case --id <showcase-id>` to confirm 100% PASS.
+4. **Adding or Updating Any Capability (Rule 7)**:
+   - Run objective 100-point scoring on real or controlled benchmark inputs, record the score + evidence in `docs/QA_REPORT.md`, and add automated regression tests before marking the capability complete.
