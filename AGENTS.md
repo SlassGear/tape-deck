@@ -21,3 +21,7 @@ Run them with `TAPE_DECK_HOME` set (the Makefile sets it to the checkout): witho
 - Python strict suite: `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v`
 - Static QA gate: `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-static --root .`
 - Desktop build & E2E: `npm --prefix desktop run build && npm --prefix desktop test`
+
+## Release
+
+Push tag `vX.Y.Z` matching `pyproject.toml`; `.github/workflows/release.yml` builds and uploads to a draft release. When it finishes, check the draft's six files, then publish it by hand.
