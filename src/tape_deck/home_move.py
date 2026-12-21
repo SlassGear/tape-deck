@@ -9,6 +9,7 @@ in ``desktop/main.cjs`` and leaves the path rewrite to the worker (:func:`finish
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -27,6 +28,7 @@ HOME_NAME = ".tape-deck"
 # absolute forms of the folder whose occurrences inside the moved data still need rewriting;
 # it is removed once the rewrite is done, so a rewrite cut short is finished at the next start.
 MOVE_MARKER = ".moved-from.json"
+LOCK_FILE = ".moved-from.lock"
 
 # Absolute paths are stored by the app (settings, track index, output sidecars) and by the
 # acemusic engine (.config/acemusic/settings.json keeps the models folder).
@@ -101,45 +103,85 @@ def finish_move(root: Path, user_home: Path | None = None) -> None:
     hand (no marker) is recognised by settings that still name the old folder, and rewritten too.
     """
     marker = root / MOVE_MARKER
+    if marker.exists():
+        _finish_locked(root, _finish_marked_move, root, marker)
+        return
+    if user_home is not None:
+        forms = _manual_move_forms(root, user_home)
+        if forms:
+            _finish_locked(root, _rewrite_all, root, forms)
+            return
+    # Left behind when racing starts on Windows still had it open; nothing waits on it any more.
+    if (root / LOCK_FILE).exists():
+        try:
+            (root / LOCK_FILE).unlink()
+        except OSError:
+            pass
+
+
+def _finish_locked(root: Path, finish, *args) -> None:
+    # Starts racing each other would otherwise swap the same files at once, which Windows refuses.
+    lock = root / LOCK_FILE
+    try:
+        with _exclusive(lock):
+            finish(*args)
+    except OSError as exc:
+        _warn(f"Could not finish updating paths in {root} after the move (retried at next start): {exc}")
+        return
+    try:
+        lock.unlink()
+    except OSError:
+        pass  # another start still has it open; it is reused next time
+
+
+def _finish_marked_move(root: Path, marker: Path) -> None:
     try:
         data = json.loads(marker.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        if user_home is not None:
-            _finish_manual_move(root, user_home)
-        return
-    except (OSError, ValueError) as exc:
+        return  # another start finished it while this one waited
+    except ValueError as exc:
         _warn(f"Could not read {marker}: {exc}")
         return
     olds = data.get("from") if isinstance(data, dict) else None
-    forms = [old for old in (olds if isinstance(olds, list) else []) if isinstance(old, str) and old]
-    try:
-        _rewrite_all(root, forms)
-        # A start that lost the race may have left its marker draft here when the folder moved.
-        for stray in root.glob(f"{MOVE_MARKER}.*{_TMP_SUFFIX}"):
-            stray.unlink(missing_ok=True)
-        marker.unlink(missing_ok=True)
-    except OSError as exc:
-        _warn(f"Could not finish updating paths in {root} after the move (retried at next start): {exc}")
+    _rewrite_all(root, [old for old in (olds if isinstance(olds, list) else []) if isinstance(old, str) and old])
+    # A start that lost the race may have left its marker draft here when the folder moved.
+    for stray in root.glob(f"{MOVE_MARKER}.*{_TMP_SUFFIX}"):
+        stray.unlink(missing_ok=True)
+    marker.unlink(missing_ok=True)
 
 
-def _finish_manual_move(root: Path, user_home: Path) -> None:
+def _manual_move_forms(root: Path, user_home: Path) -> list[str]:
+    """The old folder's paths if ``root`` is that folder renamed by hand, else nothing."""
     if os.path.realpath(root) != os.path.realpath(user_home / HOME_NAME):
-        return
+        return []
     forms = list(dict.fromkeys([
         os.path.abspath(user_home / OLD_HOME_NAME),
         os.path.join(os.path.realpath(user_home), OLD_HOME_NAME),
     ]))
     # While the old folder exists its paths still work (both folders kept); leave them alone.
     if any(os.path.lexists(form) for form in forms):
-        return
+        return []
     probes = [root / "studio_settings.json", root / ".config" / "acemusic" / "settings.json"]
     probes.extend(root.glob(".runtime/*/venv/pyvenv.cfg"))
-    if not any(_mentions(probe, forms) for probe in probes):
-        return
+    return forms if any(_mentions(probe, forms) for probe in probes) else []
+
+
+@contextlib.contextmanager
+def _exclusive(path: Path):
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        _rewrite_all(root, forms)
-    except OSError as exc:
-        _warn(f"Could not update paths in {root} that still name {forms[0]} (retried at next start): {exc}")
+        if os.name == "nt":
+            import msvcrt
+
+            # Waits up to ten seconds, then raises OSError.
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def _rewrite_all(root: Path, forms: list[str]) -> None:
