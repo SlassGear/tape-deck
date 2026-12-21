@@ -1,16 +1,20 @@
 <div align="center">
-  <img src="desktop/branding/icons/128x128.png" alt="SG-03 Tape Deck" width="96" height="96" />
+  <p>
+    <img src="docs/assets/sg-03-cart-256.png" alt="SG-03 Tape Deck Cartridge" width="112" height="112" />
+    &nbsp;&nbsp;&nbsp;&nbsp;
+    <img src="docs/assets/sg-03-unit-256.png" alt="SG-03 Tape Deck Unit" width="112" height="112" />
+  </p>
 
   <h1>SG-03 Tape Deck</h1>
 
   <p>
-    <strong>Local-first AI Music Workshop &amp; CLI</strong> · Powered by <a href="https://huggingface.co/ACE-Music/ACE-Music-V1-Flash">ACE-Music-V1-Flash</a><br />
-    <sub>Part of the <a href="https://slassgear.com">SlassGear</a> Open-Source Creator Toolkit · Formerly <em>ACE Music Studio</em></sub>
+    <strong>Local-first AI Music Creation Studio &amp; CLI</strong> · Powered by <a href="https://huggingface.co/ACE-Music/ACE-Music-V1-Flash">ACE-Music-V1-Flash</a><br />
+    <sub>SG-03 本地作曲工坊 · Part of the <a href="https://slassgear.com">SlassGear</a> Open-Source Toolkit · Formerly <em>ACE Music Studio</em></sub>
   </p>
 
   <p>
-    <a href="https://github.com/slassgear/tape-deck/actions/workflows/ci.yml"><img src="https://github.com/slassgear/tape-deck/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-    <a href="https://github.com/slassgear/tape-deck/releases"><img src="https://img.shields.io/github/v/release/slassgear/tape-deck?include_prereleases&amp;label=release" alt="Release" /></a>
+    <a href="https://github.com/SlassGear/tape-deck/actions/workflows/ci.yml"><img src="https://github.com/SlassGear/tape-deck/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/SlassGear/tape-deck/releases"><img src="https://img.shields.io/github/v/release/SlassGear/tape-deck?include_prereleases&amp;label=release" alt="Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ADE80.svg" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-252A34.svg" alt="Platforms" />
     <img src="https://img.shields.io/badge/audio-48%20kHz%20Stereo-252A34.svg" alt="48 kHz Stereo" />
@@ -85,7 +89,7 @@
 
 ### 1. Download a Prebuilt Release
 
-Grab the latest installer from [GitHub Releases](https://github.com/slassgear/tape-deck/releases):
+Grab the latest installer from [GitHub Releases](https://github.com/SlassGear/tape-deck/releases):
 
 - **Windows x64**: `Tape-Deck-<version>-win-x64.exe` (NSIS installer) or `Tape-Deck-<version>-win-x64.zip` (portable)
 - **Linux x64**: `Tape-Deck-<version>-linux-x86_64.AppImage` or `Tape-Deck-<version>-linux-x64.tar.gz`
@@ -98,7 +102,7 @@ Grab the latest installer from [GitHub Releases](https://github.com/slassgear/ta
 ### 3. Run from Source
 
 ```bash
-git clone https://github.com/slassgear/tape-deck.git
+git clone https://github.com/SlassGear/tape-deck.git
 cd tape-deck
 make bootstrap   # Install desktop frontend dependencies
 make dev-demo    # Launch Electron in offline fixture/demo mode (no GPU needed)
@@ -193,18 +197,7 @@ PYTHONUTF8=1 PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discov
 npm --prefix desktop run build && npm --prefix desktop test
 ```
 
-Contributions, bug reports, preset improvements, and platform packaging fixes are welcome via [Issues](https://github.com/slassgear/tape-deck/issues) and Pull Requests.
-
----
-
-## SlassGear Series
-
-| Unit | Tool | Focus |
-| --- | --- | --- |
-| `SG-00` | **Magi Dock** | Multi-agent command & session dock |
-| `SG-01` | **Rift Frame** | Pixel-art character & sprite-sheet workshop |
-| `SG-02` | **Null Matte** | Browser-based sprite chroma-key & matting studio |
-| `SG-03` | **Tape Deck** *(this repo)* | Local-first AI music & SFX workshop |
+Contributions, bug reports, preset improvements, and platform packaging fixes are welcome via [Issues](https://github.com/SlassGear/tape-deck/issues) and Pull Requests.
 
 ---
 
@@ -235,7 +228,7 @@ Contributions, bug reports, preset improvements, and platform packaging fixes ar
 
 ### 快速安装与使用
 
-1. 前往 [Releases](https://github.com/slassgear/tape-deck/releases) 下载对应平台安装包：
+1. 前往 [Releases](https://github.com/SlassGear/tape-deck/releases) 下载对应平台安装包：
    - **Windows x64**：`Tape-Deck-<version>-win-x64.exe`（安装版）或 `.zip`（便携版）
    - **Windows 离线包（夸克网盘 · 含安装包 + 原生 `acemusic.exe` + 8.6 GiB 权重）**：[SG-03 Tape Deck / ACE Music Studio ｜ 持续更新](https://pan.quark.cn/s/73ae2b7d467f)（永久有效、无提取码）
    - **Linux x64**：`Tape-Deck-<version>-linux-x86_64.AppImage` 或 `.tar.gz`
@@ -263,3 +256,14 @@ make e2e         # 前端构建 + 无头 Electron Playwright E2E
 ### 开源协议
 
 本项目源码采用 [MIT License](LICENSE) 开源；第三方依赖与底层模型权重许可详见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+
+---
+
+## More from SlassGear
+
+Part of the **[SlassGear](https://slassgear.com)** open-source indie-dev & creator toolkit:
+
+- **SG-00 [Magi Dock](https://github.com/SlassGear/magi-dock)** — Local-first multi-agent command & session dock（代理指挥台）
+- **SG-01 [Rift Frame](https://github.com/SlassGear/rift-frame)** — Pixel-art character & sprite-sheet workshop（像素角色工坊）
+- **SG-02 [Null Matte](https://github.com/SlassGear/null-matte)** — Browser-based sprite chroma-key & matting studio（序列帧抠图工坊）
+- **SG-03 [Tape Deck](https://github.com/SlassGear/tape-deck)** — Local-first AI music & SFX studio *(this repository)*（本地作曲工坊）

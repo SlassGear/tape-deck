@@ -14,8 +14,11 @@ from pathlib import Path
 from PIL import Image
 
 BRANDING_DIR = Path(__file__).resolve().parent
+REPO_DIR = BRANDING_DIR.parents[1]
 SOURCE_DIR = BRANDING_DIR / "source"
 ICONS_DIR = BRANDING_DIR / "icons"
+DOCS_ASSETS_DIR = REPO_DIR / "docs" / "assets"
+UNIT_SOURCE = REPO_DIR / "desktop" / "ui" / "assets" / "sg-03-unit-64.png"
 ICO_PATH = BRANDING_DIR / "icon.ico"
 
 # (output_size, source_size) — every ratio is an exact integer (1x, 2x, 3x, 4x, 8x)
@@ -99,8 +102,22 @@ def build() -> None:
         frame_bytes = raw[off : off + nbytes]
         assert frame_bytes == png_blobs[expected_sz], f"ICO frame {expected_sz} mismatch"
 
+    # Also emit 4x integer nearest-neighbor 256x256 showcase sprites for README/docs
+    DOCS_ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+    (DOCS_ASSETS_DIR / "sg-03-cart-256.png").write_bytes(png_blobs[256])
+    if UNIT_SOURCE.is_file():
+        unit_im = Image.open(UNIT_SOURCE).convert("RGBA")
+        if unit_im.size != (64, 64):
+            raise ValueError(f"Expected 64x64 for {UNIT_SOURCE}, got {unit_im.size}")
+        unit_4x = unit_im.resize((256, 256), resample=Image.Resampling.NEAREST)
+        alpha_vals = set(unit_4x.getchannel("A").getdata())
+        if not alpha_vals.issubset({0, 255}):
+            raise ValueError(f"Non-binary alpha in unit 4x sprite: {sorted(alpha_vals)[:10]}")
+        (DOCS_ASSETS_DIR / "sg-03-unit-256.png").write_bytes(_encode_png(unit_4x))
+
     print(
-        f"Built {len(PNG_SPECS)} nearest-neighbor PNG icons in {ICONS_DIR} "
+        f"Built {len(PNG_SPECS)} nearest-neighbor PNG icons in {ICONS_DIR}, "
+        f"docs showcase sprites in {DOCS_ASSETS_DIR}, "
         f"and {len(ICO_SIZES)}-frame pixel-exact {ICO_PATH} ({ICO_PATH.stat().st_size} bytes)"
     )
 
