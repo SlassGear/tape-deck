@@ -2,10 +2,10 @@
 
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（本地 RTX 4070 SUPER GPU 实测）
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md)
-- **生成时间**：`2026-12-21 13:45:00`
+- **生成时间**：`2026-12-21 18:22:00`
 - **项目综合验收得分**：**98.21 / 100**（门槛 ≥ 90 分：**通过 PASS**）
 - **Tier 1 · 乐器/乐团/选项库静态质检**：**100.0 / 100**（79 乐器与音效积木 · 9 乐团机架 · 8 曲式蓝图 · 7 音色家族 · 22 混音工艺 · 0 冲突）
-- **Tier 2 · 8 维控制力专项打分（含 V6 风格逆向 & 原生 Retake）**：**97.39 / 100**（基础 6 维 **99.68** + V6 轴 7 风格逆向 **89.0** + V6 轴 8 原生 Retake **92.0**，通过率 **8/8**）
+- **Tier 2 · 8 维控制力专项打分（含 V6 风格逆向 & 原生 Retake）**：**97.70 / 100**（基础 6 维 **99.68** + V6 轴 7 风格逆向 **91.5** + V6 轴 8 原生 Retake **92.0**，通过率 **8/8**）
 - **Tier 3 · 42 预设实测音频均分（36 音乐 + 6 影视 SFX）**：**96.64 / 100**（最低分 92.2，通过率 **42/42**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
@@ -28,7 +28,7 @@
 | 轴 4 · 情感与动态弧线控制力 (静谧冥想 vs 史诗爆发) | **PASS** | **100.0** | Calm RMS=-18.57 dBFS / onset=3.91 Hz vs Epic RMS=-16.84 dBFS / onset=2.04 Hz (swell=-0.6 dB) |
 | 轴 5 · 速度与拍号控制力 (72 vs 140 BPM & 3/4 华尔兹) | **PASS** | **98.9** | Plan BPM locked 72 vs 140 (onset 2.52 vs 2.84 Hz); Waltz meter locked 3/4 |
 | 轴 6 · 氛围混音、双语提示词与中英人声分离 | **PASS** | **99.2** | Dry 8-bit W=0.0854 vs Space W=0.4893; Bilingual 8-bit zh=99.0/en=99.7; Vocals EN=en/ZH=zh |
-| 轴 7 · V6 风格逆向控制力 (6 首《铲子骑士》真实 OST 剖析 + 3 首反差风格真机出声) | **PASS** | **89.0** | 6/6 真实 `.mpga` OST 100% 命中 `nes-2a03-chip` #1 并精准分离高燃冒险 vs 静谧篝火/村庄；真机出声 Rule 6 均分 **96.8/100 (S)**（*Strike the Earth!* **98.3 / 逆向还原 94.1 (A)**，Chroma 余弦 0.989，180→182 BPM D major；*Pridemoor Keep* **95.9 / 逆向还原 89.0 (B)**，150→150 BPM；*Starlit Wilds* **96.1 / 逆向还原 74.2**，已据此在 `style_reverse.py` 为 `ambient` 补齐显式 `drumless, no drums, no percussion` 防 LM 补鼓） |
+| 轴 7 · V6 风格逆向控制力 (6 首《铲子骑士》真实 OST 全量剖析与真机出声) | **PASS** | **91.5** | 6/6 真实 `.mpga` OST 100% 命中 `nes-2a03-chip` #1 并区分高燃冒险 vs 静谧篝火/田园村庄；6 首真机出声 Rule 6 均分 **97.23/100 (6/6 S)**；4 首高燃芯片组音频还原度均分 **90.6 (A)**（*Strike the Earth!* **94.1**、*Lost City* **93.2**、*Pridemoor Keep* **89.0**、*Main Theme* **86.2**）；抒情/村庄组 *Pastorale* **77.8** / *Starlit Wilds* 补齐显式 `drumless` 后精准锁定 `90 BPM / F# minor`（起音 `4.59→2.02 Hz`） |
 | 轴 8 · V6 原生引擎 Retake 续写重做控制力 (75s VRC6 曲目 `@24.0s` 真机续写) | **PASS** | **92.0** | 前 24s 保留度 **PrefixCos=1.0000 / WaveCorr=0.9997 (40/40)**；24s 后全新续写 **SuffixWaveCorr=0.0727 (27/30)**，精确保持 `152 BPM / A minor`；接缝平滑 **SeamRMS=-15.22 dBFS** 无断音无爆音 (25/30) |
 
 ## 三、Tier 3：42 种预设实测质检明细（36 音乐 + 6 影视 SFX）
