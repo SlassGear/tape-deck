@@ -58,6 +58,18 @@ function removeQuietly(file) {
   }
 }
 
+// A racing start overwrites the marker with its own, and removes it again when its rename fails;
+// if that lands between this start's write and rename, the folder moves without one. The start
+// whose rename succeeded puts it back.
+function ensureMarker(markerFile, payload) {
+  if (exists(markerFile)) return;
+  try {
+    writeFileSync(markerFile, payload, 'utf8');
+  } catch {
+    // The worker still finds the old paths through its check for a folder moved by hand
+  }
+}
+
 // Remove the marker only if this start wrote it: a start racing this one may own it.
 function dropOwnMarker(markerFile, nonce) {
   try {
@@ -95,11 +107,14 @@ function moveOldFolder(oldDir, newDir, { marker = false } = {}) {
     if (attempt > 0) sleep(RENAME_RETRY_MS);
     const draft = `${markerFile}.${process.pid}-${randomBytes(4).toString('hex')}.tape-deck-move.tmp`;
     try {
+      let payload = null;
       if (marker) {
-        writeFileSync(draft, JSON.stringify({ from: pathForms(oldDir), nonce }, null, 2) + '\n', 'utf8');
+        payload = JSON.stringify({ from: pathForms(oldDir), nonce }, null, 2) + '\n';
+        writeFileSync(draft, payload, 'utf8');
         renameSync(draft, markerFile);
       }
       renameSync(oldDir, newDir);
+      if (payload) ensureMarker(path.join(newDir, MOVE_MARKER), payload);
       return { status: 'moved' };
     } catch (error) {
       if (marker) {
