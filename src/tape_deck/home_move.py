@@ -267,7 +267,12 @@ def _drop_own_marker(marker: Path, nonce: str) -> None:
     except (OSError, ValueError):
         return
     if isinstance(data, dict) and data.get("nonce") == nonce:
-        marker.unlink(missing_ok=True)
+        try:
+            marker.unlink(missing_ok=True)
+        except OSError:
+            # Windows: a racing start is reading it. Left there it does no harm: the next attempt
+            # overwrites it, and it lists the same paths as any other start's marker.
+            pass
 
 
 def notice(status: str, user_home: Path, detail: str = "") -> str:

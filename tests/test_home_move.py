@@ -233,6 +233,33 @@ class HomeMoveTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE((home / "studio_settings.json").stat().st_mode), 0o600)
         self.assertIn(str(home), (home / "studio_settings.json").read_text(encoding="utf-8"))
 
+    def test_marker_another_start_is_reading_does_not_stop_the_retry(self) -> None:
+        # Windows refuses to delete a file that another process has open.
+        old = _make_old_home(self.user_home)
+        real_rename, real_unlink = os.rename, Path.unlink
+        refused = {"rename": 0, "unlink": 0}
+
+        def rename(src, dst):
+            if Path(src) == old and not refused["rename"]:
+                refused["rename"] += 1
+                raise PermissionError(5, "Access is denied")
+            return real_rename(src, dst)
+
+        def unlink(path, missing_ok=False):
+            if path == old / home_move.MOVE_MARKER:
+                refused["unlink"] += 1
+                raise PermissionError(32, "in use by another process")
+            return real_unlink(path, missing_ok=missing_ok)
+
+        with mock.patch("tape_deck.home_move.os.rename", rename), mock.patch.object(Path, "unlink", unlink):
+            home, _err = self.resolve()
+
+        self.assertEqual(refused, {"rename": 1, "unlink": 1})
+        self.assertEqual(home, self.user_home / ".tape-deck")
+        self.assertFalse(old.exists())
+        self.assertFalse((home / home_move.MOVE_MARKER).exists())
+        self.assertEqual(json.loads((home / "studio_settings.json").read_text(encoding="utf-8"))["models_dir"], str(home / "models"))
+
     def test_failed_start_keeps_a_marker_another_start_wrote(self) -> None:
         old = _make_old_home(self.user_home)
         theirs = {"from": [str(old)], "nonce": "someone-else"}
