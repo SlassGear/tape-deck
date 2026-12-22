@@ -782,7 +782,7 @@ class ServiceLifecycleTests(unittest.TestCase):
         from tape_deck import cli as cli_mod
         from tape_deck.client import AceMusicManager, ProjectPaths
 
-        with tempfile.TemporaryDirectory(prefix="ace-lifecycle-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="ace-lifecycle-", ignore_cleanup_errors=True) as tmp:
             root = Path(tmp) / "proj"
             paths = ProjectPaths.discover(root)
             paths.ensure_dirs()

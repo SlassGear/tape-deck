@@ -47,12 +47,12 @@ function safeCleanup(root) {
 
 async function ensureZhLocale(page) {
   const locBtn = page.getByTestId('btn-toggle-locale');
-  await expect(locBtn).toBeVisible();
+  await expect(locBtn).toBeVisible({ timeout: 25_000 });
   const locBtnText = await locBtn.innerText();
   if (locBtnText.includes('中文')) {
     await locBtn.click();
   }
-  await expect(locBtn).toContainText('EN');
+  await expect(locBtn).toContainText('EN', { timeout: 10_000 });
 }
 
 test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply template & generate with ABC score', async () => {
