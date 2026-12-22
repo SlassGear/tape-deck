@@ -64,7 +64,7 @@
 - **本地官方引擎核验**：`acemusic/solver.py`（`midpoint` = `2*steps` NFE、`ab3` = `default_steps=15` / `steps+1` NFE、`euler16` / `euler50`）与本地推理服务 `/api/info`（`plan` / `abc` / `music` 三阶段默认采样、`cfg_scale=1.0`、`output_target_lufs=-16.0`、`dit_window_frames=768`、`loop_depth=2`）。
 - **项目内部互补文档**：
   - [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md) — 六层提示词配方与声道编排教学
-  - [`docs/MODULAR_STUDIO_DESIGN.md`](../MODULAR_STUDIO_DESIGN.md) — 模块化拖放画布与数据结构设计
+  - [`03 · 交互设计与用户故事`](03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md) — 三种模式、拖放规则，以及配方如何变成引擎请求
   - [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md) — 四层自动化质检与 6 维控制力消融方法
   - [`docs/QA_REPORT.md`](../QA_REPORT.md) — 本地 RTX 4070 SUPER 42 预设（36 音乐 + 6 影视 SFX）实测报告
 - **项目内部 SFX DSP 实现**：[`src/tape_deck/sfx.py`](../../src/tape_deck/sfx.py)（`-45 dBFS` 智能裁切、`5ms/35ms` 边缘淡化、`-1.0 dBFS` 峰值归一化）。

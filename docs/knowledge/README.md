@@ -1,6 +1,6 @@
 # Tape Deck 知识库（Knowledge Hub）
 
-> 面向 **Tape Deck V5**（基于本地 `ACE-Music/ACE-Music-V1-Flash` 引擎）的权威参考知识库。本目录与 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)（提示词六层实战教学）、[`docs/MODULAR_STUDIO_DESIGN.md`](../MODULAR_STUDIO_DESIGN.md)（模块化 DAW 架构设计）及 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)（四层质检体系）互补协同，同时由后端模块 [`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 提供结构化双语数据以驱动桌面端内嵌知识面板。
+> 面向 **Tape Deck V5**（基于本地 `ACE-Music/ACE-Music-V1-Flash` 引擎）的权威参考知识库。本目录与 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)（提示词六层实战教学）及 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)（四层质检体系）互补协同，同时由后端模块 [`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 提供结构化双语数据以驱动桌面端内嵌知识面板。
 
 ---
 
