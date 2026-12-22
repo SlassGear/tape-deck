@@ -105,8 +105,8 @@ async function main() {
     await page.screenshot({ path: path.join(OUT_DIR, '07-live-library-all-en.png') });
     await hold(page, 18, 60);
 
-    await page.getByTestId('nav-studio').click();
-    await page.getByTestId('btn-mode-vocal').click();
+    await page.getByTestId('mode-switch-simple').click();
+    await page.getByTestId('simple-mode-vocal').click();
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(OUT_DIR, '08-live-studio-vocal-en.png') });
     await hold(page, 18, 60);

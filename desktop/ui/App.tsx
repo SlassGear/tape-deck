@@ -12,26 +12,32 @@ import {
   Sparkles,
   Sun,
   TriangleAlert,
+  Undo2,
   X,
 } from 'lucide-react';
 import { AboutNameplateModal, TapeDeckLoading, TapeDeckLockup } from './components/brand';
-import { Badge, Button, SegmentedTabs } from './components/ui';
-import { RetakeDialog } from './components/daw';
+import { Badge, Button, SegmentedTabs, Sheet } from './components/ui';
+import { RetakeDialog, StyleReverseCard } from './components/daw';
+import { ReferenceTapePill } from './components/daw/StyleReverseCard';
 import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
 import { ModularStudioView } from './ModularStudioView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
-import { SimpleStudioView } from './SimpleStudioView';
 import { createTranslator, pickLocalized } from './i18n';
+import { libraryEntryToModular, trackToModular } from './modularUtils';
+import { QuickView } from './studio/QuickView';
+import { TakesPanel, type TrackActions } from './studio/TakesPanel';
 import {
-  createEmptyComposition,
-  libraryEntryToModular,
-  presetToModular,
-  trackToModular,
-} from './modularUtils';
+  applyPresetStyle,
+  applyReverseStyle,
+  applyScore,
+  normalizeComposition,
+  withTakeSeed,
+} from './studio/compositionOps';
+import { buildGenerateRequest } from './studio/generate';
+import { useCompositionHistory } from './studio/useCompositionHistory';
 import type {
-  ActiveReferenceTape,
   AppState,
   CoverTranscribeResult,
   LibraryEntry,
@@ -43,6 +49,8 @@ import type {
   StudioExperienceMode,
   StyleReverseAnalyzeOptions,
   StyleReverseResult,
+  StyleReverseVariationResult,
+  TrackRecipe,
   TrackRecord,
 } from './types';
 
@@ -75,11 +83,12 @@ export function App() {
     locale: 'zh-CN',
     studioMode: 'simple',
   });
-  const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [tab, setTab] = useState<TabKey>('studio');
-  const [composition, setComposition] = useState<ModularComposition>(() => createEmptyComposition());
-  const [initializedPreset, setInitializedPreset] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { composition, reference: activeReference, setComposition, setDoc, undo } =
+    useCompositionHistory(tab === 'studio');
+  const [notice, setNotice] = useState<{ text: string; undo: boolean } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [scoreTrack, setScoreTrack] = useState<TrackRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -88,14 +97,10 @@ export function App() {
   // V6 Reference Audio Style Reverse, ABC Cover Transcription & Retake state
   const [reverseResult, setReverseResult] = useState<StyleReverseResult | null>(null);
   const [reverseInitialMode, setReverseInitialMode] = useState<ReverseVariationMode>('faithful');
-  const [activeReference, setActiveReference] = useState<ActiveReferenceTape | null>(null);
   const [reversingAudio, setReversingAudio] = useState(false);
   const [transcribingCover, setTranscribingCover] = useState(false);
-  const [pendingCoverAbc, setPendingCoverAbc] = useState<{
-    abc: string;
-    filename: string;
-    nonce: number;
-  } | null>(null);
+  /** Asks the musician view to show one setting; the number makes a repeated request a new one. */
+  const [focusScore, setFocusScore] = useState(0);
   const [retakeTarget, setRetakeTarget] = useState<TrackRecord | null>(null);
   const [submittingRetake, setSubmittingRetake] = useState(false);
   const [retakeError, setRetakeError] = useState<string | null>(null);
@@ -155,24 +160,13 @@ export function App() {
         document.documentElement.lang = next.locale;
         applyThemeClass(next.theme);
       })
-      .catch(() => {})
-      .finally(() => {
-        setPrefsLoaded(true);
-      });
+      .catch(() => {});
     refresh().catch(err => {
       const msg = err instanceof Error ? err.message : String(err);
       setBootError(msg);
       setError(msg);
     });
   }, [applyThemeClass, refresh]);
-
-  // Seed default canvas once with flagship 8-bit preset after preferences finish loading so title uses real locale
-  useEffect(() => {
-    if (prefsLoaded && !initializedPreset && state?.musician?.presets?.length) {
-      setComposition(presetToModular(state.musician.presets[0], state.musician, prefs.locale));
-      setInitializedPreset(true);
-    }
-  }, [prefsLoaded, initializedPreset, state?.musician, prefs.locale]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -215,10 +209,16 @@ export function App() {
     applyThemeClass(next.theme);
   }
 
-  function showNotice(msg: string) {
+  function showNotice(text: string, canUndo = false) {
     setError(null);
-    setNotice(msg);
+    setNotice({ text, undo: canUndo });
   }
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), notice.undo ? 9000 : 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   function playItem(item: PlayableItem, queue?: PlayableItem[], seekSeconds?: number) {
     const el = audioRef.current;
@@ -250,7 +250,7 @@ export function App() {
     );
   }
 
-  function handlePlayTrack(track: TrackRecord) {
+  function handlePlayTrack(track: TrackRecord, keepPosition = false) {
     if (!state) return;
     const trackQueue: PlayableItem[] = state.tracks.map(tr => {
       const partner = tr.batch_id
@@ -267,7 +267,7 @@ export function App() {
     });
     const target = trackQueue.find(q => q.id === `track:${track.id}`);
     if (target) {
-      playItem(target, trackQueue);
+      playItem(target, trackQueue, keepPosition ? -1 : undefined);
     }
   }
 
@@ -369,54 +369,68 @@ export function App() {
   }
 
   function handleLoadPreset(preset: MusicianPreset) {
-    setActiveReference(null);
-    const next = presetToModular(preset, state?.musician, prefs.locale);
-    setComposition(prev => ({
-      ...next,
-      freePrompt: prev.freePrompt.trim() ? prev.freePrompt : next.freePrompt,
+    // ABC planning is slower and off by default in quick create.
+    setDoc(doc => ({
+      composition: {
+        ...applyPresetStyle(doc.composition, preset, state?.musician, prefs.locale),
+        abc: false,
+      },
+      reference: null,
     }));
+    showNotice(t('quick.styleLoaded', { name: pickLocalized(preset.name, prefs.locale) }), true);
   }
 
-  function handleApplyLibraryEntryInStudio(entry: LibraryEntry) {
-    setActiveReference(null);
-    setComposition(libraryEntryToModular(entry, prefs.locale));
-    showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }));
+  function handleApplyEntry(entry: LibraryEntry) {
+    setDoc(() => ({ composition: libraryEntryToModular(entry, prefs.locale), reference: null }));
+    showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }), true);
   }
 
-  function handleUseTemplate(entry: LibraryEntry) {
-    setActiveReference(null);
-    setComposition(libraryEntryToModular(entry, prefs.locale));
-    setTab('studio');
-    showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }));
-  }
-
-  function handleRemix(track: TrackRecord, lockSeed = false) {
-    setActiveReference(null);
-    setComposition(trackToModular(track, lockSeed));
-    showNotice(
-      lockSeed && track.seed != null
-        ? t('studio.lockSeedNotice', { seed: track.seed })
-        : t('library.appliedTemplate', { title: track.title })
-    );
-  }
-
-  async function handleGenerate(payload: Record<string, unknown>, title?: string) {
-    const resolvedTitle = title || String(payload.title || 'Track');
-    setError(null);
-    try {
-      const next = await window.aceStudio.call<AppState>('track.generate', payload);
-      applyState(next);
-      if (prefs.studioMode === 'simple') {
-        showNotice(
-          prefs.locale === 'zh-CN'
-            ? `已开始生成「${resolvedTitle}」`
-            : `Started generating "${resolvedTitle}"`
-        );
-      } else {
-        showNotice(t('musician.startedGenNotice', { title: resolvedTitle }));
+  /** Read back what a track was made from. Tracks from older versions only have their prompt. */
+  async function readTrackRecipe(track: TrackRecord): Promise<{ recipe: TrackRecipe; complete: boolean }> {
+    if (track.has_recipe) {
+      const res = await window.aceStudio.call<{ recipe: TrackRecipe | null }>('track.recipe', { id: track.id });
+      if (res.recipe) {
+        return {
+          recipe: { ...res.recipe, composition: normalizeComposition(res.recipe.composition) },
+          complete: true,
+        };
       }
+    }
+    const composition = { ...trackToModular(track), name: track.base_title || track.title };
+    return { recipe: { version: 0, composition }, complete: false };
+  }
+
+  async function handleContinueEditing(track: TrackRecord, sameSeed = false) {
+    try {
+      const { recipe, complete } = await readTrackRecipe(track);
+      setDoc(() => ({
+        composition: sameSeed ? withTakeSeed(recipe.composition, track) : recipe.composition,
+        reference: recipe.reference || null,
+      }));
+      const key = complete ? 'takes.restored' : 'takes.restoredPromptOnly';
+      const text = t(key, { title: track.title });
+      showNotice(sameSeed ? `${text} ${t('takes.seedKept', { seed: track.seed ?? '' })}` : text, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleGenerate() {
+    if (submitting) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const { title, payload } = await buildGenerateRequest(composition, {
+        titleFrom: prefs.studioMode === 'simple' ? 'description' : 'name',
+        reference: activeReference,
+        fallbackTitle: t('takes.untitled'),
+      });
+      applyState(await window.aceStudio.call<AppState>('track.generate', payload));
+      showNotice(t('takes.started', { title }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -550,11 +564,37 @@ export function App() {
   function handleReopenReverse() {
     if (!activeReference) return;
     setReverseInitialMode(activeReference.mode);
-    setReverseResult(activeReference.result);
+    // A reference restored from a saved track has no analysis with it.
+    if (activeReference.result) setReverseResult(activeReference.result);
+    else void handleAnalyzeReferenceAudio(activeReference.sourcePath);
   }
 
-  function handleClearReference() {
-    setActiveReference(null);
+  function handleApplyReverse(
+    presetId: string,
+    prompt: string,
+    result: StyleReverseResult,
+    variation?: StyleReverseVariationResult | null,
+  ) {
+    setDoc(() => ({
+      composition: applyReverseStyle({ presetId, prompt, result, variation }, state?.musician, prefs.locale),
+      reference: {
+        sourcePath: result.source_path,
+        filename: result.filename,
+        bpm: Math.round(result.bpm || 0),
+        keyLabel: result.key_label || '',
+        mode: variation?.variation_mode || 'faithful',
+        durationSeconds: result.duration_seconds,
+        energyCurve: result.energy_curve,
+        result,
+      },
+    }));
+    handleDismissReverse();
+    showNotice(t('reverse.appliedToast', { name: result.filename }), true);
+  }
+
+  async function handleChooseReference() {
+    const picked = await window.aceStudio.choose('audioFile');
+    if (picked) await handleAnalyzeReferenceAudio(picked);
   }
 
   function handleUseLibraryAsStyleRef(entry: LibraryEntry) {
@@ -573,16 +613,13 @@ export function App() {
       });
       const fallbackName = audioPath.split(/[/\\]/).pop() || 'reference';
       const filename = res.filename || fallbackName;
-      setPendingCoverAbc({
-        abc: res.abc,
-        filename,
-        nonce: Date.now(),
-      });
+      setComposition(prev => applyScore(prev, res.abc, prefs.locale));
+      setFocusScore(n => n + 1);
       setTab('studio');
       if (prefs.studioMode !== 'pro') {
         void updatePrefs({ studioMode: 'pro' });
       }
-      showNotice(t('cover.successToast', { name: filename }));
+      showNotice(t('cover.successToast', { name: filename }), true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(t('cover.errorToast', { error: msg }));
@@ -695,6 +732,102 @@ export function App() {
   const playingRefPath =
     playing && currentPlayable?.id.startsWith('ref:') ? currentPlayable.audioPath : null;
 
+  const audioJob = state.jobs.find(
+    j => (j.kind === 'generate' || j.kind === 'retake') && (j.status === 'running' || j.status === 'queued')
+  );
+
+  const trackActions: TrackActions = {
+    play: handlePlayTrack,
+    favorite: handleToggleFavorite,
+    rename: handleRenameTrack,
+    remove: handleDeleteTrack,
+    exportAudio: track => void handleExport(track),
+    continueEditing: track => void handleContinueEditing(track),
+    sameSeed: track => void handleContinueEditing(track, true),
+    retake: handleRetakeTrack,
+    useAsReference: track => void handleAnalyzeReferenceAudio(track.audio_path),
+    viewScore: setScoreTrack,
+  };
+
+  const takesPanel = (
+    <TakesPanel
+      tracks={state.tracks}
+      job={audioJob}
+      composition={composition}
+      currentPlayable={currentPlayable}
+      playing={playing}
+      locale={prefs.locale}
+      t={t}
+      actions={trackActions}
+    />
+  );
+
+  const reverseEngines = state.settings.style_reverse_enabled;
+  const referenceSlot = reverseResult ? (
+    <StyleReverseCard
+      result={reverseResult}
+      lang={prefs.locale}
+      t={t}
+      catalog={state.musician}
+      initialMode={reverseInitialMode}
+      simpleMode={prefs.studioMode === 'simple'}
+      loadingMultimodal={reversingAudio}
+      transcribingCover={transcribingCover}
+      multimodalEnabled={Boolean(
+        (reverseEngines ? reverseEngines['openai-compatible'] : true) &&
+          state.settings.style_reverse_api_base?.trim() &&
+          state.settings.style_reverse_model?.trim()
+      )}
+      reverseCapabilities={state.setup.reverse_capabilities ?? null}
+      isPlayingReference={playingRefPath === reverseResult.source_path}
+      onPlayReference={handlePlayReference}
+      onApplyStyle={handleApplyReverse}
+      onTranscribeCover={path => void handleTranscribeCover(path)}
+      onReanalyzeMultimodal={path =>
+        void handleAnalyzeReferenceAudio(path, {
+          useMultimodal: true,
+          providerOverride: 'openai-compatible',
+        })
+      }
+      onReanalyzeWithCli={(path, cliId) =>
+        void handleAnalyzeReferenceAudio(path, {
+          providerOverride: 'cli',
+          cliOverride: cliId === 'agy' || cliId === 'claude' || cliId === 'codex' ? cliId : 'auto',
+        })
+      }
+      onOpenReverseSettings={handleOpenReverseSettings}
+      onDismiss={handleDismissReverse}
+    />
+  ) : reversingAudio ? (
+    <div
+      data-testid="style-reverse-loading"
+      className="flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs"
+    >
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      <span>{t('reverse.analyzing')}</span>
+    </div>
+  ) : activeReference ? (
+    <ReferenceTapePill
+      reference={activeReference}
+      lang={prefs.locale}
+      t={t}
+      isPlaying={playingRefPath === activeReference.sourcePath}
+      onPlayReference={handlePlayReference}
+      onReopenReverse={handleReopenReverse}
+      onClearReference={() => setDoc(doc => ({ ...doc, reference: null }))}
+    />
+  ) : null;
+
+  type NavKey = StudioExperienceMode | Exclude<TabKey, 'studio'>;
+  const navValue: NavKey = tab === 'studio' ? prefs.studioMode : tab;
+  // Reference pages shrink to icons in a narrow window; the ways to make music keep their names.
+  const navLabel = (Icon: typeof Sparkles, text: string, collapsible = false) => (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={text}>
+      <Icon className="h-3.5 w-3.5 shrink-0" />
+      <span className={collapsible ? 'sr-only xl:not-sr-only' : undefined}>{text}</span>
+    </span>
+  );
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <audio ref={audioRef} preload="metadata" />
@@ -708,51 +841,27 @@ export function App() {
             badgeTitle={t('about.badgeTitle')}
           />
 
-          <nav aria-label="Primary">
-            <SegmentedTabs<TabKey>
-              value={tab}
-              onValueChange={setTab}
+          {/* Ways to make music, then the places to look things up: one row, one level. */}
+          <nav aria-label="Primary" className="flex items-center gap-2">
+            <SegmentedTabs<NavKey>
+              value={navValue}
+              onValueChange={next => {
+                if (next === 'simple' || next === 'pro') void updatePrefs({ studioMode: next });
+                setTab('studio');
+              }}
               items={[
-                {
-                  value: 'studio',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>{t('nav.studio')}</span>
-                    </span>
-                  ),
-                  testId: 'nav-studio',
-                },
-                {
-                  value: 'library',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Library className="h-3.5 w-3.5" />
-                      <span>{t('nav.library')}</span>
-                    </span>
-                  ),
-                  testId: 'nav-library',
-                },
-                {
-                  value: 'knowledge',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <BookOpen className="h-3.5 w-3.5" />
-                      <span>{t('nav.knowledge')}</span>
-                    </span>
-                  ),
-                  testId: 'nav-knowledge',
-                },
-                {
-                  value: 'settings',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Settings className="h-3.5 w-3.5" />
-                      <span>{t('nav.settings')}</span>
-                    </span>
-                  ),
-                  testId: 'nav-settings',
-                },
+                { value: 'simple', label: navLabel(Sparkles, t('mode.simple')), testId: 'mode-switch-simple' },
+                { value: 'pro', label: navLabel(SlidersHorizontal, t('mode.pro')), testId: 'mode-switch-pro' },
+              ]}
+            />
+            <SegmentedTabs<NavKey>
+              value={navValue}
+              onValueChange={next => setTab(next as TabKey)}
+              className="border-transparent bg-transparent"
+              items={[
+                { value: 'library', label: navLabel(Library, t('nav.library'), true), testId: 'nav-library' },
+                { value: 'knowledge', label: navLabel(BookOpen, t('nav.knowledge'), true), testId: 'nav-knowledge' },
+                { value: 'settings', label: navLabel(Settings, t('nav.settings'), true), testId: 'nav-settings' },
               ]}
             />
           </nav>
@@ -781,7 +890,7 @@ export function App() {
             type="button"
             data-testid="btn-engine-status"
             onClick={() => setTab('settings')}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
               engineReady
                 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400'
                 : 'border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-amber-400'
@@ -836,24 +945,38 @@ export function App() {
         </div>
       )}
 
-      {/* Toast / Error Banner */}
+      {/* Notices float so that they never move what is under the pointer. */}
       {(notice || error) && (
         <div
+          role={error ? 'alert' : 'status'}
           data-testid={error ? 'banner-error' : 'banner-notice'}
-          className={`flex shrink-0 items-center justify-between border-b px-5 py-2 text-xs ${
-            error
-              ? 'border-destructive/30 bg-destructive/10 text-destructive'
-              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+          className={`fixed left-1/2 top-16 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-4 py-2 text-xs shadow-lg ${
+            error ? 'border-destructive/50 text-destructive' : 'border-border text-popover-foreground'
           }`}
         >
-          <span>{error || notice}</span>
+          <span className="min-w-0 break-words">{error || notice?.text}</span>
+          {!error && notice?.undo && (
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid="btn-notice-undo"
+              onClick={() => {
+                undo();
+                setNotice(null);
+              }}
+            >
+              <Undo2 className="h-3 w-3" />
+              <span>{t('notice.undo')}</span>
+            </Button>
+          )}
           <button
             type="button"
+            aria-label={t('notice.close')}
             onClick={() => {
               setNotice(null);
               setError(null);
             }}
-            className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+            className="rounded p-0.5 hover:bg-accent cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -864,78 +987,29 @@ export function App() {
       <main className="flex min-h-0 flex-1 overflow-hidden">
         {tab === 'studio' && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {/* Compact Progressive-Disclosure Mode Switcher (Simple vs Pro Studio) */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-card/70 px-5 py-2 backdrop-blur-xs">
-              <div className="flex flex-wrap items-center gap-3">
-                <SegmentedTabs<StudioExperienceMode>
-                  value={prefs.studioMode}
-                  onValueChange={nextMode => updatePrefs({ studioMode: nextMode })}
-                  items={[
-                    {
-                      value: 'simple',
-                      label: (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>{t('mode.simple')}</span>
-                        </span>
-                      ),
-                      testId: 'mode-switch-simple',
-                    },
-                    {
-                      value: 'pro',
-                      label: (
-                        <span className="inline-flex items-center gap-1.5">
-                          <SlidersHorizontal className="h-3.5 w-3.5" />
-                          <span>{t('mode.pro')}</span>
-                        </span>
-                      ),
-                      testId: 'mode-switch-pro',
-                    },
-                  ]}
-                />
-                <span className="hidden text-xs text-muted-foreground sm:inline">
-                  {prefs.studioMode === 'simple' ? t('mode.simpleDesc') : t('mode.proDesc')}
-                </span>
-              </div>
-            </div>
-
             {prefs.studioMode === 'simple' ? (
-              <SimpleStudioView
+              <QuickView
                 state={state}
                 locale={prefs.locale}
                 t={t}
                 composition={composition}
-                onChangeComposition={setComposition}
-                onLoadPreset={handleLoadPreset}
-                onApplyLibraryEntry={handleApplyLibraryEntryInStudio}
-                onPlayLibraryEntry={entry => handlePlayLibraryEntry(entry)}
-                onGenerate={handleGenerate}
-                onOpenProMode={() => updatePrefs({ studioMode: 'pro' })}
-                onOpenLibrary={() => setTab('library')}
-                onOpenKnowledge={() => setTab('knowledge')}
-                onOpenSettings={() => setTab('settings')}
-                onOpenReverseSettings={handleOpenReverseSettings}
+                setComposition={setComposition}
+                job={audioJob}
+                submitting={submitting}
                 playingId={playing ? currentPlayable?.id || null : null}
-                onPlayTrack={handlePlayTrack}
-                onToggleFavorite={handleToggleFavorite}
-                onRenameTrack={handleRenameTrack}
-                onDeleteTrack={handleDeleteTrack}
-                onExportTrack={handleExport}
-                onLockSeed={track => handleRemix(track, true)}
-                reverseResult={reverseResult}
-                reverseInitialMode={reverseInitialMode}
-                activeReference={activeReference}
-                playingRefPath={playingRefPath}
-                reversingAudio={reversingAudio}
-                transcribingCover={transcribingCover}
-                onAnalyzeReferenceAudio={handleAnalyzeReferenceAudio}
-                onDismissReverse={handleDismissReverse}
-                onPlayReference={handlePlayReference}
-                onSetActiveReference={setActiveReference}
-                onReopenReverse={handleReopenReverse}
-                onClearReference={handleClearReference}
-                onTranscribeCover={handleTranscribeCover}
-                onRetakeTrack={handleRetakeTrack}
+                referenceSlot={referenceSlot}
+                takes={takesPanel}
+                onLoadPreset={handleLoadPreset}
+                onApplyEntry={handleApplyEntry}
+                onPlayEntry={entry => void handlePlayLibraryEntry(entry)}
+                onGenerate={() => void handleGenerate()}
+                onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
+                onChooseReference={() => void handleChooseReference()}
+                onOpenMusician={() => void updatePrefs({ studioMode: 'pro' })}
+                onOpenLibrary={() => setTab('library')}
+                onOpenSettings={() => setTab('settings')}
+                onReplaced={text => showNotice(text, true)}
+                onNotice={showNotice}
               />
             ) : (
               <ModularStudioView
@@ -946,34 +1020,21 @@ export function App() {
                 setComposition={setComposition}
                 currentPlayable={currentPlayable}
                 playing={playing}
+                job={audioJob}
+                submitting={submitting}
+                referenceSlot={referenceSlot}
+                takes={takesPanel}
+                focusScore={focusScore}
                 onPlayItem={(item, queue, seek) => playItem(item, queue, seek)}
-                onGenerate={handleGenerate}
+                onGenerate={() => void handleGenerate()}
                 onSaveCustomPreset={handleSaveCustomPreset}
                 onDeleteCustomPreset={handleDeleteCustomPreset}
                 onGoLibrary={() => setTab('library')}
                 onGoSettings={() => setTab('settings')}
-                onOpenReverseSettings={handleOpenReverseSettings}
-                onFavorite={handleToggleFavorite}
-                onDeleteTrack={handleDeleteTrack}
-                onExportTrack={handleExport}
-                onRemixTrack={handleRemix}
+                onChooseReference={() => void handleChooseReference()}
+                onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
+                onReplaced={text => showNotice(text, true)}
                 onNotice={showNotice}
-                reverseResult={reverseResult}
-                reverseInitialMode={reverseInitialMode}
-                activeReference={activeReference}
-                playingRefPath={playingRefPath}
-                reversingAudio={reversingAudio}
-                transcribingCover={transcribingCover}
-                pendingCoverAbc={pendingCoverAbc}
-                onConsumePendingCoverAbc={() => setPendingCoverAbc(null)}
-                onAnalyzeReferenceAudio={handleAnalyzeReferenceAudio}
-                onDismissReverse={handleDismissReverse}
-                onPlayReference={handlePlayReference}
-                onSetActiveReference={setActiveReference}
-                onReopenReverse={handleReopenReverse}
-                onClearReference={handleClearReference}
-                onTranscribeCover={handleTranscribeCover}
-                onRetakeTrack={handleRetakeTrack}
               />
             )}
           </div>
@@ -987,7 +1048,10 @@ export function App() {
             currentPlayable={currentPlayable}
             playing={playing}
             onPlayEntry={handlePlayLibraryEntry}
-            onUseTemplate={handleUseTemplate}
+            onUseTemplate={entry => {
+              handleApplyEntry(entry);
+              setTab('studio');
+            }}
             onUseAsStyleRef={handleUseLibraryAsStyleRef}
             onRefreshLibrary={() =>
               window.aceStudio
@@ -1007,7 +1071,7 @@ export function App() {
             onSelectStoryMode={(mode, presetId) => {
               if (presetId) {
                 const p = state.musician?.presets.find(x => x.id === presetId);
-                if (p) setComposition(presetToModular(p, state.musician, prefs.locale));
+                if (p) handleLoadPreset(p);
               }
               updatePrefs({ studioMode: mode });
               setTab('studio');
@@ -1116,6 +1180,17 @@ export function App() {
         }}
         onSubmit={handleRetakeSubmit}
       />
+      {scoreTrack && (
+        <Sheet
+          open
+          onClose={() => setScoreTrack(null)}
+          title={`${t('studio.abcModalTitle')} · ${scoreTrack.title}`}
+        >
+          <pre className="daw-lcd overflow-auto rounded-lg border border-zinc-800 p-4 font-mono text-xs text-emerald-300">
+            {scoreTrack.score_abc}
+          </pre>
+        </Sheet>
+      )}
       {/* SG-03 Tape Deck Unit Nameplate About Modal */}
       <AboutNameplateModal
         open={aboutOpen}

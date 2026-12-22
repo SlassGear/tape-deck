@@ -92,8 +92,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
         {
             "step": 1,
             "title": {
-                "zh-CN": "一句话极简起稿（Simple Mode）",
-                "en": "One-Sentence Creation (Simple Mode)",
+                "zh-CN": "一句话起稿（快速创作）",
+                "en": "One-Sentence Creation (Quick create)",
             },
             "summary": {
                 "zh-CN": "用自然语言写清「场景 + 风格 + 情绪」（如：深夜东京雨窗温暖 Lofi，纯音乐），无需接触 BPM 或求解器参数，直接生成 2 首 A/B 候选。",
@@ -132,8 +132,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Expand Modular DAW & 5-Channel Rack",
             },
             "summary": {
-                "zh-CN": "点击展开专业工坊，将乐器、调式、动机与混音积木拖入全局槽或指定段落槽（Lead/Harmony/Bass/Rhythm/Texture），避免 250–800 Hz 中低频打架。",
-                "en": "Expand the Pro Modular DAW to drag instruments, modes, motifs, and mixing blocks into global or section racks across 5 frequency-safe roles.",
+                "zh-CN": "切换到「音乐家」，将乐器、调式、动机与混音积木拖入全局槽或指定段落槽（Lead/Harmony/Bass/Rhythm/Texture），避免 250–800 Hz 中低频打架。",
+                "en": "Switch to Musician to drag instruments, modes, motifs, and mixing blocks into global or section racks across 5 frequency-safe roles.",
             },
             "audience": "pro",
         },
@@ -176,16 +176,16 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "打开默认极简模式（Simple Mode），界面隐藏求解器与底层参数。",
-                    "输入一句场景与氛围描述（如：深夜雨窗温暖 Lofi 学习节拍），保持纯音乐开启。",
-                    "点击「生成 2 首候选（Twin-Seeds）」，后台自动应用最优默认参数。",
-                    "在作品卡一键 ⇄ A/B 瞬切试听，收藏并导出 48 kHz 成品。",
+                    "打开默认的快速创作：编辑区是空白的，不出现求解器与底层参数。",
+                    "输入一句场景与氛围描述（如：深夜雨窗温暖 Lofi 学习节拍），类型保持纯音乐。",
+                    "点击「生成 2 首」；想要更稳定的配器，再选一个风格。",
+                    "在「我的作品」用 A/B 对比试听，收藏并导出 48 kHz 成品；要接着改就点「继续编辑」。",
                 ],
                 "en": [
-                    "Stay in the default Simple Mode where solver and technical controls stay hidden.",
+                    "Start in Quick create: the editor is blank and solver controls stay out of sight.",
                     "Type a plain scene/mood prompt (e.g., warm rainy midnight lo-fi study beat) with Instrumental on.",
-                    "Click Generate 2 Takes (Twin-Seeds) using curated Flash defaults.",
-                    "Use instant A/B switching on the track card to pick and export the 48 kHz winner.",
+                    "Click Generate 2; pick a style first when you want a steadier arrangement.",
+                    "Compare A/B in My tracks, export the 48 kHz winner, or choose Edit again to keep working on it.",
                 ],
             },
             "recommended_mode": "simple",
@@ -903,8 +903,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "threshold": "100% PASS (0 TS errors, all E2E green)",
             "command": "npm --prefix desktop run build && npm --prefix desktop test",
             "detail": {
-                "zh-CN": "验证 TypeScript 严格编译、极简模式 ↔ 专业模块化 DAW 两级渐进式披露、拖放积木、自定义预设持久化与双首 A/B 播放器全流程。",
-                "en": "Verifies strict TypeScript builds, Simple-vs-Pro 2-level progressive disclosure, drag-and-drop racks, custom preset persistence, and twin-take A/B playback.",
+                "zh-CN": "验证 TypeScript 严格编译、快速创作 ↔ 音乐家两级渐进式披露、作品配方还原、拖放积木、自定义预设持久化与双首 A/B 播放器全流程。",
+                "en": "Verifies strict TypeScript builds, Quick create-vs-Musician 2-level progressive disclosure, track recipe restore, drag-and-drop racks, custom preset persistence, and twin-take A/B playback.",
             },
         },
         {

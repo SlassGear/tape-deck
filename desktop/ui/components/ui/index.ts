@@ -17,3 +17,4 @@ export {
 export { CollapsibleSection, type CollapsibleSectionProps } from './Collapsible';
 export { Sheet, type SheetProps } from './Sheet';
 export { Separator, type SeparatorProps } from './Separator';
+export { Menu, type MenuItem, type MenuProps } from './Menu';

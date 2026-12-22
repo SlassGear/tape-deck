@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from tape_deck.catalog import TemplateLibrary, parse_library_index, sha256_file
+from tape_deck.client import AceMusicError
 from tape_deck.constants import APP_VERSION, LIBRARY_SCHEMA, LIBRARY_SCHEMA_VERSION
 from tape_deck.musician import (
     ENSEMBLE_KITS,
@@ -199,6 +200,59 @@ class WorkerAndCliTests(unittest.TestCase):
             # Delete
             st = worker.handle("track.delete", {"id": tr["id"]})
             self.assertEqual(len(st["tracks"]), 0)
+
+    def test_track_recipe_is_saved_read_on_demand_and_inherited_by_retake(self) -> None:
+        def wait_tracks(worker: StudioWorker, count: int) -> dict:
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                st = worker.handle("state", {})
+                if len(st["tracks"]) >= count and not st["busy"]:
+                    return st
+                time.sleep(0.05)
+            self.fail(f"Timed out waiting for {count} tracks")
+
+        composition = {"freePrompt": "rain", "globalBlocks": [{"kind": "mode", "value": "dorian"}], "stages": []}
+        reference = {"filename": "ref.mp3", "bpm": 90}
+        with tempfile.TemporaryDirectory(prefix="ace-recipe-test-") as tmp:
+            home = Path(tmp) / "home"
+            worker = StudioWorker(home_dir=home, fixture_mode=True)
+            worker.handle(
+                "track.generate",
+                {
+                    "title": "Rain",
+                    "prompt": "rain",
+                    "duration": 30,
+                    "take_count": 1,
+                    "recipe": {"composition": composition, "reference": reference, "other": "dropped"},
+                },
+            )
+            st = wait_tracks(worker, 1)
+            track_id = st["tracks"][0]["id"]
+            self.assertTrue(st["tracks"][0]["has_recipe"])
+            self.assertNotIn("dorian", json.dumps([st["tracks"], st["jobs"]]))
+            expected = {"version": 1, "composition": composition, "reference": reference}
+            self.assertEqual(worker.handle("track.recipe", {"id": track_id})["recipe"], expected)
+
+            worker.handle("track.retake", {"track_id": track_id, "at_seconds": 2.0, "take_count": 1})
+            st = wait_tracks(worker, 2)
+            self.assertEqual(st["tracks"][0]["parent_track_id"], track_id)
+            self.assertNotIn("dorian", json.dumps([st["tracks"], st["jobs"]]))
+            retake_id = st["tracks"][0]["id"]
+            worker.shutdown()
+
+            # Survives a restart; a track saved by an older version has none.
+            worker = StudioWorker(home_dir=home, fixture_mode=True)
+            self.assertEqual(worker.handle("track.recipe", {"id": retake_id})["recipe"], expected)
+            worker.tracks.append({"id": "old", "title": "Old", "audio_path": ""})
+            self.assertFalse(worker.handle("state", {})["tracks"][-1]["has_recipe"])
+            self.assertIsNone(worker.handle("track.recipe", {"id": "old"})["recipe"])
+            with self.assertRaises(AceMusicError):
+                worker.handle("track.recipe", {"id": "missing"})
+            for bad in ("text", {}, {"composition": []}, {"composition": {"x": "a" * 600_000}}):
+                with self.assertRaises(AceMusicError):
+                    worker.handle("track.generate", {"prompt": "rain", "recipe": bad})
+            self.assertFalse(worker.handle("state", {})["busy"])
+            worker.shutdown()
 
     def test_cli_version_and_doctor(self) -> None:
         env = os.environ.copy()

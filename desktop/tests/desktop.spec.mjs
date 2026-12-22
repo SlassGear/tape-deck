@@ -55,6 +55,36 @@ async function ensureZhLocale(page) {
   await expect(locBtn).toContainText('EN', { timeout: 10_000 });
 }
 
+/** Records the payload of every generation request; read it with lastGenerate(). */
+async function recordGenerate(app) {
+  await app.evaluate(({ ipcMain }) => {
+    const original = ipcMain._invokeHandlers.get('ace:call');
+    globalThis.generateCalls = [];
+    ipcMain.removeHandler('ace:call');
+    ipcMain.handle('ace:call', (event, method, params) => {
+      if (method === 'track.generate') globalThis.generateCalls.push(params);
+      return original(event, method, params);
+    });
+  });
+}
+
+function lastGenerate(app) {
+  return app.evaluate(() => globalThis.generateCalls.at(-1) ?? null);
+}
+
+/** Drops files made in the page, as if dragged from the file manager. */
+async function dropTextFile(page, testId, name, type, text) {
+  const dataTransfer = await page.evaluateHandle(
+    ([fileName, fileType, content]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([content], fileName, { type: fileType }));
+      return dt;
+    },
+    [name, type, text],
+  );
+  await page.getByTestId(testId).dispatchEvent('drop', { dataTransfer });
+}
+
 test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply template & generate with ABC score', async () => {
   const { root, dir } = makeTempDir('tape-deck-e2e-flow-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -198,7 +228,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
 
     // Switch language to English and theme to Light
     await page.getByTestId('btn-toggle-locale').click();
-    await expect(page.getByTestId('nav-studio')).toContainText('Studio');
+    await expect(page.getByTestId('mode-switch-simple')).toContainText('Quick create');
     await expect(page.getByTestId('nav-library')).toContainText('Templates & Showcase');
 
     await page.getByTestId('btn-toggle-theme').click();
@@ -216,7 +246,6 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-library-en-dark.png') });
     }
 
-    await page.getByTestId('nav-studio').click();
     await page.getByTestId('mode-switch-pro').click();
     await page.getByTestId('btn-mode-vocal').click();
     await page.getByTestId('btn-skeleton-en').click();
@@ -254,7 +283,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('module-dock')).toBeVisible();
     await expect(page.getByTestId('select-advanced-sampler')).toBeHidden();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('75s');
+    await expect(page.getByTestId('lcd-duration')).toHaveText('60s');
     await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
     await expect(page.getByTestId('musician-preset-37-sfx-cinema-boom-braam')).toBeVisible();
 
@@ -424,10 +453,14 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     await page.getByTestId('simple-vibe-08-lofi-tokyo-rain').dragTo(dropZone, {
       targetPosition: { x: 40, y: 20 },
     });
-    const dropFeedback = page.getByTestId('simple-drop-feedback');
+    const dropFeedback = page.getByTestId('banner-notice');
     await expect(dropFeedback).toBeVisible({ timeout: 5_000 });
     await expect(dropFeedback).toContainText(/Lofi|Lo-Fi|东京雨窗/i, { timeout: 5_000 });
     const vibeFeedbackText = await dropFeedback.innerText();
+
+    await expect(page.getByTestId('quick-style-summary')).toContainText(/BPM/);
+    await page.getByTestId('btn-quick-change-style').click();
+    await page.getByTestId('quick-source-example').click();
 
     // 3. DND: Drag an offline Showcase card from InspirationBar UP into the visible lower portion of Simple Drop Zone
     const firstShowcase = page.locator('[data-testid^="inspiration-card-"]').first();
@@ -447,8 +480,8 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     await expect(page.getByTestId('simple-lyrics-input')).toHaveValue(/\[Chorus/i);
     await page.getByTestId('simple-prompt-input').fill('温暖治愈的夏日海边流行歌');
     await page.getByTestId('btn-simple-generate').click();
-    await expect(page.getByTestId('simple-track-card-0')).toBeVisible({ timeout: 25_000 });
-    await expect(page.getByTestId('simple-track-card-1')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
 
     await page.getByTestId('simple-studio-view').evaluate(el => {
       el.scrollTop = 0;
@@ -482,6 +515,84 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     await page.getByTestId('btn-story-US-5').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('module-dock')).toBeVisible();
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
+});
+
+test('Quick create starts empty, and a track brings its whole recipe back', async () => {
+  const { root, dir } = makeTempDir('tape-deck-e2e-recipe-');
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
+  try {
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await ensureZhLocale(page);
+    await recordGenerate(app);
+
+    // Nothing is chosen for the user, and the length shown is the length in use.
+    await expect(page.getByTestId('quick-style-picker')).toBeVisible();
+    await expect(page.getByTestId('btn-simple-generate')).toBeDisabled();
+    await expect(page.getByTestId('btn-simple-generate')).toBeInViewport();
+    await expect(page.getByTestId('simple-duration-60')).toHaveAttribute('aria-pressed', 'true');
+
+    // One sentence alone: no preset leaks into the request.
+    await page.getByTestId('simple-prompt-input').fill('雨夜 lofi');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
+    const plain = await lastGenerate(app);
+    expect(plain.prompt).toBe('雨夜 lofi');
+    expect(plain.template_id).toBeNull();
+    expect(plain.recipe.composition.globalBlocks).toEqual([]);
+
+    // A song with a style, modules and lyrics.
+    await page.getByTestId('simple-vibe-08-lofi-tokyo-rain').click();
+    await expect(page.getByTestId('simple-prompt-input')).toHaveValue('雨夜 lofi');
+    await page.getByTestId('simple-mode-vocal').click();
+    await dropTextFile(page, 'simple-drop-zone', 'song.txt', 'text/plain', '[Verse 1]\n窗外的雨\n\n[Chorus]\n一直下');
+    await expect(page.getByTestId('simple-lyrics-input')).toHaveValue(/窗外的雨/);
+    await expect(page.getByTestId('btn-simple-generate')).toBeEnabled({ timeout: 25_000 });
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
+    const song = await lastGenerate(app);
+    expect(song.creation_mode).toBe('vocal');
+    expect(song.prompt).not.toMatch(/instrumental/i);
+    const saved = song.recipe.composition;
+    expect(saved.globalBlocks.length).toBeGreaterThan(0);
+    expect(saved.stages.map(s => s.tag)).toEqual(['Verse 1', 'Chorus']);
+
+    // State is polled all the time and must not carry recipes.
+    const polled = await page.evaluate(() => window.aceStudio.call('state'));
+    expect(polled.tracks[0].has_recipe).toBe(true);
+    expect(JSON.stringify(polled)).not.toContain('globalBlocks":[{"uid":"' + saved.globalBlocks[0].uid);
+
+    // Clear everything, see what differs, then bring it back.
+    await page.getByTestId('btn-simple-clear-style').click();
+    await page.getByTestId('simple-mode-instrumental').click();
+    await page.getByTestId('simple-prompt-input').fill('别的');
+    await page.getByTestId('btn-details-track-0').click();
+    await expect(page.getByTestId('track-recipe-diff')).toContainText('描述');
+    await page.getByTestId('btn-continue-track-0').click();
+    await expect(page.getByTestId('banner-notice')).toContainText('完整配方');
+    await expect(page.getByTestId('simple-lyrics-input')).toHaveValue(/窗外的雨/);
+    await expect(page.getByTestId('track-details')).toContainText('和当前编辑内容一致');
+    await expect(page.getByTestId('btn-simple-generate')).toBeEnabled({ timeout: 25_000 });
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-5')).toBeVisible({ timeout: 25_000 });
+    expect((await lastGenerate(app)).recipe.composition).toEqual(saved);
+
+    // Undo takes back a replacement in one step; text fields keep their own undo.
+    await page.getByTestId('btn-simple-clear-style').click();
+    await expect(page.getByTestId('quick-style-picker')).toBeVisible();
+    await page.getByTestId('btn-notice-undo').click();
+    await expect(page.getByTestId('quick-style-summary')).toBeVisible();
+
+    // Deleting asks first.
+    await page.getByTestId('btn-more-track-0').click();
+    await page.getByTestId('btn-delete-track-0').click();
+    await expect(page.getByTestId('track-card-5')).toBeVisible();
+    await page.getByTestId('btn-confirm-delete').click();
+    await expect(page.getByTestId('track-card-5')).toBeHidden();
   } finally {
     await app.close();
     safeCleanup(root);
@@ -538,7 +649,7 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await expect(page.getByTestId('btn-source-qwen25-omni')).toBeVisible();
 
     // Return to Beginner Simple Studio
-    await page.getByTestId('nav-studio').click();
+    await page.getByTestId('mode-switch-simple').click();
     await expect(page.getByTestId('simple-studio-view')).toBeVisible();
 
     // 2. End-to-end Style Reverse via real Electron button -> IPC choose('audioFile') -> worker style.reverse -> StyleReverseCard
@@ -599,7 +710,7 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
 
     // 3. One-click Apply Reversed Style -> Reference Tape Pill appears & Pro Studio has real instrument blocks
     await page.getByTestId('btn-apply-reverse-style').click();
-    await expect(page.getByTestId('simple-drop-feedback')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('banner-notice')).toBeVisible({ timeout: 5_000 });
     await expect(reverseCard).toBeHidden();
     await expect(page.getByTestId('reference-tape-pill')).toBeVisible();
 
@@ -614,9 +725,10 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await page.getByTestId('mode-switch-simple').click();
     await expect(page.getByTestId('simple-studio-view')).toBeVisible();
     await page.getByTestId('btn-simple-generate').click();
-    await expect(page.getByTestId('simple-track-card-0')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
 
     // 4. Click Retake button on generated track card -> open RetakeDialog -> adjust cut slider -> confirm Retake
+    await page.getByTestId('btn-more-track-0').click();
     const retakeBtn = page.locator('[data-testid^="btn-retake-track-"]').first();
     await expect(retakeBtn).toBeVisible({ timeout: 10_000 });
     await retakeBtn.click();
@@ -735,7 +847,7 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await saveBtn.click();
     await expect(page.getByTestId('banner-notice')).toBeVisible({ timeout: 10_000 });
 
-    await page.getByTestId('nav-studio').click();
+    await page.getByTestId('mode-switch-simple').click();
     await page.getByTestId('nav-settings').click();
     await page.getByTestId('settings-extensions-toggle').click();
     await expect(page.getByTestId('reverse-priority-list')).toBeVisible();
@@ -797,13 +909,14 @@ test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear
       .toEqual({ themeAttr: 'slassgear', bg: 'rgb(20, 23, 29)' });
 
     // 4. Generate A/B takes in Simple Studio under SlassGear theme & test oscilloscope-green Seed Lock
-    await page.getByTestId('nav-studio').click();
+    await page.getByTestId('mode-switch-simple').click();
     await expect(page.getByTestId('simple-studio-view')).toBeVisible();
     await page.getByTestId('simple-prompt-input').fill('深夜霓虹像素城市合成器旋律');
     await page.getByTestId('btn-simple-generate').click();
-    await expect(page.getByTestId('simple-track-card-0')).toBeVisible({ timeout: 25_000 });
-    await expect(page.getByTestId('simple-track-card-1')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
 
+    await page.getByTestId('btn-more-track-0').click();
     const lockBtn = page.locator('[data-testid^="btn-lock-seed-"]').first();
     await expect(lockBtn).toBeVisible();
     await lockBtn.click();

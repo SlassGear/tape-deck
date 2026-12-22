@@ -132,6 +132,7 @@ export interface TrackRecord {
   plan?: PlanMetadata;
   score_abc?: string | null;
   score_path?: string | null;
+  has_recipe?: boolean;
   favorite?: boolean;
   created_at: string;
 }
@@ -383,7 +384,15 @@ export interface ActiveReferenceTape {
   mode: ReverseVariationMode;
   durationSeconds: number;
   energyCurve?: number[];
-  result: StyleReverseResult;
+  /** Missing when the reference was restored from a saved track: it has to be analysed again. */
+  result?: StyleReverseResult;
+}
+
+/** What is saved with a track so it can be edited again. */
+export interface TrackRecipe {
+  version: number;
+  composition: ModularComposition;
+  reference?: ActiveReferenceTape;
 }
 
 export interface StyleReverseResult {
@@ -725,6 +734,8 @@ export interface ModularComposition {
   takeCount: 1 | 2 | 4;
   takeStrategy: 'twin-seeds' | 'safe-vs-creative';
   sfxPost?: SfxPostOptions;
+  /** Language of the compiled prompt sent to the model. */
+  promptLang?: 'en' | 'zh-CN';
 }
 
 export interface CustomModularPreset {

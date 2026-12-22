@@ -1,17 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeftRight,
   AudioLines,
   BookmarkPlus,
   CheckCircle2,
   Copy,
-  Download,
   Eraser,
   FileMusic,
-  FolderOpen,
   GripVertical,
-  Heart,
   Library,
   Loader2,
   Lock,
@@ -20,13 +16,9 @@ import {
   Music2,
   PanelLeftClose,
   PanelLeftOpen,
-  Pause,
-  Play,
   Plus,
   Power,
   RotateCcw,
-  Scissors,
-  Search,
   Settings,
   SlidersHorizontal,
   Sparkles,
@@ -36,10 +28,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { PixelSeedLock, TapeDeckLoading } from './components/brand';
+import { PixelSeedLock } from './components/brand';
 import { Badge, Button, CollapsibleSection, cn } from './components/ui';
-import { StyleReverseCard, TransportLcd } from './components/daw';
-import { ReferenceTapePill } from './components/daw/StyleReverseCard';
+import { TransportLcd } from './components/daw';
 import {
   getDroppedAudioFilePath,
   hasDraggedAudioFiles,
@@ -53,14 +44,25 @@ import {
   applyMacroToComposition,
   applyStarterCombo,
   BLOCK_KIND_COLORS,
-  createEmptyComposition,
   makeUid,
   mergePresetIntoComposition,
   parseLyricsIntoStages,
   presetToModular,
 } from './modularUtils';
+import {
+  KEY_OPTIONS,
+  addBlock,
+  applyScore,
+  makeBlock,
+  moveBlock,
+  removeBlock,
+  switchCreationMode,
+  toggleBlock,
+} from './studio/compositionOps';
+import { compileComposition } from './studio/generate';
+import { JobProgress } from './studio/TakesPanel';
+import type { SetComposition } from './studio/useCompositionHistory';
 import type {
-  ActiveReferenceTape,
   AppState,
   JobRecord,
   Locale,
@@ -69,32 +71,18 @@ import type {
   MusicBlock,
   MusicianCompiledResult,
   PlayableItem,
-  ReverseVariationMode,
-  StyleReverseAnalyzeOptions,
-  StyleReverseInstrumentRole,
-  StyleReverseResult,
-  StyleReverseVariationResult,
-  TrackRecord,
 } from './types';
-
-function formatMmSs(sec?: number | null): string {
-  if (sec == null || !Number.isFinite(sec) || sec < 0) return '0:00';
-  const total = Math.round(sec);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
 
 interface ModularStudioViewProps {
   state: AppState;
   locale: Locale;
   t: (key: string, vars?: Record<string, string | number>) => string;
   composition: ModularComposition;
-  setComposition: React.Dispatch<React.SetStateAction<ModularComposition>>;
+  setComposition: SetComposition;
   currentPlayable: PlayableItem | null;
   playing: boolean;
   onPlayItem: (item: PlayableItem, queue?: PlayableItem[], seekSeconds?: number) => void;
-  onGenerate: (payload: Record<string, unknown>, title: string) => Promise<void>;
+  onGenerate: () => void;
   onSaveCustomPreset: (data: {
     name: string;
     summary: string;
@@ -105,81 +93,22 @@ interface ModularStudioViewProps {
   onDeleteCustomPreset: (id: string) => Promise<void>;
   onGoLibrary: () => void;
   onGoSettings: () => void;
-  onOpenReverseSettings?: () => void;
-  onFavorite: (id: string) => void;
-  onDeleteTrack: (id: string) => void;
-  onExportTrack: (track: TrackRecord) => void;
-  onRemixTrack: (track: TrackRecord, lockSeed?: boolean) => void;
   onNotice: (msg: string) => void;
-  reverseResult?: StyleReverseResult | null;
-  reverseInitialMode?: ReverseVariationMode;
-  activeReference?: ActiveReferenceTape | null;
-  playingRefPath?: string | null;
-  reversingAudio?: boolean;
-  transcribingCover?: boolean;
-  pendingCoverAbc?: { abc: string; filename: string; nonce: number } | null;
-  onConsumePendingCoverAbc?: () => void;
-  onAnalyzeReferenceAudio?: (
-    audioPath: string,
-    opts?: boolean | StyleReverseAnalyzeOptions,
-  ) => Promise<void> | void;
-  onDismissReverse?: () => void;
-  onPlayReference?: (audioPath: string, filename: string) => void;
-  onSetActiveReference?: (refTape: ActiveReferenceTape | null) => void;
-  onReopenReverse?: () => void;
-  onClearReference?: () => void;
-  onTranscribeCover?: (audioPath: string) => Promise<void> | void;
-  onRetakeTrack?: (track: TrackRecord) => void;
+  job?: JobRecord;
+  submitting: boolean;
+  referenceSlot?: React.ReactNode;
+  takes: React.ReactNode;
+  /** Grows when the melody score should be shown and focused. */
+  focusScore: number;
+  onChooseReference: () => void;
+  onReferenceAudio: (audioPath: string) => void;
+  onReplaced: (message: string) => void;
 }
 
 interface DraggingBlockRef {
   uid: string;
   location: 'global' | 'stage';
   stageId?: string;
-}
-
-const KEY_OPTIONS = [
-  '',
-  'C major',
-  'C# major',
-  'D major',
-  'E♭ major',
-  'E major',
-  'F major',
-  'F# major',
-  'G major',
-  'A♭ major',
-  'A major',
-  'B♭ major',
-  'B major',
-  'C minor',
-  'C# minor',
-  'D minor',
-  'E♭ minor',
-  'E minor',
-  'F minor',
-  'F# minor',
-  'G minor',
-  'A♭ minor',
-  'A minor',
-  'B♭ minor',
-  'B minor',
-];
-
-function normalizeKeyLabel(raw: string): string {
-  const normalized = raw
-    .trim()
-    .replace(/♯/g, '#')
-    .replace(/\bBb\b/i, 'B♭')
-    .replace(/\bEb\b/i, 'E♭')
-    .replace(/\bAb\b/i, 'A♭')
-    .replace(/\bDb\b/i, 'C#')
-    .replace(/\bGb\b/i, 'F#')
-    .replace(/\bD#\b/i, 'E♭')
-    .replace(/\bG#\b/i, 'A♭')
-    .replace(/\bA#\b/i, 'B♭')
-    .toLowerCase();
-  return KEY_OPTIONS.find(k => k.toLowerCase() === normalized) || '';
 }
 
 const TIMELINE_COLORS = ['#38bdf8', '#22c55e', '#a855f7', '#f59e0b', '#f43f5e', '#14b8a6'];
@@ -355,40 +284,25 @@ export function ModularStudioView({
   onDeleteCustomPreset,
   onGoLibrary,
   onGoSettings,
-  onOpenReverseSettings,
-  onFavorite,
-  onDeleteTrack,
-  onExportTrack,
-  onRemixTrack,
   onNotice,
-  reverseResult = null,
-  reverseInitialMode = 'faithful',
-  activeReference = null,
-  playingRefPath = null,
-  reversingAudio = false,
-  transcribingCover = false,
-  pendingCoverAbc = null,
-  onConsumePendingCoverAbc,
-  onAnalyzeReferenceAudio,
-  onDismissReverse,
-  onPlayReference,
-  onSetActiveReference,
-  onReopenReverse,
-  onClearReference,
-  onTranscribeCover,
-  onRetakeTrack,
+  job: activeGenJob,
+  submitting,
+  referenceSlot,
+  takes,
+  focusScore,
+  onChooseReference,
+  onReferenceAudio,
+  onReplaced,
 }: ModularStudioViewProps) {
   const catalog = state.musician;
   const abcScoreRef = useRef<HTMLTextAreaElement | null>(null);
-  const lastAppliedCoverNonceRef = useRef<number | null>(null);
-  const coverFocusTimerRef = useRef<number | null>(null);
   const [dockOpen, setDockOpen] = useState(true);
   const [rightTab, setRightTab] = useState<'compiler' | 'tracks'>('compiler');
-  const [promptLang, setPromptLang] = useState<'en' | 'zh-CN'>('en');
+  const promptLang = composition.promptLang || 'en';
+  const setPromptLang = (lang: 'en' | 'zh-CN') => setComposition(prev => ({ ...prev, promptLang: lang }));
   const [activeStageId, setActiveStageId] = useState<string>(() => composition.stages[0]?.id || '');
   const [dropHoverTarget, setDropHoverTarget] = useState<string | null>(null);
   const [compiled, setCompiled] = useState<MusicianCompiledResult | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [lockDuration, setLockDuration] = useState(true);
 
   // Progressive disclosure: Advanced ML/Engine controls default-collapsed
@@ -400,11 +314,6 @@ export function ModularStudioView({
   const [blockDropHoverUid, setBlockDropHoverUid] = useState<string | null>(null);
   const [trashHover, setTrashHover] = useState(false);
   const [fileDragActive, setFileDragActive] = useState(false);
-
-  // My Tracks filter & ABC viewer
-  const [trackSearch, setTrackSearch] = useState('');
-  const [onlyFav, setOnlyFav] = useState(false);
-  const [abcTrack, setAbcTrack] = useState<TrackRecord | null>(null);
 
   // Save Custom Preset modal
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -423,11 +332,7 @@ export function ModularStudioView({
   useEffect(() => {
     let alive = true;
     const timer = setTimeout(() => {
-      window.aceStudio
-        .call<MusicianCompiledResult>('musician.compileModular', {
-          composition,
-          prompt_lang: promptLang,
-        })
+      compileComposition(composition)
         .then(res => {
           if (alive) setCompiled(res);
         })
@@ -437,56 +342,17 @@ export function ModularStudioView({
       alive = false;
       clearTimeout(timer);
     };
-  }, [composition, promptLang]);
+  }, [composition]);
 
   useEffect(() => {
-    return () => {
-      if (coverFocusTimerRef.current !== null) {
-        window.clearTimeout(coverFocusTimerRef.current);
-      }
-    };
-  }, []);
-
-  // React to transcribed ABC cover payload from SheetSage2
-  useEffect(() => {
-    if (!pendingCoverAbc || pendingCoverAbc.nonce === lastAppliedCoverNonceRef.current) {
-      return;
-    }
-    lastAppliedCoverNonceRef.current = pendingCoverAbc.nonce;
-    setComposition(prev => {
-      const wasSfx = prev.creationMode === 'sfx';
-      return {
-        ...prev,
-        creationMode: wasSfx ? 'instrumental' : prev.creationMode,
-        instrumental: wasSfx ? true : prev.instrumental,
-        duration: wasSfx ? 60 : prev.duration,
-        format: wasSfx ? 'mp3' : prev.format,
-        lockPlanCaption: wasSfx ? false : prev.lockPlanCaption,
-        takeCount: wasSfx ? 2 : prev.takeCount,
-        takeStrategy: wasSfx ? 'safe-vs-creative' : prev.takeStrategy,
-        stages: wasSfx ? createEmptyComposition().stages : prev.stages,
-        score: pendingCoverAbc.abc,
-        abc: true,
-      };
-    });
+    if (!focusScore) return;
     setAdvancedOpen(true);
-    onConsumePendingCoverAbc?.();
-    if (coverFocusTimerRef.current !== null) {
-      window.clearTimeout(coverFocusTimerRef.current);
-    }
-    coverFocusTimerRef.current = window.setTimeout(() => {
-      coverFocusTimerRef.current = null;
-      const el = abcScoreRef.current;
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.focus({ preventScroll: true });
-      }
+    const timer = window.setTimeout(() => {
+      abcScoreRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      abcScoreRef.current?.focus({ preventScroll: true });
     }, 120);
-  }, [pendingCoverAbc, setComposition, onConsumePendingCoverAbc]);
-
-  const activeGenJob: JobRecord | undefined = state.jobs.find(
-    j => (j.kind === 'generate' || j.kind === 'retake') && (j.status === 'running' || j.status === 'queued')
-  );
+    return () => window.clearTimeout(timer);
+  }, [focusScore]);
 
   // Auto-switch right panel to My Tracks when a job starts
   useEffect(() => {
@@ -504,132 +370,10 @@ export function ModularStudioView({
   const activeLyrics = compiled?.compiled_lyrics ?? '';
   const canGenerate = Boolean((activePrompt || composition.freePrompt).trim()) && !activeGenJob && !submitting;
 
-  const filteredTracks = useMemo(() => {
-    const q = trackSearch.trim().toLowerCase();
-    return state.tracks.filter(tr => {
-      if (onlyFav && !tr.favorite) return false;
-      if (!q) return true;
-      return (
-        tr.title.toLowerCase().includes(q) ||
-        tr.prompt.toLowerCase().includes(q) ||
-        (tr.genre_key || '').toLowerCase().includes(q)
-      );
-    });
-  }, [state.tracks, trackSearch, onlyFav]);
-
-  const queueItems: PlayableItem[] = useMemo(
-    () =>
-      filteredTracks.map(tr => {
-        const partner = tr.batch_id
-          ? filteredTracks.find(other => other.batch_id === tr.batch_id && other.id !== tr.id)
-          : undefined;
-        return {
-          id: `track:${tr.id}`,
-          title: tr.title,
-          subtitle: `${tr.bpm || tr.plan?.bpm || '?'} BPM · ${tr.keyscale || tr.plan?.keyscale || 'Auto'} · seed ${tr.seed ?? '?'}`,
-          audioPath: tr.audio_path,
-          accent: '#38bdf8',
-          partnerId: partner ? `track:${partner.id}` : undefined,
-        };
-      }),
-    [filteredTracks]
-  );
-
-  const trackGroups = useMemo(() => {
-    const groups: Array<{
-      key: string;
-      batchId: string | null;
-      items: Array<{ track: TrackRecord; index: number }>;
-    }> = [];
-    const batchMap = new Map<string, number>();
-    filteredTracks.forEach((tr, idx) => {
-      if (tr.batch_id) {
-        const existingIdx = batchMap.get(tr.batch_id);
-        if (existingIdx !== undefined) {
-          groups[existingIdx].items.push({ track: tr, index: idx });
-          return;
-        }
-        batchMap.set(tr.batch_id, groups.length);
-        groups.push({ key: `batch:${tr.batch_id}`, batchId: tr.batch_id, items: [{ track: tr, index: idx }] });
-      } else {
-        groups.push({ key: `single:${tr.id}`, batchId: null, items: [{ track: tr, index: idx }] });
-      }
-    });
-    return groups;
-  }, [filteredTracks]);
-
   // ---- Modular Block Operations (Insert, Bypass, Remove, Drag & Drop) ----
-  function makeBlock(tpl: NewBlockTemplate): MusicBlock {
-    return {
-      uid: makeUid('blk'),
-      kind: tpl.kind,
-      value: tpl.value,
-      labelZh: tpl.labelZh,
-      labelEn: tpl.labelEn,
-      role: tpl.role,
-      enabled: true,
-      accent: tpl.accent || BLOCK_KIND_COLORS[tpl.kind],
-      meta: tpl.meta,
-    };
-  }
-
   function insertBlock(tpl: NewBlockTemplate, target: 'global' | 'stage', explicitStageId?: string) {
-    setComposition(prev => {
-      const blk = makeBlock(tpl);
-      if (target === 'global') {
-        const exists = prev.globalBlocks.some(
-          b => b.kind === blk.kind && b.value.toLowerCase() === blk.value.toLowerCase()
-        );
-        if (exists) return prev;
-        return { ...prev, globalBlocks: [...prev.globalBlocks, blk] };
-      }
-      const sid = explicitStageId || activeStageId || prev.stages[0]?.id;
-      return {
-        ...prev,
-        stages: prev.stages.map(s => {
-          if (s.id !== sid) return s;
-          const exists = s.blocks.some(
-            b => b.kind === blk.kind && b.value.toLowerCase() === blk.value.toLowerCase()
-          );
-          if (exists) return s;
-          return { ...s, blocks: [...s.blocks, blk] };
-        }),
-      };
-    });
-  }
-
-  function toggleGlobalBypass(uid: string) {
-    setComposition(prev => ({
-      ...prev,
-      globalBlocks: prev.globalBlocks.map(b => (b.uid === uid ? { ...b, enabled: !b.enabled } : b)),
-    }));
-  }
-
-  function removeGlobalBlock(uid: string) {
-    setComposition(prev => ({
-      ...prev,
-      globalBlocks: prev.globalBlocks.filter(b => b.uid !== uid),
-    }));
-  }
-
-  function toggleStageBlockBypass(stageId: string, uid: string) {
-    setComposition(prev => ({
-      ...prev,
-      stages: prev.stages.map(s =>
-        s.id === stageId
-          ? { ...s, blocks: s.blocks.map(b => (b.uid === uid ? { ...b, enabled: !b.enabled } : b)) }
-          : s
-      ),
-    }));
-  }
-
-  function removeStageBlock(stageId: string, uid: string) {
-    setComposition(prev => ({
-      ...prev,
-      stages: prev.stages.map(s =>
-        s.id === stageId ? { ...s, blocks: s.blocks.filter(b => b.uid !== uid) } : s
-      ),
-    }));
+    const stageId = explicitStageId || activeStageId;
+    setComposition(prev => addBlock(prev, makeBlock(tpl), target === 'global' ? 'global' : { stageId }));
   }
 
   function resetDragState() {
@@ -654,436 +398,6 @@ export function ModularStudioView({
     }
   }
 
-  function resolveSuggestedBlock(rawValue: string): MusicBlock | null {
-    const trimmed = rawValue.trim();
-    if (!trimmed || !catalog) return null;
-    const low = trimmed.toLowerCase();
-
-    const ens = catalog.ensembles?.find(e => e.id.toLowerCase() === low);
-    if (ens) {
-      return {
-        uid: makeUid('blk'),
-        kind: 'ensemble',
-        value: ens.id,
-        labelZh: ens.name['zh-CN'],
-        labelEn: ens.name.en,
-        enabled: true,
-        accent: ens.accent || BLOCK_KIND_COLORS.ensemble,
-      };
-    }
-
-    const modeOpt = catalog.palettes.mode_flavors?.find(m => m.id.toLowerCase() === low);
-    if (modeOpt) {
-      return {
-        uid: makeUid('blk'),
-        kind: 'mode',
-        value: modeOpt.id,
-        labelZh: modeOpt['zh-CN'],
-        labelEn: modeOpt.en,
-        enabled: true,
-        accent: BLOCK_KIND_COLORS.mode,
-      };
-    }
-
-    const mixingOpt = catalog.palettes.mixing_post?.find(m => m.en.toLowerCase() === low);
-    if (mixingOpt) {
-      return {
-        uid: makeUid('blk'),
-        kind: 'mixing',
-        value: mixingOpt.en,
-        labelZh: mixingOpt['zh-CN'],
-        labelEn: mixingOpt.en,
-        enabled: true,
-        accent: BLOCK_KIND_COLORS.mixing,
-      };
-    }
-
-    const roles: Array<'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture'> = [
-      'lead',
-      'harmony',
-      'bass',
-      'rhythm',
-      'texture',
-    ];
-    for (const role of roles) {
-      const inst = catalog.palettes.instruments?.[role]?.find(x => x.en.toLowerCase() === low);
-      if (inst) {
-        return {
-          uid: makeUid('blk'),
-          kind: 'instrument',
-          value: inst.en,
-          labelZh: inst['zh-CN'],
-          labelEn: inst.en,
-          role,
-          enabled: true,
-          accent: BLOCK_KIND_COLORS.instrument,
-        };
-      }
-    }
-
-    const paletteGroups: Array<{
-      kind: 'motif' | 'emotion' | 'arc' | 'atmosphere';
-      items?: Array<{ en: string; 'zh-CN': string }>;
-    }> = [
-      { kind: 'motif', items: catalog.palettes.motifs },
-      { kind: 'emotion', items: catalog.palettes.emotions },
-      { kind: 'arc', items: catalog.palettes.dynamic_arcs },
-      { kind: 'atmosphere', items: catalog.palettes.atmospheres },
-    ];
-    for (const grp of paletteGroups) {
-      const hit = grp.items?.find(x => x.en.toLowerCase() === low);
-      if (hit) {
-        return {
-          uid: makeUid('blk'),
-          kind: grp.kind,
-          value: hit.en,
-          labelZh: hit['zh-CN'],
-          labelEn: hit.en,
-          enabled: true,
-          accent: BLOCK_KIND_COLORS[grp.kind],
-        };
-      }
-    }
-
-    return null;
-  }
-
-  function buildInstrumentBlock(
-    name: string,
-    role: StyleReverseInstrumentRole['role'],
-  ): MusicBlock {
-    const clean = name.trim();
-    const low = clean.toLowerCase();
-    const roles: Array<'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture'> = [
-      'lead',
-      'harmony',
-      'bass',
-      'rhythm',
-      'texture',
-    ];
-    if (catalog) {
-      for (const r of roles) {
-        const hit = catalog.palettes.instruments?.[r]?.find(x => x.en.toLowerCase() === low);
-        if (hit) {
-          return {
-            uid: makeUid('blk'),
-            kind: 'instrument',
-            value: hit.en,
-            labelZh: hit['zh-CN'],
-            labelEn: hit.en,
-            role,
-            enabled: true,
-            accent: BLOCK_KIND_COLORS.instrument,
-          };
-        }
-      }
-    }
-    return {
-      uid: makeUid('blk'),
-      kind: 'instrument',
-      value: clean,
-      labelZh: clean,
-      labelEn: clean,
-      role,
-      enabled: true,
-      accent: BLOCK_KIND_COLORS.instrument,
-    };
-  }
-
-  function handleApplyReverseStyle(
-    presetId: string,
-    promptText: string,
-    res: StyleReverseResult,
-    variation?: StyleReverseVariationResult | null
-  ) {
-    const variationMode: ReverseVariationMode = variation?.variation_mode || 'faithful';
-
-    setComposition(prev => {
-      const matchedPreset = presetId
-        ? catalog?.presets?.find(p => p.id === presetId)
-        : undefined;
-      const incomingIsSfx = res.recommended_mode === 'sfx';
-
-      let base: ModularComposition;
-      if (matchedPreset) {
-        const presetIsSfx = matchedPreset.creation_mode === 'sfx' || incomingIsSfx;
-        const curIsSfx = prev.creationMode === 'sfx';
-        const keepDur =
-          lockDuration && presetIsSfx === curIsSfx ? prev.duration : undefined;
-        base = presetToModular(matchedPreset, catalog, locale, keepDur);
-      } else {
-        const empty = createEmptyComposition();
-        if (incomingIsSfx) {
-          base = {
-            ...empty,
-            creationMode: 'sfx',
-            instrumental: true,
-            bpm: null,
-            keyscale: '',
-            abc: false,
-            lockPlanCaption: true,
-            format: 'wav',
-            takeCount: 4,
-            takeStrategy: 'twin-seeds',
-            duration:
-              res.duration_seconds > 0
-                ? Math.min(10, Math.max(1.5, Math.round(res.duration_seconds * 2) / 2))
-                : 3.0,
-            sfxPost: prev.sfxPost || { trimSilence: true, fadeEdges: true, normalize: true },
-            stages: [
-              {
-                id: makeUid('stg'),
-                tag: 'SFX Impact',
-                enabled: true,
-                blocks: [],
-                customCue: 'single crisp one-shot sound effect burst with clean decay',
-                lyrics: '',
-              },
-            ],
-          };
-        } else {
-          const keepDur = lockDuration && prev.creationMode !== 'sfx' ? prev.duration : undefined;
-          base = {
-            ...empty,
-            creationMode: 'instrumental',
-            instrumental: true,
-            duration: keepDur !== undefined ? keepDur : empty.duration,
-          };
-        }
-      }
-
-      const isSfx = incomingIsSfx || base.creationMode === 'sfx';
-      let nextBpm = base.bpm;
-      let nextKeyscale = base.keyscale;
-
-      if (!isSfx) {
-        if (typeof res.bpm === 'number' && Number.isFinite(res.bpm) && res.bpm > 0) {
-          nextBpm = Math.round(res.bpm);
-        }
-        if (res.key_label) {
-          const matchedKey = normalizeKeyLabel(res.key_label);
-          if (matchedKey) {
-            nextKeyscale = matchedKey;
-          }
-        }
-      } else {
-        nextBpm = null;
-        nextKeyscale = '';
-      }
-
-      let nextGlobalBlocks = [...base.globalBlocks];
-
-      if (!isSfx) {
-        // In mashup mode, replace ensemble, instruments, and conflicting mixing blocks from the old preset
-        if (variationMode === 'mashup' && variation?.target_ensemble_id) {
-          nextGlobalBlocks = nextGlobalBlocks.filter(
-            b => b.kind !== 'ensemble' && b.kind !== 'instrument' && b.kind !== 'mixing'
-          );
-          const ens = catalog?.ensembles?.find(e => e.id === variation.target_ensemble_id);
-          if (ens) {
-            nextGlobalBlocks.unshift({
-              uid: makeUid('blk'),
-              kind: 'ensemble',
-              value: ens.id,
-              labelZh: ens.name['zh-CN'],
-              labelEn: ens.name.en,
-              enabled: true,
-              accent: ens.accent || BLOCK_KIND_COLORS.ensemble,
-            });
-          }
-        }
-
-        // Instantiate EVERY enabled instrument from variation/result as a REAL MusicBlock with exact role
-        const instrumentRoles: StyleReverseInstrumentRole[] =
-          Array.isArray(variation?.detected_instrument_roles) &&
-          variation.detected_instrument_roles.length > 0
-            ? variation.detected_instrument_roles
-            : Array.isArray(res.detected_instrument_roles) && res.detected_instrument_roles.length > 0
-              ? res.detected_instrument_roles
-              : (variation?.detected_instruments || res.detected_instruments || []).map(
-                  (name, i) => ({
-                    name,
-                    role: i === 0 ? 'lead' : 'harmony',
-                  })
-                );
-
-        if (instrumentRoles.length > 0) {
-          nextGlobalBlocks = nextGlobalBlocks.filter(b => b.kind !== 'instrument');
-          for (const inst of instrumentRoles) {
-            if (!inst.name?.trim()) continue;
-            const blk = buildInstrumentBlock(inst.name, inst.role);
-            const dup = nextGlobalBlocks.some(
-              b => b.kind === 'instrument' && b.value.toLowerCase() === blk.value.toLowerCase()
-            );
-            if (!dup) nextGlobalBlocks.push(blk);
-          }
-        }
-      }
-
-      // Apply detected suggested_mode if valid in mode_flavors
-      if (!isSfx && res.suggested_mode && catalog?.palettes.mode_flavors) {
-        const modeOpt = catalog.palettes.mode_flavors.find(
-          m => m.id.toLowerCase() === res.suggested_mode.toLowerCase()
-        );
-        if (modeOpt) {
-          nextGlobalBlocks = [
-            ...nextGlobalBlocks.filter(b => b.kind !== 'mode'),
-            {
-              uid: makeUid('blk'),
-              kind: 'mode',
-              value: modeOpt.id,
-              labelZh: modeOpt['zh-CN'],
-              labelEn: modeOpt.en,
-              enabled: true,
-              accent: BLOCK_KIND_COLORS.mode,
-            },
-          ];
-        }
-      }
-
-      const sourceSections =
-        !isSfx && Array.isArray(variation?.suggested_sections) && variation.suggested_sections.length > 0
-          ? variation.suggested_sections
-          : Array.isArray(res.suggested_sections)
-            ? res.suggested_sections
-            : [];
-      const revSections = sourceSections.filter(s => s && typeof s.tag === 'string' && s.tag.trim());
-      const useReversedStages =
-        !isSfx &&
-        revSections.length > 0 &&
-        (Boolean(variation?.suggested_sections?.length) ||
-          !matchedPreset ||
-          res.analyzer === 'multimodal+mir' ||
-          revSections.length > base.stages.length);
-      const nextStages: ModularStage[] = useReversedStages
-        ? revSections.map(s => ({
-            id: makeUid('stg'),
-            tag: s.tag.trim(),
-            enabled: true,
-            blocks: [],
-            customCue: (s.cue || '').trim(),
-            lyrics: (s.lyrics || '').trim(),
-          }))
-        : base.stages.map(s => ({ ...s, blocks: [...s.blocks] }));
-
-      // In fresh-twist mode, inject stage-level Bridge Solo MusicBlock directly inside the Bridge stage
-      if (!isSfx && variationMode === 'fresh-twist' && variation?.bridge_solo?.trim()) {
-        const soloBlock = buildInstrumentBlock(variation.bridge_solo.trim(), 'lead');
-        const bridgeIdx = nextStages.findIndex(s => /bridge|solo|break/i.test(s.tag));
-        const targetIdx = bridgeIdx >= 0 ? bridgeIdx : Math.floor(nextStages.length / 2);
-        if (nextStages[targetIdx]) {
-          const exists = nextStages[targetIdx].blocks.some(
-            b => b.kind === 'instrument' && b.value.toLowerCase() === soloBlock.value.toLowerCase()
-          );
-          if (!exists) {
-            nextStages[targetIdx] = {
-              ...nextStages[targetIdx],
-              blocks: [...nextStages[targetIdx].blocks, soloBlock],
-            };
-          }
-        }
-      }
-
-      // Add any valid non-instrument suggested_blocks into globalBlocks without duplicating global or stage blocks
-      const blocksToApply = variation?.suggested_blocks?.length
-        ? variation.suggested_blocks
-        : res.suggested_blocks || [];
-      for (const rawBlock of blocksToApply) {
-        const resolved = resolveSuggestedBlock(rawBlock);
-        if (!resolved) continue;
-        if (isSfx && resolved.kind === 'mode') continue;
-        if (resolved.kind === 'instrument') continue;
-        if (resolved.kind === 'mode') {
-          nextGlobalBlocks = [...nextGlobalBlocks.filter(b => b.kind !== 'mode'), resolved];
-          continue;
-        }
-        const dupInGlobal = nextGlobalBlocks.some(
-          b =>
-            b.kind === resolved.kind &&
-            b.value.toLowerCase() === resolved.value.toLowerCase()
-        );
-        const dupInStages = nextStages.some(s =>
-          s.blocks.some(
-            b =>
-              b.kind === resolved.kind &&
-              b.value.toLowerCase() === resolved.value.toLowerCase()
-          )
-        );
-        if (dupInGlobal || dupInStages) continue;
-        // Avoid adding a second ensemble if a preset or mashup already loaded one
-        if (
-          resolved.kind === 'ensemble' &&
-          nextGlobalBlocks.some(b => b.kind === 'ensemble')
-        ) {
-          continue;
-        }
-        nextGlobalBlocks.push(resolved);
-      }
-
-      const resolvedDuration = isSfx
-        ? base.duration
-        : typeof variation?.recommended_duration === 'number' &&
-            Number.isFinite(variation.recommended_duration) &&
-            variation.recommended_duration >= 15
-          ? Math.round(variation.recommended_duration)
-          : typeof res.recommended_duration === 'number' &&
-              Number.isFinite(res.recommended_duration) &&
-              res.recommended_duration >= 15
-            ? Math.round(res.recommended_duration)
-            : base.duration;
-
-      const resolvedTakeStrategy: 'twin-seeds' | 'safe-vs-creative' = isSfx
-        ? 'twin-seeds'
-        : variation?.take_strategy || (variationMode === 'faithful' ? 'twin-seeds' : 'safe-vs-creative');
-
-      const resolvedLoopPenalty = isSfx
-        ? base.loopPenalty
-        : typeof variation?.loop_penalty === 'number' && Number.isFinite(variation.loop_penalty)
-          ? variation.loop_penalty
-          : nextStages.length >= 4
-            ? Math.max(base.loopPenalty || 1.15, 1.25)
-            : base.loopPenalty;
-
-      const fallbackName = res.filename.replace(/\.[^.]+$/, '');
-      return {
-        ...base,
-        name: base.name.trim() ? base.name : fallbackName,
-        styleEn:
-          variationMode === 'mashup' && variation?.prompt_en
-            ? variation.prompt_en
-            : base.styleEn || variation?.prompt_en || res.prompt_en || '',
-        styleZh:
-          variationMode === 'mashup' && variation?.prompt_zh
-            ? variation.prompt_zh
-            : base.styleZh || variation?.prompt_zh || res.prompt_zh || '',
-        creationMode: isSfx ? 'sfx' : base.creationMode === 'sfx' ? 'instrumental' : base.creationMode,
-        instrumental: isSfx ? true : base.instrumental,
-        bpm: nextBpm,
-        keyscale: nextKeyscale,
-        duration: resolvedDuration,
-        takeStrategy: resolvedTakeStrategy,
-        abc: isSfx ? false : Boolean(variation?.recommended_abc ?? res.recommended_abc ?? base.abc),
-        loopPenalty: resolvedLoopPenalty,
-        stages: nextStages,
-        freePrompt: promptText,
-        globalBlocks: nextGlobalBlocks,
-      };
-    });
-
-    onSetActiveReference?.({
-      sourcePath: res.source_path,
-      filename: res.filename,
-      bpm: Math.round(res.bpm || 0),
-      keyLabel: res.key_label || '',
-      mode: variationMode,
-      durationSeconds: res.duration_seconds,
-      energyCurve: res.energy_curve,
-      result: res,
-    });
-    onDismissReverse?.();
-    onNotice(t('reverse.appliedToast', { name: res.filename }));
-  }
-
   async function handleDroppedAbcFile(e: React.DragEvent): Promise<boolean> {
     if (!e.dataTransfer?.files || e.dataTransfer.files.length === 0) {
       return false;
@@ -1100,11 +414,7 @@ export function ModularStudioView({
       );
       return true;
     }
-    setComposition(prev => ({
-      ...prev,
-      score: file.text,
-      abc: true,
-    }));
+    setComposition(prev => applyScore(prev, file.text, locale));
     setAdvancedOpen(true);
     onNotice(
       locale === 'zh-CN'
@@ -1120,11 +430,11 @@ export function ModularStudioView({
     }
     // Extract dropped audio file path synchronously before any await
     const audioPath = getDroppedAudioFilePath(e);
-    if (audioPath && onAnalyzeReferenceAudio) {
+    if (audioPath) {
       e.preventDefault();
       e.stopPropagation();
       resetDragState();
-      void onAnalyzeReferenceAudio(audioPath);
+      onReferenceAudio(audioPath);
       return true;
     }
     void handleDroppedAbcFile(e);
@@ -1181,22 +491,8 @@ export function ModularStudioView({
       return;
     }
     if (data.source === 'stage-block' && typeof data.stageId === 'string' && typeof data.uid === 'string') {
-      // Cross-slot move from Stage -> Global (deduplicate by kind + value)
-      setComposition(prev => {
-        const srcStage = prev.stages.find(s => s.id === data.stageId);
-        const moving = srcStage?.blocks.find(b => b.uid === data.uid);
-        if (!moving) return prev;
-        const exists = prev.globalBlocks.some(
-          b => b.kind === moving.kind && b.value.toLowerCase() === moving.value.toLowerCase()
-        );
-        return {
-          ...prev,
-          globalBlocks: exists ? prev.globalBlocks : [...prev.globalBlocks, moving],
-          stages: prev.stages.map(s =>
-            s.id === data.stageId ? { ...s, blocks: s.blocks.filter(b => b.uid !== data.uid) } : s
-          ),
-        };
-      });
+      const uid = data.uid;
+      setComposition(prev => moveBlock(prev, uid, 'global'));
       resetDragState();
     }
   }
@@ -1229,51 +525,9 @@ export function ModularStudioView({
       resetDragState();
       return;
     }
-    if (data.source === 'global-block' && typeof data.uid === 'string') {
-      // Cross-slot move from Global -> Stage (deduplicate by kind + value)
-      setComposition(prev => {
-        const moving = prev.globalBlocks.find(b => b.uid === data.uid);
-        if (!moving) return prev;
-        return {
-          ...prev,
-          globalBlocks: prev.globalBlocks.filter(b => b.uid !== data.uid),
-          stages: prev.stages.map(s => {
-            if (s.id !== targetStageId) return s;
-            const exists = s.blocks.some(
-              b => b.kind === moving.kind && b.value.toLowerCase() === moving.value.toLowerCase()
-            );
-            return exists ? s : { ...s, blocks: [...s.blocks, moving] };
-          }),
-        };
-      });
-      resetDragState();
-      return;
-    }
-    if (
-      data.source === 'stage-block' &&
-      typeof data.stageId === 'string' &&
-      typeof data.uid === 'string' &&
-      data.stageId !== targetStageId
-    ) {
-      // Move block from Stage A -> Stage B (deduplicate by kind + value)
-      setComposition(prev => {
-        const srcStage = prev.stages.find(s => s.id === data.stageId);
-        const moving = srcStage?.blocks.find(b => b.uid === data.uid);
-        if (!moving) return prev;
-        return {
-          ...prev,
-          stages: prev.stages.map(s => {
-            if (s.id === data.stageId) return { ...s, blocks: s.blocks.filter(b => b.uid !== data.uid) };
-            if (s.id === targetStageId) {
-              const exists = s.blocks.some(
-                b => b.kind === moving.kind && b.value.toLowerCase() === moving.value.toLowerCase()
-              );
-              return exists ? s : { ...s, blocks: [...s.blocks, moving] };
-            }
-            return s;
-          }),
-        };
-      });
+    if ((data.source === 'global-block' || data.source === 'stage-block') && typeof data.uid === 'string') {
+      const uid = data.uid;
+      setComposition(prev => moveBlock(prev, uid, { stageId: targetStageId }));
       resetDragState();
     }
   }
@@ -1330,21 +584,8 @@ export function ModularStudioView({
     e.preventDefault();
     e.stopPropagation();
     const data = parseDragPayload(e);
-    if (data?.source === 'global-block' && typeof data.uid === 'string') {
-      removeGlobalBlock(data.uid);
-    } else if (
-      data?.source === 'stage-block' &&
-      typeof data.stageId === 'string' &&
-      typeof data.uid === 'string'
-    ) {
-      removeStageBlock(data.stageId, data.uid);
-    } else if (draggingBlock) {
-      if (draggingBlock.location === 'global') {
-        removeGlobalBlock(draggingBlock.uid);
-      } else if (draggingBlock.stageId) {
-        removeStageBlock(draggingBlock.stageId, draggingBlock.uid);
-      }
-    }
+    const uid = typeof data?.uid === 'string' ? data.uid : draggingBlock?.uid;
+    if (uid) setComposition(prev => removeBlock(prev, uid));
     resetDragState();
   }
 
@@ -1390,63 +631,10 @@ export function ModularStudioView({
     }));
   }
 
-  async function handleTriggerGenerate() {
+  function handleTriggerGenerate() {
     if (!canGenerate) return;
-    setSubmitting(true);
-    try {
-      const opts = compiled?.engine_options || {};
-      const cmode = composition.creationMode || (composition.instrumental ? 'instrumental' : 'vocal');
-      const isSfx = cmode === 'sfx';
-      const title =
-        composition.name.trim() ||
-        composition.freePrompt.trim().slice(0, 42) ||
-        (isSfx ? 'SFX Asset' : 'Modular Studio Track');
-      const prompt = String(opts.caption || activePrompt || composition.freePrompt).trim();
-      const payload: Record<string, unknown> = {
-        title,
-        prompt,
-        lyrics: isSfx ? '' : String(opts.lyrics ?? activeLyrics),
-        creation_mode: cmode,
-        sfx_post: isSfx
-          ? {
-              trim_silence: composition.sfxPost?.trimSilence ?? true,
-              fade_edges: composition.sfxPost?.fadeEdges ?? true,
-              normalize: composition.sfxPost?.normalize ?? true,
-            }
-          : undefined,
-        duration: composition.duration,
-        bpm: isSfx ? null : composition.bpm || null,
-        keyscale: isSfx ? null : composition.keyscale || null,
-        timesignature: composition.timesignature || 4,
-        language: isSfx || composition.instrumental ? null : composition.language || null,
-        format: composition.format,
-        seed: composition.seed ? Number(composition.seed) : null,
-        abc: isSfx ? false : composition.abc,
-        sampler: composition.sampler,
-        steps: composition.steps,
-        sampling: {
-          music: { temperature: composition.musicTemperature, penalty: composition.loopPenalty, window: 50 },
-          plan: { temperature: Math.max(0.5, Math.min(1.4, composition.musicTemperature)) },
-        },
-        cfg_scale: composition.cfgScale > 1.0 ? composition.cfgScale : null,
-        score: isSfx ? null : composition.score.trim() || null,
-        score_semitones: composition.scoreSemitones || null,
-        score_octaves: composition.scoreOctaves || null,
-        user_direction: composition.freePrompt.trim(),
-        take_count: composition.takeCount,
-        take_strategy: isSfx ? 'twin-seeds' : composition.takeStrategy,
-        genre_key: isSfx ? 'sfx-cinema-film' : composition.basePresetId || 'modular',
-        template_id: composition.basePresetId || null,
-      };
-      if ((isSfx || composition.lockPlanCaption) && prompt) {
-        payload.plan_caption = prompt;
-        payload.plan_caption_prompt = true;
-      }
-      await onGenerate(payload, title);
-      setRightTab('tracks');
-    } finally {
-      setSubmitting(false);
-    }
+    onGenerate();
+    setRightTab('tracks');
   }
 
   async function handleConfirmSavePreset() {
@@ -1527,8 +715,8 @@ export function ModularStudioView({
           data-testid={`block-bypass-${b.uid}`}
           onClick={e => {
             e.stopPropagation();
-            if (location === 'global') toggleGlobalBypass(b.uid);
-            else if (stageId) toggleStageBlockBypass(stageId, b.uid);
+            if (location === 'global') setComposition(prev => toggleBlock(prev, b.uid));
+            else if (stageId) setComposition(prev => toggleBlock(prev, b.uid));
           }}
           title={b.enabled ? 'Mute / Bypass' : 'Enable'}
           className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-foreground/10 text-foreground/80 transition-colors hover:bg-foreground/20 hover:text-foreground cursor-pointer"
@@ -1550,8 +738,8 @@ export function ModularStudioView({
           type="button"
           onClick={e => {
             e.stopPropagation();
-            if (location === 'global') removeGlobalBlock(b.uid);
-            else if (stageId) removeStageBlock(stageId, b.uid);
+            if (location === 'global') setComposition(prev => removeBlock(prev, b.uid));
+            else if (stageId) setComposition(prev => removeBlock(prev, b.uid));
           }}
           className="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-foreground/15 hover:text-foreground cursor-pointer"
         >
@@ -1560,10 +748,6 @@ export function ModularStudioView({
       </div>
     );
   }
-
-  const renderedSec = activeGenJob?.progress?.rendered_seconds || 0;
-  const targetSec = activeGenJob?.progress?.target_seconds || composition.duration || 60;
-  const pct = targetSec > 0 ? Math.min(100, Math.round((renderedSec / targetSec) * 100)) : 0;
 
   const lcdModeLabel =
     composition.creationMode === 'sfx'
@@ -1639,20 +823,10 @@ export function ModularStudioView({
             variant="outline"
             size="sm"
             data-testid="btn-pro-reverse-audio"
-            disabled={reversingAudio}
             title={t('reverse.dropHint')}
-            onClick={async () => {
-              const picked = await window.aceStudio?.choose('audioFile');
-              if (picked) {
-                await onAnalyzeReferenceAudio?.(picked);
-              }
-            }}
+            onClick={onChooseReference}
           >
-            {reversingAudio ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <AudioLines className="h-3.5 w-3.5" />
-            )}
+            <AudioLines className="h-3.5 w-3.5" />
             <span>{t('reverse.button')}</span>
           </Button>
           <Button
@@ -1672,7 +846,7 @@ export function ModularStudioView({
             variant="outline"
             size="sm"
             data-testid="btn-clear-blocks"
-            onClick={() =>
+            onClick={() => {
               setComposition(prev => ({
                 ...prev,
                 basePresetId: null,
@@ -1680,8 +854,9 @@ export function ModularStudioView({
                 styleZh: '',
                 globalBlocks: [],
                 stages: prev.stages.map(s => ({ ...s, blocks: [] })),
-              }))
-            }
+              }));
+              onReplaced(t('quick.styleCleared'));
+            }}
           >
             <Eraser className="h-3.5 w-3.5" />
             <span>{t('modular.clearBlocks')}</span>
@@ -1711,6 +886,7 @@ export function ModularStudioView({
               const curIsSfx = composition.creationMode === 'sfx';
               const keepDur = lockDuration && incomingIsSfx === curIsSfx ? composition.duration : undefined;
               setComposition(presetToModular(p, catalog, locale, keepDur));
+              onReplaced(t('quick.styleLoaded', { name: p.name[locale] }));
             }}
             onMashupPreset={p => setComposition(prev => mergePresetIntoComposition(prev, p, catalog, locale))}
             onLoadCustomPreset={cp => setComposition({ ...cp.composition, id: cp.id })}
@@ -1756,84 +932,7 @@ export function ModularStudioView({
             </div>
           )}
 
-          {/* Reference Audio Style Reverse Loading / Result Card */}
-          {reversingAudio && !reverseResult && (
-            <div
-              data-testid="style-reverse-loading"
-              className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground shadow-xs"
-            >
-              <Loader2 className="h-4 w-4 animate-spin text-foreground" />
-              <span>{t('reverse.analyzing')}</span>
-            </div>
-          )}
-
-          {reverseResult && (
-            <StyleReverseCard
-              result={reverseResult}
-              lang={locale}
-              t={t}
-              catalog={catalog}
-              initialMode={reverseInitialMode}
-              loadingMultimodal={reversingAudio}
-              transcribingCover={transcribingCover}
-              multimodalEnabled={Boolean(
-                (state.settings?.style_reverse_enabled
-                  ? state.settings.style_reverse_enabled['openai-compatible']
-                  : true) &&
-                  state.settings?.style_reverse_api_base?.trim() &&
-                  state.settings?.style_reverse_model?.trim()
-              )}
-              reverseCapabilities={state.setup.reverse_capabilities ?? null}
-              isPlayingReference={Boolean(
-                playingRefPath && playingRefPath === reverseResult.source_path
-              )}
-              onPlayReference={onPlayReference}
-              onApplyStyle={handleApplyReverseStyle}
-              onTranscribeCover={
-                onTranscribeCover ? audioPath => void onTranscribeCover(audioPath) : undefined
-              }
-              onReanalyzeMultimodal={
-                onAnalyzeReferenceAudio
-                  ? audioPath =>
-                      void onAnalyzeReferenceAudio(audioPath, {
-                        useMultimodal: true,
-                        providerOverride: 'openai-compatible',
-                      })
-                  : undefined
-              }
-              onReanalyzeWithCli={
-                onAnalyzeReferenceAudio
-                  ? (audioPath, cliId) =>
-                      void onAnalyzeReferenceAudio(audioPath, {
-                        providerOverride: 'cli',
-                        cliOverride:
-                          cliId === 'agy' || cliId === 'claude' || cliId === 'codex'
-                            ? cliId
-                            : 'auto',
-                      })
-                  : undefined
-              }
-              onOpenReverseSettings={onOpenReverseSettings}
-              onDismiss={() => onDismissReverse?.()}
-            />
-          )}
-
-          {/* Active Reference Tape Pill (top rack bar when StyleReverseCard is collapsed) */}
-          {activeReference && !reverseResult && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <ReferenceTapePill
-                reference={activeReference}
-                lang={locale}
-                t={t}
-                isPlaying={Boolean(
-                  playingRefPath && playingRefPath === activeReference.sourcePath
-                )}
-                onPlayReference={onPlayReference}
-                onReopenReverse={onReopenReverse}
-                onClearReference={onClearReference}
-              />
-            </div>
-          )}
+          {referenceSlot}
 
           {/* Zone 1: Free Prompt + Vocal Controls + Core Theory Parameters */}
           <div className="daw-rack-panel rounded-xl border border-border bg-card p-4 text-card-foreground shadow-xs space-y-3">
@@ -1845,22 +944,7 @@ export function ModularStudioView({
                 <button
                   type="button"
                   data-testid="btn-mode-instrumental"
-                  onClick={() =>
-                    setComposition(prev => {
-                      const wasSfx = prev.creationMode === 'sfx';
-                      return {
-                        ...prev,
-                        creationMode: 'instrumental',
-                        instrumental: true,
-                        duration: wasSfx ? 75 : prev.duration,
-                        format: wasSfx ? 'mp3' : prev.format,
-                        takeCount: wasSfx ? 2 : prev.takeCount,
-                        takeStrategy: wasSfx ? 'safe-vs-creative' : prev.takeStrategy,
-                        lockPlanCaption: wasSfx ? false : prev.lockPlanCaption,
-                        stages: wasSfx ? createEmptyComposition().stages : prev.stages,
-                      };
-                    })
-                  }
+                  onClick={() => setComposition(prev => switchCreationMode(prev, 'instrumental', locale))}
                   className={cn(
                     'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
                     composition.creationMode !== 'sfx' && composition.instrumental
@@ -1874,22 +958,7 @@ export function ModularStudioView({
                 <button
                   type="button"
                   data-testid="btn-mode-vocal"
-                  onClick={() =>
-                    setComposition(prev => {
-                      const wasSfx = prev.creationMode === 'sfx';
-                      return {
-                        ...prev,
-                        creationMode: 'vocal',
-                        instrumental: false,
-                        duration: wasSfx ? 120 : prev.duration,
-                        format: wasSfx ? 'mp3' : prev.format,
-                        takeCount: wasSfx ? 2 : prev.takeCount,
-                        takeStrategy: wasSfx ? 'safe-vs-creative' : prev.takeStrategy,
-                        lockPlanCaption: wasSfx ? false : prev.lockPlanCaption,
-                        stages: wasSfx ? createEmptyComposition().stages : prev.stages,
-                      };
-                    })
-                  }
+                  onClick={() => setComposition(prev => switchCreationMode(prev, 'vocal', locale))}
                   className={cn(
                     'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
                     composition.creationMode !== 'sfx' && !composition.instrumental
@@ -1903,35 +972,7 @@ export function ModularStudioView({
                 <button
                   type="button"
                   data-testid="btn-mode-sfx"
-                  onClick={() =>
-                    setComposition(prev => ({
-                      ...prev,
-                      creationMode: 'sfx',
-                      instrumental: true,
-                      duration: prev.duration != null && prev.duration <= 10 ? prev.duration : 3.0,
-                      bpm: null,
-                      keyscale: '',
-                      abc: false,
-                      lockPlanCaption: true,
-                      format: 'wav',
-                      takeCount: 4,
-                      takeStrategy: 'twin-seeds',
-                      sfxPost: prev.sfxPost || { trimSilence: true, fadeEdges: true, normalize: true },
-                      stages:
-                        prev.stages.length <= 2
-                          ? prev.stages
-                          : [
-                              {
-                                id: makeUid('stg'),
-                                tag: 'SFX Impact',
-                                enabled: true,
-                                blocks: [],
-                                customCue: 'single crisp one-shot sound effect burst with clean decay',
-                                lyrics: '',
-                              },
-                            ],
-                    }))
-                  }
+                  onClick={() => setComposition(prev => switchCreationMode(prev, 'sfx', locale))}
                   className={cn(
                     'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
                     composition.creationMode === 'sfx'
@@ -2902,37 +1943,7 @@ export function ModularStudioView({
 
           {/* Right Panel Body */}
           <div className="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3">
-            {/* Active Generation Banner (Plan A Cartridge + Dual Reels + VU Bars) */}
-            {activeGenJob && (
-              <div
-                data-testid="active-generation-card"
-                className="rounded-xl border border-[#4ADE80]/45 bg-muted/60 p-3"
-              >
-                <div className="flex items-center gap-3">
-                  <TapeDeckLoading
-                    scale={1.5}
-                    mode="generating"
-                    label={activeGenJob.label}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate font-semibold text-foreground">
-                        {activeGenJob.label}
-                      </span>
-                      <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">
-                        {activeGenJob.message || `${pct}%`}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-                      <div
-                        className="h-full rounded-full bg-[#4ADE80] transition-all"
-                        style={{ width: `${Math.max(8, pct)}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+            {rightTab === 'compiler' && activeGenJob && <JobProgress job={activeGenJob} t={t} />}
 
             {/* TAB A: Live Bilingual Compiler + Conflict Guard */}
             {rightTab === 'compiler' && (
@@ -3031,242 +2042,7 @@ export function ModularStudioView({
               </div>
             )}
 
-            {/* TAB B: Suno-Style Dual-Take My Tracks */}
-            {rightTab === 'tracks' && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                    <input
-                      type="text"
-                      value={trackSearch}
-                      onChange={e => setTrackSearch(e.target.value)}
-                      placeholder={t('studio.searchPlaceholder')}
-                      className="h-8 w-full rounded-md border border-input bg-background py-1 pr-2 pl-8 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
-                    />
-                  </div>
-                  <Button
-                    variant={onlyFav ? 'secondary' : 'outline'}
-                    size="icon"
-                    onClick={() => setOnlyFav(f => !f)}
-                    className={cn(onlyFav && 'border-rose-500/40 bg-rose-500/10 text-rose-500')}
-                  >
-                    <Heart className={cn('h-3.5 w-3.5', onlyFav && 'fill-current')} />
-                  </Button>
-                </div>
-
-                {filteredTracks.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-border bg-muted/30 p-8 text-center">
-                    <Music className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-                    <div className="text-xs font-semibold text-foreground">{t('studio.emptyTracksTitle')}</div>
-                    <p className="mt-1 text-[11px] text-muted-foreground">{t('studio.emptyTracksDesc')}</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {trackGroups.map(group => {
-                      const isPair = group.items.length > 1;
-                      const firstTrack = group.items[0].track;
-                      return (
-                        <div
-                          key={group.key}
-                          className={cn(
-                            isPair && 'rounded-xl border border-border bg-muted/40 p-2'
-                          )}
-                        >
-                          {isPair && (
-                            <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-                              <span className="truncate font-mono text-[10px] font-semibold text-muted-foreground">
-                                {t('studio.batchCompare')} · ×{group.items.length}
-                              </span>
-                              <Button
-                                variant="outline"
-                                size="xs"
-                                data-testid="btn-batch-swap-ab"
-                                onClick={() => {
-                                  const playingA = currentPlayable?.id === `track:${firstTrack.id}`;
-                                  const targetIdx = playingA ? group.items[1].index : group.items[0].index;
-                                  onPlayItem(queueItems[targetIdx], queueItems, playingA ? -1 : 0);
-                                }}
-                                className="h-6 px-2 text-[10px]"
-                              >
-                                <ArrowLeftRight className="h-3 w-3" />
-                                <span>{t('studio.swapTakeAB')}</span>
-                              </Button>
-                            </div>
-                          )}
-
-                          <div className="space-y-1.5">
-                            {group.items.map(({ track: tr, index: i }) => {
-                              const playId = `track:${tr.id}`;
-                              const isThisPlaying = currentPlayable?.id === playId && playing;
-                              return (
-                                <div
-                                  key={tr.id}
-                                  data-testid={`track-card-${i}`}
-                                  className={cn(
-                                    'rounded-xl border bg-card p-2.5 text-card-foreground transition-colors',
-                                    currentPlayable?.id === playId
-                                      ? 'border-[#4ADE80]/60 ring-1 ring-[#4ADE80]/25'
-                                      : 'border-border hover:border-foreground/25'
-                                  )}
-                                >
-                                  <div className="flex items-start gap-2.5">
-                                    <button
-                                      type="button"
-                                      data-testid={`btn-play-track-${i}`}
-                                      onClick={() => onPlayItem(queueItems[i], queueItems)}
-                                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"
-                                    >
-                                      {isThisPlaying ? (
-                                        <Pause className="h-3.5 w-3.5" />
-                                      ) : (
-                                        <Play className="ml-0.5 h-3.5 w-3.5" />
-                                      )}
-                                    </button>
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-1.5 min-w-0">
-                                        {tr.take_label && (
-                                          <Badge variant="secondary" className="shrink-0 font-mono text-[9.5px]">
-                                            {tr.take_label}
-                                          </Badge>
-                                        )}
-                                        {typeof tr.retake_at_seconds === 'number' && (
-                                          <Badge
-                                            variant="warning"
-                                            data-testid={`badge-retake-${tr.id}`}
-                                            className="shrink-0 font-mono text-[9.5px] tabular-nums"
-                                          >
-                                            {t('retake.badge', { time: formatMmSs(tr.retake_at_seconds) })}
-                                          </Badge>
-                                        )}
-                                        <div className="truncate text-xs font-semibold text-foreground">
-                                          {tr.title}
-                                        </div>
-                                      </div>
-                                      <div className="mt-1 flex flex-wrap gap-1 font-mono text-[9.5px] text-muted-foreground tabular-nums">
-                                        <span>{tr.duration_seconds ?? tr.duration}s</span>
-                                        {tr.bpm && <span>· {tr.bpm} BPM</span>}
-                                        {tr.seed != null && <span>· seed {tr.seed}</span>}
-                                      </div>
-                                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                                        <button
-                                          type="button"
-                                          data-testid={`btn-fav-track-${i}`}
-                                          onClick={() => onFavorite(tr.id)}
-                                          className={cn(
-                                            'rounded p-1 transition-colors cursor-pointer',
-                                            tr.favorite
-                                              ? 'text-rose-500 hover:bg-rose-500/10'
-                                              : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-                                          )}
-                                        >
-                                          <Heart className={cn('h-3 w-3', tr.favorite && 'fill-current')} />
-                                        </button>
-                                        {tr.seed != null && (
-                                          <button
-                                            type="button"
-                                            data-testid={`btn-pro-lock-seed-${tr.id}`}
-                                            onClick={() => onRemixTrack(tr, true)}
-                                            className={cn(
-                                              'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer',
-                                              composition.seed.trim() === String(tr.seed)
-                                                ? 'border-[#4ADE80]/60 bg-[#4ADE80]/15 text-[#15803d] dark:text-[#4ADE80]'
-                                                : 'border-transparent text-foreground hover:border-[#4ADE80]/40 hover:bg-accent'
-                                            )}
-                                          >
-                                            <PixelSeedLock
-                                              locked={composition.seed.trim() === String(tr.seed)}
-                                              size={11}
-                                            />
-                                            <span>{t('studio.lockSeed')}</span>
-                                          </button>
-                                        )}
-                                        {tr.session_id && onRetakeTrack && (
-                                          <button
-                                            type="button"
-                                            data-testid={`btn-retake-track-${tr.id}`}
-                                            onClick={() => onRetakeTrack(tr)}
-                                            title={t('retake.dialogTitle')}
-                                            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent cursor-pointer"
-                                          >
-                                            <Scissors className="h-2.5 w-2.5" />
-                                            <span>{t('retake.button')}</span>
-                                          </button>
-                                        )}
-                                        {onAnalyzeReferenceAudio &&
-                                          tr.audio_path &&
-                                          tr.creation_mode !== 'sfx' &&
-                                          tr.genre_key !== 'sfx' &&
-                                          !(tr.genre_key || '').startsWith('sfx-') && (
-                                            <button
-                                              type="button"
-                                              data-testid="btn-track-style-ref"
-                                              onClick={() => void onAnalyzeReferenceAudio(tr.audio_path)}
-                                              title={t('reverse.useAsStyleRef')}
-                                              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent cursor-pointer"
-                                            >
-                                              <AudioLines className="h-2.5 w-2.5" />
-                                              <span>{t('reverse.useAsStyleRef')}</span>
-                                            </button>
-                                          )}
-                                        <button
-                                          type="button"
-                                          onClick={() => onRemixTrack(tr, false)}
-                                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
-                                          title={t('studio.remix')}
-                                        >
-                                          <RotateCcw className="h-3 w-3" />
-                                        </button>
-                                        {tr.score_abc && (
-                                          <button
-                                            type="button"
-                                            onClick={() => setAbcTrack(tr)}
-                                            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
-                                            title={t('studio.abcModalTitle')}
-                                          >
-                                            <FileMusic className="h-3 w-3" />
-                                          </button>
-                                        )}
-                                        <button
-                                          type="button"
-                                          data-testid={`btn-export-track-${i}`}
-                                          onClick={() => onExportTrack(tr)}
-                                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
-                                          title={t('studio.export')}
-                                        >
-                                          <Download className="h-3 w-3" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => window.aceStudio.reveal(tr.audio_path)}
-                                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
-                                          title={t('studio.reveal')}
-                                        >
-                                          <FolderOpen className="h-3 w-3" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          data-testid={`btn-delete-track-${i}`}
-                                          onClick={() => onDeleteTrack(tr.id)}
-                                          className="ml-auto rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
-                                          title={t('studio.delete')}
-                                        >
-                                          <Trash2 className="h-3 w-3" />
-                                        </button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+            {rightTab === 'tracks' && takes}
           </div>
 
           {/* Pinned Generate Footer (always visible outside Advanced collapsible) */}
@@ -3461,24 +2237,6 @@ export function ModularStudioView({
         </div>
       )}
 
-      {/* ABC Score Modal */}
-      {abcTrack && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-xs">
-          <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">
-                {t('studio.abcModalTitle')} · {abcTrack.title}
-              </h3>
-              <Button variant="ghost" size="icon" onClick={() => setAbcTrack(null)}>
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <pre className="daw-lcd flex-1 overflow-auto rounded-lg border border-zinc-800 p-4 font-mono text-xs text-emerald-300">
-              {abcTrack.score_abc}
-            </pre>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

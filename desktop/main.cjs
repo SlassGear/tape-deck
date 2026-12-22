@@ -33,6 +33,7 @@ const ALLOWED_OPS = new Set([
   'cover.transcribe',
   'track.generate',
   'track.retake',
+  'track.recipe',
   'track.favorite',
   'track.rename',
   'track.delete',

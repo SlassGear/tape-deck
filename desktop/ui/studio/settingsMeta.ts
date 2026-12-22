@@ -1,0 +1,129 @@
+import { presetToModular } from '../modularUtils';
+import type { Locale, ModularComposition, MusicianCatalog } from '../types';
+import { creationModeOf, emptyComposition } from './compositionOps';
+
+/** The four groups of advanced settings. Every advanced setting lives in exactly one of them. */
+export type SettingGroup = 'takes' | 'render' | 'score' | 'prompt';
+export const SETTING_GROUPS: SettingGroup[] = ['takes', 'render', 'score', 'prompt'];
+
+export type SettingKey =
+  | 'takeCount'
+  | 'takeStrategy'
+  | 'musicTemperature'
+  | 'seed'
+  | 'loopPenalty'
+  | 'sampler'
+  | 'steps'
+  | 'cfgScale'
+  | 'format'
+  | 'sfxPost'
+  | 'abc'
+  | 'score'
+  | 'scoreSemitones'
+  | 'scoreOctaves'
+  | 'lockPlanCaption'
+  | 'promptLang';
+
+export const SETTINGS: Array<{ key: SettingKey; group: SettingGroup }> = [
+  { key: 'takeCount', group: 'takes' },
+  { key: 'takeStrategy', group: 'takes' },
+  { key: 'musicTemperature', group: 'takes' },
+  { key: 'seed', group: 'takes' },
+  { key: 'loopPenalty', group: 'render' },
+  { key: 'sampler', group: 'render' },
+  { key: 'steps', group: 'render' },
+  { key: 'cfgScale', group: 'render' },
+  { key: 'format', group: 'render' },
+  { key: 'sfxPost', group: 'render' },
+  { key: 'abc', group: 'score' },
+  { key: 'score', group: 'score' },
+  { key: 'scoreSemitones', group: 'score' },
+  { key: 'scoreOctaves', group: 'score' },
+  { key: 'lockPlanCaption', group: 'prompt' },
+  { key: 'promptLang', group: 'prompt' },
+];
+
+/** Values a setting returns to: what the loaded preset recommends, or the default of this type. */
+export function settingsBaseline(
+  comp: ModularComposition,
+  catalog: MusicianCatalog | undefined,
+  locale: Locale,
+): ModularComposition {
+  const mode = creationModeOf(comp);
+  const preset = catalog?.presets.find(p => p.id === comp.basePresetId);
+  const base = preset ? presetToModular(preset, catalog, locale) : emptyComposition(mode);
+  return { ...(creationModeOf(base) === mode ? base : emptyComposition(mode)), seed: '', promptLang: 'en' };
+}
+
+function valueOf(comp: ModularComposition, key: SettingKey): string {
+  if (key === 'promptLang') return comp.promptLang || 'en';
+  if (key === 'sfxPost') {
+    const p = comp.sfxPost;
+    return `${p?.trimSilence ?? true}/${p?.fadeEdges ?? true}/${p?.normalize ?? true}`;
+  }
+  return String(comp[key] ?? '').trim();
+}
+
+/** Settings that have no effect right now, with the reason (a locale key). */
+export function settingIgnoredReason(comp: ModularComposition, key: SettingKey): string | null {
+  const sfx = creationModeOf(comp) === 'sfx';
+  if (sfx && ['takeStrategy', 'abc', 'score', 'scoreSemitones', 'scoreOctaves', 'lockPlanCaption'].includes(key)) {
+    return 'effect.sfxIgnores';
+  }
+  if (!sfx && key === 'sfxPost') return 'effect.sfxOnly';
+  if (key === 'takeStrategy' && comp.takeCount < 2) return 'effect.needsTwoTakes';
+  if (key === 'musicTemperature' && !sfx && comp.takeCount > 1 && comp.takeStrategy === 'safe-vs-creative') {
+    return 'effect.temperatureFixed';
+  }
+  if (key === 'lockPlanCaption' && comp.takeCount > 1 && comp.takeStrategy === 'safe-vs-creative') {
+    return 'effect.lockFixed';
+  }
+  if (key === 'abc' && comp.score.trim()) return 'effect.scoreForcesAbc';
+  if ((key === 'scoreSemitones' || key === 'scoreOctaves') && !comp.score.trim()) return 'effect.needsScore';
+  return null;
+}
+
+export function changedSettings(comp: ModularComposition, baseline: ModularComposition): SettingKey[] {
+  return SETTINGS.map(s => s.key).filter(
+    key => valueOf(comp, key) !== valueOf(baseline, key) && settingIgnoredReason(comp, key) === null,
+  );
+}
+
+export function resetSettings(
+  comp: ModularComposition,
+  baseline: ModularComposition,
+  keys: SettingKey[] = SETTINGS.map(s => s.key),
+): ModularComposition {
+  return { ...comp, ...Object.fromEntries(keys.map(key => [key, baseline[key]])) } as ModularComposition;
+}
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+export function settingValueLabel(comp: ModularComposition, key: SettingKey, t: Translate): string {
+  switch (key) {
+    case 'takeCount':
+      return `×${comp.takeCount}`;
+    case 'takeStrategy':
+      return t(comp.takeStrategy === 'twin-seeds' ? 'setting.takeStrategy.twin' : 'setting.takeStrategy.safe');
+    case 'musicTemperature':
+    case 'loopPenalty':
+      return comp[key].toFixed(2);
+    case 'cfgScale':
+      return comp.cfgScale.toFixed(1);
+    case 'format':
+      return comp.format.toUpperCase();
+    case 'seed':
+      return comp.seed.trim() ? `#${comp.seed.trim()}` : t('setting.random');
+    case 'score':
+      return t(comp.score.trim() ? 'setting.filled' : 'setting.empty');
+    case 'promptLang':
+      return comp.promptLang === 'zh-CN' ? '中文' : 'English';
+    case 'abc':
+    case 'lockPlanCaption':
+      return t(comp[key] ? 'setting.on' : 'setting.off');
+    case 'sfxPost':
+      return t('setting.custom');
+    default:
+      return String(comp[key]);
+  }
+}

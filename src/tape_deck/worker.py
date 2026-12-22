@@ -201,6 +201,24 @@ def _generate_fixture_wav(dest: Path, duration: float = 4.0, bpm: int = 100, var
     return dur
 
 
+MAX_TRACK_RECIPE_BYTES = 512 * 1024
+
+
+def _clean_track_recipe(raw: Any) -> dict[str, Any] | None:
+    """Recipe kept with a track so it can be edited again: the composition and where its style came from."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("composition"), dict):
+        raise AceMusicError("track.generate recipe requires a composition object")
+    recipe: dict[str, Any] = {"version": 1, "composition": raw["composition"]}
+    if isinstance(raw.get("reference"), dict):
+        recipe["reference"] = raw["reference"]
+    encoded = json.dumps(recipe, ensure_ascii=False)
+    if len(encoded.encode("utf-8")) > MAX_TRACK_RECIPE_BYTES:
+        raise AceMusicError("track.generate recipe is too large")
+    return json.loads(encoded)
+
+
 class StudioWorker:
     """Stateful desktop backend speaking newline-delimited JSON-RPC on stdin/stdout."""
 
@@ -514,7 +532,11 @@ class StudioWorker:
         with self._lock:
             busy = any(j["status"] in ("running", "queued") for j in self.jobs)
             jobs_copy = [dict(j) for j in self.jobs]
-            tracks_copy = [dict(t) for t in self.tracks]
+            # state is polled every 0.8-3.5 s: recipes stay out of it and are read with track.recipe.
+            tracks_copy = [
+                {**{k: v for k, v in t.items() if k != "recipe"}, "has_recipe": bool(t.get("recipe"))}
+                for t in self.tracks
+            ]
             upd = dict(self.update_info) if self.update_info else None
             settings_copy = dict(self.settings)
             api_key_set = bool(str(settings_copy.get("style_reverse_api_key") or "").strip())
@@ -867,6 +889,7 @@ class StudioWorker:
             score_semitones = int(params["score_semitones"]) if params.get("score_semitones") not in (None, "") else None
             score_octaves = int(params["score_octaves"]) if params.get("score_octaves") not in (None, "") else None
             user_direction = str(params.get("user_direction") or "").strip()
+            recipe = _clean_track_recipe(params.get("recipe"))
 
             # Suno-style default 2 takes (1, 2, or 4)
             take_count = int(params.get("take_count") if params.get("take_count") not in (None, "") else 2)
@@ -1131,7 +1154,7 @@ class StudioWorker:
                         with self._lock:
                             # Keep Take A at index 0, Take B at index 1, etc. within the newest batch
                             insert_pos = min(len(results) - 1, len(self.tracks))
-                            self.tracks.insert(insert_pos, rec)
+                            self.tracks.insert(insert_pos, {**rec, "recipe": recipe} if recipe else rec)
                             self._save_tracks()
 
                     if cancel.is_set():
@@ -1681,6 +1704,8 @@ class StudioWorker:
                     "created_at": datetime.now().isoformat(timespec="seconds"),
                 }
 
+            recipe = parent.get("recipe")
+
             def _run_retake() -> None:
                 results: list[dict[str, Any]] = []
                 try:
@@ -1704,7 +1729,7 @@ class StudioWorker:
                         results.append(rec)
                         with self._lock:
                             insert_pos = min(len(results) - 1, len(self.tracks))
-                            self.tracks.insert(insert_pos, rec)
+                            self.tracks.insert(insert_pos, {**rec, "recipe": recipe} if recipe else rec)
                             self._save_tracks()
 
                     if cancel.is_set():
@@ -1747,6 +1772,14 @@ class StudioWorker:
 
             threading.Thread(target=_run_retake, daemon=True).start()
             return {"job_id": job["id"]}
+
+        if method == "track.recipe":
+            tid = str(params.get("id") or "")
+            with self._lock:
+                track = next((t for t in self.tracks if t.get("id") == tid), None)
+                if track is None:
+                    raise AceMusicError(f"Track not found: {tid}")
+                return {"id": tid, "recipe": track.get("recipe")}
 
         if method == "track.favorite":
             tid = str(params.get("id") or "")
