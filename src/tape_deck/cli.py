@@ -25,6 +25,7 @@ from .musician import (
 from .presets import PRESET_BY_KEY, STYLE_PRESETS, build_showcase_manifest
 from .qa import run_musician_qa_suite
 from .qa_gate import check_single_case, lint_prompt_and_recipe, resolve_qa_root, run_static_hard_gate
+from .qa_reverse import format_reverse_qa_summary, run_reverse_qa_benchmark
 from .review import build_review_page, serve_review
 
 
@@ -720,6 +721,24 @@ def _cmd_qa(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 print(f"  AUDIO: {iss}")
         return 0 if result["passed"] else 1
 
+    if action == "check-reverse":
+        qa_root = (
+            Path(args.root).expanduser().resolve()
+            if getattr(args, "root", None)
+            else resolve_qa_root(mgr.paths.root)
+        )
+        models_dir = (
+            Path(args.models_dir).expanduser().resolve()
+            if getattr(args, "models_dir", None)
+            else mgr.paths.models_dir
+        )
+        result = run_reverse_qa_benchmark(qa_root, models_dir=models_dir)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(format_reverse_qa_summary(result))
+        return 0 if result["passed"] else 1
+
     return 2
 
 
@@ -1345,6 +1364,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_qc.add_argument("--audio", default=None, help="Optional explicit audio file path to evaluate")
     p_qc.add_argument("--generate", action="store_true", help="Generate audio on local GPU before evaluating")
     p_qc.add_argument("--json", action="store_true")
+
+    p_qr = qa_sub.add_parser(
+        "check-reverse",
+        help="Run the 14-track 100-point Built-In Instrument Recognition & Style Reverse QA benchmark (CPU-only)",
+    )
+    p_qr.add_argument("--root", default=None, help="Optional repository root directory containing examples/showcase/audio/")
+    p_qr.add_argument("--models-dir", default=None, help="Optional models directory containing audio-tagger/panns_mnv2.onnx")
+    p_qr.add_argument("--json", action="store_true")
 
     # Style Reverse-Engineering (drag-to-reorder fallback pipeline: local-tagger #1 default; optional local-cli & openai-compatible)
     p_rev_style = sub.add_parser(

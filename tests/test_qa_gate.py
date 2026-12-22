@@ -464,6 +464,65 @@ class SingleCaseAndCliTests(unittest.TestCase):
         self.assertTrue(payload["passed"])
         self.assertGreaterEqual(payload["evaluation"]["total_score"], 90.0)
 
+    def test_qa_reverse_rubric_and_cli_check_reverse(self) -> None:
+        from tape_deck.qa_reverse import (
+            REVERSE_BENCHMARK_CASES,
+            extract_instrument_families,
+            score_reverse_benchmark_case,
+        )
+
+        # Family extraction handles plural drums & strips explicit negations
+        self.assertEqual(
+            extract_instrument_families(["crisp 8-bit drums", "soaring alto saxophone", "drumless pad"]),
+            {"chip", "drums", "sax", "synth"},
+        )
+        self.assertNotIn("drums", extract_instrument_families("drumless ambient pad with no drums"))
+
+        # Perfect CityPop case scores 100.0 S; forbidden cross-genre hit deducts cleanly
+        cp_case = next(c for c in REVERSE_BENCHMARK_CASES if c["id"] == "bench-11-citypop-v2")
+        perfect_res = {
+            "analyzer": "onnx-tagger+mir",
+            "tagger_engine": "onnx-panns",
+            "bpm": 112,
+            "key_label": "F major",
+            "key_scale": "major",
+            "recommended_duration": 90,
+            "top_presets": [{"preset_id": "44-citypop-tokyo-sunset", "category": "pop-rock-vocal", "similarity": 99}],
+            "detected_instruments": [
+                "expressive saxophone", "punchy brass horn", "Yamaha DX7 electric piano",
+                "clean chorus guitar", "slap bass", "crisp studio drums",
+            ],
+            "prompt_en": (
+                "1980s Tokyo CityPop at 112 BPM in F major with expressive saxophone, punchy brass horn, "
+                "Yamaha DX7 electric piano, clean chorus guitar, slap bass, and crisp studio drums, instrumental."
+            ),
+            "suggested_lyrics": "[Intro]\n\n[Verse 1]\n\n[Chorus 1]\n\n[Bridge]\n\n[Final Chorus]\n\n[Outro]",
+            "vocal_detection": {"has_vocals": False, "confidence": 0.01, "label": None},
+            "detected_genres": [{"key": "jazz", "confidence": 0.2}],
+            "detected_moods": [],
+        }
+        scored = score_reverse_benchmark_case(cp_case, perfect_res)
+        self.assertEqual(scored["total_score"], 100.0)
+        self.assertEqual(scored["grade"], "S")
+        self.assertEqual(scored["details"]["forbidden_hits"], [])
+
+        # Inject forbidden chip instrument into CityPop -> penalized
+        bad_res = dict(perfect_res)
+        bad_res["detected_instruments"] = list(perfect_res["detected_instruments"]) + ["8-bit chiptune square-wave"]
+        scored_bad = score_reverse_benchmark_case(cp_case, bad_res)
+        self.assertIn("chip", scored_bad["details"]["forbidden_hits"])
+        self.assertLess(scored_bad["breakdown"]["instrument_f1_35"], 35.0)
+
+        # CLI `qa check-reverse --json` runs cleanly in fallback mode too
+        if shutil.which("ffmpeg"):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cli_main(["qa", "check-reverse", "--root", str(ROOT), "--models-dir", "/nonexistent", "--json"])
+            self.assertEqual(rc, 0)
+            rep = json.loads(buf.getvalue())
+            self.assertTrue(rep["passed"])
+            self.assertEqual(len(rep["cases"]), len(REVERSE_BENCHMARK_CASES))
+
 
 if __name__ == "__main__":
     unittest.main()

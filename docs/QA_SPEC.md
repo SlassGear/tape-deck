@@ -2,11 +2,11 @@
 
 This document is the **authoritative, machine-enforced Hard Specification** for adding **any** new showcase case, Musician Mode preset, prompt template, SFX asset, or generation capability to **Tape Deck**.
 
-Every Pull Request and release candidate MUST satisfy all **7 Hard Admission Rules** below via the automated `qa` CLI gate (`src/tape_deck/qa_gate.py`). Rules 1–5 execute in **zero-GPU CI** on Linux and Windows; Rules 6–7 govern acoustic/plan sign-off and mandatory capability scoring for every new or updated capability.
+Every Pull Request and release candidate MUST satisfy all **8 Hard Admission Rules** below via the automated `qa` CLI gate (`src/tape_deck/qa_gate.py` and `src/tape_deck/qa_reverse.py`). Rules 1–5 and Rule 8 execute in **zero-GPU CPU CI** on Linux and Windows; Rules 6–7 govern acoustic/plan sign-off and mandatory capability scoring for every new or updated capability.
 
 ---
 
-## 1. The 7 Hard Admission Rules
+## 1. The 8 Hard Admission Rules
 
 ### Rule 1 — Static Catalog & Knowledge Integrity (`100 / 100`, 0 Errors)
 - `audit_music_options_catalog()` MUST return **`score == 100.0`** with **`0` errors**.
@@ -104,9 +104,22 @@ Every Pull Request and release candidate MUST satisfy all **7 Hard Admission Rul
 
 ---
 
+### Rule 8 — Built-In CPU Instrument Recognition & Fine-Grained Style Reverse QA Gate (`100 pts`, CPU-Only)
+- The default Priority #1 local CPU engine (`local-tagger`: **PANNs MobileNetV2 ONNX ~20 MB** 5-window batched inference with verified AudioSet-527 class indices + Layer-1 MIR, with zero-dependency `builtin-acoustic` DSP fallback) MUST pass the **14-track multi-genre ground-truth benchmark** (`src/tape_deck/qa_reverse.py`, covering 8-bit chiptune, lo-fi, cyberpunk synthwave, cinematic orchestral, café jazz, Chinese guofeng, acoustic folk, deep space ambient, English vocal synth-pop, 80s outrun synthwave, Tokyo CityPop v2, retro groove funk, Mandarin vocal guofeng, and Film SFX):
+  - **Axis A — Instrument Family Recognition & Vocal Guard (`35 pts`)**: `35 × F1` across canonical instrument families (`chip`, `piano`, `guitar`, `bass`, `drums`, `brass`, `sax`, `strings`, `woodwind`, `plucked-folk`, `synth`, `mallet`), minus **`6 pts` per forbidden cross-genre false positive** (e.g., `chip` in jazz/guofeng, `sax` in guofeng, `woodwind` in synthwave), plus neural vocal accuracy check (`-4 pts` on missed vocal or false vocal trigger when `onnx-panns` is active).
+  - **Axis B — Acoustic Anchor Accuracy (`25 pts`)**: BPM accuracy (`13 pts`: `<= 4 BPM` full credit, `<= 8 BPM` `11 pts`, clean `0.5×/2×` octave `9.5 pts`) + Key/Scale accuracy (`12 pts`: exact key `12`, relative major/minor `10`, same scale mode `9.5`).
+  - **Axis C — Fine-Grained Style & Genre Discrimination (`20 pts`)**: Exact expected preset/style Top-1 (`20 pts`), Top-3 (`14–15 pts`), category-only (`12 pts`), miss (`0 pts`).
+  - **Axis D — Reversed Prompt Quality & Heard Instrument Coverage (`20 pts`)**: Zero-GPU `lint_prompt_and_recipe` compliance (`10 pts`) + fraction of ground-truth expected instrument families explicitly synthesized into `prompt_en` (`10 pts`).
+- **Admission Thresholds**:
+  - **Neural ONNX Default (`onnx-panns+mir`)**: 14-track average **`>= 88.0 / 100`**, per-track minimum **`>= 75.0`**, total forbidden false positives **`<= 1`**.
+  - **Zero-Dependency Fallback (`builtin-acoustic+mir`, CI without ONNX)**: 14-track average **`>= 80.0 / 100`**, total forbidden false positives **`<= 2`**.
+- **Closed-Loop GPU Sign-Off (when upgrading reverse synthesis)**: Re-generate representative contrasting genres purely from `onnx-tagger+mir` output on GPU and verify: (1) Rule 6 audio score **`>= 90.0` (S/A)**, (2) Audio-to-Audio Reverse Fidelity **`>= 85.0`**, and (3) **Neural Instrument Survival Rate** (re-tagging the generated clone via `onnx-panns` confirms the heard reference instruments & genre signatures survive in the rendered output).
+
+---
+
 ## 2. Enforceable CLI Commands
 
-Tape Deck provides three first-class QA Gate subcommands under `./tape-deck qa` (or `PYTHONPATH=src python3 -m tape_deck.cli qa`):
+Tape Deck provides four first-class QA Gate subcommands under `./tape-deck qa` (or `PYTHONPATH=src python3 -m tape_deck.cli qa`):
 
 ### 1. Zero-GPU Static Hard Gate (CI Mandatory)
 Runs all 5 static admission checks (Tier-1 100/100 audit, all 42 preset lyrics/SFX/structure rules, showcase SHA-256 + `ffprobe` duration match, knowledge & QA spec integrity, and default prompt lint sweep across all 42 presets):
@@ -158,6 +171,16 @@ Evaluates any preset ID (from `PRESET_BY_ID`) or showcase ID (from `examples/sho
 ```
 
 Exit code: `0` when both prompt lint (`>= 80`) and acoustic/plan evaluation (`>= 90` S/A) **PASS**, `1` on **FAIL**.
+
+### 4. Built-In CPU Instrument Recognition & Style Reverse QA Benchmark (Zero-GPU)
+Runs the 14-track multi-genre ground-truth benchmark against the default Priority #1 `local-tagger` engine (`onnx-panns+mir` when PANNs ONNX ~20 MB is installed, or `builtin-acoustic+mir` fallback):
+
+```bash
+./tape-deck qa check-reverse
+./tape-deck qa check-reverse --json
+```
+
+Exit code: `0` on **PASS** (`>= 88.0` ONNX / `>= 80.0` fallback), `1` on **FAIL**.
 
 ---
 

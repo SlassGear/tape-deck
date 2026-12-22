@@ -1247,11 +1247,201 @@ def _is_dry_chip_signature(mir: dict[str, Any]) -> bool:
     )
 
 
-def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
-    """Rank built-in MUSICIAN_PRESETS against extracted MIR profile and return Top-3."""
+def _neural_tagger_preset_bonus(
+    preset: dict[str, Any],
+    tagger_res: dict[str, Any] | None,
+    mir: dict[str, Any],
+) -> tuple[float, list[str], list[str]]:
+    """Compute calibrated semantic bonus/penalty in [-12, +24] from neural ONNX PANNs tags/genres/moods."""
+    if not tagger_res or tagger_res.get("engine") != "onnx-panns":
+        return 0.0, [], []
+
+    tags = tagger_res.get("tags") or []
+    genres = tagger_res.get("genres") or []
+    moods = tagger_res.get("moods") or []
+    vocals = tagger_res.get("vocals") or {}
+
+    fam_conf: dict[str, float] = {}
+    inst_names_low: set[str] = set()
+    for t in tags:
+        fam = str(t.get("family") or "").lower()
+        c = float(t.get("confidence") or 0.0)
+        nm = str(t.get("name") or "").lower()
+        if nm:
+            inst_names_low.add(nm)
+        if fam and c > fam_conf.get(fam, 0.0):
+            fam_conf[fam] = c
+
+    g_conf: dict[str, float] = {str(g.get("key") or "").lower(): float(g.get("confidence") or 0.0) for g in genres}
+    m_conf: dict[str, float] = {str(m.get("key") or "").lower(): float(m.get("confidence") or 0.0) for m in moods}
+
+    pid = str(preset.get("id") or "").lower()
+    cat = str(preset.get("category") or "").lower()
+    ens = str(preset.get("ensemble_id") or "").lower()
+    style_en = str((preset.get("style") or {}).get("en") or "").lower()
+    inst_blob = " ".join(
+        str(x).lower()
+        for vals in (preset.get("instruments") or {}).values()
+        if isinstance(vals, list)
+        for x in vals
+    )
+    is_vocal_preset = str(preset.get("creation_mode") or "").lower() == "vocal" or bool(
+        (preset.get("expected_profile") or {}).get("vocal")
+    )
+
+    bonus = 0.0
+    hits_en: list[str] = []
+    hits_zh: list[str] = []
+
+    # 1. Vocal detection alignment
+    has_vocals = bool(vocals.get("has_vocals"))
+    if has_vocals:
+        if is_vocal_preset:
+            bonus += 16.0
+            hits_en.append("vocals detected")
+            hits_zh.append("检出人声演唱")
+        else:
+            bonus -= 4.0
+    elif is_vocal_preset:
+        bonus -= 18.0
+
+    # 2. Guofeng / Asian traditional flute + zither/harp/pizzicato
+    has_flute = any("flute" in n for n in inst_names_low) or fam_conf.get("woodwind", 0.0) >= 0.15
+    has_zither_harp = any(k in n for n in inst_names_low for k in ("zither", "guzheng", "harp", "pizzicato"))
+    is_trad_asian = g_conf.get("traditional", 0.0) >= 0.08 or g_conf.get("asian", 0.0) >= 0.08
+    if (has_flute and has_zither_harp) or (is_trad_asian and (has_flute or has_zither_harp)):
+        if ens == "guofeng-folk-ensemble" or "guofeng" in pid:
+            bonus += 22.0
+            hits_en.append("neural flute/zither/traditional signature")
+            hits_zh.append("神经听音检出笛箫/弹拨民族特征")
+        elif ens in ("analog-synth-rig", "pop-rock-band", "nes-2a03-chip"):
+            bonus -= 8.0
+
+    # 3. Video game / 8-bit chiptune
+    if g_conf.get("video-game", 0.0) >= 0.12:
+        if cat == "game-retro":
+            # Distinguish pure 8-bit vs synthwave when electronic/dubstep dominates
+            if g_conf.get("dubstep", 0.0) < 0.08 and g_conf.get("electronic", 0.0) < 0.22:
+                bonus += 14.0
+                hits_en.append("video game music signature")
+                hits_zh.append("检出游戏配乐特征")
+            else:
+                bonus += 4.0
+
+    # 4. CityPop / Jazz / Swing with Saxophone & Brass
+    has_sax = fam_conf.get("sax", 0.0) >= 0.055
+    has_brass = fam_conf.get("brass", 0.0) >= 0.055
+    has_jazz_swing = g_conf.get("jazz", 0.0) >= 0.08 or g_conf.get("swing", 0.0) >= 0.10
+    if has_sax or (has_brass and has_jazz_swing):
+        if "citypop" in pid or "citypop" in style_en:
+            bonus += 18.0
+            hits_en.append("neural sax/brass jazz-pop signature")
+            hits_zh.append("神经听音检出萨克斯/铜管都市律动")
+        elif ens == "jazz-acoustic-salon":
+            bonus += 11.0
+            hits_en.append("neural jazz/brass signature")
+            hits_zh.append("检出爵士铜管特征")
+        elif ens == "analog-synth-rig":
+            bonus -= 10.0
+
+    # 5. Funk groove (Funk genre + Guitar + Disco/Drum machine)
+    has_funk = g_conf.get("funk", 0.0) >= 0.065
+    has_disco = g_conf.get("disco", 0.0) >= 0.055
+    has_guitar = fam_conf.get("guitar", 0.0) >= 0.065
+    if has_funk or (has_guitar and has_disco and not has_sax):
+        if "funk" in pid or "funk" in style_en:
+            bonus += 18.0
+            hits_en.append("neural funk/guitar groove")
+            hits_zh.append("神经听音检出放克吉他律动")
+        elif ens == "nes-2a03-chip":
+            bonus -= 8.0
+
+    # 6. Electronic / Synthwave / Cyberpunk / Deep House / Space Ambient
+    elec_score = max(
+        g_conf.get("electronic", 0.0),
+        g_conf.get("dubstep", 0.0),
+        g_conf.get("dnb", 0.0),
+        g_conf.get("edm", 0.0),
+        g_conf.get("techno", 0.0),
+        g_conf.get("trance", 0.0),
+    )
+    if elec_score >= 0.14 and not has_sax and not has_flute and not has_funk:
+        if ens == "analog-synth-rig":
+            bonus += 14.0
+            if "synthwave" in pid and g_conf.get("dubstep", 0.0) < 0.20:
+                bonus += 2.0
+            elif "cyberpunk" in pid and (g_conf.get("dubstep", 0.0) >= 0.15 or g_conf.get("dnb", 0.0) >= 0.10):
+                bonus += 6.0
+            hits_en.append("neural electronic/synth signature")
+            hits_zh.append("神经听音检出电子合成器特征")
+        elif ens == "guofeng-folk-ensemble" or ens == "jazz-acoustic-salon":
+            bonus -= 6.0
+
+    # 7. Orchestral / Cinematic / New-age / Sad-Tender strings+piano+harp
+    has_orch_inst = (
+        fam_conf.get("strings", 0.0) >= 0.045
+        or any("harp" in n for n in inst_names_low)
+        or any("piano" in n for n in inst_names_low)
+    )
+    is_cinematic_mood = (
+        g_conf.get("new-age", 0.0) >= 0.12
+        or g_conf.get("classical", 0.0) >= 0.08
+        or m_conf.get("sad", 0.0) >= 0.09
+        or m_conf.get("tender", 0.0) >= 0.07
+    )
+    if has_orch_inst and is_cinematic_mood and not has_funk and not has_sax:
+        if ens == "symphony-orchestra":
+            bonus += 15.0
+            hits_en.append("neural strings/cinematic mood")
+            hits_zh.append("神经听音检出管弦/抒情配乐特征")
+        elif ens == "lofi-tape-rig" and fam_conf.get("piano", 0.0) >= 0.05 and g_conf.get("electronic", 0.0) >= 0.08:
+            bonus += 8.0
+
+    # 8. Acoustic Folk / Bossa / Café Jazz (plucked/guitar/ukulele/flamenco/latin without heavy electronic)
+    has_acoustic_plucked = (
+        fam_conf.get("guitar", 0.0) >= 0.06
+        or fam_conf.get("plucked-folk", 0.0) >= 0.07
+    )
+    has_folk_latin = (
+        g_conf.get("folk", 0.0) >= 0.06
+        or g_conf.get("flamenco", 0.0) >= 0.06
+        or g_conf.get("latin", 0.0) >= 0.055
+        or g_conf.get("salsa", 0.0) >= 0.10
+    )
+    if has_acoustic_plucked and has_folk_latin and elec_score < 0.12 and not has_flute and not has_funk:
+        if ens == "jazz-acoustic-salon":
+            if "folk" in pid or "guitar" in inst_blob or "bossa" in pid or "jazz" in pid:
+                bonus += 12.0
+                hits_en.append("neural acoustic plucked/salon groove")
+                hits_zh.append("神经听音检出原声拨弦/沙龙律动")
+        elif ens == "analog-synth-rig":
+            bonus -= 6.0
+
+    # 9. Lo-fi keyboard/piano + subtle electronic warmth
+    if (
+        fam_conf.get("piano", 0.0) >= 0.05
+        and 0.06 <= g_conf.get("electronic", 0.0) <= 0.18
+        and str((mir.get("descriptors") or {}).get("brightness") or "") == "warm"
+    ):
+        if ens == "lofi-tape-rig":
+            bonus += 12.0
+            hits_en.append("neural warm keyboard/lo-fi texture")
+            hits_zh.append("神经听音检出温暖电钢/Lofi 质感")
+
+    return max(-12.0, min(24.0, bonus)), hits_en[:2], hits_zh[:2]
+
+
+def _match_top_presets(
+    mir: dict[str, Any],
+    tagger_res: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Rank built-in MUSICIAN_PRESETS against extracted MIR profile (+ optional neural CPU tagger) and return Top-3."""
     is_sfx = mir["recommended_mode"] == "sfx"
+    has_neural_vocals = bool(((tagger_res or {}).get("vocals") or {}).get("has_vocals"))
     if is_sfx:
         candidates = [p for p in MUSICIAN_PRESETS if _preset_is_sfx(p)]
+    elif has_neural_vocals:
+        candidates = [p for p in MUSICIAN_PRESETS if not _preset_is_sfx(p)]
     else:
         candidates = [
             p
@@ -1515,7 +1705,8 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
             elif cat == "orchestral-cinema":
                 s_timbre -= 5.0
 
-        total = max(1, min(99, int(round(s_bpm + s_key + s_rhy + s_space + s_timbre))))
+        s_neural, neural_en, neural_zh = _neural_tagger_preset_bonus(preset, tagger_res, mir)
+        total = max(1, min(99, int(round(s_bpm + s_key + s_rhy + s_space + s_timbre + s_neural))))
 
         reasons_en: list[str] = []
         reasons_zh: list[str] = []
@@ -1529,6 +1720,8 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
         bright_zh = {"warm": "温暖", "balanced": "均衡", "bright": "明亮"}[bright_d]
         rhythm_zh = {"ambient": "氛围缓流", "mid-groove": "中速律动", "driving": "高能推进"}[rhythm_d]
         reasons_zh.append(f"{bright_zh}音色与{rhythm_zh}织体")
+        reasons_en.extend(neural_en)
+        reasons_zh.extend(neural_zh)
 
         entry = {
             "preset_id": pid,
@@ -1866,9 +2059,76 @@ def _extract_preset_instruments(
     return roles, flat
 
 
+def _merge_neural_instruments_into_roles(
+    roles: dict[str, list[str]],
+    tagger_res: dict[str, Any] | None,
+    rhythm_desc: str,
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Weave verified neural CPU ONNX-detected instruments directly into the 5-channel lineup."""
+    merged: dict[str, list[str]] = {r: list(roles.get(r) or []) for r in _VALID_ROLES}
+    if tagger_res and tagger_res.get("engine") == "onnx-panns":
+        generic_skip = {"plucked string instrument", "studio percussion", "percussive drums", "symphony orchestra"}
+        existing_blob = " ".join(x.lower() for grp in merged.values() for x in grp)
+        role_caps = {"lead": 4, "harmony": 4, "bass": 2, "rhythm": 2, "texture": 2}
+        # Map canonical family keywords so we don't duplicate an instrument already richly named by preset
+        family_keywords: dict[str, tuple[str, ...]] = {
+            "guitar": ("guitar",),
+            "bass": ("bass", "808", "reese"),
+            "piano": ("piano", "dx7", "rhodes", "clavinet", "organ", "keyboard", "harpsichord"),
+            "synth": ("synth", "pad", "juno", "moog", "arpeggio", "chip", "square-wave"),
+            "drums": ("drum", "snare", "kick", "hi-hat", "timpani", "taiko", "percussion", "brush"),
+            "brass": ("brass", "horn", "trumpet", "trombone"),
+            "sax": ("sax", "saxophone"),
+            "strings": ("string", "violin", "cello", "viola", "orchestra"),
+            "woodwind": ("flute", "dizi", "shakuhachi", "clarinet", "oboe", "harmonica"),
+            "plucked-folk": ("guzheng", "zither", "harp", "koto", "shamisen", "banjo", "ukulele", "mandolin", "sitar"),
+            "mallet": ("marimba", "vibraphone", "glockenspiel", "celesta", "xylophone"),
+        }
+        is_guofeng_lineup = any(k in existing_blob for k in ("guzheng", "dizi", "erhu", "shakuhachi", "koto"))
+        is_chip_lineup = any(k in existing_blob for k in ("8-bit", "square-wave", "chiptune", "pulse-wave"))
+        for item in tagger_res.get("tags") or []:
+            src = str(item.get("source") or "onnx").lower()
+            if src != "onnx":
+                continue
+            nm = str(item.get("name") or "").strip()
+            conf = float(item.get("confidence") or 0.0)
+            role = str(item.get("role") or "").strip().lower()
+            fam = str(item.get("family") or "").strip().lower()
+            if not nm or conf < 0.055 or nm.lower() in generic_skip:
+                continue
+            # Suppress subtle harmonic guitar bleed on pure Guofeng plucked-zither or 8-bit square-wave tracks
+            if fam == "guitar" and conf < 0.22 and (is_guofeng_lineup or is_chip_lineup):
+                continue
+            if role not in _VALID_ROLES:
+                role = _infer_instrument_role(nm)
+            if rhythm_desc == "ambient" and (role == "rhythm" or fam == "drums"):
+                continue
+            kws = family_keywords.get(fam, (nm.lower(),))
+            if any(kw in existing_blob for kw in kws):
+                continue
+            if len(merged[role]) < role_caps[role]:
+                # High-confidence neural instrument goes first in its role slot
+                if conf >= 0.14:
+                    merged[role].insert(0, nm)
+                else:
+                    merged[role].append(nm)
+                existing_blob = f"{existing_blob} {nm.lower()}"
+
+    flat: list[str] = []
+    seen: set[str] = set()
+    for role in _VALID_ROLES:
+        for item in merged[role]:
+            low = item.lower()
+            if low not in seen:
+                seen.add(low)
+                flat.append(item)
+    return merged, flat
+
+
 def _synthesize_mir_prompts(
     mir: dict[str, Any],
     top_presets: list[dict[str, Any]],
+    tagger_res: dict[str, Any] | None = None,
 ) -> tuple[str, str, list[str]]:
     """Build clean, ACE-Music-V1-Flash-compliant English & Chinese prompts preserving full instrument diversity."""
     top_preset = PRESET_BY_ID.get(top_presets[0]["preset_id"]) if top_presets else None
@@ -1923,7 +2183,8 @@ def _synthesize_mir_prompts(
         )
         return prompt_en, prompt_zh, []
 
-    roles, flat_instruments = _extract_preset_instruments(top_preset, desc["rhythm"])
+    roles, _preset_flat = _extract_preset_instruments(top_preset, desc["rhythm"])
+    roles, flat_instruments = _merge_neural_instruments_into_roles(roles, tagger_res, desc["rhythm"])
     lead = roles["lead"]
     harmony = roles["harmony"]
     bass = roles["bass"]
@@ -1948,6 +2209,19 @@ def _synthesize_mir_prompts(
     arc_en = str(((top_preset or {}).get("dynamic_arc") or {}).get("en") or "").strip()
     arc_zh = str(((top_preset or {}).get("dynamic_arc") or {}).get("zh-CN") or "").strip()
 
+    neural_moods = (tagger_res or {}).get("moods") or []
+    mood_clause_en = (
+        f"conveying {neural_moods[0]['name']} mood"
+        if neural_moods and float(neural_moods[0].get("confidence") or 0.0) >= 0.08
+        else ""
+    )
+    mood_clause_zh = (
+        f"情绪偏向{neural_moods[0]['name_zh']}；"
+        if neural_moods and float(neural_moods[0].get("confidence") or 0.0) >= 0.08
+        else ""
+    )
+    has_vocals = bool(((tagger_res or {}).get("vocals") or {}).get("has_vocals"))
+
     mode_entry = _MODE_BY_ID.get(str(mir["suggested_mode"]))
     mode_en = mode_entry["en"] if mode_entry else f"{mir['key_scale']} tonality"
     mode_zh = mode_entry["zh-CN"] if mode_entry else mir["key_label"]
@@ -1958,20 +2232,23 @@ def _synthesize_mir_prompts(
     parts_en = [
         f"{style_en} at around {bpm} BPM in {key_label} ({mode_en})",
         inst_clause,
+        mood_clause_en,
         arc_en,
         f"{rhythm_en}, {bright_en}",
         f"production featuring {space_en} and {dyn_en}",
-        "instrumental",
+        "expressive vocal performance" if has_vocals else "instrumental",
     ]
     prompt_en = ". ".join(p.rstrip(". ") for p in parts_en if p) + "."
 
-    inst_zh_preview = "、".join(flat_instruments[:6])
+    inst_zh_preview = "、".join(flat_instruments[:7])
     prompt_zh = (
         f"{style_zh}；速度约 {bpm} BPM，调性 {key_label}（{mode_zh}）；"
         + (f"核心配器：{inst_zh_preview}；" if inst_zh_preview else "")
+        + mood_clause_zh
         + (f"动态演进：{arc_zh}；" if arc_zh else "")
         + f"织体呈现{rhythm_zh}与{bright_zh}；"
-        f"混音采用{space_zh}及{dyn_zh}；纯音乐（无人声）。"
+        f"混音采用{space_zh}及{dyn_zh}；"
+        + ("含人声演唱。" if has_vocals else "纯音乐（无人声）。")
     )
     return prompt_en, prompt_zh, flat_instruments
 
@@ -2728,39 +3005,40 @@ def analyze_reference_audio(
     sr, stereo, full_duration = _decode_audio_stereo_f32(src_path, max_seconds=MAX_ANALYSIS_SECONDS)
     mir = _compute_mir_features(sr, stereo, full_duration)
 
-    top_presets = _match_top_presets(mir)
+    # Tier 3: Fast pure-CPU instrument/genre/mood/vocal tagger runs FIRST so neural evidence
+    # guides both fine-grained preset matching AND bilingual prompt synthesis!
+    baseline_analyzer = "local-mir"
+    if mir["recommended_mode"] == "sfx":
+        tagger_res: dict[str, Any] = {
+            "engine": "skipped-sfx",
+            "tags": [],
+            "genres": [],
+            "moods": [],
+            "vocals": {"has_vocals": False, "confidence": 0.0, "label": None},
+            "model_path": "",
+        }
+    else:
+        tagger_res = tag_audio_instruments(src_path, mir, models_dir=models_dir)
+        if tagger_res.get("engine") == "onnx-panns" and (tagger_res.get("tags") or tagger_res.get("genres")):
+            baseline_analyzer = "onnx-tagger+mir"
+
+    top_presets = _match_top_presets(mir, tagger_res)
     recommended_preset_id = top_presets[0]["preset_id"] if top_presets else ""
     suggested_blocks, suggested_modular_blocks = _build_suggested_blocks(mir, top_presets)
-    prompt_en, prompt_zh, detected_instruments = _synthesize_mir_prompts(mir, top_presets)
+    prompt_en, prompt_zh, detected_instruments = _synthesize_mir_prompts(mir, top_presets, tagger_res)
     top_preset_obj = PRESET_BY_ID.get(recommended_preset_id)
     if mir["recommended_mode"] == "sfx":
         detected_instrument_roles: list[dict[str, str]] = []
     else:
         preset_roles_map, _ = _extract_preset_instruments(top_preset_obj, mir["descriptors"]["rhythm"])
-        detected_instrument_roles = _roles_dict_to_list(preset_roles_map)
+        merged_roles_map, _ = _merge_neural_instruments_into_roles(
+            preset_roles_map,
+            tagger_res,
+            mir["descriptors"]["rhythm"],
+        )
+        detected_instrument_roles = _roles_dict_to_list(merged_roles_map)[:12]
+        detected_instruments = detected_instruments[:12]
     suggested_sections, suggested_lyrics = _build_suggested_sections(mir, top_presets)
-
-    # Tier 3: Fast pure-CPU instrument tagger (ONNX PANNs if installed, otherwise built-in acoustic DSP)
-    baseline_analyzer = "local-mir"
-    if mir["recommended_mode"] == "sfx":
-        tagger_res: dict[str, Any] = {"engine": "skipped-sfx", "tags": [], "model_path": ""}
-    else:
-        tagger_res = tag_audio_instruments(src_path, mir, models_dir=models_dir)
-        if tagger_res.get("engine") == "onnx-panns" and tagger_res.get("tags"):
-            baseline_analyzer = "onnx-tagger+mir"
-            existing_low = {name.lower() for name in detected_instruments}
-            for tag_item in tagger_res["tags"]:
-                t_name = str(tag_item.get("name") or "").strip()
-                t_role = str(tag_item.get("role") or "").strip().lower()
-                if t_name and t_name.lower() not in existing_low:
-                    existing_low.add(t_name.lower())
-                    detected_instruments.append(t_name)
-                    detected_instrument_roles.append({
-                        "name": t_name,
-                        "role": t_role if t_role in _VALID_ROLES else _infer_instrument_role(t_name),
-                    })
-            detected_instruments = detected_instruments[:12]
-            detected_instrument_roles = detected_instrument_roles[:12]
 
     detected_cli_info = detect_local_ai_clis()
     analyzer = baseline_analyzer
@@ -2949,6 +3227,9 @@ def analyze_reference_audio(
         "analyzer": analyzer,
         "cli_used": cli_used,
         "tagger_engine": tagger_res.get("engine"),
+        "detected_genres": tagger_res.get("genres") or [],
+        "detected_moods": tagger_res.get("moods") or [],
+        "vocal_detection": tagger_res.get("vocals") or {"has_vocals": False, "confidence": 0.0, "label": None},
         "detected_clis": detected_cli_info["available"],
         "audio_path": str(src_path),
         "source_path": str(src_path),

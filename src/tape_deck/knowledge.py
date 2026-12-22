@@ -907,6 +907,19 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Verifies strict TypeScript builds, Simple-vs-Pro 2-level progressive disclosure, drag-and-drop racks, custom preset persistence, and twin-take A/B playback.",
             },
         },
+        {
+            "id": "QA-6",
+            "title": {
+                "zh-CN": "Rule 8 · 内置 CPU 乐器识别与细粒度风格逆向 100 分门禁",
+                "en": "Rule 8 · Built-In CPU Instrument Recognition & Style Reverse Gate",
+            },
+            "threshold": "ONNX >= 88/100 (min >= 75, FP <= 1); Fallback >= 80/100",
+            "command": "./tape-deck qa check-reverse",
+            "detail": {
+                "zh-CN": "使用默认 Priority #1 内置 PANNs MobileNetV2 ONNX（5 窗批推理 + 校准 AudioSet-527 索引）+ Layer-1 MIR 覆盖 14 首跨曲风/中英文人声/影视 SFX 基准集，按乐器 F1（35）+ 声学锚点（25）+ 细粒度曲风区分（20）+ 提示词覆盖（20）量化打分。",
+                "en": "Benchmarks the default Priority #1 PANNs MobileNetV2 ONNX (5-window batched inference + verified AudioSet-527 indices) + Layer-1 MIR across 14 multi-genre/vocal/SFX tracks on Instrument F1 (35) + Acoustic Anchors (25) + Fine-Grained Style (20) + Prompt Coverage (20).",
+            },
+        },
     ],
     "sources": [
         {

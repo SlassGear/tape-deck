@@ -1559,35 +1559,54 @@ class V63ZeroConfigCliAndTaggerTests(unittest.TestCase):
                         return _FakeArr(self._data, (len(self._data),))
                     return _FakeArr(self._data, (1, self.shape[-1]))
 
-                def mean(self, axis: int = 0) -> "_FakeArr":
+                def mean(self, axis: int | None = None) -> "_FakeArr":
                     return _FakeArr(self._data, (len(self._data),))
 
                 def min(self) -> float:
                     return min(self._data) if self._data else 0.0
 
-                def max(self) -> float:
+                def max(self, axis: int | None = None) -> Any:
+                    if axis is not None:
+                        return _FakeArr(self._data, (len(self._data),))
                     return max(self._data) if self._data else 0.0
 
-                def __getitem__(self, idx: int) -> float:
+                def __mul__(self, scalar: float) -> "_FakeArr":
+                    return _FakeArr([v * scalar for v in self._data], self.shape)
+
+                def __rmul__(self, scalar: float) -> "_FakeArr":
+                    return self.__mul__(scalar)
+
+                def __add__(self, other: "_FakeArr") -> "_FakeArr":
+                    return _FakeArr([a + b for a, b in zip(self._data, other._data)], self.shape)
+
+                def __getitem__(self, idx: Any) -> Any:
+                    if isinstance(idx, slice):
+                        sliced = self._data[idx]
+                        return _FakeArr(sliced, (len(sliced),))
+                    if self.ndim >= 2 and idx == 0:
+                        return _FakeArr(self._data, (len(self._data),))
                     return self._data[idx]
 
             fake_np = types.ModuleType("numpy")
             fake_np.float32 = float  # type: ignore[attr-defined]
             fake_np.asarray = lambda x, dtype=None: x if isinstance(x, _FakeArr) else _FakeArr(list(x))  # type: ignore[attr-defined]
             fake_np.pad = lambda a, pad_width, mode="constant": _FakeArr(a._data + [0.0] * pad_width[1])  # type: ignore[attr-defined]
+            fake_np.stack = lambda arrs, axis=0: _FakeArr(arrs[0]._data, (len(arrs), arrs[0].size))  # type: ignore[attr-defined]
 
             probs_vec = [0.01] * 527
-            probs_vec[153] = 0.88  # acoustic grand piano
-            probs_vec[188] = 0.64  # expressive saxophone
-            probs_vec[142] = 0.52  # electric bass guitar
-            probs_vec[161] = 0.41  # acoustic drum kit
+            probs_vec[153] = 0.88  # Piano (verified AudioSet 153)
+            probs_vec[197] = 0.64  # Saxophone (verified AudioSet 197)
+            probs_vec[142] = 0.52  # Bass guitar (verified AudioSet 142)
+            probs_vec[162] = 0.41  # Drum kit (verified AudioSet 162)
+            probs_vec[235] = 0.31  # Jazz genre (verified AudioSet 235)
+            probs_vec[276] = 0.22  # Happy mood (verified AudioSet 276)
 
             class _FakeSession:
                 def __init__(self, _path: str, providers: list[str] | None = None) -> None:
                     providers_seen.append(list(providers or []))
 
                 def get_inputs(self) -> list[Any]:
-                    return [types.SimpleNamespace(name="waveform", shape=[1, 32000])]
+                    return [types.SimpleNamespace(name="wave", shape=["B", 160000])]
 
                 def run(self, _out: Any, _feed: dict[str, Any]) -> list[Any]:
                     return [_FakeArr(probs_vec, (1, 527))]
@@ -1609,13 +1628,18 @@ class V63ZeroConfigCliAndTaggerTests(unittest.TestCase):
                 self.assertEqual(providers_seen[0], ["CPUExecutionProvider"])
                 tag_names = [t["name"] for t in tag_res["tags"]]
                 self.assertEqual(tag_names[0], AUDIOSET_INSTRUMENT_INDEX[153][0])
-                self.assertIn(AUDIOSET_INSTRUMENT_INDEX[188][0], tag_names)
+                self.assertIn(AUDIOSET_INSTRUMENT_INDEX[197][0], tag_names)
+                self.assertTrue(any(g["key"] == "jazz" for g in tag_res["genres"]))
+                self.assertTrue(any(m["key"] == "happy" for m in tag_res["moods"]))
+                self.assertFalse(tag_res["vocals"]["has_vocals"])
 
-                # analyze_reference_audio merges ONNX tags into detected instruments & analyzer='onnx-tagger+mir'
+                # analyze_reference_audio merges ONNX tags into detected instruments, prompt_en & analyzer='onnx-tagger+mir'
                 rev = analyze_reference_audio(wav_path, models_dir=models_dir)
                 self.assertEqual(rev["analyzer"], "onnx-tagger+mir")
                 self.assertEqual(rev["tagger_engine"], "onnx-panns")
-                self.assertIn(AUDIOSET_INSTRUMENT_INDEX[188][0], rev["detected_instruments"])
+                self.assertIn(AUDIOSET_INSTRUMENT_INDEX[197][0], rev["detected_instruments"])
+                self.assertIn("saxophone", rev["prompt_en"].lower())
+                self.assertTrue(any(g["key"] == "jazz" for g in rev["detected_genres"]))
 
             # 4. install_local_audio_tagger atomic install + URL validation
             with self.assertRaises(ValueError):

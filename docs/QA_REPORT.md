@@ -1,11 +1,11 @@
-# Tape Deck — 全项目质检与 9 维控制力实测验收报告 (QA Report)
+# Tape Deck — 全项目质检与 10 维控制力实测验收报告 (QA Report)
 
-- **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（本地 RTX 4070 SUPER GPU 实测）
-- **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)
-- **生成时间**：`2026-12-22 15:56:00`
-- **项目综合验收得分**：**97.89 / 100**（门槛 ≥ 90 分：**通过 PASS**）
+- **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（本地 RTX 4070 SUPER GPU 实测）+ 内置 CPU 听音模型 `PANNs MobileNetV2 ONNX (~20 MB)`
+- **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)（含 Rule 1–8）
+- **生成时间**：`2026-12-22 19:41:00`
+- **项目综合验收得分**：**97.83 / 100**（门槛 ≥ 90 分：**通过 PASS**）
 - **Tier 1 · 乐器/乐团/选项库静态质检**：**100.0 / 100**（91 乐器与音效积木 · 9 乐团机架 · 8 曲式蓝图 · 7 音色家族 · 22 混音工艺 · 0 冲突）
-- **Tier 2 · 9 维控制力专项打分（含 V6.1 风格逆向、V6 原生 Retake 与 V6.2 三档变化引擎）**：**96.99 / 100**（基础 6 维 **99.68** + 轴 7 风格逆向 **92.6** + 轴 8 原生 Retake **92.0** + 轴 9 V6.2 三档变化 **90.2**，通过率 **9/9**）
+- **Tier 2 · 10 维控制力专项打分（含 V6.1 风格逆向、V6 原生 Retake、V6.2/V6.3 三档变化与 V6.4 内置 CPU ONNX 乐器识别）**：**96.80 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1**，通过率 **10/10**）
 - **Tier 3 · 45 预设实测音频均分（39 音乐 + 6 影视 SFX）**：**96.69 / 100**（最低分 92.2，通过率 **45/45**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
@@ -18,7 +18,7 @@
 | 45 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
 | 45 Presets V4 Modular Expansion & Structure-Duration Fit (8 Blueprints, 7 Families, 7 Combos) | **PASS** |
 
-## 二、Tier 2：提示词与 V6 / V6.2 音频驱动 9 维控制力打分矩阵
+## 二、Tier 2：提示词与 V6 / V6.2 / V6.4 音频驱动 10 维控制力打分矩阵
 
 | 控制维度 | 结果 | 得分 | 实测声学与 Plan 证据 |
 | --- | --- | ---: | --- |
@@ -31,6 +31,7 @@
 | 轴 7 · V6.1 风格逆向控制力 (6 首《铲子骑士》OST + Synthwave/CityPop v2/Funk 闭环实测) | **PASS** | **92.6** | **8-bit 芯片组（6 首真实 OST）**：6/6 命中 `nes-2a03-chip` #1，Rule 6 均分 **97.23 (S)**，4 首快节奏芯片还原度均值 **90.6 (A)**；**复古律动闭环组（3 首母带→全配器多段落逆向→克隆）**：**3/3 真值流派 Top-1 精准命中**（Outrun Synthwave `88%` / Tokyo CityPop v2 `92%` / Retro Funk `89%`），**V6.1 升级移除 `[:1]` 配器截断并注入 7 段动态曲式 + ABC 骨架 + 反复读惩罚**：CityPop v2 逆向自动保留全部 **9 种乐器**（DX7/铜管/中音萨克斯独奏/合唱吉他/80s 弦乐/Slap 贝斯/鼓组/拍手铃鼓）与 **7 段曲式**，克隆 Rule 6 达 **100.0 (S)**、音频还原度从 `78.7 (C)` 跃升至 **92.0 (A)**（+13.3 分）、主体 10s RMS 动态变化幅值从 `1.04 dB` 提升至 **3.20 dB**（3.08×）、回测清晰 Top-1 CityPop `90%`；3 首克隆 Rule 6 均分 **97.73 (S)**、音频还原度均分 **89.5 (B+)**（Synthwave **94.8** / CityPop v2 **92.0** / Funk **81.8**） |
 | 轴 8 · V6 原生引擎 Retake 续写重做控制力 (75s VRC6 曲目 `@24.0s` 真机续写) | **PASS** | **92.0** | 前 24s 保留度 **PrefixCos=1.0000 / WaveCorr=0.9997 (40/40)**；24s 后全新续写 **SuffixWaveCorr=0.0727 (27/30)**，精确保持 `152 BPM / A minor`；接缝平滑 **SeamRMS=-15.22 dBFS** 无断音无爆音 (25/30) |
 | 轴 9 · V6.2 / V6.3 风格逆向三档变化 & 可拖拽排序回退管线 (CityPop 95s 母带实测) | **PASS** | **90.2** | 4 首 95s 真机生成全员 **Rule 6 = 100.0 (S)**、Prompt Lint 全员 **100.0 (S)**：① **忠实致敬（默认档）**：Rule 6 **100.0 (S)**、音频还原 **95.2 (S)**（`112→112 BPM` / `Top-1 CityPop 93%` / 主体动态 **3.54 dB**）；② **同风变奏（A/B 双首 + 自动注入电吉他 Bridge Solo）**：Take A **90.2 (A)** / Take B **95.4 (S)**（均分 **92.8**），A/B 波形相关仅 **0.0013**（零同质化）；③ **跨界混搭（× `nes-2a03-chip` 8-bit 乐团）**：Plan 精准锁定 `112 BPM`，音色 100% 迁移至干声高频 8-bit（`Top-1 01-8bit-virtuoso 86%` / `W=0.0521` / `cent=2427.9 Hz` / 音色迁移 **35/35**），严苛 MIR-BPM 混搭控制分 **82.5 (B)**（按 Plan BPM 为 **100.0 S**）；④ **V6.3 可拖拽排序回退管线（默认 `local-tagger` #1，可选启用 `local-cli` 与 `openai-compatible` 自由排序回退）**：默认 0 显存 <0.5s 秒出 Tier 3 纯 CPU 乐器识别 + MIR；启用并拖拽 `local-cli` 至首位时自动探测本机 `agy` / `claude` / `codex`（3/3 命中，优先 `agy` 原生听音），实测 `cli:agy+mir` 30s 内零 API Key 精准听出 7 项乐器（萨克斯/铜管/Slap 贝斯/80s 鼓组/清音放克吉他/DX7 电钢/合成器铺底）与 5 段定制曲式，Prompt Lint **100.0 (S)**，任意引擎失败按排序链自动无感回退至后续引擎直至 `local-tagger` 兜底 |
+| 轴 10 · V6.4 内置 CPU ONNX 乐器识别与细粒度风格逆向 (Rule 8 14 曲基准 + RTX 4070 SUPER 4 流派闭环) | **PASS** | **95.1** | **① Rule 8 · 14 曲跨曲风/中英文人声/影视 SFX CPU 基准（`./tape-deck qa check-reverse`）**：升级 AudioSet-527 官方校准索引 + 5 窗 32 kHz 批推理 + 神经标签主动融合预设匹配与中英提示词后，默认 `onnx-panns+mir` 均分从纯 DSP 回退基线 `81.49`（Top-1 `10/14` / F1 `0.723`）跃升至 **97.25 / 100 (S，最低 89.5，Top-1 = 14/14，乐器 F1 = 1.000，跨流派违禁误报 = 0)**；其中 `01-8bit-bgm` 由 `75.0` → **100.0 (S)**、`06-guofeng` 由 `50.0` → **100.0 (S)**、`13-vocal-guofeng-zh` 由 `29.0` → **94.0 (A，精准检出中文人声 + 古筝竹笛)**、`09-vocal-synthpop` **100.0 (S)**；未见商业真音轨《铲子骑士 OST》（*Strike the Earth* / *Pastorale*）均 99% 命中对应 8-bit 预设且零吉他串扰；**② RTX 4070 SUPER 纯默认 `onnx-tagger+mir` 4 流派闭环克隆（零 CLI / 零外部 API）**：4 首 75–90s 克隆 **Rule 6 均分 97.73 (S)**（国风 **98.2** / CityPop **97.9** / Funk **95.4** / 电影管弦 **99.4**）、**音频还原度 Fidelity 均分 90.33 (A)**（Funk 跃升至 **98.3 S**、CityPop **93.0 A**、管弦 **88.7 B+**、国风 **81.3 B**）、**回听神经乐器留存率 16/16 (100%)**、4/4 同流派精确闭环（试听页：`outputs/experiments/v64_onnx_reverse_qa/review_v64_onnx_reverse.html`） |
 
 ## 三、Tier 3：45 种预设实测质检明细（39 音乐 + 6 影视 SFX）
 
@@ -85,4 +86,6 @@
 ## 四、双语试听与回归命令
 
 - 交互式试听页：`review/musician_qa.html`（`http://127.0.0.1:8788/review/musician_qa.html`）
+- V6.4 默认 CPU ONNX 乐器识别与风格逆向 A/B 闭环试听页：`outputs/experiments/v64_onnx_reverse_qa/review_v64_onnx_reverse.html`
 - 一键复现全套 3 层质检：`./tape-deck musician qa --skip-existing`
+- 一键复现 Rule 8（14 首内置 CPU 乐器识别与风格逆向基准）：`./tape-deck qa check-reverse`
