@@ -21,11 +21,11 @@ import { Badge, Button, SegmentedTabs, Sheet } from './components/ui';
 import { ReferenceTapePill, RetakeDialog } from './components/daw';
 import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
-import { ModularStudioView } from './ModularStudioView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
 import { createTranslator, pickLocalized } from './i18n';
 import { libraryEntryToModular, trackToModular } from './modularUtils';
+import { MusicianView } from './studio/MusicianView';
 import { QuickView } from './studio/QuickView';
 import { initialChoices, ReverseView, type ReverseChoices } from './studio/ReverseView';
 import { TakesPanel, type TrackActions } from './studio/TakesPanel';
@@ -84,7 +84,7 @@ export function App() {
     studioMode: 'simple',
   });
   const [tab, setTab] = useState<TabKey>('studio');
-  const { composition, reference: activeReference, setComposition, setDoc, undo } =
+  const { composition, reference: activeReference, setComposition, setDoc, undo, redo, canUndo, canRedo } =
     useCompositionHistory(tab === 'studio');
   const [notice, setNotice] = useState<{ text: string; undo: boolean } | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -101,8 +101,8 @@ export function App() {
   const [reverseOpen, setReverseOpen] = useState(false);
   const [reversingAudio, setReversingAudio] = useState(false);
   const [transcribingCover, setTranscribingCover] = useState(false);
-  /** Asks the musician view to show one setting; the number makes a repeated request a new one. */
-  const [focusScore, setFocusScore] = useState(0);
+  /** The musician view should open on the melody score, once. */
+  const [showScore, setShowScore] = useState(false);
   const [retakeTarget, setRetakeTarget] = useState<TrackRecord | null>(null);
   const [submittingRetake, setSubmittingRetake] = useState(false);
   const [retakeError, setRetakeError] = useState<string | null>(null);
@@ -221,6 +221,13 @@ export function App() {
     const timer = setTimeout(() => setNotice(null), notice.undo ? 9000 : 6000);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  // "Undo" in a notice means what the notice tells about: after another edit it would undo that one.
+  const noticeFor = useRef({ notice, composition });
+  useEffect(() => {
+    if (noticeFor.current.notice !== notice) noticeFor.current = { notice, composition };
+    else if (notice?.undo && noticeFor.current.composition !== composition) setNotice(null);
+  }, [notice, composition]);
 
   function playItem(item: PlayableItem, queue?: PlayableItem[], seekSeconds?: number) {
     const el = audioRef.current;
@@ -370,15 +377,12 @@ export function App() {
     playItem(playQueue[nextIdx], playQueue, 0);
   }
 
-  function handleLoadPreset(preset: MusicianPreset) {
-    // ABC planning is slower and off by default in quick create.
-    setDoc(doc => ({
-      composition: {
-        ...applyPresetStyle(doc.composition, preset, state?.musician, prefs.locale),
-        abc: false,
-      },
-      reference: null,
-    }));
+  function handleLoadPreset(preset: MusicianPreset, forMusician = false) {
+    setDoc(doc => {
+      const next = applyPresetStyle(doc.composition, preset, state?.musician, prefs.locale);
+      // ABC planning is slower and off by default in quick create.
+      return { composition: forMusician ? next : { ...next, abc: false }, reference: null };
+    });
     showNotice(t('quick.styleLoaded', { name: pickLocalized(preset.name, prefs.locale) }), true);
   }
 
@@ -619,7 +623,7 @@ export function App() {
     try {
       const res = await window.aceStudio.call<CoverTranscribeResult>('cover.transcribe', { audio_path: audioPath });
       takeOverReverse(applyScore(next, res.abc, prefs.locale), mode);
-      setFocusScore(n => n + 1);
+      setShowScore(true);
       openStudio('pro');
       showNotice(t('cover.successToast', { name: res.filename || reverseResult.filename }), true);
     } catch (err) {
@@ -989,7 +993,7 @@ export function App() {
                 playingId={playing ? currentPlayable?.id || null : null}
                 referenceSlot={referenceBar}
                 takes={takesPanel}
-                onLoadPreset={handleLoadPreset}
+                onLoadPreset={preset => handleLoadPreset(preset)}
                 onApplyEntry={handleApplyEntry}
                 onPlayEntry={entry => void handlePlayLibraryEntry(entry)}
                 onGenerate={() => void handleGenerate()}
@@ -1002,25 +1006,33 @@ export function App() {
                 onNotice={showNotice}
               />
             ) : (
-              <ModularStudioView
+              <MusicianView
                 state={state}
                 locale={prefs.locale}
                 t={t}
                 composition={composition}
                 setComposition={setComposition}
-                currentPlayable={currentPlayable}
-                playing={playing}
+                undo={undo}
+                redo={redo}
+                canUndo={canUndo}
+                canRedo={canRedo}
                 job={audioJob}
                 submitting={submitting}
+                playingId={playing ? currentPlayable?.id || null : null}
                 referenceSlot={referenceBar}
                 takes={takesPanel}
-                focusScore={focusScore}
-                onPlayItem={(item, queue, seek) => playItem(item, queue, seek)}
+                showScore={showScore}
+                onScoreShown={() => setShowScore(false)}
+                onPlayItem={(item, queue) => playItem(item, queue)}
+                onLoadPreset={preset => handleLoadPreset(preset, true)}
+                onLoadComposition={(next, name) => {
+                  setDoc(() => ({ composition: next, reference: null }));
+                  showNotice(t('quick.styleLoaded', { name }), true);
+                }}
                 onGenerate={() => void handleGenerate()}
-                onSaveCustomPreset={handleSaveCustomPreset}
-                onDeleteCustomPreset={handleDeleteCustomPreset}
-                onGoLibrary={() => setTab('library')}
-                onGoSettings={() => setTab('settings')}
+                onSavePreset={handleSaveCustomPreset}
+                onDeletePreset={handleDeleteCustomPreset}
+                onOpenSettings={() => setTab('settings')}
                 onChooseReference={() => void handleChooseReference()}
                 onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
                 onReplaced={text => showNotice(text, true)}
@@ -1061,7 +1073,7 @@ export function App() {
             onSelectStoryMode={(mode, presetId) => {
               if (presetId && mode !== 'reverse') {
                 const p = state.musician?.presets.find(x => x.id === presetId);
-                if (p) handleLoadPreset(p);
+                if (p) handleLoadPreset(p, mode === 'pro');
               }
               openStudio(mode);
             }}

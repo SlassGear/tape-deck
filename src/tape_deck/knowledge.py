@@ -128,12 +128,12 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
         {
             "step": 4,
             "title": {
-                "zh-CN": "展开模块化 DAW 与 5 声道频段分工",
-                "en": "Expand Modular DAW & 5-Channel Rack",
+                "zh-CN": "用时间轴编排乐器与段落",
+                "en": "Arrange Instruments & Sections on the Timeline",
             },
             "summary": {
-                "zh-CN": "切换到「音乐家」，将乐器、调式、动机与混音积木拖入全局槽或指定段落槽（Lead/Harmony/Bass/Rhythm/Texture），避免 250–800 Hz 中低频打架。",
-                "en": "Switch to Musician to drag instruments, modes, motifs, and mixing blocks into global or section racks across 5 frequency-safe roles.",
+                "zh-CN": "切换到「音乐家」，把乐器、调式、动机和混音模块放到整曲或某一段。右侧检查器写明每项影响哪里；乐器按 Lead/Harmony/Bass/Rhythm/Texture 分工，避免 250–800 Hz 中低频打架。",
+                "en": "Switch to Musician and place instruments, modes, motifs and mixing modules on the whole song or one section. The inspector says what each change affects; five instrument roles keep the 250–800 Hz range clear.",
             },
             "audience": "pro",
         },
@@ -279,25 +279,25 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "id": "US-5",
             "tier": "pro",
             "persona": {
-                "zh-CN": "专业游戏配乐师 / 模块化 DAW 作曲家",
-                "en": "Game Composer / Modular DAW Arranger",
+                "zh-CN": "游戏配乐师 / 编曲制作人",
+                "en": "Game Composer / Arranger",
             },
             "goal": {
-                "zh-CN": "通过拖放 5 声道与段落积木精准编排跨阶段配器、调式与混音空间。",
-                "en": "Arrange multi-section instrumentation, modal harmony, and spatial mixing via drag-and-drop modular DAW racks.",
+                "zh-CN": "在时间轴上编排整曲和各段落的配器、调式与混音，并随时知道改动影响哪里。",
+                "en": "Arrange instruments, modes and mixing for the whole song and each section on a timeline, always knowing what a change affects.",
             },
             "steps": {
                 "zh-CN": [
-                    "一键展开三栏模块化 DAW 画布，载入 13-orchestra-epic-symphony 并锁定 86 BPM / A minor / 4/4 / 120s。",
-                    "在全局槽配置乐团编制与 Aeolian/Phrygian 调式色彩，保持 5 声道频段清晰无遮蔽。",
-                    "将「毛毡钢琴 + 稀疏三音动机」拖入 [Atmospheric Intro]，将「史诗圆号 + 定音鼓 + 音乐厅混响」拖入 [Grand Climax]，用单块 Bypass 试听对比。",
-                    "确认实时双语编译器与 0 冲突守卫全绿，保存自定义预设并渲染母带。",
+                    "打开音乐家，载入 13-orchestra-epic-symphony；点底栏读数即可修改 86 BPM / A minor / 4/4 / 120s。",
+                    "在整曲轨放乐团和 Aeolian/Phrygian 调式色彩，这些作用于整首歌。",
+                    "选中段落后点击模块，或直接拖过去：「毛毡钢琴 + 稀疏三音动机」放进 [Atmospheric Intro]，「史诗圆号 + 定音鼓 + 音乐厅混响」放进 [Grand Climax]；停用单个模块来对比。",
+                    "底栏有「提醒」时点开处理，再生成两首对比；满意后在「更多」里存为预设。",
                 ],
                 "en": [
-                    "Expand the 3-column Modular DAW, load 13-orchestra-epic-symphony, and lock 86 BPM / A minor / 4/4 / 120s.",
-                    "Configure global ensemble and Aeolian/Phrygian mode blocks with clean 5-channel frequency separation.",
-                    "Drop felt piano + sparse motif into [Atmospheric Intro] and epic brass + timpani + concert hall reverb into [Grand Climax], toggling per-block Bypass to compare.",
-                    "Verify 0 warnings in the live conflict guard, save as a custom preset, and render.",
+                    "Open Musician and load 13-orchestra-epic-symphony; click a readout in the bottom bar to change 86 BPM / A minor / 4/4 / 120s.",
+                    "Put the ensemble and Aeolian/Phrygian modes on the whole-song lane; they affect the entire track.",
+                    "Select a section and click modules, or drag them there: felt piano + sparse motif into [Atmospheric Intro], epic brass + timpani + concert hall reverb into [Grand Climax]. Turn single modules off to compare.",
+                    "Open the warnings in the bottom bar if there are any, generate two takes, then save it as a preset from the More menu.",
                 ],
             },
             "recommended_mode": "pro",
@@ -316,13 +316,13 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "在专业模式展开引擎高级区，载入 34-cyberpunk-synthwave 配方。",
+                    "在音乐家里载入 34-cyberpunk-synthwave，在检查器底部展开「高级设置」。",
                     "草稿迭代阶段切换 sampler=ab3（15 步 = 16 NFE，约 2× 提速），配合 A 稳健 (temp=0.85) / B 灵感 (temp=1.15) 温度策略筛选最佳旋律种子。",
                     "两步 ABC 移调流程：① 先锁 seed 并开启 abc=True 与 plan_caption_prompt=True 生成并导出 .abc 乐谱；② 再传入 score（或 --score-file）与 score_semitones 进行精准移调或修订后重渲染。",
                     "最终定稿切换 midpoint（32 NFE）或 euler50（50 NFE）保持 cfg_scale=1.0 渲染无损 FLAC，并运行 QA 验收体检。",
                 ],
                 "en": [
-                    "Open the Pro Engine Advanced drawer and load 34-cyberpunk-synthwave.",
+                    "Load 34-cyberpunk-synthwave in Musician and open Advanced settings at the bottom of the inspector.",
                     "Iterate fast with sampler=ab3 (15 steps = 16 NFE, ~2x speedup) using Safe (temp=0.85) vs Creative (temp=1.15) takes to find the best melody seed.",
                     "Use the 2-step ABC transpose workflow: (1) lock seed and enable abc=True + plan_caption_prompt=True to generate and export the .abc score, then (2) supply score (or --score-file) + score_semitones to transpose or edit and re-render.",
                     "Finalize with midpoint (32 NFE) or euler50 (50 NFE) at cfg_scale=1.0 in lossless FLAC and verify with QA.",
@@ -903,8 +903,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "threshold": "100% PASS (0 TS errors, all E2E green)",
             "command": "npm --prefix desktop run build && npm --prefix desktop test",
             "detail": {
-                "zh-CN": "验证 TypeScript 严格编译、快速创作 ↔ 音乐家两级渐进式披露、作品配方还原、拖放积木、自定义预设持久化与双首 A/B 播放器全流程。",
-                "en": "Verifies strict TypeScript builds, Quick create-vs-Musician 2-level progressive disclosure, track recipe restore, drag-and-drop racks, custom preset persistence, and twin-take A/B playback.",
+                "zh-CN": "验证 TypeScript 严格编译、快速创作 ↔ 音乐家两级渐进式披露、作品配方还原、时间轴拖放与键盘操作、自定义预设持久化与双首 A/B 播放器全流程。",
+                "en": "Verifies strict TypeScript builds, Quick create-vs-Musician 2-level progressive disclosure, track recipe restore, timeline drag-and-drop with keyboard equivalents, custom preset persistence, and twin-take A/B playback.",
             },
         },
         {
@@ -1028,7 +1028,7 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "title": "Nielsen Norman Group — Progressive Disclosure",
             "url": "https://www.nngroup.com/articles/progressive-disclosure/",
             "takeaway": {
-                "zh-CN": "渐进式披露与「两级法则（2-Level Rule）」：主界面只露高频基础项，专业积木与求解器参数保持在 1 次点击可达的二级抽屉中。",
+                "zh-CN": "渐进式披露与「两级法则（2-Level Rule）」：主界面只露高频基础项和选中对象的设置，采样参数集中在一次点击可达的「高级设置」里。",
                 "en": "Progressive Disclosure and the 2-Level Rule: keep Level 1 simple for beginners and place modular DAW/solver controls one click away in Level 2.",
             },
         },

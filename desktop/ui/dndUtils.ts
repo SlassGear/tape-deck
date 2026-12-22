@@ -1,15 +1,9 @@
 import type React from 'react';
 
-export const DND_MIME_BLOCK = 'application/x-ace-block';
-export const DND_MIME_PRESET = 'application/x-ace-preset';
-export const DND_MIME_STAGE = 'application/x-ace-stage';
 export const DND_MIME_SHOWCASE = 'application/x-ace-showcase';
 export const DND_MIME_VIBE = 'application/x-ace-vibe';
 
 const ALL_ACE_MIMES = [
-  DND_MIME_BLOCK,
-  DND_MIME_PRESET,
-  DND_MIME_STAGE,
   DND_MIME_SHOWCASE,
   DND_MIME_VIBE,
   'text/plain',

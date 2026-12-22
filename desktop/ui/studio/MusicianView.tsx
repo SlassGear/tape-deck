@@ -1,0 +1,510 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AudioLines,
+  BookmarkPlus,
+  Eraser,
+  ListMusic,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Redo2,
+  Settings,
+  SlidersHorizontal,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react';
+import { Button, Menu, cn } from '../components/ui';
+import { getDroppedAudioFilePath, hasDraggedAudioFiles, readDroppedTextFile } from '../dndUtils';
+import { pickLocalized } from '../i18n';
+import {
+  applyBlueprintToComposition,
+  applyMacroToComposition,
+  applyStarterCombo,
+  mergePresetIntoComposition,
+} from '../modularUtils';
+import type {
+  AppState,
+  JobRecord,
+  Locale,
+  ModularComposition,
+  MusicianCompiledResult,
+  MusicianPreset,
+  PlayableItem,
+} from '../types';
+import {
+  addBlock,
+  applyScore,
+  canPlace,
+  clearStyle,
+  creationModeOf,
+  hasContent,
+  importLyrics,
+  insertStage,
+  laneBlocks,
+  makeBlock,
+  newStage,
+  normalizeComposition,
+  removeStage,
+  sameBlock,
+  type NewBlockTemplate,
+} from './compositionOps';
+import { GenerateBar } from './GenerateBar';
+import { compileComposition } from './generate';
+import { Inspector, type InspectorField } from './Inspector';
+import { ModuleLibrary, type LibraryTab } from './ModuleLibrary';
+import {
+  SONG,
+  laneOfSelection,
+  nextSectionTag,
+  sectionLabel,
+  useStudioDrag,
+  validSelection,
+  type Selection,
+  type Translate,
+} from './musicianModel';
+import { SavePresetDialog, type CustomPresetData } from './SavePresetDialog';
+import { changedSettings, settingsBaseline } from './settingsMeta';
+import { Timeline } from './Timeline';
+import type { SetComposition } from './useCompositionHistory';
+
+export interface MusicianViewProps {
+  state: AppState;
+  locale: Locale;
+  t: Translate;
+  composition: ModularComposition;
+  setComposition: SetComposition;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  job?: JobRecord;
+  submitting: boolean;
+  playingId: string | null;
+  referenceSlot?: React.ReactNode;
+  takes: React.ReactNode;
+  /** The melody score was just filled in: show it, then tell with onScoreShown. */
+  showScore: boolean;
+  onScoreShown: () => void;
+  onPlayItem: (item: PlayableItem, queue: PlayableItem[]) => void;
+  onLoadPreset: (preset: MusicianPreset) => void;
+  /** Start over from a complete composition; the reference audio no longer applies. */
+  onLoadComposition: (composition: ModularComposition, name: string) => void;
+  onGenerate: () => void;
+  onSavePreset: (data: CustomPresetData) => Promise<void>;
+  onDeletePreset: (id: string) => Promise<void>;
+  onOpenSettings: () => void;
+  onChooseReference: () => void;
+  onReferenceAudio: (audioPath: string) => void;
+  onReplaced: (message: string) => void;
+  onNotice: (message: string) => void;
+}
+
+const WIDE = '(min-width: 1200px)';
+
+export function MusicianView({
+  state,
+  locale,
+  t,
+  composition,
+  setComposition,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
+  job,
+  submitting,
+  playingId,
+  referenceSlot,
+  takes,
+  showScore,
+  onScoreShown,
+  onPlayItem,
+  onLoadPreset,
+  onLoadComposition,
+  onGenerate,
+  onSavePreset,
+  onDeletePreset,
+  onOpenSettings,
+  onChooseReference,
+  onReferenceAudio,
+  onReplaced,
+  onNotice,
+}: MusicianViewProps): React.ReactElement {
+  const catalog = state.musician;
+  const [chosen, setSelection] = useState<Selection>(SONG);
+  const selection = validSelection(composition, chosen);
+  const [libraryOpen, setLibraryOpen] = useState(() => window.matchMedia(WIDE).matches);
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>('presets');
+  const [request, setRequest] = useState<{ field: InspectorField } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [presetZone, setPresetZone] = useState<'replace' | 'mix' | null>(null);
+  const [compiled, setCompiled] = useState<MusicianCompiledResult | null>(null);
+  const takesRef = useRef<HTMLDivElement | null>(null);
+  const drag = useStudioDrag();
+
+  useEffect(() => {
+    const query = window.matchMedia(WIDE);
+    const follow = () => setLibraryOpen(query.matches);
+    query.addEventListener('change', follow);
+    return () => query.removeEventListener('change', follow);
+  }, []);
+
+  // Preview and warnings; the request itself is compiled again when it is sent.
+  useEffect(() => {
+    let alive = true;
+    const timer = setTimeout(() => {
+      compileComposition(composition)
+        .then(res => {
+          if (alive) setCompiled(res);
+        })
+        .catch(() => {});
+    }, 75);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [composition]);
+
+  useEffect(() => {
+    if (!showScore) return;
+    focusField('score');
+    onScoreShown();
+  }, [showScore]);
+
+  useEffect(() => {
+    if (job) takesRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [job?.id]);
+
+  const mode = creationModeOf(composition);
+  const baseline = useMemo(
+    () => settingsBaseline(composition, catalog, locale),
+    [composition.basePresetId, mode, catalog, locale],
+  );
+  const changed = changedSettings(composition, baseline);
+  const health = compiled?.structure_health;
+  const warnings = (compiled?.warnings?.length || 0) + (health && health.status !== 'ok' ? 1 : 0);
+  const lane = laneOfSelection(composition, selection);
+  const busy = Boolean(job) || submitting;
+  const { item } = drag;
+
+  function focusField(field: InspectorField) {
+    setSelection(SONG);
+    setRequest({ field });
+  }
+
+  function openLibrary(tab: LibraryTab) {
+    setLibraryTab(tab);
+    setLibraryOpen(true);
+  }
+
+  /** A click on a module that is already there shows it instead. */
+  function addModule(tpl: NewBlockTemplate) {
+    if (canPlace(composition, tpl, lane)) {
+      const block = makeBlock(tpl);
+      setComposition(prev => addBlock(prev, block, lane));
+      return;
+    }
+    const existing = laneBlocks(composition, lane).find(b => sameBlock(b, tpl));
+    if (existing) setSelection({ type: 'block', uid: existing.uid });
+  }
+
+  /** After the section being edited, or at the end. */
+  function addSection(tag: string) {
+    const stage = newStage(nextSectionTag(composition, tag));
+    const at = lane === 'global' ? -1 : composition.stages.findIndex(s => s.id === lane.stageId);
+    setComposition(prev => insertStage(prev, stage, at < 0 ? undefined : at + 1));
+    setSelection({ type: 'stage', id: stage.id });
+  }
+
+  function dropStage(id: string) {
+    const stage = composition.stages.find(s => s.id === id);
+    if (!stage || composition.stages.length < 2) return;
+    setComposition(prev => removeStage(prev, id));
+    onReplaced(t('pro.sectionRemoved', { name: sectionLabel(stage.tag, locale) }));
+  }
+
+  function mixPreset(preset: MusicianPreset) {
+    setComposition(prev => mergePresetIntoComposition(prev, preset, catalog, locale));
+    onReplaced(t('pro.mixed', { name: pickLocalized(preset.name, locale) }));
+  }
+
+  function dropPreset(e: React.DragEvent, zone: 'replace' | 'mix') {
+    e.preventDefault();
+    setPresetZone(null);
+    const preset = item?.kind === 'preset' && catalog?.presets.find(p => p.id === item.id);
+    if (!preset) return;
+    if (zone === 'replace') onLoadPreset(preset);
+    else mixPreset(preset);
+  }
+
+  async function dropFiles(e: React.DragEvent) {
+    // The browser empties dataTransfer after this event: read the path before the first await.
+    const audioPath = getDroppedAudioFilePath(e);
+    if (audioPath) {
+      onReferenceAudio(audioPath);
+      return;
+    }
+    const file = await readDroppedTextFile(e, ['.abc', '.txt', '.lrc']);
+    if (!file?.text.trim()) {
+      onNotice(t('pro.drop.unsupported'));
+      return;
+    }
+    if (file.ext === '.abc') {
+      setComposition(prev => applyScore(prev, file.text, locale));
+      focusField('score');
+      onReplaced(t('pro.scoreImported', { name: file.name }));
+    } else {
+      setComposition(prev => importLyrics(prev, file, locale));
+      onReplaced(t('simple.dropLyricsToast', { name: file.name }));
+    }
+  }
+
+  const starts: Array<{ id: string; icon: LucideIcon; run: () => void }> = [
+    { id: 'preset', icon: SlidersHorizontal, run: () => openLibrary('presets') },
+    { id: 'form', icon: ListMusic, run: () => openLibrary('form') },
+    { id: 'audio', icon: AudioLines, run: onChooseReference },
+  ];
+
+  return (
+    <div
+      data-testid="studio-view"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      onDragOver={e => {
+        if (!hasDraggedAudioFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        drag.enterFiles();
+      }}
+      onDragLeave={e => {
+        if (item?.kind === 'files' && !e.currentTarget.contains(e.relatedTarget as Node | null)) drag.end();
+      }}
+      onDrop={e => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        void dropFiles(e);
+      }}
+    >
+      <div className="flex min-h-0 flex-1">
+        {libraryOpen && catalog && (
+          <ModuleLibrary
+            catalog={catalog}
+            composition={composition}
+            locale={locale}
+            t={t}
+            tab={libraryTab}
+            onTab={setLibraryTab}
+            lane={lane}
+            onLane={next => setSelection(next === 'global' ? SONG : { type: 'stage', id: next.stageId })}
+            drag={drag}
+            playingId={playingId}
+            onPlay={onPlayItem}
+            onAddBlock={addModule}
+            onAddSection={addSection}
+            onLoadPreset={onLoadPreset}
+            onMixPreset={mixPreset}
+            onLoadCustom={preset => onLoadComposition(normalizeComposition(preset.composition), preset.name)}
+            onDeleteCustom={id => void onDeletePreset(id)}
+            onCombo={combo => {
+              const next = catalog && applyStarterCombo(combo, catalog, locale);
+              if (next) onLoadComposition({ ...next, seed: '' }, pickLocalized(combo.name, locale));
+            }}
+            onMacro={macro => {
+              setComposition(prev => applyMacroToComposition(prev, macro, catalog));
+              onReplaced(t('pro.macroApplied', { name: pickLocalized(macro.name, locale) }));
+            }}
+            onBlueprint={blueprint => {
+              setComposition(prev => applyBlueprintToComposition(prev, blueprint));
+              onReplaced(t('pro.blueprintApplied', { name: pickLocalized(blueprint.name, locale) }));
+            }}
+          />
+        )}
+
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <div className="flex shrink-0 items-center gap-1 px-4 pt-3">
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid="btn-toggle-dock"
+              aria-expanded={libraryOpen}
+              onClick={() => setLibraryOpen(open => !open)}
+            >
+              {libraryOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
+              <span>{t('modules.title')}</span>
+            </Button>
+            <span className="ml-1 min-w-0 flex-1 truncate text-xs text-muted-foreground">{composition.name}</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              data-testid="btn-undo"
+              aria-label={t('notice.undo')}
+              title={`${t('notice.undo')} (Ctrl+Z)`}
+              disabled={!canUndo}
+              onClick={undo}
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              data-testid="btn-redo"
+              aria-label={t('pro.redo')}
+              title={`${t('pro.redo')} (Ctrl+Shift+Z)`}
+              disabled={!canRedo}
+              onClick={redo}
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </Button>
+            <Menu
+              label={t('takes.more')}
+              testId="btn-studio-more"
+              items={[
+                {
+                  id: 'save',
+                  label: t('modular.savePreset'),
+                  icon: <BookmarkPlus className="h-3.5 w-3.5" />,
+                  testId: 'btn-save-custom-preset',
+                  onSelect: () => setSaving(true),
+                },
+                {
+                  id: 'audio',
+                  label: t('quick.fromAudio'),
+                  icon: <AudioLines className="h-3.5 w-3.5" />,
+                  testId: 'btn-pro-reverse-audio',
+                  onSelect: onChooseReference,
+                },
+                {
+                  id: 'clear',
+                  label: t('pro.clear'),
+                  hint: t('pro.clearHint'),
+                  icon: <Eraser className="h-3.5 w-3.5" />,
+                  testId: 'btn-clear-blocks',
+                  onSelect: () => {
+                    setComposition(clearStyle);
+                    onReplaced(t('quick.styleCleared'));
+                  },
+                },
+              ]}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Menu>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+            {!state.setup.ready_to_generate && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                <span>{t('quick.engineOff')}</span>
+                <Button variant="outline" size="xs" onClick={onOpenSettings}>
+                  <Settings className="h-3 w-3" />
+                  <span>{t('simple.openSettings')}</span>
+                </Button>
+              </div>
+            )}
+            {referenceSlot}
+            {!hasContent(composition) && (
+              <div data-testid="musician-starts" className="grid grid-cols-3 gap-2">
+                {starts.map(({ id, icon: Icon, run }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`start-${id}`}
+                    onClick={run}
+                    className="rounded-lg border border-border bg-card p-3 text-left hover:border-foreground/30 hover:bg-accent/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Icon className="h-4 w-4 text-muted-foreground" />
+                    <span className="mt-1.5 block text-xs font-semibold">{t(`pro.start.${id}`)}</span>
+                    <span className="block text-[11px] text-muted-foreground">{t(`pro.start.${id}Hint`)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <Timeline
+              composition={composition}
+              setComposition={setComposition}
+              locale={locale}
+              t={t}
+              selection={selection}
+              onSelect={setSelection}
+              drag={drag}
+              onRemoveStage={dropStage}
+            />
+            <div ref={takesRef}>{takes}</div>
+          </div>
+
+          {item?.kind === 'preset' && (
+            <div className="absolute inset-0 z-30 grid grid-cols-2 gap-3 bg-background/95 p-4">
+              {(['replace', 'mix'] as const).map(zone => (
+                <div
+                  key={zone}
+                  data-testid={`drop-preset-${zone}`}
+                  onDragOver={e => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'copy';
+                    setPresetZone(zone);
+                  }}
+                  onDragLeave={() => setPresetZone(null)}
+                  onDrop={e => dropPreset(e, zone)}
+                  className={cn(
+                    'flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-ring p-4 text-center',
+                    presetZone === zone && 'daw-drop-active',
+                  )}
+                >
+                  <span className="pointer-events-none text-sm font-semibold">{t(`pro.drop.${zone}`)}</span>
+                  <span className="pointer-events-none text-xs text-muted-foreground">{t(`pro.drop.${zone}Hint`)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Inspector
+          composition={composition}
+          setComposition={setComposition}
+          catalog={catalog}
+          compiled={compiled}
+          locale={locale}
+          t={t}
+          selection={selection}
+          onSelect={setSelection}
+          baseline={baseline}
+          changed={changed}
+          request={request}
+          onRemoveStage={dropStage}
+          onReplaced={onReplaced}
+          onNotice={onNotice}
+        />
+      </div>
+
+      <GenerateBar
+        composition={composition}
+        onTakeCount={takeCount => setComposition(prev => ({ ...prev, takeCount }))}
+        locale={locale}
+        t={t}
+        changed={changed.length}
+        warnings={warnings}
+        busy={busy}
+        canGenerate={hasContent(composition) && !busy}
+        onFocusField={focusField}
+        onGenerate={onGenerate}
+      />
+
+      {item?.kind === 'files' && (
+        <div
+          data-testid="drop-files"
+          className="pointer-events-none absolute inset-2 z-40 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-primary bg-background/90 text-center"
+        >
+          {['audio', 'score', 'lyrics'].map(kind => (
+            <p key={kind} className="text-sm">
+              {t(`pro.drop.${kind}`)}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {saving && (
+        <SavePresetDialog composition={composition} t={t} onSave={onSavePreset} onClose={() => setSaving(false)} />
+      )}
+    </div>
+  );
+}

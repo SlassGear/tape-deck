@@ -128,6 +128,10 @@ export const LYRICS_TEMPLATES: Record<'zh' | 'en' | 'ja', string> = {
 旧时光在琴键上轻声徘徊
 谁的笑颜仍留在回忆之外
 
+[Pre-Chorus - Rising Strings, Building Pulse]
+心跳随夜色一点点加速起来
+听见风把远方的思念吹开
+
 [Chorus 1 - Full Band Swell, Emotional Vocal]
 把所有未说完的心事唱给未来
 在旋律里重逢不再怕人海徘徊
@@ -165,6 +169,10 @@ Every midnight echo softly calls your name
 Reflections dancing on the avenue tonight
 Chasing silhouettes beneath the neon light
 
+[Pre-Chorus - Rising Pads, Building Snare]
+Hold my hand before the skyline fades away
+We are brighter than the dawn of yesterday
+
 [Chorus 1 - Full Arrangement, Stacked Harmonies]
 Stay with me until the neon fades to gold
 Dancing on the skyline, never growing old
@@ -201,6 +209,10 @@ Running with the starlight till the morning light
 胸の奥で鳴り響くメロディー
 昨日までの迷いを風に預けて
 新しい朝が今始まるから
+
+[Pre-Chorus - Ascending Chords, Snare Fill]
+誰にも止められない鼓動のスピード
+この声よ遠くまで届いてゆけ
 
 [Chorus 1 - Explosive Band, Soaring Vocal]
 止まらない夢を抱きしめたまま

@@ -281,6 +281,40 @@ export function moveBlock(
   return addBlock(without, found.block, lane, at);
 }
 
+/** A lane holds each module once: false when moving or adding would only make two into one. */
+export function canPlace(comp: ModularComposition, block: Pick<MusicBlock, 'kind' | 'value'>, lane: LaneId): boolean {
+  return !laneBlocks(comp, lane).some(b => sameBlock(b, block));
+}
+
+export type NudgeKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
+
+/**
+ * Keyboard move that follows the picture: the whole-song lane is a row above the sections, and each
+ * section is a column. Returns the same object when there is nowhere to go.
+ */
+export function nudgeBlock(comp: ModularComposition, uid: string, key: NudgeKey): ModularComposition {
+  const found = findBlock(comp, uid);
+  if (!found) return comp;
+  const { block, lane, index } = found;
+  const step = (by: -1 | 1) => {
+    if (index + by < 0 || index + by >= laneBlocks(comp, lane).length) return comp;
+    return moveBlock(comp, uid, lane, by < 0 ? index - 1 : index + 2);
+  };
+  const to = (target: LaneId | undefined, at?: number) =>
+    target && canPlace(comp, block, target) ? moveBlock(comp, uid, target, at) : comp;
+
+  if (lane === 'global') {
+    if (key === 'ArrowLeft') return step(-1);
+    if (key === 'ArrowRight') return step(1);
+    return key === 'ArrowDown' && comp.stages[0] ? to({ stageId: comp.stages[0].id }, 0) : comp;
+  }
+  if (key === 'ArrowUp') return index === 0 ? to('global') : step(-1);
+  if (key === 'ArrowDown') return step(1);
+  const at = comp.stages.findIndex(s => s.id === lane.stageId) + (key === 'ArrowLeft' ? -1 : 1);
+  const next = comp.stages[at];
+  return next ? to({ stageId: next.id }) : comp;
+}
+
 // ---- Sections ----
 
 export function newStage(tag = 'Bridge'): ModularStage {

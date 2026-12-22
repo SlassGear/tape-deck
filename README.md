@@ -62,7 +62,7 @@
   - **Quick create**: Starts blank: write one sentence or pick a style, then compare two takes. Styles, showcase examples, `.txt`/`.lrc` lyrics and reference audio can be dropped anywhere on the editor.
   - **Tracks keep their whole recipe**: **Edit again** brings back the description, modules, sections, lyrics and settings a track was made from, and shows what has changed since. Replacing actions can be undone (`Ctrl+Z`).
   - **Song reverse**: Start from a song you like, see its tempo, key, sections and instruments, and choose what to keep and what to change.
-  - **Musician**: Drag-and-drop arrangement across **42 QA-verified presets** (36 full-form music + 6 Film SFX), 9 ensemble racks, 79 instrument/SFX blocks, 8 song-form blueprints (including Dual-Chorus + Bridge), single-block **Bypass**, live bilingual prompt compilation, and duration-vs-structure health guards.
+  - **Musician**: A searchable library, a timeline and an inspector. Drag modules onto the whole song or one section (or click, or use the keyboard); the inspector shows only what is selected and says what it affects. Advanced engine settings live in one place that lists what you changed. Ships with **42 QA-verified presets** (36 full-form music + 6 Film SFX), 9 ensembles, 79 instrument/SFX modules and 8 song forms.
 - **Audio-Driven Creation Loop**:
   - **Style Reverse (`Audio → Style`)**: Drop any `.mp3`/`.wav`/`.flac`/`.ogg`/`.m4a`/`.aac` reference track for instant offline MIR profiling (BPM, 24-key detection, spectral/rhythm/space descriptors, Top-3 preset matches, bilingual prompts), with optional OpenAI-compatible Multimodal Audio LLM enrichment and automatic local fallback.
   - **Native Retake**: Continue and regenerate any track from a chosen timestamp via the visual split-timeline dialog (`POST /api/sessions/{id}/retake`).
@@ -245,7 +245,7 @@ Contributions, bug reports, preset improvements, and platform packaging fixes ar
 
 ### 核心特性
 
-- **三种创作方式**：默认进入 **「快速创作」**：从空白开始，写一句话或选一个风格，生成两首对比；风格、案例、`.txt`/`.lrc` 歌词和参考音频都能直接拖进编辑区。**「歌曲逆向」** 从一首参考歌曲开始，听出速度、调、段落和配器，再选择沿用和改变哪些。**「音乐家」**（42 套实测质检预设、9 套乐团机架、79 种乐器/音效积木、8 套曲式蓝图、单积木 Bypass 与实时中英双语提示词编译）。
+- **三种创作方式**：默认进入 **「快速创作」**：从空白开始，写一句话或选一个风格，生成两首对比；风格、案例、`.txt`/`.lrc` 歌词和参考音频都能直接拖进编辑区。**「歌曲逆向」** 从一首参考歌曲开始，听出速度、调、段落和配器，再选择沿用和改变哪些。**「音乐家」** 由素材库、时间轴和检查器组成：模块可拖放、点击或用键盘放到整曲或某一段；检查器只显示选中对象的设置并写明影响范围；高级设置集中在一处，标出改过哪些。内置 42 套实测质检预设、9 套乐团、79 种乐器/音效模块和 8 套曲式。
 - **作品保存完整配方**：「继续编辑」还原描述、模块、段落、歌词和设置，并列出和当前编辑相比改了什么；替换类操作可用 `Ctrl+Z` 撤销。
 - **音频驱动创作闭环**：拖入 `.mp3`/`.wav`/`.flac` 参考音频即可纯本地离线反推 BPM、24 调式、声学画像与双语提示词（可选接入多模态 Audio LLM 精析）；支持引擎原生 **Retake 续写局部重做** 与 **SheetSage2 音频扒谱翻唱（ABC）**。
 - **影视音效（Film SFX）极速工作流**：内置 6 套纯影视级 SFX 预设（1.0–10.0s、默认 ×4 连抽、自动裁静音 + 防爆音淡入淡出 + `-1 dBFS` 峰值归一化、WAV 直出）。

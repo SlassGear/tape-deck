@@ -20,7 +20,6 @@ import { PixelSeedLock } from '../components/brand';
 import { Button, SegmentedTabs, cn } from '../components/ui';
 import { DropZone } from '../components/daw';
 import {
-  DND_MIME_PRESET,
   DND_MIME_SHOWCASE,
   DND_MIME_VIBE,
   getDroppedAudioFilePath,
@@ -93,7 +92,7 @@ const FIELD =
 /** What releasing here will do. Only types can be read while dragging, not the content. */
 function dropHintKey(e: React.DragEvent): string | null {
   const types = Array.from(e.dataTransfer.types);
-  if (types.includes(DND_MIME_VIBE) || types.includes(DND_MIME_PRESET)) return 'quick.drop.style';
+  if (types.includes(DND_MIME_VIBE)) return 'quick.drop.style';
   if (types.includes(DND_MIME_SHOWCASE)) return 'quick.drop.example';
   if (!types.includes('Files')) return null;
   const kinds = Array.from(e.dataTransfer.items).map(i => i.type);

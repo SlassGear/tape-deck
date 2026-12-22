@@ -137,7 +137,8 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     await expect(page.getByTestId('input-prompt')).toHaveValue(/pixel RPG/i);
 
     // Enable ABC score and generate track (fixture mode)
-    await page.getByTestId('toggle-abc').check();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('advanced-toggle-abc').check();
     await page.getByTestId('btn-generate').click();
     await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
 
@@ -250,7 +251,11 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     await page.getByTestId('btn-mode-vocal').click();
     await page.getByTestId('btn-skeleton-en').click();
     await expect(page.getByTestId('select-vocal-language')).toHaveValue('en');
-    await expect(page.getByTestId('input-lyrics')).toBeVisible();
+    await expect(page.getByTestId('stage-header-2')).toHaveText('Pre-Chorus');
+    await page.getByTestId('stage-header-1').click();
+    await expect(page.getByTestId('input-lyrics')).toHaveValue(/City lights/);
+    await page.getByTestId('select-song').click();
+    await page.getByTestId('advanced-engine-collapsible').click();
     await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Chorus/i, { timeout: 10_000 });
     await page.waitForTimeout(180);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
@@ -279,17 +284,17 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('simple-studio-view')).toBeVisible();
     await page.getByTestId('mode-switch-pro').click();
 
-    // Pro DAW Studio has Module Dock open, 75s duration, and Advanced Engine Params hidden by default
+    // Library open, whole song selected, advanced settings closed
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('module-dock')).toBeVisible();
+    await expect(page.getByTestId('inspector-title')).toHaveText('整曲');
     await expect(page.getByTestId('select-advanced-sampler')).toBeHidden();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('60s');
+    await expect(page.getByTestId('lcd-duration')).toContainText('60s');
     await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
     await expect(page.getByTestId('musician-preset-37-sfx-cinema-boom-braam')).toBeVisible();
+    await expect(page.getByTestId('musician-starts')).toBeVisible();
 
-    // Expand Advanced Engine Collapsible -> verify sampler / steps / lock-plan appear, then capture & collapse
     await page.getByTestId('advanced-engine-collapsible').click();
-    await expect(page.getByTestId('select-advanced-sampler')).toBeVisible();
     await expect(page.getByTestId('chk-lock-plan-caption')).toBeVisible();
     await page.getByTestId('select-advanced-sampler').selectOption('ab3');
     await page.getByTestId('select-advanced-sampler').scrollIntoViewIfNeeded();
@@ -297,79 +302,76 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '17-pro-advanced-open-zh-dark.png') });
     }
-    await page.getByTestId('advanced-engine-collapsible').click();
-    await expect(page.getByTestId('select-advanced-sampler')).toBeHidden();
 
-    // Test quick duration pills (120s, Auto, 90s) & lock-duration preservation across music preset switch
+    // A length the user picked survives a preset
     await page.getByTestId('btn-dur-120').click();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('120s');
-
-    // Filter category -> Orchestral & Load preset onto canvas (duration stays 120s when locked!)
+    await expect(page.getByTestId('lcd-duration')).toContainText('120s');
     await page.getByTestId('musician-cat-orchestral-cinema').click();
-    await expect(page.getByTestId('musician-preset-13-orchestra-epic-symphony')).toBeVisible();
     await page.getByTestId('btn-load-preset-13-orchestra-epic-symphony').click();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('120s');
+    await expect(page.getByTestId('musician-starts')).toBeHidden();
+    await expect(page.getByTestId('lcd-duration')).toContainText('120s');
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
-    await expect(page.getByTestId('musician-timeline-bar')).toBeVisible();
+    await page.getByTestId('advanced-engine-collapsible').click();
 
-    // Verify Auto duration pill toggles LCD to AUTO, then 300s triggers Structure-Duration Health Bar!
+    // Length and structure that do not fit: said next to the length, fixed with one click
     await page.getByTestId('btn-dur-auto').click();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('AUTO');
+    await expect(page.getByTestId('lcd-duration')).toContainText('自动');
     await page.getByTestId('btn-dur-300').click();
     await expect(page.getByTestId('structure-health-bar')).toBeVisible({ timeout: 10_000 });
-    // One-click apply suggested Form Blueprint resolves mismatch
+    await expect(page.getByTestId('btn-show-warnings')).toBeVisible();
     await page.getByTestId('btn-apply-suggested-blueprint').click();
     await expect(page.getByTestId('structure-health-bar')).toBeHidden({ timeout: 10_000 });
     await page.getByTestId('btn-dur-90').click();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('90s');
+    await expect(page.getByTestId('lcd-duration')).toContainText('90s');
     await page.waitForTimeout(200);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-modular-studio-zh-dark.png') });
     }
 
-    // Switch Dock to Ensembles & Instruments: verify 7 Sound Families filter + mashup NES 8-bit Chip
-    await page.getByTestId('dock-tab-instruments').click();
+    // Sounds: the family filter, then an ensemble for the whole song
+    await page.getByTestId('dock-tab-sound').click();
     await expect(page.getByTestId('dock-family-filter')).toBeVisible();
     await page.getByTestId('dock-family-sfx-foley').click();
     await expect(page.getByTestId('dock-inst-lead-0')).toBeVisible();
     await page.getByTestId('dock-family-all').click();
-    await page.getByTestId('dock-ens-nes-2a03-chip-add-global').click();
-    await expect(page.getByTestId('global-drop-zone')).toContainText(/8-Bit|NES/i, { timeout: 10_000 });
+    await page.getByTestId('dock-ens-nes-2a03-chip').click();
+    await expect(page.getByTestId('global-drop-zone')).toContainText(/8-Bit|NES/i);
 
-    // Select Stage 0 (Intro) and add a lead instrument directly into Stage 0 + drag-and-drop into Stage 1
-    await page.getByTestId('stage-drop-zone-0').click();
-    await page.getByTestId('dock-inst-lead-0-add-stage').click();
-    await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Atmospheric Intro -/i, { timeout: 10_000 });
-    await page.getByTestId('dock-inst-lead-1').dragTo(page.getByTestId('stage-drop-zone-1'));
-    await page.waitForTimeout(180);
+    // With a section selected, a click adds to that section and the inspector says so
+    await page.getByTestId('stage-header-0').click();
+    await expect(page.getByTestId('inspector-scope')).toContainText('只影响');
+    await page.getByTestId('dock-inst-lead-0').click();
+    await expect(page.getByTestId('stage-drop-zone-0').locator('[data-block]')).toHaveCount(1);
 
-    // Test stage card drag-and-drop reorder (drag Stage 1 onto Stage 0)
-    await page.getByTestId('stage-drop-zone-1').dragTo(page.getByTestId('stage-drop-zone-0'));
-    await page.waitForTimeout(150);
+    // Switching a module off keeps it in place
+    const firstBlock = page.getByTestId('global-drop-zone').locator('[data-block]').first();
+    await firstBlock.click();
+    await page.locator('[data-testid^="block-bypass-"]').click();
+    await expect(firstBlock).toHaveClass(/daw-block-muted/);
 
-    // Toggle Bypass on the first global block and verify muted styling applies
-    const firstBypassBtn = page.locator('[data-testid^="block-bypass-"]').first();
-    await firstBypassBtn.click();
-    await expect(page.locator('.daw-block-muted').first()).toBeVisible();
-
-    // Add free-form custom direction + switch to Theory/Blueprints tab -> apply Modern Pop 2x Chorus + Bridge blueprint
+    // Description, a full form and a variation
+    await page.getByTestId('select-song').click();
     await page.getByTestId('input-prompt').fill('雪夜古堡告别，开头孤独钢琴独奏，副歌转为史诗交响');
-    await page.getByTestId('dock-tab-theory').click();
+    await page.getByTestId('dock-tab-form').click();
     await expect(page.getByTestId('dock-blueprints-section')).toBeVisible();
     await page.getByTestId('btn-blueprint-modern-pop-full').click();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('135s');
-    await expect(page.getByTestId('musician-timeline-bar')).toContainText('Bridge');
-    await expect(page.getByTestId('musician-timeline-bar')).toContainText('Final Chorus');
+    await expect(page.getByTestId('lcd-duration')).toContainText('135s');
+    await expect(page.getByTestId('stage-row')).toContainText('桥段');
+    await expect(page.getByTestId('stage-row')).toContainText('最终副歌');
+    await page.getByTestId('dock-tab-color').click();
     await page.getByTestId('musician-macro-epic-cinema').click();
-    await page.getByTestId('dock-mode-dorian-add-global').click();
-    await page.getByTestId('musician-lang-zh').click();
-    await expect(page.getByTestId('musician-compiled-prompt')).toContainText('雪夜古堡告别', { timeout: 10_000 });
+    await page.getByTestId('dock-mode-dorian').click();
     await page.waitForTimeout(200);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-modular-stage-blocks-zh-dark.png') });
     }
+    await page.getByTestId('select-song').click();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('musician-lang-zh').click();
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText('雪夜古堡告别', { timeout: 10_000 });
 
     // Save as Custom Preset ("我的 8-Bit 交响") and verify it appears under Presets tab
+    await page.getByTestId('btn-studio-more').click();
     await page.getByTestId('btn-save-custom-preset').click();
     await expect(page.getByTestId('save-preset-modal')).toBeVisible();
     await page.getByTestId('input-custom-preset-name').fill('我的 8-Bit 交响');
@@ -383,10 +385,12 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('musician-cat-sfx-cinema-film').click();
     await expect(page.getByTestId('musician-preset-37-sfx-cinema-boom-braam')).toBeVisible();
     await page.getByTestId('btn-load-preset-37-sfx-cinema-boom-braam').click();
-    await expect(page.getByTestId('sfx-mode-banner')).toBeVisible();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('4s');
+    await expect(page.getByTestId('btn-mode-sfx')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('lcd-duration')).toContainText('4s');
+    await expect(page.getByTestId('lcd-bpm')).toBeHidden();
+    await expect(page.getByTestId('setting-group-score')).toBeHidden();
     await page.getByTestId('btn-sfx-dur-2').click();
-    await expect(page.getByTestId('lcd-duration')).toHaveText('2s');
+    await expect(page.getByTestId('lcd-duration')).toContainText('2s');
     await page.waitForTimeout(200);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '12-modular-sfx-mode-zh-dark.png') });
@@ -425,6 +429,252 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '11-studio-dual-take-zh.png') });
     }
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
+});
+
+/**
+ * Drags with the real mouse. `at` is a point inside the target as fractions of its size; `during`
+ * runs while the thing is held over the target. The target may appear only once the drag has begun.
+ */
+async function dragWithMouse(page, from, to, { at = [0.5, 0.5], key, during } = {}) {
+  await from.scrollIntoViewIfNeeded();
+  const a = await from.boundingBox();
+  const start = [a.x + Math.min(30, a.width / 2), a.y + a.height / 2];
+  await page.mouse.move(...start);
+  await page.mouse.down();
+  await page.mouse.move(start[0] + 12, start[1] + 6, { steps: 3 });
+  const b = await to.boundingBox();
+  const end = [b.x + b.width * at[0], b.y + b.height * at[1]];
+  if (key) await page.keyboard.down(key);
+  await page.mouse.move(end[0] - 3, end[1], { steps: 4 });
+  await page.mouse.move(...end);
+  if (during) await during();
+  await page.mouse.up();
+  if (key) await page.keyboard.up(key);
+}
+
+test('Musician: every drag has a result, a keyboard way and an undo', async () => {
+  const { root, dir } = makeTempDir('tape-deck-e2e-drag-');
+  const audio = path.resolve(DESKTOP_DIR, '..', 'examples', 'showcase', 'audio', '01_8bit-bgm_ambient.mp3');
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
+  try {
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await ensureZhLocale(page);
+    await page.getByTestId('mode-switch-pro').click();
+    await page.getByTestId('dock-tab-sound').click();
+
+    const song = page.getByTestId('global-drop-zone');
+    const section = i => page.getByTestId(`stage-drop-zone-${i}`);
+    const inst = i => page.getByTestId(`dock-inst-lead-${i}`);
+    const names = lane => lane.locator('[data-block]').allInnerTexts();
+    const sections = () => page.locator('[data-testid^="stage-header-"]').allInnerTexts();
+    const undo = () => page.getByTestId('btn-undo').click();
+    const [n0, n1] = [(await inst(0).innerText()).split('\n')[0], (await inst(1).innerText()).split('\n')[0]];
+
+    // Library -> whole song, library -> section
+    await dragWithMouse(page, inst(0), song);
+    await expect.poll(() => names(song)).toEqual([n0]);
+    await expect(page.getByTestId('inspector-title')).toHaveText(n0);
+    await dragWithMouse(page, inst(0), section(1), {
+      during: () => expect(section(1)).toContainText('松开：加入这里'),
+    });
+    await expect.poll(() => names(section(1))).toEqual([n0]);
+
+    // A place that already has the module says so and takes nothing
+    await dragWithMouse(page, inst(0), song, { during: () => expect(song).toContainText('这里已有这个模块') });
+    await expect.poll(() => names(song)).toEqual([n0]);
+
+    // The marker shows where it goes: before the first module, not at the end
+    await dragWithMouse(page, inst(1), song.locator('[data-block]').first(), {
+      at: [0.1, 0.5],
+      during: () => expect(song.getByTestId('insert-marker')).toBeVisible(),
+    });
+    await expect.poll(() => names(song)).toEqual([n1, n0]);
+
+    // Reorder within a lane, move to another, copy with Alt, take each step back
+    const first = song.locator('[data-block]').first();
+    await dragWithMouse(page, first, song.locator('[data-block]').nth(1), { at: [0.9, 0.5] });
+    await expect.poll(() => names(song)).toEqual([n0, n1]);
+    await dragWithMouse(page, song.locator('[data-block]').nth(1), section(0));
+    await expect.poll(() => names(song)).toEqual([n0]);
+    await expect.poll(() => names(section(0))).toEqual([n1]);
+    await dragWithMouse(page, section(0).locator('[data-block]'), section(2), { key: 'Alt' });
+    await expect.poll(() => names(section(2))).toEqual([n1]);
+    await expect.poll(() => names(section(0))).toEqual([n1]);
+    await undo();
+    await expect.poll(() => names(section(2))).toEqual([]);
+
+    // Remove by dragging
+    await dragWithMouse(page, section(0).locator('[data-block]'), page.locator('body'), {
+      during: async () => {
+        const trash = await page.getByTestId('block-trash-zone').boundingBox();
+        await page.mouse.move(trash.x + 20, trash.y + 20, { steps: 4 });
+        await page.mouse.move(trash.x + 24, trash.y + 20);
+      },
+    });
+    await expect.poll(() => names(section(0))).toEqual([]);
+    await expect(page.getByTestId('block-trash-zone')).toBeHidden();
+    await undo();
+    await expect.poll(() => names(section(0))).toEqual([n1]);
+
+    // The same by keyboard, with the focus following the module
+    await section(0).locator('[data-block]').focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect.poll(() => names(song)).toEqual([n0, n1]);
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect.poll(() => names(song)).toEqual([n1, n0]);
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect.poll(() => names(section(0))).toEqual([n1]);
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(() => names(section(1))).toEqual([n0, n1]);
+    await page.keyboard.press('Delete');
+    await expect.poll(() => names(section(1))).toEqual([n0]);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => names(section(1))).toEqual([n0, n1]);
+    await page.getByTestId('stage-header-3').click();
+    await inst(1).focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => names(section(3))).toEqual([n1]);
+
+    // Sections: reorder, insert from the library, keyboard, delete
+    expect(await sections()).toEqual(['前奏', '主题 A', '主题 B', '桥段', '主题 A 再现', '尾奏']);
+    await dragWithMouse(page, page.getByTestId('stage-header-0'), section(2), { at: [0.9, 0.5] });
+    await expect.poll(sections).toEqual(['主题 A', '主题 B', '前奏', '桥段', '主题 A 再现', '尾奏']);
+    await undo();
+    await page.getByTestId('dock-tab-form').click();
+    await dragWithMouse(page, page.getByTestId('dock-section-solo'), section(0), { at: [0.1, 0.5] });
+    await expect.poll(sections).toEqual(['独奏', '前奏', '主题 A', '主题 B', '桥段', '主题 A 再现', '尾奏']);
+    await page.getByTestId('stage-header-0').focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(async () => (await sections()).slice(0, 2)).toEqual(['前奏', '独奏']);
+    await page.keyboard.press('Delete');
+    await expect.poll(async () => (await sections()).length).toBe(6);
+    await page.getByTestId('btn-notice-undo').click();
+    await expect.poll(async () => (await sections()).slice(0, 2)).toEqual(['前奏', '独奏']);
+
+    // A preset asks what to take from it
+    await page.getByTestId('dock-tab-presets').click();
+    const preset = page.getByTestId('musician-preset-13-orchestra-epic-symphony');
+    const canvas = page.getByTestId('stage-row');
+    const onto = async zone => {
+      const box = await page.getByTestId(`drop-preset-${zone}`).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+      await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2);
+    };
+    await dragWithMouse(page, preset, canvas, { during: () => onto('mix') });
+    await expect.poll(async () => (await names(song)).length).toBeGreaterThan(3);
+    expect(await sections()).toHaveLength(7);
+    await expect(page.getByTestId('lcd-bpm')).toContainText('自动');
+    await dragWithMouse(page, preset, canvas, { during: () => onto('replace') });
+    await expect(page.getByTestId('lcd-bpm')).toContainText('86 BPM');
+    expect(await sections()).toHaveLength(6);
+
+    // The undo of a notice goes away with the next edit, or it would take back that one
+    await expect(page.getByTestId('btn-notice-undo')).toBeVisible();
+    await page.getByTestId('stage-header-0').press('Alt+ArrowRight');
+    await expect(page.getByTestId('btn-notice-undo')).toBeHidden();
+
+    // Files: lyrics, a score, audio, and one that fits nowhere
+    await dropTextFile(page, 'studio-view', 'notes.pdf', 'application/pdf', 'x');
+    await expect(page.getByTestId('banner-notice')).toContainText('只支持');
+    await dropTextFile(page, 'studio-view', 'song.lrc', '', '[00:01.00][Verse 1]\n[00:02.00]窗外的雨');
+    await expect(page.getByTestId('btn-mode-vocal')).toHaveAttribute('aria-selected', 'true');
+    await expect(section(0)).toContainText('窗外的雨');
+    await dropTextFile(page, 'studio-view', 'tune.abc', '', 'X:1\nK:C\nCDEF|');
+    await expect(page.getByTestId('input-abc-score')).toHaveValue(/K:C/);
+    await expect(page.getByTestId('input-abc-score')).toBeFocused();
+    await page.evaluate(() => {
+      const input = document.body.appendChild(document.createElement('input'));
+      input.type = 'file';
+      input.id = 'picked-audio';
+    });
+    await page.locator('#picked-audio').setInputFiles(audio);
+    const files = await page.evaluateHandle(() => {
+      const dt = new DataTransfer();
+      dt.items.add(document.querySelector('#picked-audio').files[0]);
+      return dt;
+    });
+    await page.getByTestId('studio-view').dispatchEvent('dragover', { dataTransfer: files });
+    await expect(page.getByTestId('drop-files')).toBeVisible();
+    await page.getByTestId('studio-view').dispatchEvent('drop', { dataTransfer: files });
+    await expect(page.getByTestId('reverse-step-1')).toBeVisible();
+    await expect(page.getByTestId('btn-reverse-generate')).toBeEnabled({ timeout: 25_000 });
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
+});
+
+test('Musician: each readout leads to its one input, and changed settings can be taken back', async () => {
+  const { root, dir } = makeTempDir('tape-deck-e2e-inspector-');
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
+  try {
+    const page = await app.firstWindow();
+    // The smallest window: the library is out of the way, everything else is reachable.
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await ensureZhLocale(page);
+    await recordGenerate(app);
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('module-dock')).toBeHidden();
+    await page.getByTestId('start-preset').click();
+    await page.getByTestId('btn-load-preset-01-8bit-virtuoso').click();
+    await page.getByTestId('btn-toggle-dock').click();
+    await expect(page.getByTestId('btn-generate')).toBeInViewport();
+
+    // Readouts, from a section, lead to the input of the whole song
+    const inputs = { bpm: 'input-bpm', keyscale: 'select-key', timesignature: 'btn-meter-4', duration: 'input-duration' };
+    for (const [field, input] of Object.entries(inputs)) {
+      await page.getByTestId('stage-header-0').click();
+      await expect(page.getByTestId('inspector-scope')).toContainText('只影响');
+      await page.getByTestId(`lcd-${field}`).click();
+      await expect(page.getByTestId(input)).toBeFocused();
+      await expect(page.getByTestId(input)).toBeInViewport();
+    }
+
+    // A number is held until it is in range
+    await page.getByTestId('input-bpm').fill('9');
+    await expect(page.getByTestId('lcd-bpm')).toContainText('132');
+    await page.getByTestId('input-bpm').press('Tab');
+    await expect(page.getByTestId('lcd-bpm')).toContainText('40 BPM');
+    await page.getByTestId('input-bpm').fill('96');
+
+    // Every advanced setting is there once
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    for (const key of [
+      'takeStrategy', 'musicTemperature', 'seed', 'loopPenalty', 'sampler', 'steps', 'cfgScale', 'format',
+      'abc', 'score', 'scoreSemitones', 'scoreOctaves', 'lockPlanCaption', 'promptLang',
+    ]) {
+      await expect(page.getByTestId(`setting-${key}`)).toHaveCount(1);
+    }
+
+    // A setting without effect says why, and how to get it back
+    await expect(page.getByTestId('input-musicTemperature')).toBeDisabled();
+    await page.getByTestId('btn-twin-for-musicTemperature').click();
+    await expect(page.getByTestId('input-musicTemperature')).toBeEnabled();
+    await page.getByTestId('input-advanced-steps').fill('24');
+    await page.getByTestId('select-advanced-format').selectOption('flac');
+    await page.getByTestId('studio-takes-4').click();
+
+    await page.getByTestId('stage-header-0').click();
+    await expect(page.getByTestId('btn-changed-settings')).toContainText('4');
+    await page.getByTestId('btn-changed-settings').click();
+    await expect(page.getByTestId('changed-settings')).toBeInViewport();
+    await page.getByTestId('reset-steps').click();
+    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('16');
+    await page.getByTestId('btn-generate').click();
+    await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
+    const sent = await lastGenerate(app);
+    expect(sent).toMatchObject({ bpm: 96, steps: 16, format: 'flac', take_count: 4, take_strategy: 'twin-seeds' });
+
+    await page.getByTestId('btn-reset-advanced').click();
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await expect(page.getByTestId('studio-takes-2')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('lcd-bpm')).toContainText('96');
   } finally {
     await app.close();
     safeCleanup(root);

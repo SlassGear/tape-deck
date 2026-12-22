@@ -1,0 +1,941 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Copy, CopyPlus, Eye, EyeOff, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
+import { PixelSeedLock } from '../components/brand';
+import { Button, SegmentedTabs, cn } from '../components/ui';
+import { applyBlueprintToComposition } from '../modularUtils';
+import type {
+  CreationMode,
+  Locale,
+  ModularComposition,
+  ModularStage,
+  MusicianCatalog,
+  MusicianCompiledResult,
+  SfxPostOptions,
+} from '../types';
+import {
+  KEY_OPTIONS,
+  canPlace,
+  creationModeOf,
+  duplicateStage,
+  findBlock,
+  hasStyle,
+  moveBlock,
+  removeBlock,
+  setLyrics,
+  switchCreationMode,
+  toggleBlock,
+  updateStage,
+  type LaneId,
+} from './compositionOps';
+import { LYRICS_TEMPLATES } from './quickContent';
+import { SECTION_TYPES, SONG, laneName, sectionLabel, type Selection, type Translate } from './musicianModel';
+import { blockLabel, keyLabel } from './recipeInfo';
+import {
+  SETTINGS,
+  SETTING_GROUPS,
+  resetSettings,
+  settingIgnoredReason,
+  settingValueLabel,
+  type SettingKey,
+} from './settingsMeta';
+import type { SetComposition } from './useCompositionHistory';
+
+/** Everything the inspector can be asked to show. */
+export type InspectorField =
+  | 'freePrompt'
+  | 'bpm'
+  | 'keyscale'
+  | 'timesignature'
+  | 'duration'
+  | 'changed'
+  | 'warnings'
+  | SettingKey;
+
+export interface InspectorProps {
+  composition: ModularComposition;
+  setComposition: SetComposition;
+  catalog?: MusicianCatalog;
+  compiled: MusicianCompiledResult | null;
+  locale: Locale;
+  t: Translate;
+  selection: Selection;
+  onSelect: (selection: Selection) => void;
+  baseline: ModularComposition;
+  changed: SettingKey[];
+  /** A new object asks again for the same field. */
+  request: { field: InspectorField } | null;
+  onRemoveStage: (id: string) => void;
+  onReplaced: (message: string) => void;
+  onNotice: (message: string) => void;
+}
+
+const INPUT =
+  'h-8 w-full rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring disabled:opacity-50';
+const AREA =
+  'w-full resize-y rounded-md border border-input bg-background p-2 text-xs leading-relaxed outline-none focus:ring-2 focus:ring-ring disabled:opacity-50';
+const PILL =
+  'rounded-md border border-input px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground cursor-pointer';
+const HINT = 'text-[11px] leading-snug text-muted-foreground';
+const SAMPLERS = ['midpoint', 'ab3', 'euler16', 'euler50'];
+const RANGES = {
+  musicTemperature: [0.5, 1.45, 0.05],
+  loopPenalty: [1, 1.55, 0.05],
+  cfgScale: [1, 6, 0.5],
+  scoreSemitones: [-12, 12, 1],
+  scoreOctaves: [-2, 2, 1],
+} as const;
+
+const isSetting = (field: InspectorField): field is SettingKey => SETTINGS.some(s => s.key === field);
+
+/** Holds what is typed until it is a number in range, so "2" on the way to "24" is not corrected. */
+function NumberInput({
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  ...rest
+}: {
+  value: number | null;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number | null) => void;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'min' | 'max' | 'step'>): React.ReactElement {
+  const [draft, setDraft] = useState(value === null ? '' : String(value));
+  useEffect(() => {
+    setDraft(prev => ((prev === '' ? null : Number(prev)) === value ? prev : value === null ? '' : String(value)));
+  }, [value]);
+  return (
+    <input
+      {...rest}
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={draft}
+      onChange={e => {
+        setDraft(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value === '') onChange(null);
+        else if (n >= min && n <= max) onChange(n);
+      }}
+      onBlur={() => {
+        if (draft === '') {
+          setDraft(value === null ? '' : String(value));
+          return;
+        }
+        const n = Math.max(min, Math.min(max, Number(draft)));
+        setDraft(String(n));
+        if (n !== value) onChange(n);
+      }}
+      className={cn(INPUT, 'font-mono')}
+    />
+  );
+}
+
+function Field({ label, htmlFor, children, hint }: { label: string; htmlFor?: string; children: React.ReactNode; hint?: string }) {
+  return (
+    <div className="space-y-1">
+      <label htmlFor={htmlFor} className="block text-xs font-medium">
+        {label}
+      </label>
+      {children}
+      {hint && <p className={HINT}>{hint}</p>}
+    </div>
+  );
+}
+
+export function Inspector(props: InspectorProps): React.ReactElement {
+  const { composition, locale, t, selection, request } = props;
+  const rootRef = useRef<HTMLElement | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  useEffect(() => {
+    if (!request) return;
+    const { field } = request;
+    if (isSetting(field) || field === 'changed') setAdvancedOpen(true);
+    const timer = window.setTimeout(() => {
+      const el = rootRef.current?.querySelector<HTMLElement>(`[data-field="${field}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      const inputs = 'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)';
+      (el.matches(inputs) ? el : el.querySelector<HTMLElement>(inputs) || el).focus({ preventScroll: true });
+    }, 30);
+    return () => window.clearTimeout(timer);
+  }, [request]);
+
+  const stage = selection.type === 'stage' ? composition.stages.find(s => s.id === selection.id) : undefined;
+  const found = selection.type === 'block' ? findBlock(composition, selection.uid) : null;
+  const lane: LaneId = stage ? { stageId: stage.id } : found?.lane || 'global';
+  const where = laneName(composition, lane, locale, t);
+  const title = found ? blockLabel(found.block, locale) : where;
+
+  return (
+    <aside
+      ref={rootRef}
+      data-testid="inspector"
+      aria-label={t('pro.inspector')}
+      className="flex w-[300px] shrink-0 flex-col border-l border-border bg-card xl:w-80"
+    >
+      <div className="shrink-0 border-b border-border px-4 py-2.5">
+        <h2 className="truncate text-sm font-semibold" data-testid="inspector-title">{title}</h2>
+        <p className="text-[11px] text-muted-foreground" data-testid="inspector-scope">
+          {lane === 'global' ? t('pro.affectsSong') : t('pro.affectsOnly', { name: where })}
+        </p>
+      </div>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" key={JSON.stringify(selection)}>
+        {found ? (
+          <BlockFields {...props} uid={found.block.uid} />
+        ) : stage ? (
+          <StageFields {...props} stage={stage} />
+        ) : (
+          <SongFields {...props} advancedOpen={advancedOpen} onAdvancedOpen={setAdvancedOpen} />
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function BlockFields({ composition, setComposition, locale, t, onSelect, uid }: InspectorProps & { uid: string }) {
+  const { block, lane } = findBlock(composition, uid)!;
+  const laneValue = lane === 'global' ? 'global' : lane.stageId;
+  const toLane = (value: string): LaneId => (value === 'global' ? 'global' : { stageId: value });
+  const lanes = ['global', ...composition.stages.map(s => s.id)];
+  const free = lanes.filter(value => value !== laneValue && canPlace(composition, block, toLane(value)));
+  const nameOf = (value: string) => laneName(composition, toLane(value), locale, t);
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        {t(`modules.kind.${block.kind}`)}
+        {block.role && ` · ${t(`modules.role.${block.role}`)}`}
+      </p>
+      <Field label={t('pro.sentAs')}>
+        <p className="font-mono text-xs">{block.value}</p>
+      </Field>
+      <Field label={t('pro.lane')} htmlFor="block-lane">
+        <select
+          id="block-lane"
+          data-testid="select-block-lane"
+          value={laneValue}
+          onChange={e => {
+            const next = e.target.value;
+            setComposition(prev => moveBlock(prev, uid, toLane(next)));
+          }}
+          className={INPUT}
+        >
+          {lanes.map(value => (
+            <option key={value} value={value} disabled={value !== laneValue && !free.includes(value)}>
+              {nameOf(value)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {free.length > 0 && (
+        <Field label={t('pro.copyTo')} htmlFor="block-copy">
+          <select
+            id="block-copy"
+            data-testid="select-block-copy"
+            value=""
+            onChange={e => {
+              const next = e.target.value;
+              setComposition(prev => moveBlock(prev, uid, toLane(next), undefined, true));
+            }}
+            className={INPUT}
+          >
+            <option value="">{t('pro.choose')}</option>
+            {free.map(value => (
+              <option key={value} value={value}>
+                {nameOf(value)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="xs"
+          data-testid={`block-bypass-${uid}`}
+          aria-pressed={!block.enabled}
+          onClick={() => setComposition(prev => toggleBlock(prev, uid))}
+        >
+          {block.enabled ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+          <span>{t(block.enabled ? 'pro.turnOff' : 'pro.turnOn')}</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
+          data-testid="btn-remove-block"
+          onClick={() => {
+            onSelect(lane === 'global' ? SONG : { type: 'stage', id: lane.stageId });
+            setComposition(prev => removeBlock(prev, uid));
+          }}
+        >
+          <Trash2 className="h-3 w-3" />
+          <span>{t('pro.remove')}</span>
+        </Button>
+      </div>
+      {lane !== 'global' && <p className={HINT}>{t('pro.sectionModules')}</p>}
+      <p className={HINT}>{t('pro.blockKeys')}</p>
+    </>
+  );
+}
+
+function StageFields({
+  composition,
+  setComposition,
+  locale,
+  t,
+  onSelect,
+  onRemoveStage,
+  stage,
+}: InspectorProps & { stage: ModularStage }) {
+  const edit = (patch: Partial<ModularStage>) => setComposition(prev => updateStage(prev, stage.id, patch));
+  return (
+    <>
+      <Field label={t('pro.sectionType')} htmlFor="stage-tag" hint={t('pro.sectionTypeHint')}>
+        <input
+          id="stage-tag"
+          data-testid="input-stage-tag"
+          list="section-types"
+          value={stage.tag}
+          onChange={e => edit({ tag: e.target.value })}
+          className={INPUT}
+        />
+        <datalist id="section-types">
+          {SECTION_TYPES.map(tag => (
+            <option key={tag} value={tag}>
+              {sectionLabel(tag, locale)}
+            </option>
+          ))}
+        </datalist>
+      </Field>
+      <Field label={t('pro.cue')} htmlFor="stage-cue" hint={t('pro.sectionModules')}>
+        <textarea
+          id="stage-cue"
+          data-testid="input-stage-cue"
+          rows={2}
+          value={stage.customCue}
+          onChange={e => edit({ customCue: e.target.value })}
+          placeholder={t('pro.cuePlaceholder')}
+          className={AREA}
+        />
+      </Field>
+      {creationModeOf(composition) === 'vocal' && (
+        <Field label={t('recipe.lyrics')} htmlFor="stage-lyrics">
+          <textarea
+            id="stage-lyrics"
+            data-testid="input-lyrics"
+            rows={8}
+            value={stage.lyrics}
+            onChange={e => edit({ lyrics: e.target.value })}
+            placeholder={t('pro.lyricsPlaceholder')}
+            className={AREA}
+          />
+        </Field>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="xs" data-testid="btn-toggle-stage" onClick={() => edit({ enabled: !stage.enabled })}>
+          {stage.enabled ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+          <span>{t(stage.enabled ? 'pro.turnOff' : 'pro.turnOn')}</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
+          data-testid="btn-duplicate-stage"
+          onClick={() => setComposition(prev => duplicateStage(prev, stage.id))}
+        >
+          <CopyPlus className="h-3 w-3" />
+          <span>{t('pro.duplicate')}</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
+          data-testid="btn-remove-stage"
+          disabled={composition.stages.length < 2}
+          onClick={() => {
+            onSelect(SONG);
+            onRemoveStage(stage.id);
+          }}
+        >
+          <Trash2 className="h-3 w-3" />
+          <span>{t('studio.delete')}</span>
+        </Button>
+      </div>
+      <p className={HINT}>{t('pro.stageKeys')}</p>
+    </>
+  );
+}
+
+function SongFields({
+  composition,
+  setComposition,
+  catalog,
+  compiled,
+  locale,
+  t,
+  baseline,
+  changed,
+  onReplaced,
+  onNotice,
+  advancedOpen,
+  onAdvancedOpen,
+}: InspectorProps & { advancedOpen: boolean; onAdvancedOpen: (open: boolean) => void }) {
+  const mode = creationModeOf(composition);
+  const sfx = mode === 'sfx';
+  const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
+  const warnings = compiled?.warnings || [];
+  const health = compiled?.structure_health?.status !== 'ok' ? compiled?.structure_health : undefined;
+  const blueprint = health && catalog?.blueprints?.find(b => b.id === health.suggested_blueprint_id);
+  const durations: Array<number | null> = sfx ? [1.5, 2, 3, 4, 6, 8] : [null, 30, 60, 90, 120, 180, 300];
+
+  return (
+    <>
+      {warnings.length > 0 && (
+        <ul
+          data-field="warnings"
+          data-testid="warning-list"
+          tabIndex={-1}
+          className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 outline-none dark:text-amber-200"
+        >
+          {warnings.map((w, i) => (
+            <li key={i} className="flex gap-1.5">
+              <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" />
+              <span>{w[locale]}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <SegmentedTabs<CreationMode>
+        value={mode}
+        onValueChange={next => {
+          const loses = hasStyle(composition) && (next === 'sfx' || sfx);
+          setComposition(prev => switchCreationMode(prev, next, locale));
+          if (loses) onReplaced(t('quick.typeCleared'));
+        }}
+        className="w-full [&>button]:flex-1"
+        items={(['instrumental', 'vocal', 'sfx'] as const).map(value => ({
+          value,
+          label: t(`recipe.mode.${value}`),
+          testId: `btn-mode-${value}`,
+        }))}
+      />
+
+      <Field label={t('recipe.description')} htmlFor="song-prompt">
+        <textarea
+          id="song-prompt"
+          data-field="freePrompt"
+          data-testid="input-prompt"
+          rows={3}
+          value={composition.freePrompt}
+          onChange={e => edit({ freePrompt: e.target.value })}
+          placeholder={t('pro.promptPlaceholder')}
+          className={AREA}
+        />
+      </Field>
+
+      {!sfx && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('recipe.bpm')} htmlFor="song-bpm">
+              <NumberInput
+                id="song-bpm"
+                data-field="bpm"
+                data-testid="input-bpm"
+                min={40}
+                max={220}
+                value={composition.bpm}
+                onChange={bpm => edit({ bpm })}
+                placeholder={t('recipe.auto')}
+              />
+            </Field>
+            <Field label={t('recipe.key')} htmlFor="song-key">
+              <select
+                id="song-key"
+                data-field="keyscale"
+                data-testid="select-key"
+                value={composition.keyscale}
+                onChange={e => edit({ keyscale: e.target.value })}
+                className={INPUT}
+              >
+                {KEY_OPTIONS.map(k => (
+                  <option key={k || 'auto'} value={k}>
+                    {keyLabel(k, locale, t)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <div className="flex items-center justify-between gap-2" data-field="timesignature" role="group" aria-label={t('recipe.meter')}>
+            <span className="text-xs font-medium">{t('recipe.meter')}</span>
+            <span className="flex gap-1">
+              {[4, 3, 6].map(m => (
+                <button
+                  key={m}
+                  type="button"
+                  data-testid={`btn-meter-${m}`}
+                  aria-pressed={composition.timesignature === m}
+                  onClick={() => edit({ timesignature: m })}
+                  className={PILL}
+                >
+                  {m === 6 ? '6/8' : `${m}/4`}
+                </button>
+              ))}
+            </span>
+          </div>
+        </>
+      )}
+
+      <Field label={t('recipe.duration')} htmlFor="song-duration" hint={composition.duration === null ? t('studio.durationAutoHint') : undefined}>
+        <div className="flex flex-wrap gap-1">
+          {durations.map(sec => (
+            <button
+              key={String(sec)}
+              type="button"
+              data-testid={`btn-${sfx ? 'sfx-' : ''}dur-${sec === null ? 'auto' : String(sec).replace('.', '_')}`}
+              aria-pressed={composition.duration === sec}
+              onClick={() => edit({ duration: sec })}
+              className={PILL}
+            >
+              {sec === null ? t('recipe.auto') : `${sec}s`}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <NumberInput
+            id="song-duration"
+            data-field="duration"
+            data-testid="input-duration"
+            min={sfx ? 1 : 10}
+            max={sfx ? 10 : 600}
+            step={sfx ? 0.5 : 1}
+            value={composition.duration}
+            onChange={duration => {
+              if (duration !== null || !sfx) edit({ duration });
+            }}
+            placeholder={t('recipe.auto')}
+          />
+          <span className="text-xs text-muted-foreground">{t('pro.seconds')}</span>
+        </div>
+        {health && (
+          <div
+            data-testid="structure-health-bar"
+            data-field={warnings.length ? undefined : 'warnings'}
+            tabIndex={-1}
+            className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-200"
+          >
+            <p>{health[locale]}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {blueprint && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  data-testid="btn-apply-suggested-blueprint"
+                  onClick={() => {
+                    setComposition(prev => applyBlueprintToComposition(prev, blueprint));
+                    onReplaced(t('pro.blueprintApplied', { name: blueprint.name[locale] }));
+                  }}
+                >
+                  {t('studio.applyBlueprint')}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="xs"
+                data-testid="btn-sync-recommended-duration"
+                onClick={() => edit({ duration: health.recommended_duration })}
+              >
+                {t('studio.syncRecDuration', { sec: health.recommended_duration })}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Field>
+
+      {mode === 'vocal' && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('simple.lyricsLang')} htmlFor="song-language">
+              <select
+                id="song-language"
+                data-testid="select-vocal-language"
+                value={composition.language}
+                onChange={e => edit({ language: e.target.value })}
+                className={INPUT}
+              >
+                <option value="">{t('recipe.auto')}</option>
+                <option value="zh">中文</option>
+                <option value="en">English</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+              </select>
+            </Field>
+            <Field label={t('musician.vocalStyle')} htmlFor="song-vocal">
+              <input
+                id="song-vocal"
+                data-testid="input-vocal-style"
+                value={composition.vocalStyle}
+                onChange={e => edit({ vocalStyle: e.target.value })}
+                placeholder={t('pro.vocalPlaceholder')}
+                className={INPUT}
+              />
+            </Field>
+          </div>
+          <Field label={t('quick.lyricsTemplate')} hint={t('pro.lyricsWhere')}>
+            <div className="flex gap-1.5">
+              {(['zh', 'en', 'ja'] as const).map(lang => (
+                <Button
+                  key={lang}
+                  variant="outline"
+                  size="xs"
+                  data-testid={`btn-skeleton-${lang}`}
+                  onClick={() => {
+                    const had = composition.stages.some(s => s.lyrics.trim());
+                    setComposition(prev => ({
+                      ...setLyrics(prev, LYRICS_TEMPLATES[lang]),
+                      language: lang,
+                      duration: prev.duration === null ? null : Math.max(prev.duration, 120),
+                    }));
+                    if (had) onReplaced(t('quick.lyricsReplaced'));
+                  }}
+                >
+                  {{ zh: '中文', en: 'English', ja: '日本語' }[lang]}
+                </Button>
+              ))}
+            </div>
+          </Field>
+        </>
+      )}
+
+      <Field label={t('pro.title')} htmlFor="song-title">
+        <input
+          id="song-title"
+          data-testid="input-track-title"
+          value={composition.name}
+          onChange={e => edit({ name: e.target.value })}
+          placeholder={t('pro.titlePlaceholder')}
+          className={INPUT}
+        />
+      </Field>
+
+      {/* Advanced: the only place with these settings */}
+      <div className="-mx-4 border-t border-border px-4 pt-3">
+        <button
+          type="button"
+          data-testid="advanced-engine-collapsible"
+          aria-expanded={advancedOpen}
+          onClick={() => onAdvancedOpen(!advancedOpen)}
+          className="flex w-full items-center gap-1.5 rounded text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground', !advancedOpen && '-rotate-90')} />
+          <span>{t('pro.advanced')}</span>
+          <span className="ml-auto font-normal text-muted-foreground">
+            {changed.length ? t('pro.changed', { count: changed.length }) : t('pro.advancedDefault')}
+          </span>
+        </button>
+      </div>
+      {advancedOpen && (
+        <AdvancedSettings
+          composition={composition}
+          setComposition={setComposition}
+          compiled={compiled}
+          locale={locale}
+          t={t}
+          baseline={baseline}
+          changed={changed}
+          onNotice={onNotice}
+        />
+      )}
+    </>
+  );
+}
+
+function AdvancedSettings({
+  composition,
+  setComposition,
+  compiled,
+  locale,
+  t,
+  baseline,
+  changed,
+  onNotice,
+}: Pick<
+  InspectorProps,
+  'composition' | 'setComposition' | 'compiled' | 'locale' | 't' | 'baseline' | 'changed' | 'onNotice'
+>) {
+  const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
+  const reset = (keys: SettingKey[]) => setComposition(prev => resetSettings(prev, baseline, keys));
+  const prompt = compiled?.active_prompt || '';
+
+  function slider(key: keyof typeof RANGES, disabled: boolean) {
+    const [min, max, step] = RANGES[key];
+    return (
+      <input
+        type="range"
+        aria-label={t(`setting.${key}`)}
+        data-testid={`input-${key}`}
+        min={min}
+        max={max}
+        step={step}
+        disabled={disabled}
+        value={composition[key]}
+        onChange={e => edit({ [key]: Number(e.target.value) })}
+        className="w-full accent-zinc-900 disabled:opacity-40 dark:accent-zinc-100"
+      />
+    );
+  }
+
+  function check(label: string, checked: boolean, onChange: (on: boolean) => void, testId: string, disabled = false) {
+    return (
+      <label className="flex items-center gap-2 text-xs cursor-pointer">
+        <input type="checkbox" data-testid={testId} checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
+        <span>{label}</span>
+      </label>
+    );
+  }
+
+  function control(key: SettingKey, disabled: boolean): React.ReactNode {
+    switch (key) {
+      case 'takeCount':
+        return null; // next to the generate button
+      case 'takeStrategy':
+        return (
+          <div className="flex gap-1">
+            {(['safe-vs-creative', 'twin-seeds'] as const).map(value => (
+              <button
+                key={value}
+                type="button"
+                data-testid={`strategy-${value}`}
+                disabled={disabled}
+                aria-pressed={composition.takeStrategy === value}
+                onClick={() => edit({ takeStrategy: value })}
+                className={cn(PILL, 'flex-1 py-1 font-sans disabled:opacity-40')}
+              >
+                {t(value === 'twin-seeds' ? 'setting.takeStrategy.twin' : 'setting.takeStrategy.safe')}
+              </button>
+            ))}
+          </div>
+        );
+      case 'seed':
+        return (
+          <input
+            type="number"
+            aria-label={t('setting.seed')}
+            data-testid="input-advanced-seed"
+            value={composition.seed}
+            onChange={e => edit({ seed: e.target.value })}
+            placeholder={t('setting.random')}
+            className={cn(INPUT, 'font-mono')}
+          />
+        );
+      case 'musicTemperature':
+      case 'loopPenalty':
+      case 'cfgScale':
+      case 'scoreSemitones':
+      case 'scoreOctaves':
+        return slider(key, disabled);
+      case 'sampler':
+        return (
+          <select
+            aria-label={t('setting.sampler')}
+            data-testid="select-advanced-sampler"
+            value={composition.sampler}
+            onChange={e => edit({ sampler: e.target.value })}
+            className={INPUT}
+          >
+            {SAMPLERS.map(s => (
+              <option key={s} value={s}>
+                {s} · {t(`sampler.${s}`)}
+              </option>
+            ))}
+          </select>
+        );
+      case 'steps':
+        return (
+          <NumberInput
+            aria-label={t('setting.steps')}
+            data-testid="input-advanced-steps"
+            min={8}
+            max={64}
+            value={composition.steps}
+            onChange={steps => {
+              if (steps !== null) edit({ steps });
+            }}
+          />
+        );
+      case 'format':
+        return (
+          <select
+            aria-label={t('setting.format')}
+            data-testid="select-advanced-format"
+            value={composition.format}
+            onChange={e => edit({ format: e.target.value as ModularComposition['format'] })}
+            className={INPUT}
+          >
+            {['mp3', 'flac', 'wav'].map(f => (
+              <option key={f} value={f}>
+                {f.toUpperCase()}
+              </option>
+            ))}
+          </select>
+        );
+      case 'sfxPost':
+        return (['trimSilence', 'fadeEdges', 'normalize'] as const).map((k: keyof SfxPostOptions) => {
+          const post = { trimSilence: true, fadeEdges: true, normalize: true, ...composition.sfxPost };
+          return (
+            <div key={k}>
+              {check(
+                t({ trimSilence: 'studio.sfxTrimSilence', fadeEdges: 'studio.sfxFadeEdges', normalize: 'studio.sfxNormalize' }[k]),
+                post[k],
+                on => edit({ sfxPost: { ...post, [k]: on } }),
+                `chk-sfx-${k}`,
+              )}
+            </div>
+          );
+        });
+      case 'abc':
+        return check(
+          t('pro.abcOn'),
+          composition.abc || Boolean(composition.score.trim()),
+          abc => edit({ abc }),
+          'advanced-toggle-abc',
+          disabled,
+        );
+      case 'lockPlanCaption':
+        return check(
+          t('pro.lockOn'),
+          composition.lockPlanCaption,
+          lockPlanCaption => edit({ lockPlanCaption }),
+          'chk-lock-plan-caption',
+          disabled,
+        );
+      case 'score':
+        return (
+          <textarea
+            aria-label={t('setting.score')}
+            data-testid="input-abc-score"
+            rows={4}
+            value={composition.score}
+            onChange={e => edit({ score: e.target.value })}
+            placeholder={t('pro.scorePlaceholder')}
+            className={cn(AREA, 'font-mono')}
+          />
+        );
+      case 'promptLang':
+        return (
+          <div className="flex gap-1">
+            {(['en', 'zh-CN'] as const).map(lang => (
+              <button
+                key={lang}
+                type="button"
+                data-testid={`musician-lang-${lang === 'en' ? 'en' : 'zh'}`}
+                aria-pressed={(composition.promptLang || 'en') === lang}
+                onClick={() => edit({ promptLang: lang })}
+                className={cn(PILL, 'flex-1 py-1 font-sans')}
+              >
+                {lang === 'en' ? 'English' : '中文'}
+              </button>
+            ))}
+          </div>
+        );
+    }
+  }
+
+  return (
+    <div className="space-y-5" data-testid="advanced-settings">
+      {changed.length > 0 && (
+        <div data-field="changed" data-testid="changed-settings" className="space-y-1.5 rounded-lg border border-border p-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium">{t('pro.changed', { count: changed.length })}</span>
+            <Button variant="ghost" size="xs" data-testid="btn-reset-advanced" onClick={() => reset(changed)}>
+              <RotateCcw className="h-3 w-3" />
+              <span>{t('pro.resetAll')}</span>
+            </Button>
+          </div>
+          {changed.map(key => (
+            <div key={key} className="flex items-center justify-between gap-2 text-xs">
+              <span className="min-w-0 truncate">
+                {t(`setting.${key}`)}: <strong>{settingValueLabel(composition, key, t)}</strong>
+              </span>
+              <button
+                type="button"
+                data-testid={`reset-${key}`}
+                title={`${t('setting.reset')}: ${settingValueLabel(baseline, key, t)}`}
+                aria-label={`${t('setting.reset')}: ${t(`setting.${key}`)}`}
+                onClick={() => reset([key])}
+                className="rounded p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {SETTING_GROUPS.map(group => {
+        const reasons = SETTINGS.filter(s => s.group === group && s.key !== 'takeCount').map(s => ({
+          key: s.key,
+          reason: settingIgnoredReason(composition, s.key),
+        }));
+        // What this type of sound never uses is left out, not greyed.
+        const shown = reasons.filter(r => r.reason !== 'effect.sfxIgnores' && r.reason !== 'effect.sfxOnly');
+        if (!shown.length) return null;
+        return (
+          <section key={group} data-testid={`setting-group-${group}`} className="space-y-3">
+            <h3 className="border-b border-border pb-1 text-xs font-semibold text-muted-foreground">{t(`pro.group.${group}`)}</h3>
+            {shown.map(({ key, reason }) => (
+              <div key={key} data-field={key} data-testid={`setting-${key}`} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className={cn('inline-flex items-center gap-1 font-medium', reason && 'text-muted-foreground')}>
+                    {key === 'seed' && <PixelSeedLock locked={Boolean(composition.seed.trim())} size={11} />}
+                    {t(`setting.${key}`)}
+                  </span>
+                  {key in RANGES && !reason && <span className="font-mono">{settingValueLabel(composition, key, t)}</span>}
+                </div>
+                {control(key, Boolean(reason))}
+                <p className={HINT}>{t(reason || `hint.${key}`)}</p>
+                {(reason === 'effect.temperatureFixed' || reason === 'effect.lockFixed') && (
+                  <Button variant="outline" size="xs" data-testid={`btn-twin-for-${key}`} onClick={() => edit({ takeStrategy: 'twin-seeds' })}>
+                    {t('pro.useTwin')}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </section>
+        );
+      })}
+
+      <section className="space-y-1.5" data-testid="compiled-preview">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-muted-foreground">{t('pro.sent')}</h3>
+          <Button
+            variant="ghost"
+            size="xs"
+            data-testid="btn-copy-prompt"
+            disabled={!prompt}
+            onClick={() => {
+              navigator.clipboard
+                .writeText(prompt)
+                .then(() => onNotice(t('library.copiedPrompt')))
+                .catch(() => {});
+            }}
+          >
+            <Copy className="h-3 w-3" />
+            <span>{t('musician.copyCompiled')}</span>
+          </Button>
+        </div>
+        <p data-testid="musician-compiled-prompt" className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs leading-relaxed">
+          {prompt || '—'}
+        </p>
+        <pre
+          data-testid="musician-compiled-lyrics"
+          className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-[11px] text-muted-foreground"
+        >
+          {compiled?.compiled_lyrics || '—'}
+        </pre>
+      </section>
+    </div>
+  );
+}

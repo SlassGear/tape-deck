@@ -401,7 +401,8 @@ export function parseLyricsIntoStages(rawLyrics: string): ModularStage[] {
   for (const part of parts) {
     const lines = part.trim().split('\n');
     const first = lines[0]?.trim() || '';
-    const m = /^\[([^\]-]+?)(?:\s*-\s*([^\]]+))?\]$/.exec(first);
+    // The dash before the cue has a space next to it; the one in "Pre-Chorus" has none.
+    const m = /^\[([^\]]+?)(?:(?:\s+-\s*|-\s+)([^\]]+))?\]$/.exec(first);
     if (m) {
       stages.push({
         id: makeUid('stg'),

@@ -429,20 +429,6 @@
 
 /* ===== Studio DAW Hardware Visual Utilities (Zinc Palette) ===== */
 
-.daw-grid-bg {
-  background-image:
-    linear-gradient(to right, rgba(113, 113, 122, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(113, 113, 122, 0.07) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-.dark .daw-grid-bg {
-  background-image:
-    linear-gradient(to right, rgba(161, 161, 170, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(161, 161, 170, 0.055) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
 .daw-lcd {
   background: linear-gradient(180deg, #111114 0%, #09090b 100%);
   box-shadow:
@@ -501,18 +487,6 @@
 .eq-bar {
   transform-origin: bottom;
   animation: eq-bounce 0.85s ease-in-out infinite;
-}
-
-@keyframes daw-beat-led {
-  0%, 100% { opacity: 0.35; transform: scale(0.9); }
-  15% { opacity: 1; transform: scale(1.16); }
-  45% { opacity: 0.55; transform: scale(1); }
-}
-
-.daw-beat-led {
-  animation-name: daw-beat-led;
-  animation-timing-function: ease-out;
-  animation-iteration-count: infinite;
 }
 
 @keyframes daw-vu-dance {
