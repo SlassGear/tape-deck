@@ -121,7 +121,7 @@ export function switchCreationMode(
 
   // Music blocks mean nothing to a sound effect and the other way round.
   if (next === 'sfx' || prev === 'sfx') {
-    return { ...emptyComposition(next), freePrompt: comp.freePrompt, language };
+    return { ...emptyComposition(next), freePrompt: comp.freePrompt, autoPrompt: comp.autoPrompt, language };
   }
 
   // A style written for the other kind would contradict the request sent to the model.
@@ -153,6 +153,7 @@ export function clearStyle(comp: ModularComposition): ModularComposition {
   return {
     ...fresh,
     freePrompt: comp.freePrompt,
+    autoPrompt: comp.autoPrompt,
     duration: comp.duration,
     language: comp.language,
     vocalStyle: comp.vocalStyle,
@@ -161,8 +162,9 @@ export function clearStyle(comp: ModularComposition): ModularComposition {
 }
 
 /**
- * Load a preset as the style: the description stays, and so do lyrics already being written and a
- * length the user picked. A preset's own seed is not kept, or every generation would sound the same.
+ * Load a preset as the style: a description the user wrote stays, and so do lyrics already being
+ * written and a length the user picked. A description Tape Deck wrote for the previous style goes with
+ * that style. A preset's own seed is not kept, or every generation would sound the same.
  */
 export function applyPresetStyle(
   comp: ModularComposition,
@@ -179,11 +181,13 @@ export function applyPresetStyle(
       next = { ...next, stages: comp.stages.map(s => ({ ...s, blocks: [] })) };
     }
   }
+  const written = comp.freePrompt.trim();
+  const keepsDescription = Boolean(written) && written !== comp.autoPrompt?.trim();
   const previous = catalog?.presets.find(p => p.id === comp.basePresetId);
   const untouched = comp.duration === (previous ? previous.duration : emptyComposition(mode).duration);
   return {
     ...next,
-    freePrompt: comp.freePrompt.trim() ? comp.freePrompt : next.freePrompt,
+    ...(keepsDescription ? { freePrompt: comp.freePrompt, autoPrompt: undefined } : {}),
     duration: sameFamily && !untouched ? comp.duration : next.duration,
   };
 }

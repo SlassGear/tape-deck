@@ -149,6 +149,7 @@
 三种模式编辑同一份配方 `ModularComposition`（类型见 [`desktop/ui/types.ts`](../../desktop/ui/types.ts)），由 [`src/tape_deck/musician.py`](../../src/tape_deck/musician.py) 的 `compile_modular_composition()` 统一编译。
 
 - **整曲模块**：按类型归组，乐器再分主奏、和声、低音、节奏、质感五个声部。提示词的顺序是：风格 → 用户描述 → 调式 → 动机与乐器 → 情感 → 起伏 → 氛围 → 混音。用户描述紧跟风格，所以比后面的模块更受重视。
+- **换风格时的描述**：用户写的描述保留；歌曲逆向、案例或旧作品自动填入且没改过的描述，随原来的风格一起换掉。
 - **没有风格也没有整曲模块**：只发送用户写的描述，不添加任何词。
 - **段落模块**：合并成该段的标签提示，例如 `[Intro - warm felt upright piano, sparse 3-note motif]`；人声模式下歌词写在标签下面。
 - **停用的模块和段落**：留在配方里，不参与编译。

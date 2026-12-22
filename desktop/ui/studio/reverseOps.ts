@@ -106,6 +106,7 @@ export function applyReverseStyle(
       styleEn: base.styleEn || result.prompt_en || '',
       styleZh: base.styleZh || result.prompt_zh || '',
       freePrompt: prompt,
+      autoPrompt: prompt,
       seed: '',
       duration: Math.min(10, Math.max(1.5, Math.round(seconds * 2) / 2)),
     };
@@ -198,6 +199,7 @@ export function applyReverseStyle(
     vocalStyle: '',
     seed: '',
     freePrompt: prompt,
+    autoPrompt: prompt,
     styleEn: (!mashupStyle && base.styleEn) || trimReversePrompt(variation?.prompt_en || result.prompt_en || '', keep, mode),
     styleZh: (!mashupStyle && base.styleZh) || trimReversePrompt(variation?.prompt_zh || result.prompt_zh || '', keep, mode),
     globalBlocks: blocks,

@@ -446,6 +446,8 @@ async function dragWithMouse(page, from, to, { at = [0.5, 0.5], key, during } = 
   await page.mouse.move(...start);
   await page.mouse.down();
   await page.mouse.move(start[0] + 12, start[1] + 6, { steps: 3 });
+  // Playwright sends each dragover once, so the page has to be ready for the first one.
+  await expect(page.getByTestId('musician-timeline')).toHaveAttribute('data-dragging', /./);
   const b = await to.boundingBox();
   const end = [b.x + b.width * at[0], b.y + b.height * at[1]];
   if (key) await page.keyboard.down(key);
@@ -914,6 +916,18 @@ test('Song reverse: what is switched off stays out, and the result goes on uncha
     await page.getByTestId('btn-continue-track-3').click();
     await expect(page.getByTestId('simple-studio-view')).toBeVisible();
     await expect(page.getByTestId('reference-tape-pill')).toBeVisible();
+
+    // A style picked afterwards replaces the description the reverse page wrote, not one the user wrote.
+    const description = page.getByTestId('simple-prompt-input');
+    const styles = page.getByRole('button', { name: '换一个', exact: true });
+    await expect(description).not.toHaveValue('');
+    await styles.click();
+    await page.getByTestId('simple-vibe-08-lofi-tokyo-rain').click();
+    await expect(description).toHaveValue('');
+    await description.fill('雨夜便利店');
+    await styles.click();
+    await page.getByTestId('simple-vibe-01-8bit-virtuoso').click();
+    await expect(description).toHaveValue('雨夜便利店');
   } finally {
     await app.close();
     rmSync(root, { recursive: true, force: true });

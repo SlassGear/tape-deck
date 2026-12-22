@@ -257,7 +257,7 @@ export function Timeline({
   const vocal = creationModeOf(composition) === 'vocal';
 
   return (
-    <div ref={rootRef} className="relative select-none space-y-3" data-testid="musician-timeline">
+    <div ref={rootRef} className="relative select-none space-y-3" data-testid="musician-timeline" data-dragging={item?.kind}>
       {/* Whole song */}
       <div
         data-testid="global-drop-zone"

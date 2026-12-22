@@ -710,6 +710,8 @@ export interface ModularComposition {
   icon?: string;
   accent?: string;
   freePrompt: string;
+  /** The description as Tape Deck wrote it (reverse, example, old track). Unedited, it goes with the next style. */
+  autoPrompt?: string;
   styleEn: string;
   styleZh: string;
   globalBlocks: MusicBlock[];
