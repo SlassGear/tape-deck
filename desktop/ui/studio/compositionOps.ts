@@ -14,9 +14,6 @@ import type {
   MusicBlock,
   MusicianCatalog,
   MusicianPreset,
-  StyleReverseInstrumentRole,
-  StyleReverseResult,
-  StyleReverseVariationResult,
   TrackRecord,
 } from '../types';
 
@@ -379,7 +376,7 @@ export function applyScore(comp: ModularComposition, abc: string, locale: Locale
   return { ...base, score: abc, abc: true };
 }
 
-// ---- Style reverse ----
+// ---- Modules named by the engine ----
 
 export function resolveSuggestedBlock(catalog: MusicianCatalog | undefined, rawValue: string): MusicBlock | null {
   const low = rawValue.trim().toLowerCase();
@@ -427,149 +424,4 @@ export function buildInstrumentBlock(
   if (known?.kind === 'instrument') return { ...known, role };
   const value = name.trim();
   return makeBlock({ kind: 'instrument', value, labelZh: value, labelEn: value, role });
-}
-
-/** Which findings of the analysis go into the composition. */
-export interface ReverseKeep {
-  bpm: boolean;
-  key: boolean;
-  sections: boolean;
-  instruments: boolean;
-}
-
-export const KEEP_ALL: ReverseKeep = { bpm: true, key: true, sections: true, instruments: true };
-
-export interface ReverseChoice {
-  presetId: string;
-  prompt: string;
-  result: StyleReverseResult;
-  variation?: StyleReverseVariationResult | null;
-  keep?: ReverseKeep;
-}
-
-function positive(...values: Array<number | null | undefined>): number | null {
-  for (const v of values) {
-    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
-  }
-  return null;
-}
-
-export function applyReverseStyle(
-  { presetId, prompt, result, variation, keep = KEEP_ALL }: ReverseChoice,
-  catalog: MusicianCatalog | undefined,
-  locale: Locale,
-): ModularComposition {
-  const isSfx = result.recommended_mode === 'sfx';
-  const mode = variation?.variation_mode || 'faithful';
-  const preset = catalog?.presets.find(p => p.id === presetId);
-  const presetFits = preset ? (preset.creation_mode === 'sfx') === isSfx : false;
-  const base =
-    preset && presetFits ? presetToModular(preset, catalog, locale) : emptyComposition(isSfx ? 'sfx' : 'instrumental');
-  const name = result.filename.replace(/\.[^.]+$/, '');
-
-  if (isSfx) {
-    const seconds = positive(result.recommended_duration, result.duration_seconds) || 4;
-    return {
-      ...base,
-      name,
-      basePresetId: presetFits ? base.basePresetId : null,
-      styleEn: base.styleEn || result.prompt_en || '',
-      styleZh: base.styleZh || result.prompt_zh || '',
-      freePrompt: prompt,
-      seed: '',
-      duration: Math.min(10, Math.max(1.5, Math.round(seconds * 2) / 2)),
-    };
-  }
-
-  // Modules of the whole song
-  let blocks = [...base.globalBlocks];
-  if (mode === 'mashup' && variation?.target_ensemble_id) {
-    blocks = blocks.filter(b => b.kind !== 'ensemble' && b.kind !== 'instrument' && b.kind !== 'mixing');
-    const ens = resolveSuggestedBlock(catalog, variation.target_ensemble_id);
-    if (ens) blocks.unshift(ens);
-  }
-  const detected: StyleReverseInstrumentRole[] = variation?.detected_instrument_roles?.length
-    ? variation.detected_instrument_roles
-    : result.detected_instrument_roles?.length
-      ? result.detected_instrument_roles
-      : (variation?.detected_instruments || result.detected_instruments || []).map((instrument, i) => ({
-          name: instrument,
-          role: i === 0 ? 'lead' : 'harmony',
-        }));
-  // In a mashup the listed instruments are the new ensemble's, not the reference's.
-  if (detected.length > 0 && (keep.instruments || mode === 'mashup')) {
-    blocks = blocks.filter(b => b.kind !== 'instrument');
-    for (const inst of detected) {
-      if (!inst.name?.trim()) continue;
-      const block = buildInstrumentBlock(catalog, inst.name, inst.role);
-      if (!blocks.some(b => sameBlock(b, block))) blocks.push(block);
-    }
-  }
-  const flavor = keep.key ? catalog?.palettes.mode_flavors?.find(m => m.id === (result.suggested_mode || '').toLowerCase()) : undefined;
-  if (flavor) {
-    blocks = [
-      ...blocks.filter(b => b.kind !== 'mode'),
-      makeBlock({ kind: 'mode', value: flavor.id, labelZh: flavor['zh-CN'], labelEn: flavor.en }),
-    ];
-  }
-
-  // Sections
-  const sections = (
-    variation?.suggested_sections?.length ? variation.suggested_sections : result.suggested_sections || []
-  ).filter(s => s && typeof s.tag === 'string' && s.tag.trim());
-  const useSections =
-    keep.sections &&
-    sections.length > 0 &&
-    (Boolean(variation?.suggested_sections?.length) ||
-      !presetFits ||
-      result.analyzer === 'multimodal+mir' ||
-      sections.length > base.stages.length);
-  let stages: ModularStage[] = useSections
-    ? sections.map(s => ({ ...newStage(s.tag.trim()), customCue: (s.cue || '').trim(), lyrics: (s.lyrics || '').trim() }))
-    : base.stages;
-  if (mode === 'fresh-twist' && variation?.bridge_solo?.trim() && stages.length > 0) {
-    const solo = buildInstrumentBlock(catalog, variation.bridge_solo, 'lead');
-    const bridge = stages.findIndex(s => /bridge|solo|break/i.test(s.tag));
-    const at = bridge >= 0 ? bridge : Math.floor(stages.length / 2);
-    stages = stages.map((s, i) => (i === at ? { ...s, blocks: [...s.blocks, solo] } : s));
-  }
-
-  // Remaining suggestions. Instruments were handled above with their roles.
-  for (const raw of variation?.suggested_blocks?.length ? variation.suggested_blocks : result.suggested_blocks || []) {
-    const block = resolveSuggestedBlock(catalog, raw);
-    if (!block || block.kind === 'instrument') continue;
-    if (block.kind === 'mode') {
-      if (keep.key) blocks = [...blocks.filter(b => b.kind !== 'mode'), block];
-      continue;
-    }
-    if (block.kind === 'ensemble' && (!keep.instruments || blocks.some(b => b.kind === 'ensemble'))) continue;
-    if (blocks.some(b => sameBlock(b, block)) || stages.some(s => s.blocks.some(b => sameBlock(b, block)))) continue;
-    blocks.push(block);
-  }
-
-  const recommended = positive(variation?.recommended_duration, result.recommended_duration);
-  const bpm = positive(result.bpm);
-  const mashupStyle = mode === 'mashup';
-  return {
-    ...base,
-    name,
-    creationMode: 'instrumental',
-    instrumental: true,
-    language: '',
-    vocalStyle: '',
-    seed: '',
-    freePrompt: prompt,
-    styleEn: (mashupStyle && variation?.prompt_en) || base.styleEn || variation?.prompt_en || result.prompt_en || '',
-    styleZh: (mashupStyle && variation?.prompt_zh) || base.styleZh || variation?.prompt_zh || result.prompt_zh || '',
-    globalBlocks: blocks,
-    stages,
-    bpm: keep.bpm ? (bpm ? Math.round(bpm) : base.bpm) : null,
-    keyscale: keep.key ? normalizeKeyLabel(result.key_label) || base.keyscale : '',
-    duration: recommended && recommended >= 15 ? Math.round(recommended) : base.duration,
-    abc: Boolean(variation?.recommended_abc ?? result.recommended_abc ?? base.abc),
-    takeStrategy: variation?.take_strategy || (mode === 'faithful' ? 'twin-seeds' : 'safe-vs-creative'),
-    loopPenalty:
-      positive(variation?.loop_penalty) ||
-      (stages.length >= 4 ? Math.max(base.loopPenalty || 1.15, 1.25) : base.loopPenalty),
-  };
 }

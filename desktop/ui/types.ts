@@ -1,6 +1,8 @@
 export type Locale = 'zh-CN' | 'en';
 export type ThemeMode = 'system' | 'light' | 'dark' | 'slassgear';
+/** The mode remembered across restarts. */
 export type StudioExperienceMode = 'simple' | 'pro';
+export type StudioMode = StudioExperienceMode | 'reverse';
 
 export interface Preferences {
   theme: ThemeMode;
@@ -31,7 +33,7 @@ export interface KnowledgeUserStory {
   persona: LocalizedText;
   goal: LocalizedText;
   steps: LocalizedList;
-  recommended_mode: StudioExperienceMode;
+  recommended_mode: StudioMode;
   preset_id?: string | null;
 }
 

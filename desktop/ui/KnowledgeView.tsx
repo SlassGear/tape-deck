@@ -29,14 +29,14 @@ import type {
   Locale,
   LocalizedList,
   LocalizedText,
-  StudioExperienceMode,
+  StudioMode,
 } from './types';
 
 export interface KnowledgeViewProps {
   knowledge?: KnowledgePayload;
   locale: Locale;
   t: (key: string, vars?: Record<string, string | number>) => string;
-  onSelectStoryMode: (mode: StudioExperienceMode, presetId?: string) => void;
+  onSelectStoryMode: (mode: StudioMode, presetId?: string) => void;
   onOpenExternal: (url: string) => void;
 }
 
@@ -226,9 +226,7 @@ export function KnowledgeView({
                               {story.id}
                             </Badge>
                             <Badge variant={isSimple ? 'success' : 'secondary'}>
-                              {isSimple
-                                ? t('knowledge.modeSimpleBadge')
-                                : t('knowledge.modeProBadge')}
+                              {t('knowledge.bestIn', { mode: t(`mode.${story.recommended_mode}`) })}
                             </Badge>
                           </div>
                           {story.preset_id && (

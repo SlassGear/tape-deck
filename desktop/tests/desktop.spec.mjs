@@ -599,6 +599,77 @@ test('Quick create starts empty, and a track brings its whole recipe back', asyn
   }
 });
 
+test('Song reverse: what is switched off stays out, and the result goes on unchanged', async () => {
+  const { root, dir } = makeTempDir('tape-deck-e2e-reverse-');
+  const audio = path.resolve(DESKTOP_DIR, '..', 'examples', 'showcase', 'audio', '01_8bit-bgm_ambient.mp3');
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
+
+  try {
+    await app.evaluate(async ({ dialog }, audioPath) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [audioPath] });
+    }, audio);
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await ensureZhLocale(page);
+    await recordGenerate(app);
+    const generate = page.getByTestId('btn-reverse-generate');
+    const summary = page.getByTestId('reverse-summary');
+
+    await page.getByTestId('mode-switch-reverse').click();
+    await expect(page.getByTestId('reverse-step-1')).toBeVisible();
+    await expect(page.getByTestId('reverse-actions')).toBeHidden();
+    await page.getByTestId('btn-reverse-choose-file').click();
+    await expect(generate).toBeEnabled({ timeout: 25_000 });
+
+    // Everything kept: both takes come from one recipe.
+    await expect(summary).toContainText(/\d+ BPM/);
+    await generate.click();
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
+    const kept = await lastGenerate(app);
+    expect(kept.take_strategy).toBe('twin-seeds');
+    expect(kept.take_count).toBe(2);
+    expect(kept.bpm).toBeGreaterThan(0);
+    expect(kept.prompt).toContain('BPM');
+    expect(kept.recipe.reference.filename).toBe('01_8bit-bgm_ambient.mp3');
+    expect(kept.recipe.reference.result).toBeUndefined();
+
+    // Tempo, key and instruments off: gone from the fields, the modules and the text alike.
+    const instruments = await page.getByTestId('reverse-detected-instruments').locator('button').allInnerTexts();
+    for (const key of ['bpm', 'key', 'instruments']) await page.getByTestId(`reverse-keep-${key}`).uncheck();
+    await expect(summary).not.toContainText(/BPM|大调|小调/);
+    await expect(generate).toBeEnabled({ timeout: 25_000 });
+    await generate.click();
+    await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
+    const free = await lastGenerate(app);
+    expect(free.bpm).toBeNull();
+    expect(free.keyscale).toBeNull();
+    const sent = `${free.prompt}\n${free.lyrics}\n${free.user_direction}`;
+    expect(sent).not.toMatch(/\d+\s*BPM|\bin [A-G][#♭]? (?:major|minor)|调性/i);
+    for (const name of instruments) expect(sent.toLowerCase()).not.toContain(name.toLowerCase());
+    expect(free.recipe.composition.globalBlocks.map(b => b.kind)).not.toContain('instrument');
+    expect(free.recipe.composition.stages.map(s => s.tag)).toEqual(kept.recipe.composition.stages.map(s => s.tag));
+
+    // Sent to Musician it is the same composition; the reference bar leads back with the choices intact.
+    await page.getByTestId('btn-reverse-mode-fresh-twist').click();
+    await expect(page.getByTestId('btn-apply-reverse-style')).toBeEnabled();
+    const shown = await summary.innerText();
+    await page.getByTestId('btn-apply-reverse-style').click();
+    await page.getByTestId('mode-switch-simple').click();
+    await expect(page.getByTestId('quick-style-summary')).toContainText(shown);
+    await page.getByTestId('btn-ref-pill-reopen').click();
+    await expect(page.getByTestId('btn-reverse-mode-fresh-twist')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('reverse-keep-bpm')).not.toBeChecked();
+
+    // Editing a track leaves the reverse page and brings its reference back.
+    await page.getByTestId('btn-continue-track-3').click();
+    await expect(page.getByTestId('simple-studio-view')).toBeVisible();
+    await expect(page.getByTestId('reference-tape-pill')).toBeVisible();
+  } finally {
+    await app.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Retake Dialog & SheetSage2 Cover)', async () => {
   const { root, dir } = makeTempDir('tape-deck-e2e-us7-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -652,26 +723,29 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await page.getByTestId('mode-switch-simple').click();
     await expect(page.getByTestId('simple-studio-view')).toBeVisible();
 
-    // 2. End-to-end Style Reverse via real Electron button -> IPC choose('audioFile') -> worker style.reverse -> StyleReverseCard
+    // 2. Quick create -> choose('audioFile') -> style.reverse -> the reverse page shows what was found
     await page.getByTestId('btn-simple-reverse-audio').click();
-    const reverseCard = page.getByTestId('style-reverse-card');
-    await expect(reverseCard).toBeVisible({ timeout: 25_000 });
-    await expect(page.getByTestId('reverse-engine-badge')).toBeVisible();
-    await expect(reverseCard).toContainText(/\d+\s*BPM/i);
-    await expect(reverseCard).toContainText(/(?:major|minor|[A-G][#b]?)/i);
+    const reverseView = page.getByTestId('reverse-view');
+    await expect(reverseView).toBeVisible();
+    const findings = page.getByTestId('reverse-findings');
+    await expect(findings).toBeVisible({ timeout: 25_000 });
+    await expect(findings).toContainText(/\d+\s*BPM/i);
+    await expect(findings).toContainText(/大调|小调/);
 
-    // 2a. Verify default variation mode is 'faithful', and Top-3 preset pills render with % match
+    // 2a. The default direction stays close to the reference; presets with a match are under fine-tune
     const faithfulBtn = page.getByTestId('btn-reverse-mode-faithful');
-    await expect(faithfulBtn).toBeVisible();
     await expect(faithfulBtn).toHaveAttribute('aria-pressed', 'true');
-    const presetPills = reverseCard.getByTestId('reverse-preset-pills').locator('button[aria-pressed]');
+    await expect(page.getByTestId('reverse-preset-pills')).toBeHidden();
+    await page.getByTestId('btn-reverse-tune').click();
+    const presetPills = page.getByTestId('reverse-preset-pills').locator('button[aria-pressed]');
     const presetCount = await presetPills.count();
     expect(presetCount).toBeGreaterThanOrEqual(1);
     expect(presetCount).toBeLessThanOrEqual(3);
     await expect(presetPills.first()).toContainText(/%/);
+    await page.getByTestId('btn-reverse-tune').click();
 
     // 2b. Toggle an interactive instrument pill off and back on
-    const instPills = reverseCard.getByTestId('reverse-detected-instruments').locator('button[aria-pressed]');
+    const instPills = page.getByTestId('reverse-detected-instruments').locator('button[aria-pressed]');
     const instCount = await instPills.count();
     if (instCount >= 2) {
       const secondInst = page.getByTestId('btn-reverse-inst-1');
@@ -696,26 +770,20 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     const firstMashupEns = mashupPicker.locator('[data-testid^="btn-mashup-ensemble-"]').first();
     await firstMashupEns.click();
     await expect(firstMashupEns).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(160);
+    await expect(page.getByTestId('reverse-keep-instruments')).toBeDisabled();
 
-    // Switch back to default 'faithful' for clean screenshot & apply
+    // Switch back to the default for the screenshot
     await faithfulBtn.click();
     await expect(faithfulBtn).toHaveAttribute('aria-pressed', 'true');
 
-    await reverseCard.scrollIntoViewIfNeeded();
     await page.waitForTimeout(180);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '18-style-reverse-zh-dark.png') });
     }
 
-    // 3. One-click Apply Reversed Style -> Reference Tape Pill appears & Pro Studio has real instrument blocks
+    // 3. Send to Musician: the reference bar appears and the instruments are real modules
     await page.getByTestId('btn-apply-reverse-style').click();
     await expect(page.getByTestId('banner-notice')).toBeVisible({ timeout: 5_000 });
-    await expect(reverseCard).toBeHidden();
-    await expect(page.getByTestId('reference-tape-pill')).toBeVisible();
-
-    // Verify in Pro Studio: Reference Tape Pill persists and real instrument blocks are instantiated in Global Rack
-    await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
     await expect(page.getByTestId('reference-tape-pill')).toBeVisible();
     const globalBlocks = page.getByTestId('global-drop-zone').locator('[data-testid^="canvas-block-"]');
@@ -762,12 +830,13 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     const libStyleRefBtn = page.locator('[data-testid^="btn-library-style-ref-"]').first();
     await expect(libStyleRefBtn).toBeVisible();
     await libStyleRefBtn.click();
-    await expect(page.getByTestId('style-reverse-card')).toBeVisible({ timeout: 25_000 });
+    await expect(reverseView).toBeVisible();
+    await expect(findings).toBeVisible({ timeout: 25_000 });
     await expect(page.getByTestId('btn-reverse-mode-faithful')).toHaveAttribute('aria-pressed', 'true');
 
     // 6. Trigger SheetSage2 Cover Transcription -> switches to Pro Studio & populates ABC score
     const transcribeBtn = page.getByTestId('btn-reverse-transcribe-cover');
-    await expect(transcribeBtn).toBeVisible({ timeout: 10_000 });
+    await expect(transcribeBtn).toBeEnabled({ timeout: 10_000 });
     await transcribeBtn.click();
     await expect(page.getByTestId('studio-view')).toBeVisible({ timeout: 15_000 });
     const abcScoreInput = page.getByTestId('input-abc-score');

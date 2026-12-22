@@ -1,0 +1,852 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  AudioLines,
+  FileMusic,
+  FolderOpen,
+  Loader2,
+  Pause,
+  Play,
+  Shuffle,
+  SlidersHorizontal,
+  Sparkles,
+  Target,
+  WandSparkles,
+} from 'lucide-react';
+import { DropZone } from '../components/daw';
+import { Button, cn, CollapsibleSection } from '../components/ui';
+import { getDroppedAudioFilePath, hasDraggedAudioFiles } from '../dndUtils';
+import { pickLocalized } from '../i18n';
+import { DawIcon } from '../icons';
+import type {
+  AppState,
+  JobRecord,
+  LibraryEntry,
+  Locale,
+  ModularComposition,
+  ReverseVariationMode,
+  StyleReverseAnalyzeOptions,
+  StyleReversePresetMatch,
+  StyleReverseResult,
+  StyleReverseVariationResult,
+  TrackRecord,
+} from '../types';
+import { buildInstrumentBlock } from './compositionOps';
+import { pickDiverseShowcases } from './quickContent';
+import { blockLabel, compositionSummary, formatClock, keyLabel } from './recipeInfo';
+import { applyReverseStyle, KEEP_ALL, trimReversePrompt, type ReverseKeep } from './reverseOps';
+
+type BlueprintId = 'reference' | 'short-clip' | 'modern-pop-full';
+
+/** Everything chosen on this page. Kept by the app, so that switching modes loses nothing. */
+export interface ReverseChoices {
+  mode: ReverseVariationMode;
+  keep: ReverseKeep;
+  instruments: string[];
+  presetId: string;
+  blueprint: BlueprintId;
+  bridgeSolo: string;
+  macroId: string;
+  ensembleId: string;
+  /** null: the engine's recommendation. */
+  abc: boolean | null;
+  /** The prompt as the user rewrote it, or null while it follows the choices. */
+  prompt: string | null;
+}
+
+const presetIdOf = (p: StyleReversePresetMatch) => p.id || p.preset_id || '';
+
+function instrumentNames(result: StyleReverseResult): string[] {
+  if (result.detected_instruments?.length) return result.detected_instruments;
+  return (result.detected_instrument_roles || []).map(r => r.name);
+}
+
+export function initialChoices(result: StyleReverseResult, mode: ReverseVariationMode = 'faithful'): ReverseChoices {
+  return {
+    mode,
+    keep: KEEP_ALL,
+    instruments: instrumentNames(result),
+    presetId: result.recommended_preset_id || (result.top_presets?.[0] ? presetIdOf(result.top_presets[0]) : ''),
+    blueprint: 'reference',
+    bridgeSolo: '',
+    macroId: '',
+    ensembleId: '',
+    abc: null,
+    prompt: null,
+  };
+}
+
+export interface ReverseViewProps {
+  state: AppState;
+  locale: Locale;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+  result: StyleReverseResult | null;
+  choices: ReverseChoices | null;
+  onChoices: (next: ReverseChoices) => void;
+  analyzing: boolean;
+  transcribing: boolean;
+  job?: JobRecord;
+  submitting: boolean;
+  playingPath: string | null;
+  takes: React.ReactNode;
+  onAnalyze: (audioPath: string, options?: StyleReverseAnalyzeOptions) => void;
+  onChooseFile: () => void;
+  onPlay: (audioPath: string, filename: string) => void;
+  onGenerate: (composition: ModularComposition, mode: ReverseVariationMode) => void;
+  onSendToMusician: (composition: ModularComposition, mode: ReverseVariationMode) => void;
+  onCover: (composition: ModularComposition, mode: ReverseVariationMode) => void;
+  onOpenEngineSettings: () => void;
+  onOpenSettings: () => void;
+  onNotice: (message: string) => void;
+}
+
+const MODES: Array<{ id: ReverseVariationMode; icon: typeof Target }> = [
+  { id: 'faithful', icon: Target },
+  { id: 'fresh-twist', icon: WandSparkles },
+  { id: 'mashup', icon: Shuffle },
+];
+
+const SOLOS = [
+  { id: 'auto', value: '', labelKey: 'reverse.soloAuto' },
+  { id: 'alto-sax', value: 'Alto Saxophone', labelKey: 'reverse.soloAltoSax' },
+  { id: 'jazz-guitar', value: 'Clean Jazz Guitar', labelKey: 'reverse.soloJazzGuitar' },
+  { id: 'acoustic-piano', value: 'Acoustic Piano', labelKey: 'reverse.soloAcousticPiano' },
+  { id: 'analog-synth', value: 'Analog Synth Lead', labelKey: 'reverse.soloAnalogSynth' },
+];
+
+const BLUEPRINTS: Array<{ id: BlueprintId; labelKey: string }> = [
+  { id: 'reference', labelKey: 'reverse.bpReference' },
+  { id: 'short-clip', labelKey: 'reverse.bpShortClip' },
+  { id: 'modern-pop-full', labelKey: 'reverse.bpModernPop' },
+];
+
+/** The variation belongs to one set of choices; the key tells whether it is still the current one. */
+function variationParams(result: StyleReverseResult, c: ReverseChoices): Record<string, unknown> {
+  const all = instrumentNames(result);
+  const params: Record<string, unknown> = { reverse_result: result, variation_mode: c.mode };
+  if (c.mode === 'mashup') params.target_ensemble_id = c.ensembleId;
+  else if (c.keep.instruments && c.instruments.length < all.length) params.selected_instruments = c.instruments;
+  if (c.keep.sections && c.blueprint !== 'reference') params.blueprint_id = c.blueprint;
+  if (c.mode === 'fresh-twist') {
+    if (c.bridgeSolo) params.bridge_solo = c.bridgeSolo;
+    if (c.macroId) params.macro_id = c.macroId;
+  }
+  return params;
+}
+
+function Chip({
+  active,
+  children,
+  ...rest
+}: { active: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>): React.ReactElement {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      {...rest}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        active
+          ? 'border-primary bg-primary text-primary-foreground'
+          : 'border-border bg-background text-foreground hover:border-foreground/30 hover:bg-accent/60',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Step({ n, title, children, muted }: { n: number; title: string; children?: React.ReactNode; muted?: string }) {
+  return (
+    <section data-testid={`reverse-step-${n}`} className="rounded-xl border border-border bg-card p-4">
+      <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <span
+          className={cn(
+            'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px]',
+            muted ? 'bg-muted text-muted-foreground' : 'bg-primary text-primary-foreground',
+          )}
+        >
+          {n}
+        </span>
+        <span className={muted ? 'text-muted-foreground' : undefined}>{title}</span>
+        {muted && <span className="text-xs font-normal text-muted-foreground">{muted}</span>}
+      </h2>
+      {children && <div className="mt-3 space-y-3">{children}</div>}
+    </section>
+  );
+}
+
+export function ReverseView({
+  state,
+  locale,
+  t,
+  result,
+  choices,
+  onChoices,
+  analyzing,
+  transcribing,
+  job,
+  submitting,
+  playingPath,
+  takes,
+  onAnalyze,
+  onChooseFile,
+  onPlay,
+  onGenerate,
+  onSendToMusician,
+  onCover,
+  onOpenEngineSettings,
+  onOpenSettings,
+  onNotice,
+}: ReverseViewProps): React.ReactElement {
+  const [dropping, setDropping] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [tuneOpen, setTuneOpen] = useState(false);
+  const [variation, setVariation] = useState<{ key: string; value: StyleReverseVariationResult } | null>(null);
+  const [variationError, setVariationError] = useState<{ key: string; message: string } | null>(null);
+
+  const catalog = state.musician;
+  const isSfx = result?.recommended_mode === 'sfx';
+  const ensembles = useMemo(
+    () => (catalog?.ensembles || []).filter(e => !/sfx|foley/i.test(e.id)),
+    [catalog?.ensembles],
+  );
+
+  // A mashup needs a target; start from one that is not the reference's own.
+  const chosen = useMemo(() => {
+    if (!choices || !result || choices.ensembleId) return choices;
+    const own = new Set((result.suggested_blocks || []).map(b => b.toLowerCase()));
+    const other = ensembles.find(e => !own.has(e.id.toLowerCase())) || ensembles[0];
+    return { ...choices, ensembleId: other?.id || '' };
+  }, [choices, result, ensembles]);
+
+  const params = result && chosen && !isSfx ? variationParams(result, chosen) : null;
+  const paramsKey = params
+    ? JSON.stringify({ ...params, reverse_result: [result!.source_path, result!.analyzer, result!.cli_used] })
+    : '';
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
+
+  useEffect(() => {
+    if (!paramsKey) return;
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      window.aceStudio
+        .call<StyleReverseVariationResult>('style.buildVariation', paramsRef.current!)
+        .then(value => {
+          if (!stale) setVariation({ key: paramsKey, value });
+        })
+        .catch(err => {
+          if (!stale) setVariationError({ key: paramsKey, message: err instanceof Error ? err.message : String(err) });
+        });
+    }, 80);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [paramsKey]);
+
+  // Until the new variation arrives the old one is shown, but cannot be sent anywhere.
+  const current = isSfx ? null : variation?.value || null;
+  const ready = Boolean(result && chosen && (isSfx || variation?.key === paramsKey));
+  const failed = variationError?.key === paramsKey && !ready ? variationError.message : null;
+
+  const autoPrompt = useMemo(() => {
+    if (!result || !chosen) return '';
+    const source = current || result;
+    const text = locale === 'zh-CN' ? source.prompt_zh || source.prompt_en : source.prompt_en || source.prompt_zh;
+    return isSfx ? text : trimReversePrompt(text || '', chosen.keep, chosen.mode);
+  }, [result, chosen, current, locale, isSfx]);
+  const prompt = chosen?.prompt ?? autoPrompt;
+
+  const draft = useMemo(
+    () =>
+      result && chosen
+        ? applyReverseStyle(
+            {
+              presetId: chosen.presetId,
+              prompt: prompt.trim(),
+              result,
+              variation: current,
+              keep: chosen.keep,
+              abc: chosen.abc,
+            },
+            catalog,
+            locale,
+          )
+        : null,
+    [result, chosen, prompt, current, catalog, locale],
+  );
+
+  /** Any other choice rewrites the prompt; an edited prompt would no longer match it. */
+  function choose(patch: Partial<ReverseChoices>) {
+    if (!chosen) return;
+    const next = { ...chosen, ...patch };
+    if (!('prompt' in patch) && chosen.prompt !== null) {
+      next.prompt = null;
+      onNotice(t('reverse.promptReset'));
+    }
+    onChoices(next);
+  }
+  const toggleKeep = (key: keyof ReverseKeep) => chosen && choose({ keep: { ...chosen.keep, [key]: !chosen.keep[key] } });
+
+  const recentTracks = state.tracks.slice(0, 3);
+  const examples = useMemo(() => pickDiverseShowcases(state.library.entries).slice(0, 3), [state.library.entries]);
+
+  function sourceRow(id: string, title: string, note: string, audioPath: string) {
+    const playing = playingPath === audioPath;
+    return (
+      <li key={id} className="flex items-center gap-2 rounded-lg border border-border bg-background px-2 py-1.5">
+        <Button
+          variant="secondary"
+          size="icon"
+          className="h-7 w-7 shrink-0"
+          aria-label={`${t(playing ? 'takes.pause' : 'takes.play')} ${title}`}
+          onClick={() => onPlay(audioPath, title)}
+        >
+          {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+        </Button>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xs font-medium">{title}</span>
+          <span className="block truncate text-[11px] text-muted-foreground">{note}</span>
+        </span>
+        <Button variant="outline" size="xs" data-testid={`btn-reverse-source-${id}`} onClick={() => onAnalyze(audioPath)}>
+          {t('reverse.useThis')}
+        </Button>
+      </li>
+    );
+  }
+
+  const curve = (result?.energy_curve || []).slice(0, 16);
+  const sections = current?.suggested_sections?.length ? current.suggested_sections : result?.suggested_sections || [];
+  const instruments = result ? instrumentNames(result) : [];
+  const busy = Boolean(job) || submitting;
+
+  function finding(key: keyof ReverseKeep, value: React.ReactNode, note?: string) {
+    if (!chosen) return null;
+    const moot = key === 'instruments' && chosen.mode === 'mashup';
+    const on = chosen.keep[key] && !moot;
+    return (
+      <div className="flex items-start gap-3 py-2">
+        <span className="w-14 shrink-0 pt-1 text-xs text-muted-foreground">{t(`reverse.found.${key}`)}</span>
+        <div className={cn('min-w-0 flex-1 pt-0.5 text-xs', !on && 'opacity-45')}>
+          {value}
+          {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
+        </div>
+        <label className={cn('inline-flex shrink-0 items-center gap-1.5 pt-1 text-xs', moot ? 'opacity-45' : 'cursor-pointer')}>
+          <input
+            type="checkbox"
+            className="h-3.5 w-3.5 accent-primary"
+            data-testid={`reverse-keep-${key}`}
+            checked={on}
+            disabled={moot}
+            onChange={() => toggleKeep(key)}
+          />
+          {t('reverse.keep')}
+        </label>
+      </div>
+    );
+  }
+
+  const describe = (raw?: string) => {
+    if (!raw?.trim()) return '—';
+    const key = `reverse.desc.${raw.trim().toLowerCase()}`;
+    const text = t(key);
+    return text === key ? raw : text;
+  };
+  const arcKey = `reverse.arc.${(result?.segment_profile?.arc_shape || '').trim().toLowerCase().replace(/[\s_]+/g, '-')}`;
+  const arc = result?.segment_profile?.arc_shape ? (t(arcKey) === arcKey ? result.segment_profile.arc_shape : t(arcKey)) : '';
+
+  const analyzer = String(result?.analyzer || '').toLowerCase();
+  const usedCli = result?.cli_used || (/^(?:local-)?cli:([^+]+)/.exec(analyzer)?.[1] ?? '');
+  const usedLlm = /multimodal|openai/.test(analyzer);
+  const cli = state.setup.reverse_capabilities?.cli?.preferred || result?.detected_clis?.[0]?.id || null;
+  const engines = state.settings.style_reverse_enabled;
+  const llmReady = Boolean(
+    (engines ? engines['openai-compatible'] : true) &&
+      state.settings.style_reverse_api_base?.trim() &&
+      state.settings.style_reverse_model?.trim(),
+  );
+  const engineName = usedCli
+    ? t('reverse.badgeCliGeneric', { cli: usedCli })
+    : usedLlm
+      ? t('reverse.badgeMultimodal')
+      : /onnx/.test(analyzer) || /onnx/i.test(result?.tagger_engine || '')
+        ? t('reverse.badgeOnnxTagger')
+        : t('reverse.badgeLocal');
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="reverse-view">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+          <DropZone
+            testId="reverse-drop-zone"
+            active={dropping}
+            hint={t('quick.drop.audio')}
+            className="self-start"
+            onDragOver={e => {
+              if (!hasDraggedAudioFiles(e)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+              setDropping(true);
+            }}
+            onDragLeave={e => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+            }}
+            onDrop={e => {
+              e.preventDefault();
+              setDropping(false);
+              const path = getDroppedAudioFilePath(e);
+              if (path) onAnalyze(path);
+              else onNotice(t('reverse.dropUnsupported'));
+            }}
+          >
+            <div className="space-y-4">
+              <Step n={1} title={t('reverse.step1')}>
+                {analyzing && (
+                  <p data-testid="style-reverse-loading" className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {t('reverse.analyzing')}
+                  </p>
+                )}
+                {result ? (
+                  <div className="flex items-center gap-3">
+                    <Button
+                      variant={playingPath === result.source_path ? 'default' : 'secondary'}
+                      size="icon"
+                      data-testid="btn-reverse-play-ref"
+                      aria-label={t(playingPath === result.source_path ? 'reverse.pauseOriginal' : 'reverse.auditionOriginal')}
+                      title={t(playingPath === result.source_path ? 'reverse.pauseOriginal' : 'reverse.auditionOriginal')}
+                      onClick={() => onPlay(result.source_path, result.filename)}
+                    >
+                      {playingPath === result.source_path ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                    </Button>
+                    <div className="w-40 min-w-0 shrink-0">
+                      <p className="truncate text-xs font-semibold" title={result.filename}>{result.filename}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {[formatClock(result.duration_seconds), arc].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    <div
+                      data-testid="reverse-energy-curve"
+                      role="img"
+                      aria-label={t('reverse.energyCurveLabel')}
+                      title={t('reverse.energyCurveLabel')}
+                      className="flex h-9 min-w-0 flex-1 items-end gap-1"
+                    >
+                      {curve.map((v, i) => (
+                        <span
+                          key={i}
+                          className={cn('flex-1 rounded-t-[2px]', v >= 0.72 ? 'bg-primary' : 'bg-muted-foreground/40')}
+                          style={{ height: `${Math.max(12, Math.min(100, Math.round((Number(v) || 0) * 100)))}%` }}
+                        />
+                      ))}
+                    </div>
+                    <Button variant="ghost" size="xs" data-testid="btn-reverse-choose-file" disabled={analyzing} onClick={onChooseFile}>
+                      {t('reverse.changeAudio')}
+                    </Button>
+                  </div>
+                ) : (
+                  !analyzing && (
+                    <>
+                      <button
+                        type="button"
+                        data-testid="btn-reverse-choose-file"
+                        onClick={onChooseFile}
+                        className="flex w-full flex-col items-center gap-1.5 rounded-lg border border-dashed border-border px-4 py-7 text-center hover:border-foreground/40 hover:bg-accent/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <FolderOpen className="h-5 w-5 text-muted-foreground" />
+                        <span className="text-sm font-medium">{t('reverse.dropTitle')}</span>
+                        <span className="text-xs text-muted-foreground">{t('reverse.dropFormats')}</span>
+                      </button>
+                      <div>
+                        <p className="mb-1.5 text-xs text-muted-foreground">{t('reverse.orStartFrom')}</p>
+                        <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+                          {recentTracks.map((tr: TrackRecord) =>
+                            sourceRow(tr.id, tr.title, t('reverse.fromTracks'), tr.audio_path),
+                          )}
+                          {examples
+                            .filter((e: LibraryEntry) => e.audio_local_path)
+                            .map((e: LibraryEntry) =>
+                              sourceRow(e.id, pickLocalized(e.title, locale), t('reverse.fromLibrary'), e.audio_local_path!),
+                            )}
+                        </ul>
+                      </div>
+                    </>
+                  )
+                )}
+              </Step>
+
+              {!result || !chosen || !draft ? (
+                <>
+                  <Step n={2} title={t('reverse.step2')} muted={t('reverse.step2Hint')} />
+                  <Step n={3} title={t('reverse.step3')} muted={t('reverse.step3Hint')} />
+                </>
+              ) : (
+                <>
+                  <Step n={2} title={t('reverse.step2')}>
+                    {result.multimodal_error && (
+                      <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        {t('reverse.fallbackNotice', { reason: result.multimodal_error })}
+                      </p>
+                    )}
+                    {isSfx ? (
+                      <p className="text-xs text-muted-foreground">{t('reverse.sfxFound', { seconds: draft.duration ?? 4 })}</p>
+                    ) : (
+                      <div className="-mt-2 divide-y divide-border/70" data-testid="reverse-findings">
+                        {finding('bpm', <strong>{result.bpm > 0 ? `${Math.round(result.bpm)} BPM` : '—'}</strong>)}
+                        {finding(
+                          'key',
+                          <strong>{result.key_label ? keyLabel(result.key_label, locale, t) : '—'}</strong>,
+                        )}
+                        {finding(
+                          'sections',
+                          <span data-testid="reverse-suggested-sections" className="leading-relaxed">
+                            {sections.map((s, i) => (
+                              <span key={`${s.tag}-${i}`} title={s.cue || undefined}>
+                                {i > 0 && <span className="text-muted-foreground"> → </span>}
+                                {s.tag}
+                              </span>
+                            ))}
+                          </span>,
+                        )}
+                        {instruments.length > 0 &&
+                          finding(
+                            'instruments',
+                            <span data-testid="reverse-detected-instruments" className="flex flex-wrap gap-1.5">
+                              {instruments.map((name, i) => {
+                                const on = chosen.instruments.includes(name);
+                                return (
+                                  <button
+                                    key={`${name}-${i}`}
+                                    type="button"
+                                    data-testid={`btn-reverse-inst-${i}`}
+                                    aria-pressed={on}
+                                    title={t('reverse.instrumentsToggleHint')}
+                                    disabled={!chosen.keep.instruments || chosen.mode === 'mashup' || (on && chosen.instruments.length === 1)}
+                                    onClick={() =>
+                                      choose({
+                                        instruments: instruments.filter(x => (x === name ? !on : chosen.instruments.includes(x))),
+                                      })
+                                    }
+                                    className={cn(
+                                      'rounded-md border border-border px-2 py-0.5 text-[11px] enabled:cursor-pointer enabled:hover:border-foreground/40',
+                                      on ? 'bg-background' : 'bg-muted/50 text-muted-foreground line-through',
+                                    )}
+                                  >
+                                    {blockLabel(buildInstrumentBlock(catalog, name, 'lead'), locale)}
+                                  </button>
+                                );
+                              })}
+                            </span>,
+                            chosen.mode === 'mashup' ? t('reverse.instrumentsReplaced') : undefined,
+                          )}
+                      </div>
+                    )}
+                    <CollapsibleSection
+                      title={t('reverse.more')}
+                      subtitle={engineName}
+                      open={moreOpen}
+                      onOpenChange={setMoreOpen}
+                      testId="btn-reverse-more"
+                    >
+                      <div className="space-y-3 text-xs">
+                        <dl className="flex flex-wrap gap-x-5 gap-y-1">
+                          {[
+                            [t('reverse.metricBrightness'), result.descriptors?.brightness],
+                            [t('reverse.metricRhythm'), result.descriptors?.rhythm],
+                            [t('reverse.metricSpace'), result.descriptors?.space],
+                          ].map(([label, value]) => (
+                            <div key={label} className="flex gap-1.5">
+                              <dt className="text-muted-foreground">{label}</dt>
+                              <dd>{describe(value)}</dd>
+                            </div>
+                          ))}
+                          <div className="flex gap-1.5">
+                            <dt className="text-muted-foreground">{t('reverse.engine')}</dt>
+                            <dd data-testid="reverse-engine-badge">{engineName}</dd>
+                          </div>
+                        </dl>
+                        <div className="flex flex-wrap gap-2">
+                          {!isSfx && cli && !usedCli && (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              data-testid="btn-reverse-use-local-cli"
+                              disabled={analyzing}
+                              onClick={() =>
+                                onAnalyze(result.source_path, {
+                                  providerOverride: 'cli',
+                                  cliOverride: cli === 'agy' || cli === 'claude' || cli === 'codex' ? cli : 'auto',
+                                })
+                              }
+                            >
+                              <Sparkles className="h-3 w-3" />
+                              {t('reverse.useLocalCliBtn', { cli })}
+                            </Button>
+                          )}
+                          {!isSfx && llmReady && !usedLlm && (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              disabled={analyzing}
+                              onClick={() =>
+                                onAnalyze(result.source_path, { useMultimodal: true, providerOverride: 'openai-compatible' })
+                              }
+                            >
+                              <Sparkles className="h-3 w-3" />
+                              {t('reverse.refineMultimodalBtn')}
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="xs" data-testid="btn-reverse-open-settings" onClick={onOpenEngineSettings}>
+                            {t('reverse.openSettingsBtn')}
+                          </Button>
+                        </div>
+                      </div>
+                    </CollapsibleSection>
+                  </Step>
+
+                  <Step n={3} title={t('reverse.step3')}>
+                    {!isSfx && (
+                      <div data-testid="reverse-variation-selector" className="grid grid-cols-3 gap-2">
+                        {MODES.map(({ id, icon: Icon }) => (
+                          <button
+                            key={id}
+                            type="button"
+                            data-testid={`btn-reverse-mode-${id}`}
+                            aria-pressed={chosen.mode === id}
+                            onClick={() => choose({ mode: id })}
+                            className="rounded-lg border border-border bg-background p-3 text-left hover:border-foreground/30 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <span className="flex items-center gap-1.5 text-xs font-semibold">
+                              <Icon className="h-3.5 w-3.5" />
+                              {t(`reverse.mode.${id}`)}
+                            </span>
+                            <span className="mt-1.5 block text-[11px] leading-relaxed text-muted-foreground">
+                              {t(`reverse.keeps.${id}`)}
+                              <br />
+                              {t(`reverse.changes.${id}`)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {chosen.mode === 'fresh-twist' && !isSfx && (
+                      <div className="space-y-2.5">
+                        <div data-testid="reverse-bridge-solo-picker">
+                          <p className="mb-1.5 text-xs text-muted-foreground">{t('reverse.bridgeSoloLabel')}</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {SOLOS.map(s => (
+                              <Chip
+                                key={s.id}
+                                active={chosen.bridgeSolo === s.value}
+                                data-testid={`btn-bridge-solo-${s.id}`}
+                                onClick={() => choose({ bridgeSolo: s.value })}
+                              >
+                                {t(s.labelKey)}
+                              </Chip>
+                            ))}
+                          </div>
+                        </div>
+                        {(catalog?.macros?.length || 0) > 0 && (
+                          <div>
+                            <p className="mb-1.5 text-xs text-muted-foreground">{t('reverse.macroLabel')}</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {catalog!.macros!.slice(0, 6).map(m => (
+                                <Chip
+                                  key={m.id}
+                                  active={chosen.macroId === m.id}
+                                  data-testid={`btn-reverse-macro-${m.id}`}
+                                  onClick={() => choose({ macroId: chosen.macroId === m.id ? '' : m.id })}
+                                >
+                                  {pickLocalized(m.name, locale)}
+                                </Chip>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {chosen.mode === 'mashup' && !isSfx && (
+                      <div data-testid="reverse-mashup-ensemble-picker">
+                        <p className="mb-1.5 text-xs text-muted-foreground">{t('reverse.mashupEnsembleLabel')}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {ensembles.map(e => (
+                            <Chip
+                              key={e.id}
+                              active={chosen.ensembleId === e.id}
+                              data-testid={`btn-mashup-ensemble-${e.id}`}
+                              onClick={() => choose({ ensembleId: e.id })}
+                            >
+                              <DawIcon name={e.icon || 'music'} className="h-3 w-3" />
+                              {pickLocalized(e.name, locale)}
+                            </Chip>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <CollapsibleSection
+                      title={t('reverse.tune')}
+                      subtitle={t('reverse.tuneHint')}
+                      open={tuneOpen}
+                      onOpenChange={setTuneOpen}
+                      testId="btn-reverse-tune"
+                    >
+                      <div className="space-y-3.5">
+                        {result.top_presets?.length > 0 && (
+                          <div data-testid="reverse-preset-pills">
+                            <p className="mb-1.5 text-xs text-muted-foreground">{t('reverse.topPresetsLabel')}</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {result.top_presets.slice(0, 3).map(p => {
+                                const id = presetIdOf(p);
+                                const raw = p.similarity ?? p.score ?? 0;
+                                const known = catalog?.presets.find(x => x.id === id);
+                                return (
+                                  <Chip
+                                    key={id}
+                                    active={chosen.presetId === id}
+                                    data-testid={`btn-reverse-preset-${id}`}
+                                    onClick={() => choose({ presetId: id })}
+                                  >
+                                    {known ? pickLocalized(known.name, locale) : id}
+                                    <span className="opacity-70">{Math.round(raw <= 1 ? raw * 100 : raw)}%</span>
+                                  </Chip>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                        {!isSfx && (
+                          <div data-testid="reverse-blueprint-switcher">
+                            <p className="mb-1.5 text-xs text-muted-foreground">{t('reverse.blueprintLabel')}</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {BLUEPRINTS.map(b => (
+                                <Chip
+                                  key={b.id}
+                                  active={chosen.blueprint === b.id}
+                                  disabled={!chosen.keep.sections}
+                                  data-testid={`btn-reverse-bp-${b.id}`}
+                                  onClick={() => choose({ blueprint: b.id })}
+                                >
+                                  {t(b.labelKey)}
+                                </Chip>
+                              ))}
+                              {!chosen.keep.sections && (
+                                <span className="text-[11px] text-muted-foreground">{t('reverse.blueprintOff')}</span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {!isSfx && (
+                          <label className="flex items-start gap-2 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-3.5 w-3.5 accent-primary"
+                              data-testid="reverse-abc"
+                              checked={draft.abc}
+                              onChange={e => onChoices({ ...chosen, abc: e.target.checked })}
+                            />
+                            <span>
+                              {t('reverse.abc')}
+                              <span className="block text-[11px] text-muted-foreground">{t('reverse.abcHint')}</span>
+                            </span>
+                          </label>
+                        )}
+                        <div>
+                          <div className="mb-1.5 flex min-h-6 items-center justify-between gap-2">
+                            <label htmlFor="reverse-prompt" className="text-xs text-muted-foreground">
+                              {t('reverse.promptLabel')}
+                            </label>
+                            {chosen.prompt !== null && (
+                              <Button variant="ghost" size="xs" onClick={() => choose({ prompt: null })}>
+                                {t('setting.reset')}
+                              </Button>
+                            )}
+                          </div>
+                          <textarea
+                            id="reverse-prompt"
+                            data-testid="reverse-prompt-textarea"
+                            rows={5}
+                            value={prompt}
+                            onChange={e => choose({ prompt: e.target.value })}
+                            className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-xs leading-relaxed outline-none focus:ring-2 focus:ring-ring"
+                          />
+                        </div>
+                      </div>
+                    </CollapsibleSection>
+                  </Step>
+                </>
+              )}
+            </div>
+          </DropZone>
+          <div className="min-w-0">{takes}</div>
+        </div>
+      </div>
+
+      {result && chosen && draft && (
+        <footer
+          data-testid="reverse-actions"
+          className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-card px-5 py-3"
+        >
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="flex items-center gap-1.5 text-xs font-semibold">
+              <AudioLines className="h-3.5 w-3.5 shrink-0" />
+              {t('reverse.willMake')}
+              {!ready && !failed && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+            </p>
+            <p
+              data-testid="reverse-summary"
+              className={cn('truncate text-[11px]', failed ? 'text-destructive' : 'text-muted-foreground')}
+              title={failed || compositionSummary(draft, locale, t)}
+            >
+              {failed || compositionSummary(draft, locale, t)}
+            </p>
+          </div>
+          {!isSfx && (
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="btn-reverse-transcribe-cover"
+              title={t('reverse.coverHint')}
+              disabled={!ready || transcribing}
+              onClick={() => onCover(draft, chosen.mode)}
+            >
+              {transcribing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileMusic className="h-3.5 w-3.5" />}
+              {t(transcribing ? 'reverse.transcribingBtn' : 'reverse.cover')}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="btn-apply-reverse-style"
+            disabled={!ready}
+            onClick={() => onSendToMusician(draft, chosen.mode)}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {t('reverse.toMusician')}
+          </Button>
+          {state.setup.ready_to_generate ? (
+            <Button
+              size="sm"
+              data-testid="btn-reverse-generate"
+              disabled={!ready || busy}
+              onClick={() => onGenerate(draft, chosen.mode)}
+            >
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {busy ? t('simple.generating') : t(isSfx ? 'quick.generateSfx' : 'quick.generate', { count: draft.takeCount })}
+            </Button>
+          ) : (
+            <Button size="sm" onClick={onOpenSettings}>
+              {t('simple.openSettings')}
+            </Button>
+          )}
+        </footer>
+      )}
+    </div>
+  );
+}

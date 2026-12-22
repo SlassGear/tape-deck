@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AudioLines,
   BookOpen,
   CheckCircle2,
   Languages,
@@ -17,8 +18,7 @@ import {
 } from 'lucide-react';
 import { AboutNameplateModal, TapeDeckLoading, TapeDeckLockup } from './components/brand';
 import { Badge, Button, SegmentedTabs, Sheet } from './components/ui';
-import { RetakeDialog, StyleReverseCard } from './components/daw';
-import { ReferenceTapePill } from './components/daw/StyleReverseCard';
+import { ReferenceTapePill, RetakeDialog } from './components/daw';
 import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
 import { ModularStudioView } from './ModularStudioView';
@@ -27,10 +27,10 @@ import { SettingsView } from './SettingsView';
 import { createTranslator, pickLocalized } from './i18n';
 import { libraryEntryToModular, trackToModular } from './modularUtils';
 import { QuickView } from './studio/QuickView';
+import { initialChoices, ReverseView, type ReverseChoices } from './studio/ReverseView';
 import { TakesPanel, type TrackActions } from './studio/TakesPanel';
 import {
   applyPresetStyle,
-  applyReverseStyle,
   applyScore,
   normalizeComposition,
   withTakeSeed,
@@ -38,6 +38,7 @@ import {
 import { buildGenerateRequest } from './studio/generate';
 import { useCompositionHistory } from './studio/useCompositionHistory';
 import type {
+  ActiveReferenceTape,
   AppState,
   CoverTranscribeResult,
   LibraryEntry,
@@ -46,10 +47,9 @@ import type {
   PlayableItem,
   Preferences,
   ReverseVariationMode,
-  StudioExperienceMode,
+  StudioMode,
   StyleReverseAnalyzeOptions,
   StyleReverseResult,
-  StyleReverseVariationResult,
   TrackRecipe,
   TrackRecord,
 } from './types';
@@ -94,9 +94,11 @@ export function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [openSettingsExtensions, setOpenSettingsExtensions] = useState(false);
 
-  // V6 Reference Audio Style Reverse, ABC Cover Transcription & Retake state
+  // Song reverse, melody transcription and retake
   const [reverseResult, setReverseResult] = useState<StyleReverseResult | null>(null);
-  const [reverseInitialMode, setReverseInitialMode] = useState<ReverseVariationMode>('faithful');
+  const [reverseChoices, setReverseChoices] = useState<ReverseChoices | null>(null);
+  /** Not a preference: after a restart the page would be empty. */
+  const [reverseOpen, setReverseOpen] = useState(false);
   const [reversingAudio, setReversingAudio] = useState(false);
   const [transcribingCover, setTranscribingCover] = useState(false);
   /** Asks the musician view to show one setting; the number makes a repeated request a new one. */
@@ -407,6 +409,7 @@ export function App() {
         composition: sameSeed ? withTakeSeed(recipe.composition, track) : recipe.composition,
         reference: recipe.reference || null,
       }));
+      openStudio();
       const key = complete ? 'takes.restored' : 'takes.restoredPromptOnly';
       const text = t(key, { title: track.title });
       showNotice(sameSeed ? `${text} ${t('takes.seedKept', { seed: track.seed ?? '' })}` : text, true);
@@ -415,14 +418,21 @@ export function App() {
     }
   }
 
-  async function handleGenerate() {
+  /** Go to the studio, in the mode last used unless one is named. */
+  function openStudio(mode?: StudioMode) {
+    setReverseOpen(mode === 'reverse');
+    if (mode && mode !== 'reverse' && mode !== prefs.studioMode) void updatePrefs({ studioMode: mode });
+    setTab('studio');
+  }
+
+  async function handleGenerate(from?: { composition: ModularComposition; reference: ActiveReferenceTape }) {
     if (submitting) return;
     setSubmitting(true);
     setError(null);
     try {
-      const { title, payload } = await buildGenerateRequest(composition, {
-        titleFrom: prefs.studioMode === 'simple' ? 'description' : 'name',
-        reference: activeReference,
+      const { title, payload } = await buildGenerateRequest(from?.composition || composition, {
+        titleFrom: !from && prefs.studioMode === 'simple' ? 'description' : 'name',
+        reference: from ? from.reference : activeReference,
         fallbackTitle: t('takes.untitled'),
       });
       applyState(await window.aceStudio.call<AppState>('track.generate', payload));
@@ -497,18 +507,15 @@ export function App() {
 
   async function handleAnalyzeReferenceAudio(
     audioPath: string,
-    opts?: boolean | StyleReverseAnalyzeOptions,
+    options: StyleReverseAnalyzeOptions = {},
+    mode?: ReverseVariationMode,
   ) {
     if (!audioPath || !audioPath.trim()) return;
-    const normalized: StyleReverseAnalyzeOptions =
-      typeof opts === 'boolean' ? { useMultimodal: opts } : opts || {};
     const seq = ++reverseSeqRef.current;
-    if (
-      normalized.useMultimodal === undefined &&
-      !normalized.providerOverride &&
-      !normalized.cliOverride
-    ) {
-      setReverseInitialMode('faithful');
+    openStudio('reverse');
+    if (audioPath !== reverseResult?.source_path) {
+      setReverseResult(null);
+      setReverseChoices(null);
     }
     setReversingAudio(true);
     setError(null);
@@ -516,18 +523,23 @@ export function App() {
       const params: Record<string, unknown> = {
         audio_path: audioPath,
       };
-      if (normalized.useMultimodal !== undefined) {
-        params.use_multimodal = normalized.useMultimodal;
+      if (options.useMultimodal !== undefined) {
+        params.use_multimodal = options.useMultimodal;
       }
-      if (normalized.providerOverride) {
-        params.provider_override = normalized.providerOverride;
+      if (options.providerOverride) {
+        params.provider_override = options.providerOverride;
       }
-      if (normalized.cliOverride) {
-        params.cli_override = normalized.cliOverride;
+      if (options.cliOverride) {
+        params.cli_override = options.cliOverride;
       }
       const res = await window.aceStudio.call<StyleReverseResult>('style.reverse', params);
       if (seq !== reverseSeqRef.current) return;
       setReverseResult(res);
+      // Analysing the same audio again keeps the direction; what was found may differ.
+      setReverseChoices(prev => {
+        const next = initialChoices(res, mode || prev?.mode);
+        return prev ? { ...next, keep: prev.keep, ensembleId: prev.ensembleId } : next;
+      });
     } catch (err) {
       if (seq !== reverseSeqRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
@@ -544,12 +556,6 @@ export function App() {
     setTab('settings');
   }
 
-  function handleDismissReverse() {
-    reverseSeqRef.current += 1;
-    setReversingAudio(false);
-    setReverseResult(null);
-  }
-
   function handlePlayReference(audioPath: string, filename: string) {
     if (!audioPath) return;
     playItem({
@@ -563,63 +569,59 @@ export function App() {
 
   function handleReopenReverse() {
     if (!activeReference) return;
-    setReverseInitialMode(activeReference.mode);
+    // The page may still hold this very audio with everything chosen for it.
+    if (reverseResult?.source_path === activeReference.sourcePath) {
+      openStudio('reverse');
+      return;
+    }
     // A reference restored from a saved track has no analysis with it.
-    if (activeReference.result) setReverseResult(activeReference.result);
-    else void handleAnalyzeReferenceAudio(activeReference.sourcePath);
+    if (!activeReference.result) {
+      void handleAnalyzeReferenceAudio(activeReference.sourcePath, {}, activeReference.mode);
+      return;
+    }
+    setReverseResult(activeReference.result);
+    setReverseChoices(initialChoices(activeReference.result, activeReference.mode));
+    openStudio('reverse');
   }
 
-  function handleApplyReverse(
-    presetId: string,
-    prompt: string,
-    result: StyleReverseResult,
-    variation?: StyleReverseVariationResult | null,
-  ) {
-    setDoc(() => ({
-      composition: applyReverseStyle({ presetId, prompt, result, variation }, state?.musician, prefs.locale),
-      reference: {
-        sourcePath: result.source_path,
-        filename: result.filename,
-        bpm: Math.round(result.bpm || 0),
-        keyLabel: result.key_label || '',
-        mode: variation?.variation_mode || 'faithful',
-        durationSeconds: result.duration_seconds,
-        energyCurve: result.energy_curve,
-        result,
-      },
-    }));
-    handleDismissReverse();
-    showNotice(t('reverse.appliedToast', { name: result.filename }), true);
+  /** The composition of the reverse page becomes what every mode edits. */
+  function takeOverReverse(next: ModularComposition, mode: ReverseVariationMode): ActiveReferenceTape | null {
+    if (!reverseResult) return null;
+    const reference: ActiveReferenceTape = {
+      sourcePath: reverseResult.source_path,
+      filename: reverseResult.filename,
+      bpm: Math.round(reverseResult.bpm || 0),
+      keyLabel: reverseResult.key_label || '',
+      mode,
+      durationSeconds: reverseResult.duration_seconds,
+      energyCurve: reverseResult.energy_curve,
+      result: reverseResult,
+    };
+    setDoc(() => ({ composition: next, reference }));
+    return reference;
   }
 
   async function handleChooseReference() {
+    openStudio('reverse');
     const picked = await window.aceStudio.choose('audioFile');
     if (picked) await handleAnalyzeReferenceAudio(picked);
   }
 
   function handleUseLibraryAsStyleRef(entry: LibraryEntry) {
-    if (!entry.audio_local_path) return;
-    setTab('studio');
-    void handleAnalyzeReferenceAudio(entry.audio_local_path);
+    if (entry.audio_local_path) void handleAnalyzeReferenceAudio(entry.audio_local_path);
   }
 
-  async function handleTranscribeCover(audioPath: string) {
-    if (!audioPath || !audioPath.trim()) return;
+  async function handleTranscribeCover(next: ModularComposition, mode: ReverseVariationMode) {
+    const audioPath = reverseResult?.source_path;
+    if (!audioPath) return;
     setTranscribingCover(true);
     setError(null);
     try {
-      const res = await window.aceStudio.call<CoverTranscribeResult>('cover.transcribe', {
-        audio_path: audioPath,
-      });
-      const fallbackName = audioPath.split(/[/\\]/).pop() || 'reference';
-      const filename = res.filename || fallbackName;
-      setComposition(prev => applyScore(prev, res.abc, prefs.locale));
+      const res = await window.aceStudio.call<CoverTranscribeResult>('cover.transcribe', { audio_path: audioPath });
+      takeOverReverse(applyScore(next, res.abc, prefs.locale), mode);
       setFocusScore(n => n + 1);
-      setTab('studio');
-      if (prefs.studioMode !== 'pro') {
-        void updatePrefs({ studioMode: 'pro' });
-      }
-      showNotice(t('cover.successToast', { name: filename }), true);
+      openStudio('pro');
+      showNotice(t('cover.successToast', { name: res.filename || reverseResult.filename }), true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(t('cover.errorToast', { error: msg }));
@@ -762,51 +764,7 @@ export function App() {
     />
   );
 
-  const reverseEngines = state.settings.style_reverse_enabled;
-  const referenceSlot = reverseResult ? (
-    <StyleReverseCard
-      result={reverseResult}
-      lang={prefs.locale}
-      t={t}
-      catalog={state.musician}
-      initialMode={reverseInitialMode}
-      simpleMode={prefs.studioMode === 'simple'}
-      loadingMultimodal={reversingAudio}
-      transcribingCover={transcribingCover}
-      multimodalEnabled={Boolean(
-        (reverseEngines ? reverseEngines['openai-compatible'] : true) &&
-          state.settings.style_reverse_api_base?.trim() &&
-          state.settings.style_reverse_model?.trim()
-      )}
-      reverseCapabilities={state.setup.reverse_capabilities ?? null}
-      isPlayingReference={playingRefPath === reverseResult.source_path}
-      onPlayReference={handlePlayReference}
-      onApplyStyle={handleApplyReverse}
-      onTranscribeCover={path => void handleTranscribeCover(path)}
-      onReanalyzeMultimodal={path =>
-        void handleAnalyzeReferenceAudio(path, {
-          useMultimodal: true,
-          providerOverride: 'openai-compatible',
-        })
-      }
-      onReanalyzeWithCli={(path, cliId) =>
-        void handleAnalyzeReferenceAudio(path, {
-          providerOverride: 'cli',
-          cliOverride: cliId === 'agy' || cliId === 'claude' || cliId === 'codex' ? cliId : 'auto',
-        })
-      }
-      onOpenReverseSettings={handleOpenReverseSettings}
-      onDismiss={handleDismissReverse}
-    />
-  ) : reversingAudio ? (
-    <div
-      data-testid="style-reverse-loading"
-      className="flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs"
-    >
-      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      <span>{t('reverse.analyzing')}</span>
-    </div>
-  ) : activeReference ? (
+  const referenceBar = activeReference ? (
     <ReferenceTapePill
       reference={activeReference}
       lang={prefs.locale}
@@ -818,8 +776,9 @@ export function App() {
     />
   ) : null;
 
-  type NavKey = StudioExperienceMode | Exclude<TabKey, 'studio'>;
-  const navValue: NavKey = tab === 'studio' ? prefs.studioMode : tab;
+  type NavKey = StudioMode | Exclude<TabKey, 'studio'>;
+  const studioMode: StudioMode = reverseOpen ? 'reverse' : prefs.studioMode;
+  const navValue: NavKey = tab === 'studio' ? studioMode : tab;
   // Reference pages shrink to icons in a narrow window; the ways to make music keep their names.
   const navLabel = (Icon: typeof Sparkles, text: string, collapsible = false) => (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={text}>
@@ -846,11 +805,11 @@ export function App() {
             <SegmentedTabs<NavKey>
               value={navValue}
               onValueChange={next => {
-                if (next === 'simple' || next === 'pro') void updatePrefs({ studioMode: next });
-                setTab('studio');
+                if (next === 'simple' || next === 'reverse' || next === 'pro') openStudio(next);
               }}
               items={[
                 { value: 'simple', label: navLabel(Sparkles, t('mode.simple')), testId: 'mode-switch-simple' },
+                { value: 'reverse', label: navLabel(AudioLines, t('mode.reverse')), testId: 'mode-switch-reverse' },
                 { value: 'pro', label: navLabel(SlidersHorizontal, t('mode.pro')), testId: 'mode-switch-pro' },
               ]}
             />
@@ -987,7 +946,38 @@ export function App() {
       <main className="flex min-h-0 flex-1 overflow-hidden">
         {tab === 'studio' && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {prefs.studioMode === 'simple' ? (
+            {studioMode === 'reverse' ? (
+              <ReverseView
+                state={state}
+                locale={prefs.locale}
+                t={t}
+                result={reverseResult}
+                choices={reverseChoices}
+                onChoices={setReverseChoices}
+                analyzing={reversingAudio}
+                transcribing={transcribingCover}
+                job={audioJob}
+                submitting={submitting}
+                playingPath={playing ? currentPlayable?.audioPath || null : null}
+                takes={takesPanel}
+                onAnalyze={(path, options) => void handleAnalyzeReferenceAudio(path, options)}
+                onChooseFile={() => void handleChooseReference()}
+                onPlay={handlePlayReference}
+                onGenerate={(next, mode) => {
+                  const reference = takeOverReverse(next, mode);
+                  if (reference) void handleGenerate({ composition: next, reference });
+                }}
+                onSendToMusician={(next, mode) => {
+                  takeOverReverse(next, mode);
+                  openStudio('pro');
+                  showNotice(t('reverse.appliedToast', { name: next.name }), true);
+                }}
+                onCover={(next, mode) => void handleTranscribeCover(next, mode)}
+                onOpenEngineSettings={handleOpenReverseSettings}
+                onOpenSettings={() => setTab('settings')}
+                onNotice={showNotice}
+              />
+            ) : studioMode === 'simple' ? (
               <QuickView
                 state={state}
                 locale={prefs.locale}
@@ -997,7 +987,7 @@ export function App() {
                 job={audioJob}
                 submitting={submitting}
                 playingId={playing ? currentPlayable?.id || null : null}
-                referenceSlot={referenceSlot}
+                referenceSlot={referenceBar}
                 takes={takesPanel}
                 onLoadPreset={handleLoadPreset}
                 onApplyEntry={handleApplyEntry}
@@ -1005,7 +995,7 @@ export function App() {
                 onGenerate={() => void handleGenerate()}
                 onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
                 onChooseReference={() => void handleChooseReference()}
-                onOpenMusician={() => void updatePrefs({ studioMode: 'pro' })}
+                onOpenMusician={() => openStudio('pro')}
                 onOpenLibrary={() => setTab('library')}
                 onOpenSettings={() => setTab('settings')}
                 onReplaced={text => showNotice(text, true)}
@@ -1022,7 +1012,7 @@ export function App() {
                 playing={playing}
                 job={audioJob}
                 submitting={submitting}
-                referenceSlot={referenceSlot}
+                referenceSlot={referenceBar}
                 takes={takesPanel}
                 focusScore={focusScore}
                 onPlayItem={(item, queue, seek) => playItem(item, queue, seek)}
@@ -1050,7 +1040,7 @@ export function App() {
             onPlayEntry={handlePlayLibraryEntry}
             onUseTemplate={entry => {
               handleApplyEntry(entry);
-              setTab('studio');
+              openStudio();
             }}
             onUseAsStyleRef={handleUseLibraryAsStyleRef}
             onRefreshLibrary={() =>
@@ -1069,12 +1059,11 @@ export function App() {
             locale={prefs.locale}
             t={t}
             onSelectStoryMode={(mode, presetId) => {
-              if (presetId) {
+              if (presetId && mode !== 'reverse') {
                 const p = state.musician?.presets.find(x => x.id === presetId);
                 if (p) handleLoadPreset(p);
               }
-              updatePrefs({ studioMode: mode });
-              setTab('studio');
+              openStudio(mode);
             }}
             onOpenExternal={url => window.aceStudio.openExternal(url)}
           />
