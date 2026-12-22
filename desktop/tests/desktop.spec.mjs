@@ -446,12 +446,14 @@ async function dragWithMouse(page, from, to, { at = [0.5, 0.5], key, during } = 
   await page.mouse.move(...start);
   await page.mouse.down();
   await page.mouse.move(start[0] + 12, start[1] + 6, { steps: 3 });
-  // Playwright sends each dragover once, so the page has to be ready for the first one.
+  // The page picks the drag up just after `dragstart`; moves sent before that would be lost.
   await expect(page.getByTestId('musician-timeline')).toHaveAttribute('data-dragging', /./);
   const b = await to.boundingBox();
   const end = [b.x + b.width * at[0], b.y + b.height * at[1]];
   if (key) await page.keyboard.down(key);
-  await page.mouse.move(end[0] - 3, end[1], { steps: 4 });
+  // Entering an element only sends `dragenter`; `dragover` takes a second move on that element.
+  // A held mouse keeps sending it by itself, Playwright does not.
+  await page.mouse.move(...end, { steps: 4 });
   await page.mouse.move(...end);
   if (during) await during();
   await page.mouse.up();
@@ -515,7 +517,7 @@ test('Musician: every drag has a result, a keyboard way and an undo', async () =
       during: async () => {
         const trash = await page.getByTestId('block-trash-zone').boundingBox();
         await page.mouse.move(trash.x + 20, trash.y + 20, { steps: 4 });
-        await page.mouse.move(trash.x + 24, trash.y + 20);
+        await page.mouse.move(trash.x + 20, trash.y + 20);
       },
     });
     await expect.poll(() => names(section(0))).toEqual([]);
@@ -565,7 +567,7 @@ test('Musician: every drag has a result, a keyboard way and an undo', async () =
     const onto = async zone => {
       const box = await page.getByTestId(`drop-preset-${zone}`).boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
-      await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     };
     await dragWithMouse(page, preset, canvas, { during: () => onto('mix') });
     await expect.poll(async () => (await names(song)).length).toBeGreaterThan(3);
