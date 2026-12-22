@@ -775,6 +775,30 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
   }
 });
 
+test('Tracks appear although every state answer is slower than the polling', async () => {
+  const { root, dir } = makeTempDir('tape-deck-e2e-slow-state-');
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
+  try {
+    const page = await app.firstWindow();
+    await ensureZhLocale(page);
+    await app.evaluate(({ ipcMain }) => {
+      const original = ipcMain._invokeHandlers.get('ace:call');
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', async (event, method, params) => {
+        const result = await original(event, method, params);
+        if (method === 'state') await new Promise(resolve => setTimeout(resolve, 1500));
+        return result;
+      });
+    });
+    await page.getByTestId('simple-prompt-input').fill('雨夜 lofi');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
+});
+
 test('Quick create starts empty, and a track brings its whole recipe back', async () => {
   const { root, dir } = makeTempDir('tape-deck-e2e-recipe-');
   const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });

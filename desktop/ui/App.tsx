@@ -118,7 +118,10 @@ export function App() {
   const [volume, setVolume] = useState(0.9);
   const [loop, setLoop] = useState(false);
 
-  const pollSeq = useRef(0);
+  /** Order of the state requests: an answer older than what is shown is dropped. */
+  const stateSeq = useRef(0);
+  const shownSeq = useRef(0);
+  const polling = useRef(false);
   const seenFailedJobs = useRef<Set<string>>(new Set());
 
   const t = useMemo(() => createTranslator(prefs.locale), [prefs.locale]);
@@ -136,7 +139,9 @@ export function App() {
   }, []);
 
   const applyState = useCallback((next: AppState, seq?: number) => {
-    if (seq !== undefined && seq < pollSeq.current) return;
+    const order = seq ?? ++stateSeq.current;
+    if (order < shownSeq.current) return;
+    shownSeq.current = order;
     setState(next);
     for (const job of next.jobs) {
       if (job.status === 'failed' && job.error && !seenFailedJobs.current.has(job.id)) {
@@ -147,7 +152,7 @@ export function App() {
   }, []);
 
   const refresh = useCallback(async () => {
-    const seq = ++pollSeq.current;
+    const seq = ++stateSeq.current;
     const next = await window.aceStudio.call<AppState>('state');
     setBootError(null);
     applyState(next, seq);
@@ -172,7 +177,14 @@ export function App() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      refresh().catch(() => {});
+      // An answer can take longer than the interval (Windows needs seconds to find the engine stopped).
+      if (polling.current) return;
+      polling.current = true;
+      refresh()
+        .catch(() => {})
+        .finally(() => {
+          polling.current = false;
+        });
     }, state?.busy ? 800 : 3500);
     return () => clearInterval(timer);
   }, [refresh, state?.busy]);
