@@ -1528,6 +1528,172 @@
       "seed": 5106,
       "author": "SG-03 Tape Deck",
       "license": "MIT"
+    },
+    {
+      "id": "43-synthwave-outrun-highway",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 14,
+      "genre_key": "synthwave-outrun",
+      "genre": {
+        "zh-CN": "Synthwave 合成器波",
+        "en": "Outrun Synthwave"
+      },
+      "title": {
+        "zh-CN": "80s Outrun 霓虹公路 Synthwave",
+        "en": "80s Outrun Neon Highway Synthwave"
+      },
+      "summary": {
+        "zh-CN": "116 BPM 80 年代复古 Outrun 合成器波，模拟复音铜管主奏、Juno 铺底、脉冲 Moog 贝斯与门控混响鼓机。",
+        "en": "116 BPM nostalgic 1980s outrun synthwave with analog polysynth brass lead, Juno pads, pulsing Moog bass, and gated-reverb drums."
+      },
+      "accent": "#ec4899",
+      "variant": "ambient",
+      "tags": [
+        "Synthwave",
+        "Outrun",
+        "1980s",
+        "Analog Synth",
+        "116 BPM"
+      ],
+      "prompt": "Nostalgic 1980s outrun sunset highway synthwave electronic instrumental. in expressive Aeolian natural minor tonality. built around a hypnotic repeating 4-bar ostinato motif. led by nostalgic 1980s analog polysynth brass lead, layered with lush analog Juno synth pads, driving sawtooth arpeggios, anchored by pulsing 1980s Moog synth bass, with punchy gated-reverb 80s drums, textured with warm analog tape saturation sheen. nostalgic, exhilarating, neon-lit, heroic, and retro-futuristic mood. pulsing Moog arpeggio intro launching into soaring polysynth brass chorus, filtered neon breakdown, and triumphant highway climax. evoking 1980s sunset magenta-and-cyan neon coastal highway night drive. production featuring warm analog tape saturation, wide cinematic stereo panorama, tight sidechain compression groove. instrumental.",
+      "lyrics": "[Intro - pulsing 1980s Moog bass arpeggio and warm analog tape shimmer]\n\n[Main Theme A - nostalgic analog polysynth brass lead over gated-reverb 80s drums]\n\n[Counter-Melody B - lush Juno synth pad chords and driving sawtooth arpeggios]\n\n[Breakdown - low-pass filtered neon pads and half-time retro tom fill]\n\n[Climax A' - full soaring polysynth lead with wide stereo sidechain lift]\n\n[Outro - analog arpeggio cruising smoothly into tape-warm fade]",
+      "instrumental": true,
+      "duration": 90,
+      "bpm": 116,
+      "keyscale": "A minor",
+      "timesignature": 4,
+      "seed": 7611,
+      "elapsed_seconds": 39.07,
+      "duration_seconds": 89.92,
+      "plan": {
+        "caption": "An energetic synthwave track driven by powerful, arpeggiated synthesizers that evoke an 8-bit or chiptune aesthetic with modern production clarity. A punchy electronic drum machine lays down a driving four-on-the-floor beat featuring classic gated reverb on the snare. The arrangement builds through layers of saw-wave synth leads playing heroic melodies over lush background pads. A brief atmospheric bridge introduces bell-like tones before launching into an intense section highlighted by soaring female vocal ad-libs drenched in cavernous reverb and delay. The track culminates in a climactic guitar-style lead synth solo full of fast runs and expressive bends, maintaining its high-energy, retro-futuristic feel until it fades out on lingering arpeggios.",
+        "bpm": 116,
+        "keyscale": "A minor",
+        "timesignature": "4",
+        "duration": 90,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "857acc1f2999ea29d0ce7def24888eae4f10e7adad4a3d456967f3df4b77fcae",
+        "size": 3599040,
+        "format": "mp3",
+        "path": "/assets/music/857acc1f2999ea29d0ce7def24888eae4f10e7adad4a3d456967f3df4b77fcae.mp3",
+        "filename": "43_synthwave-outrun-highway.mp3"
+      }
+    },
+    {
+      "id": "44-citypop-tokyo-sunset",
+      "revision": 2,
+      "kind": "showcase",
+      "genre_index": 15,
+      "genre_key": "citypop-urban",
+      "genre": {
+        "zh-CN": "CityPop 都市流行",
+        "en": "1980s CityPop"
+      },
+      "title": {
+        "zh-CN": "80s 东京夏夜 CityPop · 器乐经典",
+        "en": "1980s Tokyo Summer CityPop · Instrumental"
+      },
+      "summary": {
+        "zh-CN": "112 BPM 黄金年代日系 CityPop 都市流行器乐，闪耀 DX7 FM 电钢、Slap 弹跳贝斯、合唱清音吉他与华丽铜管弦乐。",
+        "en": "112 BPM golden-era 1980s Japanese CityPop instrumental with sparkling DX7 FM keys, bouncy slap bass, chorus guitar, and glossy brass & strings."
+      },
+      "accent": "#f59e0b",
+      "variant": "ambient",
+      "tags": [
+        "CityPop",
+        "1980s Tokyo",
+        "DX7",
+        "Slap Bass",
+        "112 BPM"
+      ],
+      "prompt": "Golden-era 1980s Japanese CityPop urban pop-funk instrumental. in bright Ionian major tonality. built around a catchy syncopated melodic hook riff. led by sparkling 1980s Yamaha DX7 FM electric piano, bright synth-pop brass stab hook, expressive soaring alto saxophone solo, layered with clean chorus-drenched city-pop rhythm guitar, lush glossy 1980s studio strings, anchored by bouncy syncopated slap electric bass, with crisp tight 1980s studio pop-funk drums, textured with bright crisp handclaps & tambourine accents, crystalline micro-arpeggio starlight. sparkling, breezy, romantic, nostalgic, and glossy urban summer joy mood. airy DX7 intro and restrained sparse verse building through lush strings pre-chorus into triumphant brass chorus, drums-drop-out alto saxophone solo jazz-modulation bridge, and full sparkling finale with handclaps. evoking 1980s Tokyo Bay sunset expressway and sparkling summer coastal skyline. production featuring polished radio-ready pop mastering, lush studio plate reverb, warm analog tape saturation. instrumental.",
+      "lyrics": "[Intro - airy sparkling Yamaha DX7 FM chimes and clean chorus guitar pickup, light minimal percussion]\n\n[Verse 1 - restrained intimate pocket with soft DX7 chords, muted clean funk guitar, gentle rimshot, and sparse slap bass]\n\n[Pre-Chorus - lush 1980s studio strings swelling upward with crisp snare and tom fill building lift]\n\n[Chorus 1 - full bright punchy brass horn stabs, soaring glossy strings, active slap bass, crisp handclaps, and tight studio pop-funk drums]\n\n[Bridge - drums drop to tight hi-hat and walking bass pocket as expressive soaring alto saxophone solo plays over silky maj7 jazz-modulation chords]\n\n[Final Chorus - uplifting bright key-lift full band return with brass stabs, alto saxophone counter-melody, DX7 runs, strings, and tambourine sparkle]\n\n[Outro - crisp clean guitar and brass turnaround fading smoothly into shimmering DX7 chords]",
+      "instrumental": true,
+      "duration": 95,
+      "bpm": 112,
+      "keyscale": "F major",
+      "timesignature": 4,
+      "seed": 7614,
+      "elapsed_seconds": 53.92,
+      "duration_seconds": 94.32,
+      "plan": {
+        "caption": "An explosive instrumental fusion track with strong late-80s Japanese city pop and video game music influences. The piece is driven by a punchy drum machine groove featuring prominent gated reverb on the snare and an energetic slap bass synth line. Bright FM synthesizers deliver brass stabs and shimmering pads, while a wailing alto saxophone takes center stage, delivering virtuosic melodic hooks and blistering solos filled with rapid runs and expressive bends. A clean electric guitar provides funky rhythmic chords throughout, stepping forward for brief, tasteful licks during the breakdown before launching into its own spirited solo. The arrangement is dense and dynamic, packed with intricate layers and high-energy builds that evoke the feeling of a vibrant arcade racing game soundtrack.",
+        "bpm": 112,
+        "keyscale": "F major",
+        "timesignature": "4",
+        "duration": 95,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "e89c10336a659a08cac9281e55437cc09f3889a82ec802f69cb9c61703fde173",
+        "size": 3773760,
+        "format": "mp3",
+        "path": "/assets/music/e89c10336a659a08cac9281e55437cc09f3889a82ec802f69cb9c61703fde173.mp3",
+        "filename": "44_citypop-tokyo-sunset.mp3"
+      }
+    },
+    {
+      "id": "45-retro-groove-funk",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 16,
+      "genre_key": "retro-funk",
+      "genre": {
+        "zh-CN": "Funk 复古放克",
+        "en": "Retro Groove Funk"
+      },
+      "title": {
+        "zh-CN": "复古律动 Funk · Slap 贝斯与铜管",
+        "en": "Retro Groove Funk · Slap Bass & Horns"
+      },
+      "summary": {
+        "zh-CN": "106 BPM 纯正 70s/80s 复古放克 Funk 器乐，弹跳 Slap 击弦贝斯、哇音切弦吉他、Clavinet 电键与凌厉铜管齐奏。",
+        "en": "106 BPM classic 1970s/80s retro funk groove instrumental with slap-and-pop bass, wah-wah rhythm guitar, Clavinet riffs, and punchy horn section."
+      },
+      "accent": "#ea580c",
+      "variant": "ambient",
+      "tags": [
+        "Funk",
+        "Slap Bass",
+        "Brass Horns",
+        "Clavinet",
+        "106 BPM"
+      ],
+      "prompt": "Classic 1970s and 1980s retro groove funk band instrumental. in bittersweet heroic Dorian mode. built around a catchy syncopated melodic hook riff. led by punchy retro funk brass horn section, syncopated percussive Clavinet riff, layered with crisp wah-wah muted clean funk guitar, anchored by bouncy syncopated slap electric bass, with tight dry pocket funk drums with crisp hi-hats, textured with natural live guitar amp room air. infectious, groovy, energetic, confident, and irresistibly danceable mood. tight drum-and-slap-bass pocket opening into punchy horn stabs, wah-wah guitar interplay, funky bass breakdown, and explosive full-band finale. evoking vibrant 1970s/80s analog funk studio session and golden disco-funk dancefloor. production featuring crisp punchy modern transient snap, raw live garage band studio glue, warm analog tape saturation. instrumental.",
+      "lyrics": "[Intro - tight pocket funk drums, crisp hi-hats, and bouncy slap bass vamp]\n\n[Main Groove A - wah-wah muted funk guitar scratch and syncopated Clavinet riff]\n\n[Horn Chorus - punchy brass horn section stabs locking with energetic slap bass]\n\n[Bass Break - stripped-back slap-and-pop electric bass solo over crisp snare pocket]\n\n[Climax Groove - full funk band horns, Clavinet, and wah guitar firing together]\n\n[Outro - tight syncopated horn hit cadence on the one]",
+      "instrumental": true,
+      "duration": 90,
+      "bpm": 106,
+      "keyscale": "E minor",
+      "timesignature": 4,
+      "seed": 7613,
+      "elapsed_seconds": 37.59,
+      "duration_seconds": 89.72,
+      "plan": {
+        "caption": "An explosive instrumental funk-rock track driven by a tight, syncopated slap bassline and a crisp drum groove. A clean-toned electric guitar plays funky chord stabs while an overdriven lead guitar handles melodic phrases with bluesy bends and energetic licks. The arrangement is punctuated by powerful horn section hits that add punch to the main riff. The middle section features virtuosic call-and-response between the lead guitar and horns, culminating in a brief atmospheric breakdown before launching back into the high-energy finale which ends abruptly on a final guitar lick followed by silence.",
+        "bpm": 106,
+        "keyscale": "E minor",
+        "timesignature": "4",
+        "duration": 90,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "4d872b1c68cc46fabe7435f111358e9d82252e6e4d8e47ded150e1cf271ad582",
+        "size": 3591360,
+        "format": "mp3",
+        "path": "/assets/music/4d872b1c68cc46fabe7435f111358e9d82252e6e4d8e47ded150e1cf271ad582.mp3",
+        "filename": "45_retro-groove-funk.mp3"
+      }
     }
-  ]
+  ],
+  "revision": 2
 }

@@ -813,9 +813,13 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             print(f"[reverse] {msg}", file=sys.stderr, flush=True)
 
     is_sfx = recommended_mode == "sfx"
+    suggested_lyrics = "" if is_sfx else str(analysis.get("suggested_lyrics") or "")
+    use_abc = False if is_sfx else bool(analysis.get("recommended_abc", bool(suggested_lyrics)))
     res = mgr.generate(
         caption=prompt_en,
+        lyrics=suggested_lyrics,
         output_path=output_path,
+        abc=use_abc,
         duration=dur,
         bpm=None if is_sfx else bpm_int,
         keyscale=None if is_sfx else keyscale,

@@ -929,8 +929,9 @@ def _is_dry_chip_signature(mir: dict[str, Any]) -> bool:
     metrics = mir["metrics"]
     desc = mir["descriptors"]
     return (
-        float(metrics["stereo_width"]) < 0.12
-        and float(metrics["spectral_flatness"]) >= 0.30
+        float(metrics["stereo_width"]) < 0.05
+        and float(metrics["low_band_ratio"]) < 0.65
+        and float(metrics["spectral_flatness"]) >= 0.35
         and float(metrics["spectral_centroid_hz"]) >= 1700.0
         and float(metrics["onset_density_hz"]) >= 3.5
         and abs(float(metrics["dynamic_swell_db"])) < 2.0
@@ -1049,14 +1050,17 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
         bpm_weight = 0.55 + 0.45 * bpm_conf
         s_bpm = 32.0 * (bpm_raw * bpm_weight + 0.65 * (1.0 - bpm_weight))
 
-        # 2. Key / Mode compatibility (18 pts)
+        # 2. Key / Mode compatibility (16 pts, smoothly softened when key_confidence < 0.70
+        #    because extended maj7/min7 chords in CityPop/Jazz blur relative major & minor)
+        key_conf = float(mir.get("key_confidence") or 0.5)
         p_is_minor = "minor" in p_key
         same_scale = (key_scale == "minor") == p_is_minor
-        s_key = 12.0 if same_scale else 4.0
-        if p_mode == suggested_mode:
-            s_key += 6.0
-        elif same_scale:
-            s_key += 2.5
+        conf_blend = max(0.0, min(1.0, (key_conf - 0.35) / 0.40))
+        if same_scale:
+            s_key = 10.5 + 1.5 * conf_blend
+            s_key += (4.0 if p_mode == suggested_mode else 2.0) * (0.55 + 0.45 * conf_blend)
+        else:
+            s_key = 8.5 - 3.5 * conf_blend
 
         # 3. Rhythm & Energy alignment (20 pts)
         p_energy = str(profile.get("energy") or "medium").lower()
@@ -1170,6 +1174,29 @@ def _match_top_presets(mir: dict[str, Any]) -> list[dict[str, Any]]:
             elif pure_mono_chip:
                 s_timbre -= 6.0
             elif p_wide:
+                s_timbre -= 4.0
+        elif (
+            float(metrics["crest_factor_db"]) >= 17.5
+            and float(metrics["onset_density_hz"]) >= 4.5
+            and width < 0.14
+            and str(preset.get("ensemble_id") or "") == "pop-rock-band"
+        ):
+            # High-crest, tight-pocket percussive groove (e.g., slap-bass funk / live band)
+            s_timbre += 5.0 if ("funk" in cue_text or "slap" in cue_text) else 2.5
+        elif (
+            mid_r >= 0.45
+            and low_r <= 0.54
+            and width >= 0.18
+            and abs(swell_db) < 1.8
+            and rhythm_d != "ambient"
+        ):
+            # Glossy mid-forward stereo studio groove (DX7 keys, chorus guitar, brass — CityPop / polished pop)
+            is_raw_dry_band = ("raw live" in mix_text) or ("dry pocket" in inst_text) or ("funk" in pid.lower())
+            if "citypop" in cue_text or "city-pop" in cue_text or "dx7" in cue_text:
+                s_timbre += 12.0
+            elif str(preset.get("ensemble_id") or "") == "pop-rock-band" and not is_raw_dry_band:
+                s_timbre += 4.0
+            elif str(preset.get("ensemble_id") or "") == "analog-synth-rig":
                 s_timbre -= 4.0
 
         # Steady loopable arc (minimal swell) + strong mid presence + steady pulse favors
@@ -1300,11 +1327,89 @@ def _build_suggested_blocks(
     return block_ids, modular_blocks
 
 
+def _build_suggested_sections(
+    mir: dict[str, Any],
+    top_presets: list[dict[str, Any]],
+) -> tuple[list[dict[str, str]], str]:
+    """Build multi-section dynamic arrangement stages & compiled section-tag lyrics for non-SFX music."""
+    if mir["recommended_mode"] == "sfx":
+        return [], ""
+
+    top_preset = PRESET_BY_ID.get(top_presets[0]["preset_id"]) if top_presets else None
+    raw_secs = (top_preset or {}).get("sections") or []
+    sections: list[dict[str, str]] = []
+    for sec in raw_secs:
+        tag = str(sec.get("tag") or "").strip()
+        cue = str(sec.get("cue") or "").strip()
+        if not tag:
+            continue
+        sections.append({"tag": tag, "cue": cue, "lyrics": ""})
+
+    if not sections:
+        desc = mir["descriptors"]
+        if desc["rhythm"] == "ambient":
+            sections = [
+                {"tag": "Intro", "cue": "sparse delicate motif entering gently in open space", "lyrics": ""},
+                {"tag": "Theme A", "cue": "warm harmonic layer unfolding slowly, drumless breathing flow", "lyrics": ""},
+                {"tag": "Development", "cue": "subtle counter-melody and shimmering upper texture entering", "lyrics": ""},
+                {"tag": "Quiet Breakdown", "cue": "stripped back to solo lead and sustained bass pedal", "lyrics": ""},
+                {"tag": "Reprise", "cue": "full warm harmonic bloom with expressive dynamic swell", "lyrics": ""},
+                {"tag": "Outro", "cue": "gradual decrescendo fading cleanly into tranquil room tail", "lyrics": ""},
+            ]
+        else:
+            sections = [
+                {"tag": "Intro", "cue": "light airy lead motif pickup with minimal rhythm", "lyrics": ""},
+                {"tag": "Verse 1", "cue": "intimate restrained groove, sparse accompaniment leaving clear melodic space", "lyrics": ""},
+                {"tag": "Pre-Chorus", "cue": "rising harmonic tension and crisp percussion fill building lift", "lyrics": ""},
+                {"tag": "Chorus 1", "cue": "full-band arrival with rich harmony layers, punchy bass, and soaring hook", "lyrics": ""},
+                {"tag": "Bridge / Solo", "cue": "drums drop to tight pocket while featured solo instrument takes spotlight over fresh chords", "lyrics": ""},
+                {"tag": "Final Chorus", "cue": "triumphant full arrangement peak with counter-melody and rhythmic sparkle", "lyrics": ""},
+                {"tag": "Outro", "cue": "crisp melodic turnaround fading cleanly", "lyrics": ""},
+            ]
+
+    blocks = [f"[{s['tag']} - {s['cue']}]" if s["cue"] else f"[{s['tag']}]" for s in sections]
+    return sections, "\n\n".join(blocks)
+
+
+def _extract_preset_instruments(
+    top_preset: dict[str, Any] | None,
+    rhythm_desc: str,
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Preserve full multi-instrument lineup (lead, harmony, bass, rhythm, texture) without [:1] truncation."""
+    inst = (top_preset or {}).get("instruments") or {}
+    lead = [str(x).strip() for x in (inst.get("lead") or []) if str(x).strip()][:3]
+    harmony = [str(x).strip() for x in (inst.get("harmony") or []) if str(x).strip()][:3]
+    bass = [str(x).strip() for x in (inst.get("bass") or []) if str(x).strip()][:2]
+    rhythm = (
+        []
+        if rhythm_desc == "ambient"
+        else [str(x).strip() for x in (inst.get("rhythm") or []) if str(x).strip()][:2]
+    )
+    texture = [str(x).strip() for x in (inst.get("texture") or []) if str(x).strip()][:2]
+
+    roles = {
+        "lead": lead,
+        "harmony": harmony,
+        "bass": bass,
+        "rhythm": rhythm,
+        "texture": texture,
+    }
+    flat: list[str] = []
+    seen: set[str] = set()
+    for grp in (lead, harmony, bass, rhythm, texture):
+        for item in grp:
+            low = item.lower()
+            if low not in seen:
+                seen.add(low)
+                flat.append(item)
+    return roles, flat
+
+
 def _synthesize_mir_prompts(
     mir: dict[str, Any],
     top_presets: list[dict[str, Any]],
-) -> tuple[str, str]:
-    """Build clean, ACE-Music-V1-Flash-compliant English & Chinese prompts from Layer 1 MIR."""
+) -> tuple[str, str, list[str]]:
+    """Build clean, ACE-Music-V1-Flash-compliant English & Chinese prompts preserving full instrument diversity."""
     top_preset = PRESET_BY_ID.get(top_presets[0]["preset_id"]) if top_presets else None
     desc = mir["descriptors"]
 
@@ -1355,26 +1460,32 @@ def _synthesize_mir_prompts(
             f"{style_zh}，约 {dur:.1f} 秒短音效轮廓，呈现{bright_zh}、{space_zh}与{dyn_zh}；"
             "纯影视音效设计（无背景旋律与循环鼓点）。"
         )
-        return prompt_en, prompt_zh
+        return prompt_en, prompt_zh, []
 
-    inst = (top_preset or {}).get("instruments") or {}
-    lead = [str(x) for x in (inst.get("lead") or [])[:1]]
-    harmony = [str(x) for x in (inst.get("harmony") or [])[:1]]
-    bass = [str(x) for x in (inst.get("bass") or [])[:1]]
-    rhythm = [str(x) for x in (inst.get("rhythm") or [])[:1]]
+    roles, flat_instruments = _extract_preset_instruments(top_preset, desc["rhythm"])
+    lead = roles["lead"]
+    harmony = roles["harmony"]
+    bass = roles["bass"]
+    rhythm = roles["rhythm"]
+    texture = roles["texture"]
 
     inst_bits: list[str] = []
     if lead:
-        inst_bits.append(f"led by {lead[0]}")
+        inst_bits.append(f"led by {', '.join(lead)}")
     if harmony:
-        inst_bits.append(f"supported by {harmony[0]}")
+        inst_bits.append(f"layered with {', '.join(harmony)}")
     if bass:
-        inst_bits.append(f"anchored by {bass[0]}")
-    if rhythm and desc["rhythm"] != "ambient":
-        inst_bits.append(f"with {rhythm[0]}")
+        inst_bits.append(f"anchored by {', '.join(bass)}")
+    if rhythm:
+        inst_bits.append(f"with {', '.join(rhythm)}")
     elif desc["rhythm"] == "ambient":
         inst_bits.append("drumless, no drums, no percussion")
+    if texture:
+        inst_bits.append(f"textured with {', '.join(texture)}")
     inst_clause = ", ".join(inst_bits)
+
+    arc_en = str(((top_preset or {}).get("dynamic_arc") or {}).get("en") or "").strip()
+    arc_zh = str(((top_preset or {}).get("dynamic_arc") or {}).get("zh-CN") or "").strip()
 
     mode_entry = _MODE_BY_ID.get(str(mir["suggested_mode"]))
     mode_en = mode_entry["en"] if mode_entry else f"{mir['key_scale']} tonality"
@@ -1386,18 +1497,22 @@ def _synthesize_mir_prompts(
     parts_en = [
         f"{style_en} at around {bpm} BPM in {key_label} ({mode_en})",
         inst_clause,
+        arc_en,
         f"{rhythm_en}, {bright_en}",
         f"production featuring {space_en} and {dyn_en}",
         "instrumental",
     ]
     prompt_en = ". ".join(p.rstrip(". ") for p in parts_en if p) + "."
 
+    inst_zh_preview = "、".join(flat_instruments[:6])
     prompt_zh = (
         f"{style_zh}；速度约 {bpm} BPM，调性 {key_label}（{mode_zh}）；"
-        f"织体呈现{rhythm_zh}与{bright_zh}；"
+        + (f"核心配器：{inst_zh_preview}；" if inst_zh_preview else "")
+        + (f"动态演进：{arc_zh}；" if arc_zh else "")
+        + f"织体呈现{rhythm_zh}与{bright_zh}；"
         f"混音采用{space_zh}及{dyn_zh}；纯音乐（无人声）。"
     )
-    return prompt_en, prompt_zh
+    return prompt_en, prompt_zh, flat_instruments
 
 
 def _prepare_multimodal_audio_snippet(
@@ -1555,7 +1670,7 @@ def _call_multimodal_llm(
     mir: dict[str, Any],
     top_presets: list[dict[str, Any]],
     cfg: dict[str, Any],
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Call OpenAI-compatible `POST /chat/completions` with `input_audio` and MIR anchor."""
     api_base = str(cfg.get("api_base") or "").strip().rstrip("/")
     endpoint = api_base if api_base.endswith("/chat/completions") else f"{api_base}/chat/completions"
@@ -1587,9 +1702,12 @@ def _call_multimodal_llm(
         f"brightness={desc['brightness']}, rhythm={desc['rhythm']}, "
         f"space={desc['space']}, dynamics={desc['dynamics']}. "
         f"Closest built-in preset: {top_name_en}. "
-        "Describe timbre, instrumentation, vocal style (if present), era, mood, and mix craft "
-        "without contradicting the measured BPM or key. Return JSON with keys: "
-        '{"prompt_en": "...", "prompt_zh": "...", "caption": "..."}.'
+        "Describe ALL audible instruments (lead, counter-melody/solo, harmony, bass, drums/percussion, textures), "
+        "section-by-section arrangement contrast (sparse intro/verse vs full chorus vs solo/breakdown bridge vs outro), "
+        "vocal style (if present), era, mood, and mix craft without contradicting the measured BPM or key. "
+        'Return strict JSON: {"prompt_en": "...", "prompt_zh": "...", "caption": "...", '
+        '"instruments": ["inst1", "inst2", ...], '
+        '"sections": [{"tag": "Intro", "cue": "..."}, {"tag": "Verse 1", "cue": "..."}, ...]}.'
     )
 
     payload = {
@@ -1599,9 +1717,11 @@ def _call_multimodal_llm(
             {
                 "role": "system",
                 "content": (
-                    "You are a senior music producer and audio analyst crafting ACE-Music-V1-Flash "
-                    "production prompts. Trust the local MIR BPM and key measurements as ground truth. "
-                    'Respond strictly as JSON: {"prompt_en": "...", "prompt_zh": "...", "caption": "..."}.'
+                    "You are a senior music producer and audio analyst crafting rich, multi-instrument "
+                    "ACE-Music-V1-Flash production prompts with dynamic section contrast. "
+                    "Trust the local MIR BPM and key measurements as ground truth. "
+                    "List every distinct instrument and design contrasting section cues so the arrangement evolves cleanly. "
+                    'Respond strictly as JSON with keys: "prompt_en", "prompt_zh", "caption", "instruments", "sections".'
                 ),
             },
             {
@@ -1659,10 +1779,35 @@ def _call_multimodal_llm(
     try:
         parsed = json.loads(cleaned)
         if isinstance(parsed, dict):
+            mm_inst: list[str] = []
+            raw_inst = parsed.get("instruments")
+            if isinstance(raw_inst, list):
+                mm_inst = [str(x).strip() for x in raw_inst if str(x).strip()][:12]
+            elif isinstance(raw_inst, dict):
+                for grp in raw_inst.values():
+                    if isinstance(grp, list):
+                        for x in grp:
+                            s = str(x).strip()
+                            if s and s not in mm_inst:
+                                mm_inst.append(s)
+                mm_inst = mm_inst[:12]
+
+            mm_secs: list[dict[str, str]] = []
+            raw_secs = parsed.get("sections")
+            if isinstance(raw_secs, list):
+                for item in raw_secs[:10]:
+                    if isinstance(item, dict):
+                        tag = str(item.get("tag") or "").strip()
+                        cue = str(item.get("cue") or "").strip()
+                        if tag:
+                            mm_secs.append({"tag": tag, "cue": cue, "lyrics": ""})
+
             return {
                 "prompt_en": str(parsed.get("prompt_en") or "").strip(),
                 "prompt_zh": str(parsed.get("prompt_zh") or "").strip(),
                 "caption": str(parsed.get("caption") or parsed.get("prompt_en") or cleaned).strip(),
+                "instruments": mm_inst,
+                "sections": mm_secs,
             }
     except json.JSONDecodeError:
         pass
@@ -1671,6 +1816,8 @@ def _call_multimodal_llm(
         "prompt_en": "",
         "prompt_zh": "",
         "caption": content,
+        "instruments": [],
+        "sections": [],
     }
 
 
@@ -1687,7 +1834,8 @@ def analyze_reference_audio(
     top_presets = _match_top_presets(mir)
     recommended_preset_id = top_presets[0]["preset_id"] if top_presets else ""
     suggested_blocks, suggested_modular_blocks = _build_suggested_blocks(mir, top_presets)
-    prompt_en, prompt_zh = _synthesize_mir_prompts(mir, top_presets)
+    prompt_en, prompt_zh, detected_instruments = _synthesize_mir_prompts(mir, top_presets)
+    suggested_sections, suggested_lyrics = _build_suggested_sections(mir, top_presets)
 
     analyzer = "local-mir"
     multimodal_caption: str | None = None
@@ -1711,9 +1859,28 @@ def analyze_reference_audio(
                 prompt_zh = mm_res["prompt_zh"]
             elif multimodal_caption:
                 prompt_zh = f"{prompt_zh}（多模态补充：{multimodal_caption}）"
+
+            mm_inst = mm_res.get("instruments") or []
+            if isinstance(mm_inst, list) and mm_inst:
+                detected_instruments = [str(x) for x in mm_inst]
+            mm_secs = mm_res.get("sections") or []
+            if isinstance(mm_secs, list) and mm_secs and mir["recommended_mode"] != "sfx":
+                suggested_sections = mm_secs
+                suggested_lyrics = "\n\n".join(
+                    f"[{s['tag']} - {s['cue']}]" if s.get("cue") else f"[{s['tag']}]"
+                    for s in suggested_sections
+                )
         except Exception as exc:
             analyzer = "local-mir"
             multimodal_error = str(exc)
+
+    top_preset_obj = PRESET_BY_ID.get(recommended_preset_id)
+    rec_dur: float | int = (
+        round(max(1.0, min(10.0, float(mir["duration_seconds"]))), 1)
+        if mir["recommended_mode"] == "sfx"
+        else int((top_preset_obj or {}).get("duration") or 90)
+    )
+    recommended_abc = mir["recommended_mode"] != "sfx" and len(suggested_sections) >= 4
 
     return {
         "analyzer": analyzer,
@@ -1722,6 +1889,8 @@ def analyze_reference_audio(
         "filename": src_path.name,
         "duration_seconds": mir["duration_seconds"],
         "analyzed_seconds": mir["analyzed_seconds"],
+        "recommended_duration": rec_dur,
+        "recommended_abc": recommended_abc,
         "bpm": mir["bpm"],
         "bpm_confidence": mir["bpm_confidence"],
         "key_root": mir["key_root"],
@@ -1735,6 +1904,9 @@ def analyze_reference_audio(
         "recommended_mode": mir["recommended_mode"],
         "top_presets": top_presets,
         "recommended_preset_id": recommended_preset_id,
+        "detected_instruments": detected_instruments,
+        "suggested_sections": suggested_sections,
+        "suggested_lyrics": suggested_lyrics,
         "suggested_blocks": suggested_blocks,
         "suggested_modular_blocks": suggested_modular_blocks,
         "prompt_en": prompt_en,

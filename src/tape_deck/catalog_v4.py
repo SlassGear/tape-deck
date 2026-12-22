@@ -299,19 +299,30 @@ EXTRA_PALETTE_INSTRUMENTS: dict[str, list[dict[str, Any]]] = {
         {"en": "Game Boy DMG crisp duty-cycle lead", "zh-CN": "Game Boy 掌机清脆脉冲波主奏", "ensembles": ["nes-2a03-chip"], "family": "retro-chip"},
         {"en": "dramatic cinematic sub-bass boom transient", "zh-CN": "电影超低频预告片重击起音", "ensembles": ["sfx-foley-rack"], "family": "sfx-foley"},
         {"en": "sharp cinematic whip-pan whoosh transient", "zh-CN": "影视镜头快切破风 Whoosh 起音", "ensembles": ["sfx-foley-rack"], "family": "sfx-foley"},
+        {"en": "nostalgic 1980s analog polysynth brass lead", "zh-CN": "80 年代复古模拟复音合成铜管主奏", "ensembles": ["analog-synth-rig"], "family": "synth-edm"},
+        {"en": "sparkling 1980s Yamaha DX7 FM electric piano", "zh-CN": "闪耀 80 年代 Yamaha DX7 FM 电钢琴", "ensembles": ["pop-rock-band", "analog-synth-rig"], "family": "band-pop"},
+        {"en": "punchy retro funk brass horn section", "zh-CN": "凌厉复古 Funk 铜管号组齐奏", "ensembles": ["pop-rock-band", "jazz-acoustic-salon"], "family": "band-pop"},
+        {"en": "expressive soaring alto saxophone solo", "zh-CN": "深情嘹亮中音萨克斯独奏 Solo", "ensembles": ["pop-rock-band", "jazz-acoustic-salon"], "family": "jazz-acoustic"},
+        {"en": "syncopated percussive Clavinet riff", "zh-CN": "切分颗粒感 Clavinet 放克电键乐句", "ensembles": ["pop-rock-band"], "family": "band-pop"},
     ],
     "harmony": [
         {"en": "concert harp sweeping glissando arpeggios", "zh-CN": "交响竖琴华丽滑音琶音", "ensembles": ["symphony-orchestra", "snes-16bit-rpg"], "family": "orchestral"},
         {"en": "warm gospel Hammond B3 organ swells", "zh-CN": "温暖福音 Hammond B3 管风琴渐强", "ensembles": ["pop-rock-band", "jazz-acoustic-salon"], "family": "band-pop"},
+        {"en": "clean chorus-drenched city-pop rhythm guitar", "zh-CN": "清亮合唱效果 CityPop 节奏电吉他", "ensembles": ["pop-rock-band"], "family": "band-pop"},
+        {"en": "crisp wah-wah muted clean funk guitar", "zh-CN": "清脆哇音闷音切弦 Funk 电吉他", "ensembles": ["pop-rock-band"], "family": "band-pop"},
+        {"en": "lush glossy 1980s studio strings", "zh-CN": "华丽光泽 80 年代录音室弦乐铺底", "ensembles": ["pop-rock-band", "symphony-orchestra"], "family": "band-pop"},
         {"en": "dark cinematic brass braam resonance body", "zh-CN": "暗黑电影铜管 Braam 共鸣主体", "ensembles": ["sfx-foley-rack", "symphony-orchestra"], "family": "sfx-foley"},
         {"en": "eerie tense cinematic metallic drone", "zh-CN": "悬疑电影暗黑金属张力共鸣", "ensembles": ["sfx-foley-rack"], "family": "sfx-foley"},
     ],
     "bass": [
+        {"en": "bouncy syncopated slap electric bass", "zh-CN": "弹跳切分 Slap 击弦电贝斯", "ensembles": ["pop-rock-band"], "family": "band-pop"},
         {"en": "reese distorted cyber sub-bass growl", "zh-CN": "赛博失真 Reese 超低频咆哮", "ensembles": ["analog-synth-rig", "sfx-foley-rack"], "family": "synth-edm"},
         {"en": "massive cinematic sub-bass impact boom", "zh-CN": "好莱坞级超低频重击冲击波", "ensembles": ["sfx-foley-rack", "symphony-orchestra"], "family": "sfx-foley"},
         {"en": "deep visceral body punch low-end thud", "zh-CN": "动作片重击/撞击低频闷响", "ensembles": ["sfx-foley-rack"], "family": "sfx-foley"},
     ],
     "rhythm": [
+        {"en": "crisp tight 1980s studio pop-funk drums", "zh-CN": "清脆紧致 80 年代录音室流行放克鼓组", "ensembles": ["pop-rock-band"], "family": "band-pop"},
+        {"en": "tight dry pocket funk drums with crisp hi-hats", "zh-CN": "紧致干爽律动口袋 Funk 鼓组与清脆踩镲", "ensembles": ["pop-rock-band"], "family": "band-pop"},
         {"en": "half-time dramatic orchestral snare & cymbal swell", "zh-CN": "半速史诗军鼓与吊镲推升", "ensembles": ["symphony-orchestra", "pop-rock-band"], "family": "orchestral"},
         {"en": "single isolated one-shot SFX trigger, no rhythm loop", "zh-CN": "单次触发影视音效（无节拍循环）", "ensembles": ["sfx-foley-rack"], "family": "sfx-foley"},
         {"en": "explosive shockwave blast burst with debris scatter", "zh-CN": "影视爆破冲击波与碎屑飞溅", "ensembles": ["sfx-foley-rack"], "family": "sfx-foley"},
@@ -319,6 +330,7 @@ EXTRA_PALETTE_INSTRUMENTS: dict[str, list[dict[str, Any]]] = {
     ],
     "texture": [
         {"en": "ethereal wordless choir harmonic halo", "zh-CN": "空灵无词人声合唱光晕", "ensembles": ["symphony-orchestra", "analog-synth-rig"], "family": "orchestral"},
+        {"en": "bright crisp handclaps & tambourine accents", "zh-CN": "清脆复古拍手与铃鼓节奏点缀", "ensembles": ["pop-rock-band"], "family": "band-pop"},
         {"en": "ascending filtered noise tension riser whoosh", "zh-CN": "悬疑滤波白噪推升 Riser 气浪", "ensembles": ["sfx-foley-rack", "analog-synth-rig"], "family": "sfx-foley"},
         {"en": "crackling electric plasma arc & portal hum", "zh-CN": "科幻大片电弧能量与引擎充能嗡鸣", "ensembles": ["sfx-foley-rack"], "family": "sfx-foley"},
         {"en": "distant thunder rumble & heavy raindrop ambience", "zh-CN": "远雷轰鸣与大雨影视环境拟音", "ensembles": ["sfx-foley-rack", "lofi-tape-rig"], "family": "sfx-foley"},
@@ -948,3 +960,234 @@ def apply_v4_catalog_upgrades(
         if sp["id"] not in preset_by_id:
             presets.append(sp)
             preset_by_id[sp["id"]] = sp
+
+    # Append V6.1 Retro Groove Signature Presets (Outrun Synthwave, Tokyo CityPop, Retro Funk)
+    for rp in RETRO_GROOVE_PRESETS:
+        if rp["id"] not in preset_by_id:
+            presets.append(rp)
+            preset_by_id[rp["id"]] = rp
+
+
+RETRO_GROOVE_PRESETS: list[dict[str, Any]] = [
+    {
+        "id": "43-synthwave-outrun-highway",
+        "category": "world-electronic-ambient",
+        "creation_mode": "instrumental",
+        "icon": "sunset",
+        "ensemble_id": "analog-synth-rig",
+        "mode_flavor": "aeolian",
+        "motif": {
+            "en": "hypnotic repeating 4-bar ostinato motif",
+            "zh-CN": "催眠重复 4 小节律动固定音型",
+        },
+        "name": {"zh-CN": "80s Outrun 霓虹公路 Synthwave", "en": "80s Outrun Neon Highway Synthwave"},
+        "summary": {
+            "zh-CN": "116 BPM 80 年代复古 Outrun 合成器波，模拟复音铜管主奏、Juno 铺底、脉冲 Moog 贝斯与门控混响鼓机。",
+            "en": "116 BPM nostalgic 1980s outrun synthwave with analog polysynth brass lead, Juno pads, pulsing Moog bass, and gated-reverb drums.",
+        },
+        "accent": "#ec4899",
+        "style": {
+            "zh-CN": "80 年代复古 Outrun 霓虹公路合成器波 Synthwave 器乐",
+            "en": "Nostalgic 1980s outrun sunset highway synthwave electronic instrumental",
+        },
+        "instruments": {
+            "lead": ["nostalgic 1980s analog polysynth brass lead"],
+            "harmony": ["lush analog Juno synth pads", "driving sawtooth arpeggios"],
+            "bass": ["pulsing 1980s Moog synth bass"],
+            "rhythm": ["punchy gated-reverb 80s drums"],
+            "texture": ["warm analog tape saturation sheen"],
+        },
+        "emotion": {
+            "zh-CN": "怀旧、炽热、自由驰骋与浪漫复古霓虹感",
+            "en": "nostalgic, exhilarating, neon-lit, heroic, and retro-futuristic",
+        },
+        "dynamic_arc": {
+            "zh-CN": "模拟琶音与脉冲低音疾驰开篇，层叠复音铜管副歌爆发，桥段滤镜悬停后霓虹高潮再现",
+            "en": "pulsing Moog arpeggio intro launching into soaring polysynth brass chorus, filtered neon breakdown, and triumphant highway climax",
+        },
+        "atmosphere": {
+            "zh-CN": "落日余晖下的 80 年代复古紫红霓虹海岸高速公路",
+            "en": "1980s sunset magenta-and-cyan neon coastal highway night drive",
+        },
+        "mixing_post": [
+            "warm analog tape saturation",
+            "wide cinematic stereo panorama",
+            "tight sidechain compression groove",
+        ],
+        "instrumental": True,
+        "vocal_style": {"zh-CN": "", "en": ""},
+        "language": "",
+        "bpm": 116,
+        "keyscale": "A minor",
+        "timesignature": 4,
+        "duration": 90,
+        "abc": True,
+        "loop_penalty": 1.25,
+        "seed": 7611,
+        "sections": [
+            {"tag": "Intro", "cue": "pulsing 1980s Moog bass arpeggio and warm analog tape shimmer", "lyrics": ""},
+            {"tag": "Main Theme A", "cue": "nostalgic analog polysynth brass lead over gated-reverb 80s drums", "lyrics": ""},
+            {"tag": "Counter-Melody B", "cue": "lush Juno synth pad chords and driving sawtooth arpeggios", "lyrics": ""},
+            {"tag": "Breakdown", "cue": "low-pass filtered neon pads and half-time retro tom fill", "lyrics": ""},
+            {"tag": "Climax A'", "cue": "full soaring polysynth lead with wide stereo sidechain lift", "lyrics": ""},
+            {"tag": "Outro", "cue": "analog arpeggio cruising smoothly into tape-warm fade", "lyrics": ""},
+        ],
+        "expected_profile": {
+            "energy": "high",
+            "percussive": True,
+            "stereo_wide": True,
+            "vocal": False,
+        },
+    },
+    {
+        "id": "44-citypop-tokyo-sunset",
+        "category": "pop-rock-vocal",
+        "creation_mode": "instrumental",
+        "icon": "sparkles",
+        "ensemble_id": "pop-rock-band",
+        "mode_flavor": "ionian",
+        "motif": {
+            "en": "catchy syncopated melodic hook riff",
+            "zh-CN": "抓耳切分律动流行主钩乐句",
+        },
+        "name": {"zh-CN": "80s 东京夏夜 CityPop · 器乐经典", "en": "1980s Tokyo Summer CityPop · Instrumental"},
+        "summary": {
+            "zh-CN": "112 BPM 黄金年代日系 CityPop 都市流行器乐，闪耀 DX7 FM 电钢、Slap 弹跳贝斯、合唱清音吉他与华丽铜管弦乐。",
+            "en": "112 BPM golden-era 1980s Japanese CityPop instrumental with sparkling DX7 FM keys, bouncy slap bass, chorus guitar, and glossy brass & strings.",
+        },
+        "accent": "#f59e0b",
+        "style": {
+            "zh-CN": "1980 年代黄金日系都市流行 CityPop 轻放克器乐",
+            "en": "Golden-era 1980s Japanese CityPop urban pop-funk instrumental",
+        },
+        "instruments": {
+            "lead": [
+                "sparkling 1980s Yamaha DX7 FM electric piano",
+                "bright synth-pop brass stab hook",
+                "expressive soaring alto saxophone solo",
+            ],
+            "harmony": [
+                "clean chorus-drenched city-pop rhythm guitar",
+                "lush glossy 1980s studio strings",
+            ],
+            "bass": ["bouncy syncopated slap electric bass"],
+            "rhythm": ["crisp tight 1980s studio pop-funk drums"],
+            "texture": [
+                "bright crisp handclaps & tambourine accents",
+                "crystalline micro-arpeggio starlight",
+            ],
+        },
+        "emotion": {
+            "zh-CN": "璀璨、浪漫、夏日海风般清爽与复古都市微甜",
+            "en": "sparkling, breezy, romantic, nostalgic, and glossy urban summer joy",
+        },
+        "dynamic_arc": {
+            "zh-CN": "轻盈电钢吉他稀疏开篇与收敛主歌，弦乐预副歌推升至铜管齐鸣副歌，桥段抽鼓切入深情中音萨克斯独奏与爵士离调转调，终极副歌拍手铃鼓全开后明快收束",
+            "en": "airy DX7 intro and restrained sparse verse building through lush strings pre-chorus into triumphant brass chorus, drums-drop-out alto saxophone solo jazz-modulation bridge, and full sparkling finale with handclaps",
+        },
+        "atmosphere": {
+            "zh-CN": "80 年代东京湾落日海滨高架与霓虹闪烁的夏夜都市",
+            "en": "1980s Tokyo Bay sunset expressway and sparkling summer coastal skyline",
+        },
+        "mixing_post": [
+            "polished radio-ready pop mastering",
+            "lush studio plate reverb",
+            "warm analog tape saturation",
+        ],
+        "instrumental": True,
+        "vocal_style": {"zh-CN": "", "en": ""},
+        "language": "",
+        "bpm": 112,
+        "keyscale": "F major",
+        "timesignature": 4,
+        "duration": 95,
+        "abc": True,
+        "loop_penalty": 1.32,
+        "seed": 7614,
+        "sections": [
+            {"tag": "Intro", "cue": "airy sparkling Yamaha DX7 FM chimes and clean chorus guitar pickup, light minimal percussion", "lyrics": ""},
+            {"tag": "Verse 1", "cue": "restrained intimate pocket with soft DX7 chords, muted clean funk guitar, gentle rimshot, and sparse slap bass", "lyrics": ""},
+            {"tag": "Pre-Chorus", "cue": "lush 1980s studio strings swelling upward with crisp snare and tom fill building lift", "lyrics": ""},
+            {"tag": "Chorus 1", "cue": "full bright punchy brass horn stabs, soaring glossy strings, active slap bass, crisp handclaps, and tight studio pop-funk drums", "lyrics": ""},
+            {"tag": "Bridge", "cue": "drums drop to tight hi-hat and walking bass pocket as expressive soaring alto saxophone solo plays over silky maj7 jazz-modulation chords", "lyrics": ""},
+            {"tag": "Final Chorus", "cue": "uplifting bright key-lift full band return with brass stabs, alto saxophone counter-melody, DX7 runs, strings, and tambourine sparkle", "lyrics": ""},
+            {"tag": "Outro", "cue": "crisp clean guitar and brass turnaround fading smoothly into shimmering DX7 chords", "lyrics": ""},
+        ],
+        "expected_profile": {
+            "energy": "high",
+            "percussive": True,
+            "stereo_wide": True,
+            "vocal": False,
+        },
+    },
+    {
+        "id": "45-retro-groove-funk",
+        "category": "pop-rock-vocal",
+        "creation_mode": "instrumental",
+        "icon": "disc",
+        "ensemble_id": "pop-rock-band",
+        "mode_flavor": "dorian",
+        "motif": {
+            "en": "catchy syncopated melodic hook riff",
+            "zh-CN": "抓耳切分律动流行主钩乐句",
+        },
+        "name": {"zh-CN": "复古律动 Funk · Slap 贝斯与铜管", "en": "Retro Groove Funk · Slap Bass & Horns"},
+        "summary": {
+            "zh-CN": "106 BPM 纯正 70s/80s 复古放克 Funk 器乐，弹跳 Slap 击弦贝斯、哇音切弦吉他、Clavinet 电键与凌厉铜管齐奏。",
+            "en": "106 BPM classic 1970s/80s retro funk groove instrumental with slap-and-pop bass, wah-wah rhythm guitar, Clavinet riffs, and punchy horn section.",
+        },
+        "accent": "#ea580c",
+        "style": {
+            "zh-CN": "经典 70/80 年代复古放克 Funk 铜管律动器乐",
+            "en": "Classic 1970s and 1980s retro groove funk band instrumental",
+        },
+        "instruments": {
+            "lead": ["punchy retro funk brass horn section", "syncopated percussive Clavinet riff"],
+            "harmony": ["crisp wah-wah muted clean funk guitar"],
+            "bass": ["bouncy syncopated slap electric bass"],
+            "rhythm": ["tight dry pocket funk drums with crisp hi-hats"],
+            "texture": ["natural live guitar amp room air"],
+        },
+        "emotion": {
+            "zh-CN": "律动十足、洒脱火热、令人忍不住摇摆起舞",
+            "en": "infectious, groovy, energetic, confident, and irresistibly danceable",
+        },
+        "dynamic_arc": {
+            "zh-CN": "干爽底鼓与 Slap 贝斯瞬间锁定律动口袋，铜管与哇音吉他交替呼应，中段贝斯加花爆燃回归",
+            "en": "tight drum-and-slap-bass pocket opening into punchy horn stabs, wah-wah guitar interplay, funky bass breakdown, and explosive full-band finale",
+        },
+        "atmosphere": {
+            "zh-CN": "充满模拟温度与现场火花的 70/80 年代复古放克录音棚与舞池",
+            "en": "vibrant 1970s/80s analog funk studio session and golden disco-funk dancefloor",
+        },
+        "mixing_post": [
+            "crisp punchy modern transient snap",
+            "raw live garage band studio glue",
+            "warm analog tape saturation",
+        ],
+        "instrumental": True,
+        "vocal_style": {"zh-CN": "", "en": ""},
+        "language": "",
+        "bpm": 106,
+        "keyscale": "E minor",
+        "timesignature": 4,
+        "duration": 90,
+        "abc": True,
+        "loop_penalty": 1.28,
+        "seed": 7613,
+        "sections": [
+            {"tag": "Intro", "cue": "tight pocket funk drums, crisp hi-hats, and bouncy slap bass vamp", "lyrics": ""},
+            {"tag": "Main Groove A", "cue": "wah-wah muted funk guitar scratch and syncopated Clavinet riff", "lyrics": ""},
+            {"tag": "Horn Chorus", "cue": "punchy brass horn section stabs locking with energetic slap bass", "lyrics": ""},
+            {"tag": "Bass Break", "cue": "stripped-back slap-and-pop electric bass solo over crisp snare pocket", "lyrics": ""},
+            {"tag": "Climax Groove", "cue": "full funk band horns, Clavinet, and wah guitar firing together", "lyrics": ""},
+            {"tag": "Outro", "cue": "tight syncopated horn hit cadence on the one", "lyrics": ""},
+        ],
+        "expected_profile": {
+            "energy": "high",
+            "percussive": True,
+            "stereo_wide": True,
+            "vocal": False,
+        },
+    },
+]

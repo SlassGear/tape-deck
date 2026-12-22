@@ -291,6 +291,52 @@ export function StyleReverseCard({
           </div>
         )}
 
+        {/* Detected Instrumentation Lineup */}
+        {Array.isArray(result.detected_instruments) && result.detected_instruments.length > 0 && (
+          <div className="space-y-1.5" data-testid="reverse-detected-instruments">
+            <div className="text-[11px] font-medium text-muted-foreground">
+              {t('reverse.instrumentsLabel')}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {result.detected_instruments.slice(0, 8).map((inst, idx) => (
+                <Badge
+                  key={`${inst}-${idx}`}
+                  variant="outline"
+                  className="bg-background/90 text-[11px] font-normal text-foreground"
+                >
+                  {inst}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Suggested Arrangement Arc */}
+        {!isSfx &&
+          Array.isArray(result.suggested_sections) &&
+          result.suggested_sections.length > 0 && (
+            <div className="space-y-1.5" data-testid="reverse-suggested-sections">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {t('reverse.sectionsLabel')}
+              </div>
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-2">
+                {result.suggested_sections.map((sec, idx) => (
+                  <React.Fragment key={`${sec.tag}-${idx}`}>
+                    {idx > 0 && (
+                      <span className="text-[10px] text-muted-foreground/70 select-none">→</span>
+                    )}
+                    <span
+                      title={sec.cue ? `${sec.tag}: ${sec.cue}` : sec.tag}
+                      className="inline-flex items-center rounded-md border border-border/80 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground shadow-2xs"
+                    >
+                      {sec.tag}
+                    </span>
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+          )}
+
         {/* Editable Prompt Preview */}
         <div className="space-y-1.5">
           <label

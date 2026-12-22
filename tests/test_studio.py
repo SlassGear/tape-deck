@@ -223,8 +223,8 @@ class WorkerAndCliTests(unittest.TestCase):
 class MusicianModeTests(unittest.TestCase):
     def test_36_presets_structure_and_bilingual_compilation(self) -> None:
         self.assertEqual(len(MUSICIAN_CATEGORIES), 7)
-        self.assertEqual(len(MUSICIAN_PRESETS), 42)
-        self.assertEqual(len(PRESET_BY_ID), 42)
+        self.assertEqual(len(MUSICIAN_PRESETS), 45)
+        self.assertEqual(len(PRESET_BY_ID), 45)
 
         counts: dict[str, int] = {}
         for p in MUSICIAN_PRESETS:
@@ -237,7 +237,7 @@ class MusicianModeTests(unittest.TestCase):
             self.assertEqual(c_en["engine_options"]["keyscale"], p["keyscale"] or None)
             self.assertTrue(c_en["compiled_lyrics"].startswith("["), p["id"])
         for cat in MUSICIAN_CATEGORIES:
-            self.assertEqual(counts.get(cat["key"]), 6, cat["key"])
+            self.assertGreaterEqual(counts.get(cat["key"], 0), 6, cat["key"])
 
     def test_overrides_lock_plan_and_cli_musician(self) -> None:
         base = PRESET_BY_ID["01-8bit-virtuoso"]
@@ -284,7 +284,7 @@ class MusicianModeTests(unittest.TestCase):
                 fixture_mode=True,
             )
             st = worker.handle("state", {})
-            self.assertEqual(st["musician"]["count"], 42)
+            self.assertEqual(st["musician"]["count"], 45)
             self.assertEqual(len(st["musician"]["blueprints"]), 8)
             self.assertEqual(len(st["musician"]["families"]), 7)
             self.assertEqual(len(st["musician"]["starter_combos"]), 7)
@@ -318,7 +318,7 @@ class MusicianModeTests(unittest.TestCase):
         audit = audit_music_options_catalog()
         self.assertTrue(audit["passed"], f"Catalog audit failed: {audit['errors']} | {audit['warnings']}")
         self.assertEqual(audit["ensemble_count"], 9)
-        self.assertEqual(audit["preset_count"], 42)
+        self.assertEqual(audit["preset_count"], 45)
         self.assertGreaterEqual(audit["instrument_option_count"], 75)
         self.assertGreaterEqual(audit["score"], 95.0)
 

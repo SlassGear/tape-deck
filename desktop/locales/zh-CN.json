@@ -398,6 +398,8 @@
   "reverse.desc.studio": "录音室",
   "reverse.desc.wide": "宽阔声场",
   "reverse.topPresetsLabel": "最接近内置预设（点击切换底盘）",
+  "reverse.instrumentsLabel": "识别配器阵容（多乐器保留）",
+  "reverse.sectionsLabel": "推荐动态曲式段落（悬停查看各段编排）",
   "reverse.promptLabel": "反推风格提示词（载入前可微调）",
   "reverse.promptPlaceholder": "编辑反推生成的风格提示词…",
   "reverse.applyBtn": "载入此风格创作",

@@ -292,6 +292,12 @@ export interface StyleReversePresetMatch {
   reason?: LocalizedText | string;
 }
 
+export interface StyleReverseSectionSuggestion {
+  tag: string;
+  cue: string;
+  lyrics?: string;
+}
+
 export interface StyleReverseResult {
   source_path: string;
   filename: string;
@@ -300,6 +306,8 @@ export interface StyleReverseResult {
   duration_seconds: number;
   recommended_mode: 'instrumental' | 'sfx';
   recommended_preset_id: string;
+  recommended_duration?: number;
+  recommended_abc?: boolean;
   bpm: number;
   bpm_confidence: number;
   key_root: string;
@@ -310,7 +318,10 @@ export interface StyleReverseResult {
   metrics: StyleReverseMetrics;
   descriptors: StyleReverseDescriptors;
   top_presets: StyleReversePresetMatch[];
+  detected_instruments?: string[];
   suggested_blocks: string[];
+  suggested_sections?: StyleReverseSectionSuggestion[];
+  suggested_lyrics?: string;
   prompt_en: string;
   prompt_zh: string;
   multimodal_caption?: string | null;

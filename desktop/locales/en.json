@@ -398,6 +398,8 @@
   "reverse.desc.studio": "Studio",
   "reverse.desc.wide": "Wide",
   "reverse.topPresetsLabel": "Closest Built-in Presets (Click to switch base)",
+  "reverse.instrumentsLabel": "Detected Instrumentation (Full Lineup)",
+  "reverse.sectionsLabel": "Suggested Arrangement Arc (Hover for section cues)",
   "reverse.promptLabel": "Reversed Style Prompt (Editable before loading)",
   "reverse.promptPlaceholder": "Edit reversed style prompt…",
   "reverse.applyBtn": "Load This Style",

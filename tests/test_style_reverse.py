@@ -265,6 +265,27 @@ class _MockMultimodalHandler(http.server.BaseHTTPRequestHandler):
 
         if self.__class__.mode == "plain":
             content = "Warm analog Rhodes electric piano with intimate vinyl crackle and brushed drums."
+        elif self.__class__.mode == "rich_json":
+            content = json.dumps({
+                "prompt_en": "Golden-era 1980s CityPop groove at 112 BPM in F major with sparkling Yamaha DX7, punchy brass stabs, soaring alto saxophone solo, lush strings, and bouncy slap bass, instrumental.",
+                "prompt_zh": "112 BPM F 大调 80 年代东京 CityPop 律动，清亮 DX7 电钢、铜管重音、萨克斯独奏、华丽弦乐与 Slap 贝斯，纯音乐。",
+                "caption": "Glossy 1980s Japanese CityPop arrangement with brass, strings, and sax solo contrast.",
+                "instruments": [
+                    "sparkling Yamaha DX7 FM electric piano",
+                    "punchy synth-pop brass horn stabs",
+                    "expressive soaring alto saxophone solo",
+                    "lush 1980s studio strings",
+                    "bouncy syncopated slap electric bass",
+                ],
+                "sections": [
+                    {"tag": "Intro", "cue": "airy DX7 chimes and clean chorus guitar pickup"},
+                    {"tag": "Verse 1", "cue": "restrained sparse groove with soft DX7 and muted guitar"},
+                    {"tag": "Chorus 1", "cue": "full brass stabs, soaring strings, active slap bass, handclaps"},
+                    {"tag": "Bridge", "cue": "drums drop to hi-hat as soaring alto saxophone plays a jazz solo"},
+                    {"tag": "Final Chorus", "cue": "full-band bright finale with brass, sax counter-melody, and tambourine"},
+                    {"tag": "Outro", "cue": "shimmering DX7 fade"},
+                ],
+            })
         else:
             content = json.dumps({
                 "prompt_en": "Crisp 120 BPM C major bright indie synth-pop groove with tight punchy drums and sparkling chords, instrumental.",
@@ -756,6 +777,137 @@ class StyleReverseTests(unittest.TestCase):
             self.assertEqual(res["top_presets"][0]["preset_id"], "02-8bit-twilight-town")
             self.assertIn("nes-2a03-chip", res["suggested_blocks"])
             self.assertIn("drumless", res["prompt_en"].lower())
+
+    def test_dry_pocket_funk_does_not_false_trigger_chiptune(self) -> None:
+        """Tight-pocket funk (width ~0.08, heavy sub/slap low-end >= 0.65) must not match dry 8-bit chiptune."""
+        from tape_deck.style_reverse import _is_dry_chip_signature
+
+        funk_mir = {
+            "metrics": {
+                "stereo_width": 0.076,
+                "low_band_ratio": 0.70,
+                "mid_band_ratio": 0.26,
+                "high_band_ratio": 0.04,
+                "spectral_flatness": 0.61,
+                "spectral_centroid_hz": 2573.0,
+                "onset_density_hz": 5.33,
+                "dynamic_swell_db": -1.7,
+                "crest_factor_db": 18.65,
+            },
+            "descriptors": {"rhythm": "driving", "brightness": "bright", "space": "dry", "dynamics": "expressive"},
+        }
+        self.assertFalse(_is_dry_chip_signature(funk_mir))
+
+    def test_glossy_mid_forward_citypop_ranks_citypop_above_synthwave(self) -> None:
+        """Glossy mid-forward stereo CityPop (even if relative minor detected) must rank CityPop #1, not Synthwave."""
+        from tape_deck.style_reverse import _match_top_presets
+
+        citypop_mir = {
+            "recommended_mode": "instrumental",
+            "duration_seconds": 90.0,
+            "bpm": 114,
+            "bpm_confidence": 0.78,
+            "key_scale": "minor",
+            "key_confidence": 0.76,
+            "suggested_mode": "aeolian",
+            "metrics": {
+                "spectral_centroid_hz": 2322.0,
+                "spectral_flatness": 0.51,
+                "low_band_ratio": 0.466,
+                "mid_band_ratio": 0.501,
+                "high_band_ratio": 0.033,
+                "onset_density_hz": 3.62,
+                "stereo_width": 0.260,
+                "rms_dbfs": -19.1,
+                "crest_factor_db": 17.6,
+                "dynamic_swell_db": 0.33,
+            },
+            "descriptors": {"rhythm": "driving", "brightness": "bright", "space": "studio", "dynamics": "expressive"},
+        }
+        top3 = _match_top_presets(citypop_mir)
+        self.assertEqual(top3[0]["preset_id"], "44-citypop-tokyo-sunset", f"Expected CityPop #1, got {top3}")
+        self.assertNotIn("synthwave", top3[0]["preset_id"])
+
+    def test_full_instrument_diversity_and_multi_section_arc_for_citypop(self) -> None:
+        """Upgraded Layer 1 MIR must preserve multi-instrument lineup (no [:1] drop) and emit multi-section lyrics."""
+        from tape_deck.style_reverse import (
+            _build_suggested_sections,
+            _extract_preset_instruments,
+            _synthesize_mir_prompts,
+        )
+
+        citypop_preset = PRESET_BY_ID["44-citypop-tokyo-sunset"]
+        by_role, instruments = _extract_preset_instruments(citypop_preset, "driving")
+        self.assertGreaterEqual(len(by_role.get("lead") or []), 3)
+        self.assertGreaterEqual(len(instruments), 6, f"Expected full multi-instrument lineup, got {instruments}")
+        joined = " ".join(instruments).lower()
+        for expected_kw in ("dx7", "brass", "saxophone", "guitar", "strings", "slap", "handclaps"):
+            self.assertIn(expected_kw, joined, f"Missing '{expected_kw}' in preserved instruments: {instruments}")
+
+        mir = {
+            "recommended_mode": "instrumental",
+            "duration_seconds": 95.0,
+            "bpm": 112,
+            "key_label": "F major",
+            "suggested_mode": "ionian",
+            "metrics": {"stereo_width": 0.28, "low_band_ratio": 0.45, "mid_band_ratio": 0.50, "high_band_ratio": 0.05},
+            "descriptors": {"rhythm": "driving", "brightness": "bright", "space": "studio", "dynamics": "expressive"},
+        }
+        top_presets = [{"preset_id": "44-citypop-tokyo-sunset", "category": "pop-electronic", "similarity": 97}]
+        prompt_en, prompt_zh, detected = _synthesize_mir_prompts(mir, top_presets)
+        self.assertGreaterEqual(len(detected), 6)
+        self.assertIn("brass", prompt_en.lower())
+        self.assertIn("saxophone", prompt_en.lower())
+        self.assertIn("strings", prompt_en.lower())
+        self.assertIn("handclaps", prompt_en.lower())
+        self.assertGreater(len(prompt_zh), 24)
+
+        sections, lyrics = _build_suggested_sections(mir, top_presets)
+        self.assertGreaterEqual(len(sections), 6)
+        self.assertIn("[Bridge", lyrics)
+        self.assertIn("saxophone", lyrics.lower())
+
+        # SFX must NOT emit musical sections or ABC recommendation
+        with tempfile.TemporaryDirectory(prefix="ace-sr-sfx-sec-") as tmpdir:
+            sfx_wav = _make_sfx_impact_3s(Path(tmpdir) / "boom.wav")
+            sfx_res = analyze_reference_audio(sfx_wav)
+            self.assertEqual(sfx_res["suggested_sections"], [])
+            self.assertEqual(sfx_res["suggested_lyrics"], "")
+            self.assertFalse(sfx_res["recommended_abc"])
+
+    def test_layer2_multimodal_structured_instruments_and_sections(self) -> None:
+        """Layer 2 multimodal structured instruments & sections must fuse cleanly into Style Reverse output."""
+        _MockMultimodalHandler.recorded_requests = []
+        _MockMultimodalHandler.mode = "rich_json"
+        server = http.server.HTTPServer(("127.0.0.1", 0), _MockMultimodalHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory(prefix="ace-sr-mm-rich-") as tmpdir:
+                wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "mm_rich.wav")
+                res = analyze_reference_audio(
+                    wav_path,
+                    multimodal_config={
+                        "enabled": True,
+                        "provider": "openai-compatible",
+                        "api_base": f"http://127.0.0.1:{port}/v1",
+                        "api_key": "test-secret-key",
+                        "model": "gpt-4o-audio-preview",
+                        "timeout": 10.0,
+                    },
+                )
+                self._assert_base_schema(res)
+                self.assertEqual(res["analyzer"], "multimodal+mir")
+                self.assertGreaterEqual(len(res["detected_instruments"]), 5)
+                self.assertTrue(any("saxophone" in i.lower() for i in res["detected_instruments"]))
+                self.assertEqual(len(res["suggested_sections"]), 6)
+                self.assertIn("[Bridge - drums drop to hi-hat", res["suggested_lyrics"])
+                self.assertTrue(res["recommended_abc"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            _MockMultimodalHandler.mode = "json"
 
 
 if __name__ == "__main__":

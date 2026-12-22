@@ -852,6 +852,26 @@ export function ModularStudioView({
         nextGlobalBlocks.push(resolved);
       }
 
+      const revSections = Array.isArray(res.suggested_sections)
+        ? res.suggested_sections.filter(s => s && typeof s.tag === 'string' && s.tag.trim())
+        : [];
+      const useReversedStages =
+        !isSfx &&
+        revSections.length > 0 &&
+        (!matchedPreset ||
+          res.analyzer === 'multimodal+mir' ||
+          revSections.length > base.stages.length);
+      const nextStages: ModularStage[] = useReversedStages
+        ? revSections.map(s => ({
+            id: makeUid('stg'),
+            tag: s.tag.trim(),
+            enabled: true,
+            blocks: [],
+            customCue: (s.cue || '').trim(),
+            lyrics: (s.lyrics || '').trim(),
+          }))
+        : base.stages;
+
       const fallbackName = res.filename.replace(/\.[^.]+$/, '');
       return {
         ...base,
@@ -860,6 +880,12 @@ export function ModularStudioView({
         instrumental: isSfx ? true : base.instrumental,
         bpm: nextBpm,
         keyscale: nextKeyscale,
+        abc: isSfx ? false : Boolean(res.recommended_abc ?? base.abc),
+        loopPenalty:
+          !isSfx && nextStages.length >= 4
+            ? Math.max(base.loopPenalty || 1.15, 1.25)
+            : base.loopPenalty,
+        stages: nextStages,
         freePrompt: promptText,
         globalBlocks: nextGlobalBlocks,
       };

@@ -767,11 +767,37 @@ export function SimpleStudioView({
       ? presetToModular(matchedPreset, state.musician, locale)
       : createEmptyComposition();
 
+    const recDur =
+      typeof res.recommended_duration === 'number' &&
+      Number.isFinite(res.recommended_duration) &&
+      res.recommended_duration > 0
+        ? res.recommended_duration
+        : res.duration_seconds;
     const nextDuration = nextIsSfx
-      ? snapToNearest(res.duration_seconds, [2, 4, 6], 4)
-      : res.duration_seconds && Number.isFinite(res.duration_seconds) && res.duration_seconds >= 15
-        ? snapToNearest(res.duration_seconds, [30, 60, 120], 60)
+      ? snapToNearest(recDur, [2, 4, 6], 4)
+      : recDur && Number.isFinite(recDur) && recDur >= 15
+        ? snapToNearest(recDur, [30, 60, 120], 60)
         : snapToNearest(composition.duration, [30, 60, 120], 60);
+
+    const revSections = Array.isArray(res.suggested_sections)
+      ? res.suggested_sections.filter((s) => s && typeof s.tag === 'string' && s.tag.trim())
+      : [];
+    const useReversedStages =
+      !nextIsSfx &&
+      revSections.length > 0 &&
+      (!matchedPreset ||
+        res.analyzer === 'multimodal+mir' ||
+        revSections.length > base.stages.length);
+    const resolvedMusicStages: ModularStage[] = useReversedStages
+      ? revSections.map((s) => ({
+          id: makeUid('stg'),
+          tag: s.tag.trim(),
+          enabled: true,
+          blocks: [],
+          customCue: (s.cue || '').trim(),
+          lyrics: (s.lyrics || '').trim(),
+        }))
+      : base.stages;
 
     let nextGlobalBlocks = [...base.globalBlocks];
 
@@ -843,7 +869,11 @@ export function SimpleStudioView({
       takeStrategy: nextIsSfx ? 'twin-seeds' : 'safe-vs-creative',
       language: '',
       lockPlanCaption: nextIsSfx,
-      abc: nextIsSfx ? false : base.abc,
+      abc: nextIsSfx ? false : Boolean(res.recommended_abc ?? base.abc),
+      loopPenalty:
+        !nextIsSfx && resolvedMusicStages.length >= 4
+          ? Math.max(base.loopPenalty || 1.15, 1.25)
+          : base.loopPenalty,
       stages: nextIsSfx
         ? matchedPreset
           ? base.stages
@@ -857,7 +887,7 @@ export function SimpleStudioView({
                 lyrics: '',
               },
             ]
-        : base.stages,
+        : resolvedMusicStages,
     });
     setDropFeedback(t('reverse.appliedToast', { name: res.filename }));
   }

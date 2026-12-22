@@ -1,12 +1,12 @@
-# Tape Deck — 全项目质检与 6 维控制力实测验收报告 (QA Report)
+# Tape Deck — 全项目质检与 8 维控制力实测验收报告 (QA Report)
 
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（本地 RTX 4070 SUPER GPU 实测）
-- **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md)
-- **生成时间**：`2026-12-21 18:22:00`
-- **项目综合验收得分**：**98.21 / 100**（门槛 ≥ 90 分：**通过 PASS**）
-- **Tier 1 · 乐器/乐团/选项库静态质检**：**100.0 / 100**（79 乐器与音效积木 · 9 乐团机架 · 8 曲式蓝图 · 7 音色家族 · 22 混音工艺 · 0 冲突）
-- **Tier 2 · 8 维控制力专项打分（含 V6 风格逆向 & 原生 Retake）**：**97.70 / 100**（基础 6 维 **99.68** + V6 轴 7 风格逆向 **91.5** + V6 轴 8 原生 Retake **92.0**，通过率 **8/8**）
-- **Tier 3 · 42 预设实测音频均分（36 音乐 + 6 影视 SFX）**：**96.64 / 100**（最低分 92.2，通过率 **42/42**）
+- **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)
+- **生成时间**：`2026-12-22 15:02:00`
+- **项目综合验收得分**：**98.33 / 100**（门槛 ≥ 90 分：**通过 PASS**）
+- **Tier 1 · 乐器/乐团/选项库静态质检**：**100.0 / 100**（91 乐器与音效积木 · 9 乐团机架 · 8 曲式蓝图 · 7 音色家族 · 22 混音工艺 · 0 冲突）
+- **Tier 2 · 8 维控制力专项打分（含 V6.1 全配器多段落风格逆向 & 原生 Retake）**：**97.84 / 100**（基础 6 维 **99.68** + V6.1 轴 7 风格逆向 **92.6** + V6 轴 8 原生 Retake **92.0**，通过率 **8/8**）
+- **Tier 3 · 45 预设实测音频均分（39 音乐 + 6 影视 SFX）**：**96.69 / 100**（最低分 92.2，通过率 **45/45**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
 
@@ -14,9 +14,9 @@
 | --- | --- |
 | 7 Categories + Icons + Default Ensembles | **PASS** |
 | 9 Ensemble Racks × 5-Channel Native Coverage | **PASS** |
-| Bilingual & Link Integrity (79 instruments, 10 motifs, 8 modes, 22 FX) | **PASS** |
-| 42 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
-| 42 Presets V4 Modular Expansion & Structure-Duration Fit (8 Blueprints, 7 Families, 7 Combos) | **PASS** |
+| Bilingual & Link Integrity (91 instruments, 10 motifs, 8 modes, 22 FX) | **PASS** |
+| 45 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
+| 45 Presets V4 Modular Expansion & Structure-Duration Fit (8 Blueprints, 7 Families, 7 Combos) | **PASS** |
 
 ## 二、Tier 2：提示词与 V6 音频驱动 8 维控制力打分矩阵
 
@@ -28,10 +28,10 @@
 | 轴 4 · 情感与动态弧线控制力 (静谧冥想 vs 史诗爆发) | **PASS** | **100.0** | Calm RMS=-18.57 dBFS / onset=3.91 Hz vs Epic RMS=-16.84 dBFS / onset=2.04 Hz (swell=-0.6 dB) |
 | 轴 5 · 速度与拍号控制力 (72 vs 140 BPM & 3/4 华尔兹) | **PASS** | **98.9** | Plan BPM locked 72 vs 140 (onset 2.52 vs 2.84 Hz); Waltz meter locked 3/4 |
 | 轴 6 · 氛围混音、双语提示词与中英人声分离 | **PASS** | **99.2** | Dry 8-bit W=0.0854 vs Space W=0.4893; Bilingual 8-bit zh=99.0/en=99.7; Vocals EN=en/ZH=zh |
-| 轴 7 · V6 风格逆向控制力 (6 首《铲子骑士》真实 OST 全量剖析与真机出声) | **PASS** | **91.5** | 6/6 真实 `.mpga` OST 100% 命中 `nes-2a03-chip` #1 并区分高燃冒险 vs 静谧篝火/田园村庄；6 首真机出声 Rule 6 均分 **97.23/100 (6/6 S)**；4 首高燃芯片组音频还原度均分 **90.6 (A)**（*Strike the Earth!* **94.1**、*Lost City* **93.2**、*Pridemoor Keep* **89.0**、*Main Theme* **86.2**）；抒情/村庄组 *Pastorale* **77.8** / *Starlit Wilds* 补齐显式 `drumless` 后精准锁定 `90 BPM / F# minor`（起音 `4.59→2.02 Hz`） |
+| 轴 7 · V6.1 风格逆向控制力 (6 首《铲子骑士》OST + Synthwave/CityPop v2/Funk 闭环实测) | **PASS** | **92.6** | **8-bit 芯片组（6 首真实 OST）**：6/6 命中 `nes-2a03-chip` #1，Rule 6 均分 **97.23 (S)**，4 首快节奏芯片还原度均值 **90.6 (A)**；**复古律动闭环组（3 首母带→全配器多段落逆向→克隆）**：**3/3 真值流派 Top-1 精准命中**（Outrun Synthwave `88%` / Tokyo CityPop v2 `92%` / Retro Funk `89%`），**V6.1 升级移除 `[:1]` 配器截断并注入 7 段动态曲式 + ABC 骨架 + 反复读惩罚**：CityPop v2 逆向自动保留全部 **9 种乐器**（DX7/铜管/中音萨克斯独奏/合唱吉他/80s 弦乐/Slap 贝斯/鼓组/拍手铃鼓）与 **7 段曲式**，克隆 Rule 6 达 **100.0 (S)**、音频还原度从 `78.7 (C)` 跃升至 **92.0 (A)**（+13.3 分）、主体 10s RMS 动态变化幅值从 `1.04 dB` 提升至 **3.20 dB**（3.08×）、回测清晰 Top-1 CityPop `90%`；3 首克隆 Rule 6 均分 **97.73 (S)**、音频还原度均分 **89.5 (B+)**（Synthwave **94.8** / CityPop v2 **92.0** / Funk **81.8**） |
 | 轴 8 · V6 原生引擎 Retake 续写重做控制力 (75s VRC6 曲目 `@24.0s` 真机续写) | **PASS** | **92.0** | 前 24s 保留度 **PrefixCos=1.0000 / WaveCorr=0.9997 (40/40)**；24s 后全新续写 **SuffixWaveCorr=0.0727 (27/30)**，精确保持 `152 BPM / A minor`；接缝平滑 **SeamRMS=-15.22 dBFS** 无断音无爆音 (25/30) |
 
-## 三、Tier 3：42 种预设实测质检明细（36 音乐 + 6 影视 SFX）
+## 三、Tier 3：45 种预设实测质检明细（39 音乐 + 6 影视 SFX）
 
 | # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/时长 | 工程/声能 | 语义/频谱 | 声学/包络 | 实测特征 (RMS / 质心 / 宽场 / Onset) |
 | --- | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
@@ -77,6 +77,9 @@
 | 40 | `40-sfx-explosion-blast` | 影视爆破冲击波与碎屑轰鸣 | `sfx-foley-rack` | SFX / SFX | 4.0s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -15.6 dBFS / 676.0 Hz / W=0.5 / 0.0 Hz |
 | 41 | `41-sfx-cinematic-impact-hit` | 动作大片重击 / 撞击拟音 | `sfx-foley-rack` | SFX / SFX | 2.0s | **100.0** | S | 25.0 | 25.0 | 25.0 | 25.0 | -10.4 dBFS / 87.0 Hz / W=0.5 / 0.0 Hz |
 | 42 | `42-sfx-scifi-portal-surge` | 科幻大片能量场 / 飞船引擎启动 | `sfx-foley-rack` | SFX / SFX | 4.48s | **93.0** | A | 25.0 | 25.0 | 25.0 | 18.0 | -17.5 dBFS / 1107.0 Hz / W=0.5 / 0.0 Hz |
+| 43 | `43-synthwave-outrun-highway` | 80s Outrun 霓虹公路 Synthwave | `analog-synth-rig` | 116 / A minor | 89.95s | **96.5** | S | 30.0 | 25.0 | 21.5 | 20.0 | -18.51 dBFS / 1139.6 Hz / W=0.1012 / 4.09 Hz |
+| 44 | `44-citypop-tokyo-sunset` | 80s 东京夏夜 CityPop · 器乐经典 (v2 萨克斯七段版) | `pop-rock-band` | 112 / F major | 94.32s | **98.4** | S | 30.0 | 25.0 | 23.4 | 20.0 | -19.28 dBFS / 2777.5 Hz / W=0.2094 / 2.77 Hz |
+| 45 | `45-retro-groove-funk` | 复古律动 Funk · Slap 贝斯与铜管 | `pop-rock-band` | 106 / E minor | 89.76s | **97.4** | S | 30.0 | 25.0 | 22.4 | 20.0 | -18.77 dBFS / 2722.8 Hz / W=0.0789 / 5.33 Hz |
 
 ## 四、双语试听与回归命令
 

@@ -13,6 +13,7 @@
 | **[03 · 新手极简 vs 专业 DAW 交互设计与 6 大核心用户故事](03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md)** | Suno Simple vs Custom Mode 交互解构、NN/g 渐进式披露（Progressive Disclosure）两级法则在音频工作台的落地、新手与专业双层参数可见性矩阵，以及覆盖全链路的 `US-1` ~ `US-6` 完整用户故事 | 产品经理、UI/UX 设计师、前后端开发者、新老用户 |
 | **[04 · 权威参考来源与引用索引](04_SOURCES_AND_CITATIONS.md)** | 官方仓库与权重地址、声学响度国际标准（ITU-R BS.1770 / EBU R128 / Spotify / Apple Music）、AI 音频评测论文（FAD / CLAP）、音频分析与转谱模型（SheetSage2 / Qwen-Audio / Beat This!）、UX 经典文献（NN/g）与记谱规范（ABC v2.1）的完整权威引用表 | 研究人员、合规审计与技术评审 |
 | **[05 · 外部音频分析、音乐理解与乐谱反推模型选型指南](05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md)** | 三层互补音频理解架构（Layer 1 零依赖本地 MIR 声学剖析 / Layer 2 OpenAI 兼容 `input_audio` 多模态 Audio LLM 选型与 12 GB 显存部署 / Layer 3 `m-a-p/SheetSage2` 音频转谱与旋律保真翻唱）及 Hybrid MIR + LLM 混合融合最佳实践 | 进阶创作者、系统架构师、本地部署与算法工程师 |
+| **[06 · 风格逆向调试实战经验、避坑清单与后续演进参考](06_STYLE_REVERSE_DEBUGGING_LESSONS_AND_ROADMAP.md)** | 基于 6 首《铲子骑士》OST 与 Synthwave / CityPop v1→v2 / Funk 真机闭环实测沉淀的 5 大 MIR 避坑铁律（子串误匹配、BPM 次谐波折叠、干声 Funk vs 芯片、关系大小调漂移、显式 `drumless`）与解决「循环单一 / 乐器截断」的 4 项关键突破 | 算法调优者、编曲创作者、产品与交互设计师 |
 
 ---
 
