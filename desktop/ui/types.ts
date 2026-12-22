@@ -298,6 +298,48 @@ export interface StyleReverseSectionSuggestion {
   lyrics?: string;
 }
 
+export interface StyleReverseSegmentProfile {
+  has_breakdown: boolean;
+  breakdown_position: number;
+  dynamic_contrast_db: number;
+  arc_shape: string;
+}
+
+export interface StyleReverseInstrumentRole {
+  name: string;
+  role: 'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture';
+}
+
+export type ReverseVariationMode = 'faithful' | 'fresh-twist' | 'mashup';
+
+export interface StyleReverseVariationResult {
+  variation_mode: ReverseVariationMode;
+  prompt_en: string;
+  prompt_zh: string;
+  detected_instruments: string[];
+  detected_instrument_roles: StyleReverseInstrumentRole[];
+  suggested_sections: StyleReverseSectionSuggestion[];
+  suggested_lyrics: string;
+  recommended_duration: number;
+  recommended_abc: boolean;
+  take_strategy: 'twin-seeds' | 'safe-vs-creative';
+  loop_penalty: number;
+  bridge_solo?: string | null;
+  target_ensemble_id?: string | null;
+  suggested_blocks: string[];
+}
+
+export interface ActiveReferenceTape {
+  sourcePath: string;
+  filename: string;
+  bpm: number;
+  keyLabel: string;
+  mode: ReverseVariationMode;
+  durationSeconds: number;
+  energyCurve?: number[];
+  result: StyleReverseResult;
+}
+
 export interface StyleReverseResult {
   source_path: string;
   filename: string;
@@ -319,6 +361,9 @@ export interface StyleReverseResult {
   descriptors: StyleReverseDescriptors;
   top_presets: StyleReversePresetMatch[];
   detected_instruments?: string[];
+  detected_instrument_roles?: StyleReverseInstrumentRole[];
+  energy_curve?: number[];
+  segment_profile?: StyleReverseSegmentProfile;
   suggested_blocks: string[];
   suggested_sections?: StyleReverseSectionSuggestion[];
   suggested_lyrics?: string;

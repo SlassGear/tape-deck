@@ -25,6 +25,7 @@ const ALLOWED_OPS = new Set([
   'musician.savePreset',
   'musician.deletePreset',
   'style.reverse',
+  'style.buildVariation',
   'cover.status',
   'cover.transcribe',
   'track.generate',
@@ -138,7 +139,7 @@ function resolveDefaultHome(repo) {
   if (process.env.TAPE_DECK_HOME) {
     return path.resolve(process.env.TAPE_DECK_HOME);
   }
-  if (!app.isPackaged) {
+  if (!app.isPackaged && !process.env.TAPE_DECK_IGNORE_CHECKOUT_HOME) {
     if (existsSync(path.join(repo, 'models')) && existsSync(path.join(repo, 'bin', process.platform === 'win32' ? 'acemusic.exe' : 'acemusic'))) {
       return repo;
     }

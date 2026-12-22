@@ -1115,6 +1115,33 @@ class StudioWorker:
 
             return analyze_reference_audio(audio_path, multimodal_config=multimodal_config)
 
+        if method == "style.buildVariation":
+            from .style_reverse import build_reverse_variation_recipe
+
+            reverse_result = params.get("reverse_result")
+            if not isinstance(reverse_result, dict):
+                raise ValueError("style.buildVariation requires a reverse_result object")
+            variation_mode = str(params.get("variation_mode") or "faithful").strip()
+            raw_selected = params.get("selected_instruments")
+            selected_instruments = (
+                [str(x).strip() for x in raw_selected if str(x).strip()]
+                if isinstance(raw_selected, list)
+                else None
+            )
+            blueprint_id = str(params.get("blueprint_id") or "").strip() or None
+            target_ensemble_id = str(params.get("target_ensemble_id") or "").strip() or None
+            bridge_solo = str(params.get("bridge_solo") or "").strip() or None
+            macro_id = str(params.get("macro_id") or "").strip() or None
+            return build_reverse_variation_recipe(
+                reverse_result,
+                variation_mode=variation_mode,
+                selected_instruments=selected_instruments,
+                blueprint_id=blueprint_id,
+                target_ensemble_id=target_ensemble_id,
+                bridge_solo=bridge_solo,
+                macro_id=macro_id,
+            )
+
         if method == "cover.status":
             folder_supplied = "folder" in params and params.get("folder") is not None
             folder = str(params.get("folder") or "").strip() if folder_supplied else ""

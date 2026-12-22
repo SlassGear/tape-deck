@@ -31,6 +31,7 @@ import {
   trackToModular,
 } from './modularUtils';
 import type {
+  ActiveReferenceTape,
   AppState,
   CoverTranscribeResult,
   LibraryEntry,
@@ -38,6 +39,7 @@ import type {
   MusicianPreset,
   PlayableItem,
   Preferences,
+  ReverseVariationMode,
   StudioExperienceMode,
   StyleReverseResult,
   TrackRecord,
@@ -83,6 +85,8 @@ export function App() {
 
   // V6 Reference Audio Style Reverse, ABC Cover Transcription & Retake state
   const [reverseResult, setReverseResult] = useState<StyleReverseResult | null>(null);
+  const [reverseInitialMode, setReverseInitialMode] = useState<ReverseVariationMode>('faithful');
+  const [activeReference, setActiveReference] = useState<ActiveReferenceTape | null>(null);
   const [reversingAudio, setReversingAudio] = useState(false);
   const [transcribingCover, setTranscribingCover] = useState(false);
   const [pendingCoverAbc, setPendingCoverAbc] = useState<{
@@ -363,6 +367,7 @@ export function App() {
   }
 
   function handleLoadPreset(preset: MusicianPreset) {
+    setActiveReference(null);
     const next = presetToModular(preset, state?.musician, prefs.locale);
     setComposition(prev => ({
       ...next,
@@ -371,17 +376,20 @@ export function App() {
   }
 
   function handleApplyLibraryEntryInStudio(entry: LibraryEntry) {
+    setActiveReference(null);
     setComposition(libraryEntryToModular(entry, prefs.locale));
     showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }));
   }
 
   function handleUseTemplate(entry: LibraryEntry) {
+    setActiveReference(null);
     setComposition(libraryEntryToModular(entry, prefs.locale));
     setTab('studio');
     showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }));
   }
 
   function handleRemix(track: TrackRecord, lockSeed = false) {
+    setActiveReference(null);
     setComposition(trackToModular(track, lockSeed));
     showNotice(
       lockSeed && track.seed != null
@@ -474,6 +482,9 @@ export function App() {
   async function handleAnalyzeReferenceAudio(audioPath: string, useMultimodal?: boolean) {
     if (!audioPath || !audioPath.trim()) return;
     const seq = ++reverseSeqRef.current;
+    if (useMultimodal === undefined) {
+      setReverseInitialMode('faithful');
+    }
     setReversingAudio(true);
     setError(null);
     try {
@@ -498,6 +509,33 @@ export function App() {
     reverseSeqRef.current += 1;
     setReversingAudio(false);
     setReverseResult(null);
+  }
+
+  function handlePlayReference(audioPath: string, filename: string) {
+    if (!audioPath) return;
+    playItem({
+      id: `ref:${audioPath}`,
+      title: `${t('reverse.refPillPrefix')}: ${filename}`,
+      subtitle: t('reverse.referenceAudioSubtitle'),
+      audioPath,
+      accent: '#38bdf8',
+    });
+  }
+
+  function handleReopenReverse() {
+    if (!activeReference) return;
+    setReverseInitialMode(activeReference.mode);
+    setReverseResult(activeReference.result);
+  }
+
+  function handleClearReference() {
+    setActiveReference(null);
+  }
+
+  function handleUseLibraryAsStyleRef(entry: LibraryEntry) {
+    if (!entry.audio_local_path) return;
+    setTab('studio');
+    void handleAnalyzeReferenceAudio(entry.audio_local_path);
   }
 
   async function handleTranscribeCover(audioPath: string) {
@@ -628,6 +666,9 @@ export function App() {
     retakeTarget && currentPlayable?.id === `track:${retakeTarget.id}`
       ? currentTime
       : undefined;
+
+  const playingRefPath =
+    playing && currentPlayable?.id.startsWith('ref:') ? currentPlayable.audioPath : null;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
@@ -856,10 +897,17 @@ export function App() {
                 onExportTrack={handleExport}
                 onLockSeed={track => handleRemix(track, true)}
                 reverseResult={reverseResult}
+                reverseInitialMode={reverseInitialMode}
+                activeReference={activeReference}
+                playingRefPath={playingRefPath}
                 reversingAudio={reversingAudio}
                 transcribingCover={transcribingCover}
                 onAnalyzeReferenceAudio={handleAnalyzeReferenceAudio}
                 onDismissReverse={handleDismissReverse}
+                onPlayReference={handlePlayReference}
+                onSetActiveReference={setActiveReference}
+                onReopenReverse={handleReopenReverse}
+                onClearReference={handleClearReference}
                 onTranscribeCover={handleTranscribeCover}
                 onRetakeTrack={handleRetakeTrack}
               />
@@ -884,12 +932,19 @@ export function App() {
                 onRemixTrack={handleRemix}
                 onNotice={showNotice}
                 reverseResult={reverseResult}
+                reverseInitialMode={reverseInitialMode}
+                activeReference={activeReference}
+                playingRefPath={playingRefPath}
                 reversingAudio={reversingAudio}
                 transcribingCover={transcribingCover}
                 pendingCoverAbc={pendingCoverAbc}
                 onConsumePendingCoverAbc={() => setPendingCoverAbc(null)}
                 onAnalyzeReferenceAudio={handleAnalyzeReferenceAudio}
                 onDismissReverse={handleDismissReverse}
+                onPlayReference={handlePlayReference}
+                onSetActiveReference={setActiveReference}
+                onReopenReverse={handleReopenReverse}
+                onClearReference={handleClearReference}
                 onTranscribeCover={handleTranscribeCover}
                 onRetakeTrack={handleRetakeTrack}
               />
@@ -906,6 +961,7 @@ export function App() {
             playing={playing}
             onPlayEntry={handlePlayLibraryEntry}
             onUseTemplate={handleUseTemplate}
+            onUseAsStyleRef={handleUseLibraryAsStyleRef}
             onRefreshLibrary={() =>
               window.aceStudio
                 .call<AppState>('library.refresh')

@@ -725,6 +725,7 @@ def _cmd_qa(mgr: AceMusicManager, args: argparse.Namespace) -> int:
 
 def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
     mode = analysis.get("recommended_mode") or "instrumental"
+    variation_mode = analysis.get("variation_mode")
     bpm = analysis.get("bpm")
     keyscale = analysis.get("key_label") or analysis.get("keyscale") or analysis.get("key")
     duration = analysis.get("duration_seconds") if analysis.get("duration_seconds") is not None else analysis.get("duration")
@@ -734,6 +735,8 @@ def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
 
     print(f"[Reverse Analysis] {audio_file.name}")
     meta_parts: list[str] = [f"Mode: {mode}"]
+    if variation_mode:
+        meta_parts.append(f"Variation: {variation_mode}")
     if bpm is not None:
         meta_parts.append(f"BPM: {bpm}")
     if keyscale:
@@ -745,6 +748,10 @@ def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
             meta_parts.append(f"Duration: {duration}")
     if preset_id:
         meta_parts.append(f"Preset: {preset_id}")
+    if analysis.get("target_ensemble_id"):
+        meta_parts.append(f"Ensemble: {analysis['target_ensemble_id']}")
+    if analysis.get("bridge_solo"):
+        meta_parts.append(f"Bridge Solo: {analysis['bridge_solo']}")
     print("  " + " | ".join(meta_parts))
     if prompt_en:
         print(f"\n[English Prompt]\n{prompt_en}")
@@ -753,14 +760,27 @@ def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
 
 
 def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
-    from .style_reverse import analyze_reference_audio
+    import importlib
+
+    _style_reverse = importlib.import_module(".style_reverse", __package__)
 
     audio_path = Path(args.audio_file).expanduser().resolve()
     try:
-        analysis = analyze_reference_audio(audio_path)
+        analysis = _style_reverse.analyze_reference_audio(audio_path)
     except (FileNotFoundError, ValueError, RuntimeError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
+
+    build_variation = getattr(_style_reverse, "build_reverse_variation_recipe", None)
+    if callable(build_variation):
+        variation = build_variation(
+            analysis,
+            variation_mode=getattr(args, "variation", "faithful") or "faithful",
+            blueprint_id=getattr(args, "blueprint", None),
+            target_ensemble_id=getattr(args, "mashup_ensemble", None),
+            bridge_solo=getattr(args, "bridge_solo", None),
+        )
+        analysis = {**analysis, **variation, "variation": variation}
 
     if not args.generate:
         if args.json:
@@ -815,6 +835,12 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     is_sfx = recommended_mode == "sfx"
     suggested_lyrics = "" if is_sfx else str(analysis.get("suggested_lyrics") or "")
     use_abc = False if is_sfx else bool(analysis.get("recommended_abc", bool(suggested_lyrics)))
+    loop_pen = analysis.get("loop_penalty")
+    gen_sampling = (
+        {"music": {"temperature": 1.0, "penalty": round(float(loop_pen), 2), "window": 50}}
+        if (not is_sfx and loop_pen not in (None, ""))
+        else None
+    )
     res = mgr.generate(
         caption=prompt_en,
         lyrics=suggested_lyrics,
@@ -824,6 +850,7 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         bpm=None if is_sfx else bpm_int,
         keyscale=None if is_sfx else keyscale,
         seed=args.seed,
+        sampling=gen_sampling,
         plan_caption=prompt_en if is_sfx else None,
         plan_caption_prompt=is_sfx,
         audio_format=fmt or "mp3",
@@ -1161,6 +1188,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="Analyze a reference audio file to reverse-engineer its style prompt (CPU-only unless --generate)",
     )
     p_rev_style.add_argument("audio_file", help="Path to local reference audio file (wav/mp3/flac)")
+    p_rev_style.add_argument(
+        "--variation",
+        choices=("faithful", "fresh-twist", "mashup"),
+        default="faithful",
+        help="Controlled variation mode: faithful (default), fresh-twist, or mashup",
+    )
+    p_rev_style.add_argument(
+        "--mashup-ensemble",
+        default=None,
+        help="Target ensemble kit ID for --variation mashup (e.g. nes-2a03-chip, symphony-orchestra)",
+    )
+    p_rev_style.add_argument(
+        "--bridge-solo",
+        default=None,
+        help="Contrasting solo instrument for the Bridge section (used with --variation fresh-twist)",
+    )
+    p_rev_style.add_argument(
+        "--blueprint",
+        default=None,
+        help="Optional structure blueprint ID (e.g. short-clip, game-bgm-loop, modern-pop-full)",
+    )
     p_rev_style.add_argument("--json", action="store_true", help="Print analysis (and generation result) as JSON")
     p_rev_style.add_argument("--generate", action="store_true", help="Generate a new track from the reversed style prompt")
     p_rev_style.add_argument("-d", "--duration", type=float, default=None, help="Target duration in seconds when using --generate")

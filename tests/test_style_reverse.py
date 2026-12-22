@@ -20,8 +20,10 @@ from tape_deck.qa_gate import lint_prompt_and_recipe
 from tape_deck.style_reverse import (
     MAX_MULTIMODAL_SNIPPET_BYTES,
     _SafeHttpRedirectHandler,
+    _analyze_temporal_segments,
     _prepare_multimodal_audio_snippet,
     analyze_reference_audio,
+    build_reverse_variation_recipe,
 )
 
 _VALID_BLOCK_IDS: set[str] = (
@@ -327,16 +329,42 @@ class StyleReverseTests(unittest.TestCase):
             "suggested_mode",
             "key_confidence",
             "chroma",
+            "energy_curve",
+            "segment_profile",
             "metrics",
             "descriptors",
             "recommended_mode",
             "top_presets",
             "recommended_preset_id",
+            "detected_instrument_roles",
             "suggested_blocks",
             "prompt_en",
             "prompt_zh",
         }
         self.assertTrue(required_top_keys.issubset(res.keys()))
+
+        curve = res["energy_curve"]
+        self.assertIsInstance(curve, list)
+        self.assertGreaterEqual(len(curve), 12)
+        self.assertLessEqual(len(curve), 16)
+        for pt in curve:
+            self.assertIsInstance(pt, (int, float))
+            self.assertGreaterEqual(pt, 0.0)
+            self.assertLessEqual(pt, 1.0)
+
+        seg_prof = res["segment_profile"]
+        self.assertIsInstance(seg_prof["has_breakdown"], bool)
+        self.assertGreaterEqual(seg_prof["breakdown_position"], 0.0)
+        self.assertLessEqual(seg_prof["breakdown_position"], 1.0)
+        self.assertGreaterEqual(seg_prof["dynamic_contrast_db"], 0.0)
+        self.assertIn(
+            seg_prof["arc_shape"],
+            ("steady", "gradual-build", "verse-chorus-bridge", "explosive"),
+        )
+
+        for role_item in res["detected_instrument_roles"]:
+            self.assertIn("name", role_item)
+            self.assertIn(role_item["role"], ("lead", "harmony", "bass", "rhythm", "texture"))
 
         metrics = res["metrics"]
         for mk in (
@@ -904,10 +932,297 @@ class StyleReverseTests(unittest.TestCase):
                 self.assertEqual(len(res["suggested_sections"]), 6)
                 self.assertIn("[Bridge - drums drop to hi-hat", res["suggested_lyrics"])
                 self.assertTrue(res["recommended_abc"])
+                roles_by_name = {r["name"].lower(): r["role"] for r in res["detected_instrument_roles"]}
+                self.assertEqual(len(roles_by_name), len(res["detected_instruments"]))
+                self.assertTrue(any("slap electric bass" in k and v == "bass" for k, v in roles_by_name.items()))
+                self.assertTrue(any("studio strings" in k and v == "harmony" for k, v in roles_by_name.items()))
+                self.assertTrue(any("saxophone" in k and v == "lead" for k, v in roles_by_name.items()))
         finally:
             server.shutdown()
             server.server_close()
             _MockMultimodalHandler.mode = "json"
+
+    def test_segmented_energy_mir_flat_vs_breakdown_and_generic_sections(self) -> None:
+        """Segmented MIR distinguishes steady flat tracks from dramatic breakdown tracks and modulates sections."""
+        from tape_deck.style_reverse import _build_suggested_sections
+
+        sr = 22050
+        dur = 16.0
+        n = int(sr * dur)
+        two_pi = 2.0 * math.pi
+
+        # 1. Flat steady 120 BPM groove
+        with tempfile.TemporaryDirectory(prefix="ace-sr-seg-") as tmpdir:
+            flat_wav = _make_c_major_120bpm_groove(Path(tmpdir) / "flat_16s.wav", duration=dur, sr=sr)
+            res_flat = analyze_reference_audio(flat_wav)
+            self._assert_base_schema(res_flat)
+            sp_flat = res_flat["segment_profile"]
+            self.assertFalse(sp_flat["has_breakdown"])
+            self.assertEqual(sp_flat["arc_shape"], "steady")
+            self.assertLess(sp_flat["dynamic_contrast_db"], 3.5)
+
+            # 2. Dramatic Verse-Chorus-Breakdown-Chorus audio (loud 0..8s, quiet breakdown 8..11.5s, loud finale 11.5..16s)
+            left = [0.0] * n
+            right = [0.0] * n
+            beat_period = 0.5
+            for i in range(n):
+                t = i / sr
+                phase = t % beat_period
+                attack = min(1.0, phase / 0.006)
+                if 8.0 <= t < 11.5:
+                    gain = 0.14  # -15 dB stripped-back breakdown
+                    env = 0.75  # smooth quiet pad
+                else:
+                    gain = 0.85
+                    env = attack * math.exp(-phase * 7.0)
+                chord = (
+                    0.42 * math.sin(two_pi * 261.63 * t)
+                    + 0.32 * math.sin(two_pi * 329.63 * t)
+                    + 0.26 * math.sin(two_pi * 392.00 * t)
+                )
+                left[i] = gain * env * chord
+                right[i] = gain * env * chord
+            bd_wav = Path(tmpdir) / "breakdown_16s.wav"
+            _write_stereo_wav(bd_wav, sr, left, right)
+
+            res_bd = analyze_reference_audio(bd_wav)
+            self._assert_base_schema(res_bd)
+            sp_bd = res_bd["segment_profile"]
+            self.assertTrue(sp_bd["has_breakdown"], f"Expected breakdown detection, got {sp_bd} / {res_bd['energy_curve']}")
+            self.assertGreaterEqual(sp_bd["breakdown_position"], 0.40)
+            self.assertLessEqual(sp_bd["breakdown_position"], 0.80)
+            self.assertGreaterEqual(sp_bd["dynamic_contrast_db"], 8.0)
+            self.assertEqual(sp_bd["arc_shape"], "verse-chorus-bridge")
+            self.assertLess(min(res_bd["energy_curve"]), 0.35)
+
+            # Fallback without confident BPM (bpm=None) still returns 12..16 points
+            fb = _analyze_temporal_segments(left, right, sr, None, dur)
+            self.assertGreaterEqual(len(fb["energy_curve"]), 12)
+            self.assertLessEqual(len(fb["energy_curve"]), 16)
+            self.assertTrue(fb["segment_profile"]["has_breakdown"])
+
+            # Generic/unknown preset sections adapt to arc_shape & breakdown
+            for shape in ("steady", "gradual-build", "verse-chorus-bridge", "explosive"):
+                mir_gen = {
+                    "recommended_mode": "instrumental",
+                    "descriptors": {"rhythm": "driving", "brightness": "balanced", "space": "studio", "dynamics": "expressive"},
+                    "segment_profile": {
+                        "has_breakdown": shape == "verse-chorus-bridge",
+                        "breakdown_position": 0.62 if shape == "verse-chorus-bridge" else 0.0,
+                        "dynamic_contrast_db": 12.0 if shape != "steady" else 1.5,
+                        "arc_shape": shape,
+                    },
+                }
+                secs, lyr = _build_suggested_sections(mir_gen, [])
+                self.assertGreaterEqual(len(secs), 5)
+                if shape == "verse-chorus-bridge":
+                    self.assertIn("[Bridge - drums drop back", lyr)
+                elif shape == "gradual-build":
+                    self.assertIn("Rising Build", lyr)
+                elif shape == "explosive":
+                    self.assertIn("Explosive Peak", lyr)
+
+    def test_build_reverse_variation_recipe_three_modes_and_lint(self) -> None:
+        """All 3 variation modes (faithful, fresh-twist, mashup) & SFX obey contract and pass prompt lint >= 85."""
+        with tempfile.TemporaryDirectory(prefix="ace-sr-var-") as tmpdir:
+            wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "var_120.wav")
+            rev = analyze_reference_audio(wav_path)
+
+            required_keys = {
+                "variation_mode",
+                "prompt_en",
+                "prompt_zh",
+                "detected_instruments",
+                "detected_instrument_roles",
+                "suggested_sections",
+                "suggested_lyrics",
+                "recommended_duration",
+                "recommended_abc",
+                "take_strategy",
+                "loop_penalty",
+                "bridge_solo",
+                "target_ensemble_id",
+                "suggested_blocks",
+            }
+
+            # 1. Default is faithful; unknown mode falls back to faithful
+            v_default = build_reverse_variation_recipe(rev)
+            self.assertEqual(set(v_default.keys()), required_keys)
+            self.assertEqual(v_default["variation_mode"], "faithful")
+            self.assertEqual(v_default["take_strategy"], "twin-seeds")
+            self.assertAlmostEqual(v_default["loop_penalty"], 1.28)
+            self.assertTrue(v_default["recommended_abc"])
+            self.assertIsNone(v_default["bridge_solo"])
+            self.assertIsNone(v_default["target_ensemble_id"])
+
+            v_fallback = build_reverse_variation_recipe(rev, variation_mode="invalid-mode")
+            self.assertEqual(v_fallback["variation_mode"], "faithful")
+
+            # 2. Fresh Twist: injects contrasting bridge solo + safe-vs-creative + optional macro
+            v_twist = build_reverse_variation_recipe(
+                rev,
+                variation_mode="fresh-twist",
+                macro_id="night-lofi",
+            )
+            self.assertEqual(set(v_twist.keys()), required_keys)
+            self.assertEqual(v_twist["variation_mode"], "fresh-twist")
+            self.assertEqual(v_twist["take_strategy"], "safe-vs-creative")
+            self.assertAlmostEqual(v_twist["loop_penalty"], 1.32)
+            self.assertTrue(v_twist["recommended_abc"])
+            self.assertTrue(v_twist["bridge_solo"])
+            self.assertIn(v_twist["bridge_solo"].lower(), v_twist["suggested_lyrics"].lower())
+            self.assertIn("warm analog tape saturation", v_twist["suggested_blocks"])
+
+            # Custom user bridge_solo override
+            v_twist_custom = build_reverse_variation_recipe(
+                rev,
+                variation_mode="fresh-twist",
+                bridge_solo="expressive solo concert cello",
+            )
+            self.assertEqual(v_twist_custom["bridge_solo"], "expressive solo concert cello")
+            self.assertIn("expressive solo concert cello", v_twist_custom["suggested_lyrics"])
+
+            # 3. Mashup: swaps instrumentation to target_ensemble_id with zero mixing conflict
+            v_chip = build_reverse_variation_recipe(
+                rev,
+                variation_mode="mashup",
+                target_ensemble_id="nes-2a03-chip",
+            )
+            self.assertEqual(set(v_chip.keys()), required_keys)
+            self.assertEqual(v_chip["variation_mode"], "mashup")
+            self.assertEqual(v_chip["target_ensemble_id"], "nes-2a03-chip")
+            self.assertEqual(v_chip["take_strategy"], "safe-vs-creative")
+            self.assertAlmostEqual(v_chip["loop_penalty"], 1.30)
+            self.assertTrue(v_chip["recommended_abc"])
+            self.assertIn("nes-2a03-chip", v_chip["suggested_blocks"])
+            self.assertIn("authentic dry console chip acoustics", v_chip["suggested_blocks"])
+            self.assertNotIn("cavernous cathedral hall reverb", v_chip["suggested_blocks"])
+            self.assertTrue(any("square-wave" in i.lower() for i in v_chip["detected_instruments"]))
+            self.assertIn("square-wave", v_chip["suggested_lyrics"].lower())
+
+            v_orch = build_reverse_variation_recipe(
+                rev,
+                variation_mode="mashup",
+                target_ensemble_id="symphony-orchestra",
+            )
+            self.assertEqual(v_orch["target_ensemble_id"], "symphony-orchestra")
+            self.assertIn("symphony-orchestra", v_orch["suggested_blocks"])
+            self.assertNotIn("authentic dry console chip acoustics", v_orch["suggested_blocks"])
+            self.assertTrue(any("french horn" in i.lower() or "violin" in i.lower() for i in v_orch["detected_instruments"]))
+
+            # Lint >= 85 across ALL 3 modes!
+            for label, rec in (
+                ("faithful", v_default),
+                ("fresh-twist", v_twist),
+                ("mashup-chip", v_chip),
+                ("mashup-orch", v_orch),
+            ):
+                lint = lint_prompt_and_recipe(
+                    rec["prompt_en"],
+                    lyrics=rec["suggested_lyrics"],
+                    duration=float(rec["recommended_duration"]),
+                    creation_mode="instrumental",
+                    bpm=rev["bpm"],
+                    keyscale=rev["key_label"],
+                )
+                self.assertGreaterEqual(
+                    lint["score"],
+                    85.0,
+                    f"Mode {label} prompt lint < 85: {lint}",
+                )
+
+            # 4. SFX preserves strict SFX discipline regardless of variation mode
+            sfx_wav = _make_sfx_impact_3s(Path(tmpdir) / "sfx_var.wav")
+            sfx_rev = analyze_reference_audio(sfx_wav)
+            v_sfx = build_reverse_variation_recipe(sfx_rev, variation_mode="mashup", target_ensemble_id="nes-2a03-chip")
+            self.assertFalse(v_sfx["recommended_abc"])
+            self.assertEqual(v_sfx["suggested_sections"], [])
+            self.assertEqual(v_sfx["suggested_lyrics"], "")
+            self.assertEqual(v_sfx["take_strategy"], "twin-seeds")
+            sfx_lint = lint_prompt_and_recipe(
+                v_sfx["prompt_en"],
+                duration=float(v_sfx["recommended_duration"]),
+                creation_mode="sfx",
+            )
+            self.assertGreaterEqual(sfx_lint["score"], 85.0, f"SFX variation lint < 85: {sfx_lint}")
+
+    def test_build_reverse_variation_instrument_filtering_and_blueprints(self) -> None:
+        """Selected instrument filtering and blueprint switching adapt prompts, roles, duration, and pass lint."""
+        citypop_rev = {
+            "recommended_mode": "instrumental",
+            "recommended_preset_id": "44-citypop-tokyo-sunset",
+            "bpm": 112,
+            "key_label": "F major",
+            "key_scale": "major",
+            "suggested_mode": "ionian",
+            "recommended_duration": 95,
+            "descriptors": {"rhythm": "driving", "brightness": "bright", "space": "studio", "dynamics": "expressive"},
+            "segment_profile": {"has_breakdown": True, "breakdown_position": 0.65, "dynamic_contrast_db": 9.5, "arc_shape": "verse-chorus-bridge"},
+            "detected_instruments": [
+                "sparkling 1980s Yamaha DX7 FM electric piano",
+                "punchy retro funk brass horn section",
+                "bouncy syncopated slap electric bass",
+                "crisp tight 1980s studio pop-funk drums",
+            ],
+            "detected_instrument_roles": [
+                {"name": "sparkling 1980s Yamaha DX7 FM electric piano", "role": "lead"},
+                {"name": "punchy retro funk brass horn section", "role": "lead"},
+                {"name": "bouncy syncopated slap electric bass", "role": "bass"},
+                {"name": "crisp tight 1980s studio pop-funk drums", "role": "rhythm"},
+            ],
+            "suggested_blocks": ["pop-rock-band", "ionian", "lush studio plate reverb"],
+            "prompt_en": "Original CityPop prompt with brass and DX7.",
+            "prompt_zh": "原始 CityPop 提示词。",
+        }
+
+        # Filter to only DX7 + slap bass (drop brass horns)
+        v_filtered = build_reverse_variation_recipe(
+            citypop_rev,
+            variation_mode="faithful",
+            selected_instruments=[
+                "sparkling 1980s Yamaha DX7 FM electric piano",
+                "bouncy syncopated slap electric bass",
+            ],
+        )
+        self.assertEqual(len(v_filtered["detected_instruments"]), 2)
+        self.assertEqual(
+            {r["name"]: r["role"] for r in v_filtered["detected_instrument_roles"]},
+            {
+                "sparkling 1980s Yamaha DX7 FM electric piano": "lead",
+                "bouncy syncopated slap electric bass": "bass",
+            },
+        )
+        self.assertIn("dx7", v_filtered["prompt_en"].lower())
+        self.assertNotIn("brass horn", v_filtered["prompt_en"].lower())
+
+        # Empty selected_instruments falls back to full list
+        v_empty_sel = build_reverse_variation_recipe(citypop_rev, selected_instruments=[])
+        self.assertEqual(len(v_empty_sel["detected_instruments"]), 4)
+
+        # Blueprint switching: short-clip, game-bgm-loop, modern-pop-full
+        for bp_id, expected_min_secs, expected_max_dur in (
+            ("short-clip", 4, 50),
+            ("game-bgm-loop", 6, 105),
+            ("modern-pop-full", 9, 180),
+        ):
+            v_bp = build_reverse_variation_recipe(
+                citypop_rev,
+                variation_mode="fresh-twist",
+                blueprint_id=bp_id,
+            )
+            self.assertGreaterEqual(len(v_bp["suggested_sections"]), expected_min_secs)
+            self.assertLessEqual(v_bp["recommended_duration"], expected_max_dur)
+            # Instrumental recipe must never leak "lead vocal" into adapted cues
+            self.assertNotIn("lead vocal", v_bp["suggested_lyrics"].lower())
+            lint = lint_prompt_and_recipe(
+                v_bp["prompt_en"],
+                lyrics=v_bp["suggested_lyrics"],
+                duration=float(v_bp["recommended_duration"]),
+                creation_mode="instrumental",
+                bpm=112,
+                keyscale="F major",
+            )
+            self.assertGreaterEqual(lint["score"], 85.0, f"Blueprint {bp_id} lint < 85: {lint}")
 
 
 if __name__ == "__main__":

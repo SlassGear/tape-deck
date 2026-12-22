@@ -77,7 +77,10 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 ./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav --json
 
 # Reference audio style reverse-engineering (CPU-only unless --generate)
+# V6.2 3-mode variations: --variation faithful (default) | fresh-twist | mashup
 ./tape-deck reverse reference.mp3 --json
+./tape-deck reverse reference.mp3 --variation fresh-twist --bridge-solo "expressive soaring alto saxophone solo" --blueprint game-bgm-loop --json
+./tape-deck reverse reference.mp3 --variation mashup --mashup-ensemble nes-2a03-chip --generate --json
 
 # Native engine retake / continuation from cut point
 ./tape-deck retake <session_id> --at 18.0 --seed 2026 -o outputs/tracks/retake.mp3 --json

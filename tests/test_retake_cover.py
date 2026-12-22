@@ -868,6 +868,59 @@ class WorkerV6SecurityAndRetakeTests(unittest.TestCase):
         cleaned = AceMusicManager._sanitize_header_filename("bad\x00\x07\x1f\x7f\r\nname.wav")
         self.assertEqual(cleaned, "badname.wav")
 
+    def test_worker_style_build_variation_rpc(self) -> None:
+        worker = StudioWorker(home_dir=self.tmp_dir / "home_style_var", fixture_mode=True)
+        try:
+            wav = worker.manager.paths.tracks_dir / "ref_rpc.wav"
+            _generate_fixture_wav(wav, duration=6.0, bpm=120)
+            rev = worker.handle("style.reverse", {"audio_path": str(wav)})
+            # Force instrumental mode on short fixture wav so we can exercise music variations
+            rev_music = {
+                **rev,
+                "recommended_mode": "instrumental",
+                "recommended_preset_id": "44-citypop-tokyo-sunset",
+                "recommended_duration": 95,
+                "bpm": 112,
+                "key_label": "F major",
+                "key_scale": "major",
+            }
+            v_faithful = worker.handle("style.buildVariation", {"reverse_result": rev_music})
+            self.assertEqual(v_faithful["variation_mode"], "faithful")
+            self.assertEqual(v_faithful["take_strategy"], "twin-seeds")
+            self.assertTrue(v_faithful["recommended_abc"])
+
+            v_twist = worker.handle(
+                "style.buildVariation",
+                {
+                    "reverse_result": rev_music,
+                    "variation_mode": "fresh-twist",
+                    "bridge_solo": "muted jazz trumpet solo",
+                    "macro_id": "epic-cinema",
+                },
+            )
+            self.assertEqual(v_twist["variation_mode"], "fresh-twist")
+            self.assertEqual(v_twist["bridge_solo"], "muted jazz trumpet solo")
+            self.assertEqual(v_twist["take_strategy"], "safe-vs-creative")
+
+            v_mashup = worker.handle(
+                "style.buildVariation",
+                {
+                    "reverse_result": rev_music,
+                    "variation_mode": "mashup",
+                    "target_ensemble_id": "nes-2a03-chip",
+                    "blueprint_id": "short-clip",
+                },
+            )
+            self.assertEqual(v_mashup["variation_mode"], "mashup")
+            self.assertEqual(v_mashup["target_ensemble_id"], "nes-2a03-chip")
+            self.assertIn("nes-2a03-chip", v_mashup["suggested_blocks"])
+            self.assertLessEqual(v_mashup["recommended_duration"], 50)
+
+            with self.assertRaises(ValueError):
+                worker.handle("style.buildVariation", {"variation_mode": "faithful"})
+        finally:
+            worker.shutdown()
+
 
 class CliParserRetakeCoverReverseTests(unittest.TestCase):
     def test_parse_reverse_subcommand(self) -> None:
@@ -876,6 +929,14 @@ class CliParserRetakeCoverReverseTests(unittest.TestCase):
             [
                 "reverse",
                 "sample.wav",
+                "--variation",
+                "mashup",
+                "--mashup-ensemble",
+                "nes-2a03-chip",
+                "--bridge-solo",
+                "muted jazz trumpet solo",
+                "--blueprint",
+                "game-bgm-loop",
                 "--json",
                 "--generate",
                 "-d",
@@ -890,12 +951,123 @@ class CliParserRetakeCoverReverseTests(unittest.TestCase):
         )
         self.assertEqual(args.command, "reverse")
         self.assertEqual(args.audio_file, "sample.wav")
+        self.assertEqual(args.variation, "mashup")
+        self.assertEqual(args.mashup_ensemble, "nes-2a03-chip")
+        self.assertEqual(args.bridge_solo, "muted jazz trumpet solo")
+        self.assertEqual(args.blueprint, "game-bgm-loop")
         self.assertTrue(args.json)
         self.assertTrue(args.generate)
         self.assertEqual(args.duration, 30.0)
         self.assertEqual(args.output, "out.flac")
         self.assertEqual(args.format, "flac")
         self.assertEqual(args.seed, 42)
+
+        # Default variation mode must be faithful
+        args_default = parser.parse_args(["reverse", "sample.wav"])
+        self.assertEqual(args_default.variation, "faithful")
+
+    def test_cli_reverse_variation_json_and_generate(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-cli-rev-var-") as tmp:
+            tmp_dir = Path(tmp)
+            ref = tmp_dir / "ref_12s.wav"
+            # Generate 12s WAV so local MIR classifies as music (not SFX)
+            sr = 22050
+            dur = 12.0
+            n = int(sr * dur)
+            import array as _arr
+            import math as _math
+            import wave as _wave
+
+            pcm = _arr.array("h", [0] * (n * 2))
+            for i in range(n):
+                t = i / sr
+                env = min(1.0, (t % 0.5) / 0.01) * _math.exp(-(t % 0.5) * 6.0)
+                val = int(env * 16000 * (0.5 * _math.sin(2 * _math.pi * 261.63 * t) + 0.5 * _math.sin(2 * _math.pi * 329.63 * t)))
+                pcm[i * 2] = val
+                pcm[i * 2 + 1] = val
+            with _wave.open(str(ref), "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(pcm.tobytes())
+
+            # 1. CPU-only JSON mode with --variation mashup --mashup-ensemble nes-2a03-chip
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(tmp_dir / "home")}),
+                mock.patch.object(AceMusicManager, "start_service") as start_mock,
+                redirect_stdout(out_buf),
+                redirect_stderr(err_buf),
+            ):
+                rc = cli_main(
+                    [
+                        "reverse",
+                        str(ref),
+                        "--variation",
+                        "mashup",
+                        "--mashup-ensemble",
+                        "nes-2a03-chip",
+                        "--blueprint",
+                        "short-clip",
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 0, err_buf.getvalue())
+            start_mock.assert_not_called()
+            parsed = json.loads(out_buf.getvalue())
+            self.assertEqual(parsed["variation_mode"], "mashup")
+            self.assertEqual(parsed["target_ensemble_id"], "nes-2a03-chip")
+            self.assertIn("nes-2a03-chip", parsed["suggested_blocks"])
+            self.assertIn("energy_curve", parsed)
+            self.assertIn("segment_profile", parsed)
+            self.assertIn("detected_instrument_roles", parsed)
+
+            # 2. --variation fresh-twist --bridge-solo with --generate calls mock server cleanly
+            state = _MockAceState()
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _make_mock_handler(state))
+            port = server.server_address[1]
+            t_srv = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+            t_srv.start()
+            try:
+                out_mp3 = tmp_dir / "twist_out.mp3"
+                out_buf2 = io.StringIO()
+                err_buf2 = io.StringIO()
+                with (
+                    mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(tmp_dir / "home")}),
+                    redirect_stdout(out_buf2),
+                    redirect_stderr(err_buf2),
+                ):
+                    rc2 = cli_main(
+                        [
+                            "--host",
+                            f"http://127.0.0.1:{port}",
+                            "reverse",
+                            str(ref),
+                            "--variation",
+                            "fresh-twist",
+                            "--bridge-solo",
+                            "muted jazz trumpet solo",
+                            "--generate",
+                            "--seed",
+                            "888",
+                            "-o",
+                            str(out_mp3),
+                            "--json",
+                        ]
+                    )
+                self.assertEqual(rc2, 0, err_buf2.getvalue())
+                parsed2 = json.loads(out_buf2.getvalue())
+                self.assertEqual(parsed2["analysis"]["variation_mode"], "fresh-twist")
+                self.assertEqual(parsed2["analysis"]["bridge_solo"], "muted jazz trumpet solo")
+                self.assertEqual(len(state.generate_requests), 1)
+                gen_req = state.generate_requests[0]
+                self.assertIn("muted jazz trumpet solo", gen_req.get("lyrics", ""))
+                self.assertTrue(gen_req.get("abc"))
+            finally:
+                server.shutdown()
+                server.server_close()
+                t_srv.join(timeout=3.0)
 
     def test_parse_retake_subcommand(self) -> None:
         parser = build_parser()

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
+  AudioLines,
   Check,
   Cloud,
   CloudDownload,
@@ -25,6 +26,7 @@ interface LibraryViewProps {
   playing: boolean;
   onPlayEntry: (entry: LibraryEntry, seekSeconds?: number) => void;
   onUseTemplate: (entry: LibraryEntry) => void;
+  onUseAsStyleRef?: (entry: LibraryEntry) => void;
   onRefreshLibrary: () => void;
   onCopyNotice: (msg: string) => void;
 }
@@ -37,6 +39,7 @@ export function LibraryView({
   playing,
   onPlayEntry,
   onUseTemplate,
+  onUseAsStyleRef,
   onRefreshLibrary,
   onCopyNotice,
 }: LibraryViewProps) {
@@ -293,17 +296,36 @@ export function LibraryView({
           </details>
         )}
 
-        {/* Primary Apply Template button */}
-        <Button
-          variant="default"
-          size="sm"
-          data-testid={`btn-use-template-${entry.id}`}
-          onClick={() => onUseTemplate(entry)}
-          className="mt-auto w-full"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>{t('library.useTemplate')}</span>
-        </Button>
+        {/* Primary Apply Template + Style Ref buttons */}
+        <div className="mt-auto flex items-center gap-2">
+          <Button
+            variant="default"
+            size="sm"
+            data-testid={`btn-use-template-${entry.id}`}
+            onClick={() => onUseTemplate(entry)}
+            className="flex-1"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{t('library.useTemplate')}</span>
+          </Button>
+          {onUseAsStyleRef &&
+            entry.audio_local_path &&
+            entry.variant !== 'sfx' &&
+            entry.genre_key !== 'sfx-cinema-film' &&
+            entry.genre_key !== 'sfx-game-film' && (
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid={`btn-library-style-ref-${entry.id}`}
+                onClick={() => onUseAsStyleRef(entry)}
+                title={t('reverse.useAsStyleRef')}
+                className="shrink-0"
+              >
+                <AudioLines className="h-3.5 w-3.5" />
+                <span>{t('reverse.useAsStyleRef')}</span>
+              </Button>
+            )}
+        </div>
       </Card>
     );
   }

@@ -178,6 +178,9 @@ class HomeMoveTests(unittest.TestCase):
         err = io.StringIO()
         with mock.patch("pathlib.Path.home", return_value=self.user_home), mock.patch(
             "tape_deck.home_move.os.rename", side_effect=PermissionError("in use")
+        ), mock.patch(
+            "tape_deck.client.default_studio_home",
+            side_effect=lambda _repo=None, **kw: default_studio_home(repo_root=None, **kw),
         ), contextlib.redirect_stderr(err):
             code = cli.main(["presets"])
         self.assertEqual(code, 1)

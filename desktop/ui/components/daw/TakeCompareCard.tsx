@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  AudioLines,
   Check,
   Download,
   FileMusic,
@@ -34,6 +35,7 @@ export interface TakeCompareCardProps {
   onOpenInPro?: () => void;
   onRetake?: (track: TrackRecord) => void;
   onLockSeed?: (track: TrackRecord) => void;
+  onUseAsStyleRef?: (track: TrackRecord) => void;
   seedLocked?: boolean;
   labels: {
     play: string;
@@ -43,6 +45,7 @@ export interface TakeCompareCardProps {
     openInPro?: string;
     retake?: string;
     lockSeed?: string;
+    useAsStyleRef?: string;
     renamePlaceholder?: string;
     sfxReady?: string;
     score?: string;
@@ -77,6 +80,7 @@ export function TakeCompareCard({
   onOpenInPro,
   onRetake,
   onLockSeed,
+  onUseAsStyleRef,
   seedLocked = false,
   labels,
 }: TakeCompareCardProps): React.ReactElement {
@@ -310,6 +314,20 @@ export function TakeCompareCard({
             >
               <Scissors className="h-3 w-3" />
               <span>{retakeButtonLabel}</span>
+            </Button>
+          )}
+          {onUseAsStyleRef && !isSfxTrack && track.audio_path && (
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid="btn-track-style-ref"
+              onClick={() => onUseAsStyleRef(track)}
+            >
+              <AudioLines className="h-3 w-3" />
+              <span>
+                {labels.useAsStyleRef ||
+                  (t ? t('reverse.useAsStyleRef') : locale === 'zh-CN' ? '反推参考' : 'Style Ref')}
+              </span>
             </Button>
           )}
           {onOpenInPro && labels.openInPro && (

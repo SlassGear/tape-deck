@@ -39,6 +39,7 @@ import {
 import { PixelSeedLock, TapeDeckLoading } from './components/brand';
 import { Badge, Button, CollapsibleSection, cn } from './components/ui';
 import { StyleReverseCard, TransportLcd } from './components/daw';
+import { ReferenceTapePill } from './components/daw/StyleReverseCard';
 import {
   getDroppedAudioFilePath,
   hasDraggedAudioFiles,
@@ -59,6 +60,7 @@ import {
   presetToModular,
 } from './modularUtils';
 import type {
+  ActiveReferenceTape,
   AppState,
   JobRecord,
   Locale,
@@ -67,7 +69,10 @@ import type {
   MusicBlock,
   MusicianCompiledResult,
   PlayableItem,
+  ReverseVariationMode,
+  StyleReverseInstrumentRole,
   StyleReverseResult,
+  StyleReverseVariationResult,
   TrackRecord,
 } from './types';
 
@@ -105,12 +110,19 @@ interface ModularStudioViewProps {
   onRemixTrack: (track: TrackRecord, lockSeed?: boolean) => void;
   onNotice: (msg: string) => void;
   reverseResult?: StyleReverseResult | null;
+  reverseInitialMode?: ReverseVariationMode;
+  activeReference?: ActiveReferenceTape | null;
+  playingRefPath?: string | null;
   reversingAudio?: boolean;
   transcribingCover?: boolean;
   pendingCoverAbc?: { abc: string; filename: string; nonce: number } | null;
   onConsumePendingCoverAbc?: () => void;
   onAnalyzeReferenceAudio?: (audioPath: string, useMultimodal?: boolean) => Promise<void> | void;
   onDismissReverse?: () => void;
+  onPlayReference?: (audioPath: string, filename: string) => void;
+  onSetActiveReference?: (refTape: ActiveReferenceTape | null) => void;
+  onReopenReverse?: () => void;
+  onClearReference?: () => void;
   onTranscribeCover?: (audioPath: string) => Promise<void> | void;
   onRetakeTrack?: (track: TrackRecord) => void;
 }
@@ -344,12 +356,19 @@ export function ModularStudioView({
   onRemixTrack,
   onNotice,
   reverseResult = null,
+  reverseInitialMode = 'faithful',
+  activeReference = null,
+  playingRefPath = null,
   reversingAudio = false,
   transcribingCover = false,
   pendingCoverAbc = null,
   onConsumePendingCoverAbc,
   onAnalyzeReferenceAudio,
   onDismissReverse,
+  onPlayReference,
+  onSetActiveReference,
+  onReopenReverse,
+  onClearReference,
   onTranscribeCover,
   onRetakeTrack,
 }: ModularStudioViewProps) {
@@ -723,11 +742,56 @@ export function ModularStudioView({
     return null;
   }
 
+  function buildInstrumentBlock(
+    name: string,
+    role: StyleReverseInstrumentRole['role'],
+  ): MusicBlock {
+    const clean = name.trim();
+    const low = clean.toLowerCase();
+    const roles: Array<'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture'> = [
+      'lead',
+      'harmony',
+      'bass',
+      'rhythm',
+      'texture',
+    ];
+    if (catalog) {
+      for (const r of roles) {
+        const hit = catalog.palettes.instruments?.[r]?.find(x => x.en.toLowerCase() === low);
+        if (hit) {
+          return {
+            uid: makeUid('blk'),
+            kind: 'instrument',
+            value: hit.en,
+            labelZh: hit['zh-CN'],
+            labelEn: hit.en,
+            role,
+            enabled: true,
+            accent: BLOCK_KIND_COLORS.instrument,
+          };
+        }
+      }
+    }
+    return {
+      uid: makeUid('blk'),
+      kind: 'instrument',
+      value: clean,
+      labelZh: clean,
+      labelEn: clean,
+      role,
+      enabled: true,
+      accent: BLOCK_KIND_COLORS.instrument,
+    };
+  }
+
   function handleApplyReverseStyle(
     presetId: string,
     promptText: string,
-    res: StyleReverseResult
+    res: StyleReverseResult,
+    variation?: StyleReverseVariationResult | null
   ) {
+    const variationMode: ReverseVariationMode = variation?.variation_mode || 'faithful';
+
     setComposition(prev => {
       const matchedPreset = presetId
         ? catalog?.presets?.find(p => p.id === presetId)
@@ -803,6 +867,53 @@ export function ModularStudioView({
 
       let nextGlobalBlocks = [...base.globalBlocks];
 
+      if (!isSfx) {
+        // In mashup mode, replace ensemble, instruments, and conflicting mixing blocks from the old preset
+        if (variationMode === 'mashup' && variation?.target_ensemble_id) {
+          nextGlobalBlocks = nextGlobalBlocks.filter(
+            b => b.kind !== 'ensemble' && b.kind !== 'instrument' && b.kind !== 'mixing'
+          );
+          const ens = catalog?.ensembles?.find(e => e.id === variation.target_ensemble_id);
+          if (ens) {
+            nextGlobalBlocks.unshift({
+              uid: makeUid('blk'),
+              kind: 'ensemble',
+              value: ens.id,
+              labelZh: ens.name['zh-CN'],
+              labelEn: ens.name.en,
+              enabled: true,
+              accent: ens.accent || BLOCK_KIND_COLORS.ensemble,
+            });
+          }
+        }
+
+        // Instantiate EVERY enabled instrument from variation/result as a REAL MusicBlock with exact role
+        const instrumentRoles: StyleReverseInstrumentRole[] =
+          Array.isArray(variation?.detected_instrument_roles) &&
+          variation.detected_instrument_roles.length > 0
+            ? variation.detected_instrument_roles
+            : Array.isArray(res.detected_instrument_roles) && res.detected_instrument_roles.length > 0
+              ? res.detected_instrument_roles
+              : (variation?.detected_instruments || res.detected_instruments || []).map(
+                  (name, i) => ({
+                    name,
+                    role: i === 0 ? 'lead' : 'harmony',
+                  })
+                );
+
+        if (instrumentRoles.length > 0) {
+          nextGlobalBlocks = nextGlobalBlocks.filter(b => b.kind !== 'instrument');
+          for (const inst of instrumentRoles) {
+            if (!inst.name?.trim()) continue;
+            const blk = buildInstrumentBlock(inst.name, inst.role);
+            const dup = nextGlobalBlocks.some(
+              b => b.kind === 'instrument' && b.value.toLowerCase() === blk.value.toLowerCase()
+            );
+            if (!dup) nextGlobalBlocks.push(blk);
+          }
+        }
+      }
+
       // Apply detected suggested_mode if valid in mode_flavors
       if (!isSfx && res.suggested_mode && catalog?.palettes.mode_flavors) {
         const modeOpt = catalog.palettes.mode_flavors.find(
@@ -824,41 +935,18 @@ export function ModularStudioView({
         }
       }
 
-      // Add any valid suggested_blocks into globalBlocks without duplicating global or stage blocks
-      for (const rawBlock of res.suggested_blocks || []) {
-        const resolved = resolveSuggestedBlock(rawBlock);
-        if (!resolved) continue;
-        if (isSfx && resolved.kind === 'mode') continue;
-        const dupInGlobal = nextGlobalBlocks.some(
-          b =>
-            b.kind === resolved.kind &&
-            b.value.toLowerCase() === resolved.value.toLowerCase()
-        );
-        const dupInStages = base.stages.some(s =>
-          s.blocks.some(
-            b =>
-              b.kind === resolved.kind &&
-              b.value.toLowerCase() === resolved.value.toLowerCase()
-          )
-        );
-        if (dupInGlobal || dupInStages) continue;
-        // Avoid adding a second ensemble if a preset already loaded one
-        if (
-          resolved.kind === 'ensemble' &&
-          nextGlobalBlocks.some(b => b.kind === 'ensemble')
-        ) {
-          continue;
-        }
-        nextGlobalBlocks.push(resolved);
-      }
-
-      const revSections = Array.isArray(res.suggested_sections)
-        ? res.suggested_sections.filter(s => s && typeof s.tag === 'string' && s.tag.trim())
-        : [];
+      const sourceSections =
+        !isSfx && Array.isArray(variation?.suggested_sections) && variation.suggested_sections.length > 0
+          ? variation.suggested_sections
+          : Array.isArray(res.suggested_sections)
+            ? res.suggested_sections
+            : [];
+      const revSections = sourceSections.filter(s => s && typeof s.tag === 'string' && s.tag.trim());
       const useReversedStages =
         !isSfx &&
         revSections.length > 0 &&
-        (!matchedPreset ||
+        (Boolean(variation?.suggested_sections?.length) ||
+          !matchedPreset ||
           res.analyzer === 'multimodal+mir' ||
           revSections.length > base.stages.length);
       const nextStages: ModularStage[] = useReversedStages
@@ -870,27 +958,123 @@ export function ModularStudioView({
             customCue: (s.cue || '').trim(),
             lyrics: (s.lyrics || '').trim(),
           }))
-        : base.stages;
+        : base.stages.map(s => ({ ...s, blocks: [...s.blocks] }));
+
+      // In fresh-twist mode, inject stage-level Bridge Solo MusicBlock directly inside the Bridge stage
+      if (!isSfx && variationMode === 'fresh-twist' && variation?.bridge_solo?.trim()) {
+        const soloBlock = buildInstrumentBlock(variation.bridge_solo.trim(), 'lead');
+        const bridgeIdx = nextStages.findIndex(s => /bridge|solo|break/i.test(s.tag));
+        const targetIdx = bridgeIdx >= 0 ? bridgeIdx : Math.floor(nextStages.length / 2);
+        if (nextStages[targetIdx]) {
+          const exists = nextStages[targetIdx].blocks.some(
+            b => b.kind === 'instrument' && b.value.toLowerCase() === soloBlock.value.toLowerCase()
+          );
+          if (!exists) {
+            nextStages[targetIdx] = {
+              ...nextStages[targetIdx],
+              blocks: [...nextStages[targetIdx].blocks, soloBlock],
+            };
+          }
+        }
+      }
+
+      // Add any valid non-instrument suggested_blocks into globalBlocks without duplicating global or stage blocks
+      const blocksToApply = variation?.suggested_blocks?.length
+        ? variation.suggested_blocks
+        : res.suggested_blocks || [];
+      for (const rawBlock of blocksToApply) {
+        const resolved = resolveSuggestedBlock(rawBlock);
+        if (!resolved) continue;
+        if (isSfx && resolved.kind === 'mode') continue;
+        if (resolved.kind === 'instrument') continue;
+        if (resolved.kind === 'mode') {
+          nextGlobalBlocks = [...nextGlobalBlocks.filter(b => b.kind !== 'mode'), resolved];
+          continue;
+        }
+        const dupInGlobal = nextGlobalBlocks.some(
+          b =>
+            b.kind === resolved.kind &&
+            b.value.toLowerCase() === resolved.value.toLowerCase()
+        );
+        const dupInStages = nextStages.some(s =>
+          s.blocks.some(
+            b =>
+              b.kind === resolved.kind &&
+              b.value.toLowerCase() === resolved.value.toLowerCase()
+          )
+        );
+        if (dupInGlobal || dupInStages) continue;
+        // Avoid adding a second ensemble if a preset or mashup already loaded one
+        if (
+          resolved.kind === 'ensemble' &&
+          nextGlobalBlocks.some(b => b.kind === 'ensemble')
+        ) {
+          continue;
+        }
+        nextGlobalBlocks.push(resolved);
+      }
+
+      const resolvedDuration = isSfx
+        ? base.duration
+        : typeof variation?.recommended_duration === 'number' &&
+            Number.isFinite(variation.recommended_duration) &&
+            variation.recommended_duration >= 15
+          ? Math.round(variation.recommended_duration)
+          : typeof res.recommended_duration === 'number' &&
+              Number.isFinite(res.recommended_duration) &&
+              res.recommended_duration >= 15
+            ? Math.round(res.recommended_duration)
+            : base.duration;
+
+      const resolvedTakeStrategy: 'twin-seeds' | 'safe-vs-creative' = isSfx
+        ? 'twin-seeds'
+        : variation?.take_strategy || (variationMode === 'faithful' ? 'twin-seeds' : 'safe-vs-creative');
+
+      const resolvedLoopPenalty = isSfx
+        ? base.loopPenalty
+        : typeof variation?.loop_penalty === 'number' && Number.isFinite(variation.loop_penalty)
+          ? variation.loop_penalty
+          : nextStages.length >= 4
+            ? Math.max(base.loopPenalty || 1.15, 1.25)
+            : base.loopPenalty;
 
       const fallbackName = res.filename.replace(/\.[^.]+$/, '');
       return {
         ...base,
         name: base.name.trim() ? base.name : fallbackName,
+        styleEn:
+          variationMode === 'mashup' && variation?.prompt_en
+            ? variation.prompt_en
+            : base.styleEn || variation?.prompt_en || res.prompt_en || '',
+        styleZh:
+          variationMode === 'mashup' && variation?.prompt_zh
+            ? variation.prompt_zh
+            : base.styleZh || variation?.prompt_zh || res.prompt_zh || '',
         creationMode: isSfx ? 'sfx' : base.creationMode === 'sfx' ? 'instrumental' : base.creationMode,
         instrumental: isSfx ? true : base.instrumental,
         bpm: nextBpm,
         keyscale: nextKeyscale,
-        abc: isSfx ? false : Boolean(res.recommended_abc ?? base.abc),
-        loopPenalty:
-          !isSfx && nextStages.length >= 4
-            ? Math.max(base.loopPenalty || 1.15, 1.25)
-            : base.loopPenalty,
+        duration: resolvedDuration,
+        takeStrategy: resolvedTakeStrategy,
+        abc: isSfx ? false : Boolean(variation?.recommended_abc ?? res.recommended_abc ?? base.abc),
+        loopPenalty: resolvedLoopPenalty,
         stages: nextStages,
         freePrompt: promptText,
         globalBlocks: nextGlobalBlocks,
       };
     });
 
+    onSetActiveReference?.({
+      sourcePath: res.source_path,
+      filename: res.filename,
+      bpm: Math.round(res.bpm || 0),
+      keyLabel: res.key_label || '',
+      mode: variationMode,
+      durationSeconds: res.duration_seconds,
+      energyCurve: res.energy_curve,
+      result: res,
+    });
+    onDismissReverse?.();
     onNotice(t('reverse.appliedToast', { name: res.filename }));
   }
 
@@ -1582,12 +1766,18 @@ export function ModularStudioView({
               result={reverseResult}
               lang={locale}
               t={t}
+              catalog={catalog}
+              initialMode={reverseInitialMode}
               loadingMultimodal={reversingAudio}
               transcribingCover={transcribingCover}
               multimodalEnabled={Boolean(
                 state.settings?.style_reverse_api_base?.trim() &&
                   state.settings?.style_reverse_model?.trim()
               )}
+              isPlayingReference={Boolean(
+                playingRefPath && playingRefPath === reverseResult.source_path
+              )}
+              onPlayReference={onPlayReference}
               onApplyStyle={handleApplyReverseStyle}
               onTranscribeCover={
                 onTranscribeCover ? audioPath => void onTranscribeCover(audioPath) : undefined
@@ -1599,6 +1789,23 @@ export function ModularStudioView({
               }
               onDismiss={() => onDismissReverse?.()}
             />
+          )}
+
+          {/* Active Reference Tape Pill (top rack bar when StyleReverseCard is collapsed) */}
+          {activeReference && !reverseResult && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <ReferenceTapePill
+                reference={activeReference}
+                lang={locale}
+                t={t}
+                isPlaying={Boolean(
+                  playingRefPath && playingRefPath === activeReference.sourcePath
+                )}
+                onPlayReference={onPlayReference}
+                onReopenReverse={onReopenReverse}
+                onClearReference={onClearReference}
+              />
+            </div>
           )}
 
           {/* Zone 1: Free Prompt + Vocal Controls + Core Theory Parameters */}
@@ -2959,6 +3166,22 @@ export function ModularStudioView({
                                             <span>{t('retake.button')}</span>
                                           </button>
                                         )}
+                                        {onAnalyzeReferenceAudio &&
+                                          tr.audio_path &&
+                                          tr.creation_mode !== 'sfx' &&
+                                          tr.genre_key !== 'sfx' &&
+                                          !(tr.genre_key || '').startsWith('sfx-') && (
+                                            <button
+                                              type="button"
+                                              data-testid="btn-track-style-ref"
+                                              onClick={() => void onAnalyzeReferenceAudio(tr.audio_path)}
+                                              title={t('reverse.useAsStyleRef')}
+                                              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent cursor-pointer"
+                                            >
+                                              <AudioLines className="h-2.5 w-2.5" />
+                                              <span>{t('reverse.useAsStyleRef')}</span>
+                                            </button>
+                                          )}
                                         <button
                                           type="button"
                                           onClick={() => onRemixTrack(tr, false)}

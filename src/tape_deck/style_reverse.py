@@ -23,7 +23,6 @@ import json
 import math
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -32,10 +31,19 @@ import urllib.parse
 import urllib.request
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
+from .catalog_v4 import BLUEPRINT_BY_ID, analyze_structure_duration_fit
 from .client import windows_no_window_kwargs
-from .musician import ENSEMBLE_BY_ID, MUSICIAN_PALETTES, MUSICIAN_PRESETS, PRESET_BY_ID
+from .musician import (
+    ENSEMBLE_BY_ID,
+    MUSICIAN_PALETTES,
+    MUSICIAN_PRESETS,
+    PRESET_BY_ID,
+    VARIATION_MACRO_BY_ID,
+    _to_zh_term,
+    validate_recipe_integrity,
+)
 
 MAX_ANALYSIS_SECONDS: float = 90.0
 TARGET_SAMPLE_RATE: int = 22050
@@ -61,6 +69,24 @@ _MODE_BY_ID: dict[str, dict[str, Any]] = {
 _MIXING_BY_EN: dict[str, dict[str, Any]] = {
     m["en"]: m for m in MUSICIAN_PALETTES["mixing_post"]
 }
+
+_VALID_ROLES: tuple[str, ...] = ("lead", "harmony", "bass", "rhythm", "texture")
+_PALETTE_ROLE_BY_EN: dict[str, str] = {
+    str(item.get("en") or "").strip().lower(): role
+    for role in _VALID_ROLES
+    for item in (MUSICIAN_PALETTES.get("instruments") or {}).get(role, [])
+    if str(item.get("en") or "").strip()
+}
+
+_FRESH_TWIST_SOLO_POOL: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("expressive soaring alto saxophone solo", "深情嘹亮中音萨克斯独奏", ("sax", "saxophone")),
+    ("expressive melodic electric guitar solo", "深情旋律电吉他独奏", ("electric guitar", "guitar")),
+    ("lyrical solo acoustic grand piano", "抒情原声三角钢琴独奏", ("piano", "dx7", "rhodes")),
+    ("soaring analog synth lead solo", "模拟合成器主奏独奏", ("synth", "square-wave", "pulse")),
+    ("expressive solo concert violin", "抒情独奏小提琴", ("violin", "erhu", "strings")),
+    ("muted jazz trumpet solo", "弱音爵士小号独奏", ("trumpet", "brass", "horn")),
+    ("airy bamboo dizi flute solo", "清亮竹笛独奏", ("flute", "dizi", "xiao", "shakuhachi")),
+)
 
 _FFT_PLAN_CACHE: dict[int, tuple[list[int], list[float], list[tuple[int, int, list[float], list[float]]]]] = {}
 
@@ -612,6 +638,217 @@ def _estimate_bpm_and_onsets(
     return bpm_est, round(bpm_conf, 3), round(onset_density_hz, 2)
 
 
+def _analyze_temporal_segments(
+    left: Sequence[float],
+    right: Sequence[float],
+    sr: int,
+    bpm: float | int | None,
+    duration: float,
+) -> dict[str, Any]:
+    """Slice stereo PCM into beat-aligned 4–8 bar windows (or 8s fallback) targeting 12–16 points.
+
+    Computes per-window RMS dB, onset density, and HF brightness proxy to extract:
+    - energy_curve: 12–16 normalized floats in [0.0, 1.0] (3 decimals)
+    - segment_profile: has_breakdown, breakdown_position (0..1), dynamic_contrast_db, arc_shape
+    """
+    n_frames = min(len(left), len(right))
+    if n_frames < 32 or sr <= 0:
+        return {
+            "energy_curve": [0.0] * 12,
+            "segment_profile": {
+                "has_breakdown": False,
+                "breakdown_position": 0.0,
+                "dynamic_contrast_db": 0.0,
+                "arc_shape": "steady",
+            },
+        }
+
+    actual_dur = n_frames / float(sr)
+    if duration > 0 and actual_dur <= 0:
+        actual_dur = float(duration)
+
+    # Beat-aligned 4–8 bar windowing (scaling to 2/1/0.5 bars on shorter clips) or 8s fallback
+    win_sec: float | None = None
+    if bpm is not None:
+        try:
+            bpm_f = float(bpm)
+        except (TypeError, ValueError):
+            bpm_f = 0.0
+        if 40.0 <= bpm_f <= 240.0:
+            bar_sec = 240.0 / bpm_f  # 4 beats per bar
+            for bars in (8.0, 4.0, 2.0, 1.0, 0.5):
+                cand = bars * bar_sec
+                if cand > 0 and (actual_dur / cand) >= 10.5:
+                    win_sec = cand
+                    break
+
+    if win_sec is None:
+        win_sec = 8.0 if actual_dur >= 80.0 else max(0.1, actual_dur / 14.0)
+
+    n_pts = max(12, min(16, int(round(actual_dur / max(win_sec, 1e-3)))))
+    stride = 1 if n_frames <= sr * 25 else 2
+
+    win_rms: list[float] = []
+    win_dbs: list[float] = []
+    win_onsets: list[float] = []
+    win_bright: list[float] = []
+
+    sub_len = max(32, int(round(sr * 0.02)))  # 20ms sub-frames for local onset density
+
+    for idx in range(n_pts):
+        s0 = int(round(idx * n_frames / float(n_pts)))
+        s1 = int(round((idx + 1) * n_frames / float(n_pts)))
+        if s1 <= s0:
+            s1 = min(n_frames, s0 + 1)
+        seg_frames = s1 - s0
+        seg_dur = max(1e-3, seg_frames / float(sr))
+
+        sq_sum = 0.0
+        mono_sq = 0.0
+        hf_sq = 0.0
+        cnt = 0
+        prev_m = 0.5 * (left[s0] + right[s0])
+
+        # Also accumulate 20ms sub-frame RMS inside window for per-window onset density
+        n_sub = max(1, seg_frames // sub_len)
+        sub_rms_list: list[float] = []
+        sub_acc = 0.0
+        sub_cnt = 0
+        next_sub_boundary = s0 + sub_len
+
+        i = s0
+        while i < s1:
+            lv = left[i]
+            rv = right[i]
+            mv = 0.5 * (lv + rv)
+            e = 0.5 * (lv * lv + rv * rv)
+            sq_sum += e
+            mono_sq += mv * mv
+
+            if stride == 1:
+                dm = mv - prev_m
+                hf_sq += dm * dm
+                prev_m = mv
+            elif i + 1 < s1:
+                mv_next = 0.5 * (left[i + 1] + right[i + 1])
+                dm = mv_next - mv
+                hf_sq += dm * dm
+
+            sub_acc += mv * mv
+            sub_cnt += 1
+            cnt += 1
+            i += stride
+
+            if i >= next_sub_boundary or i >= s1:
+                if sub_cnt > 0:
+                    sub_rms_list.append(math.sqrt(sub_acc / sub_cnt))
+                sub_acc = 0.0
+                sub_cnt = 0
+                next_sub_boundary += sub_len
+
+        w_rms = math.sqrt(sq_sum / max(1, cnt))
+        w_db = 20.0 * math.log10(max(w_rms, 1e-6))
+        m_rms = math.sqrt(mono_sq / max(1, cnt))
+        hf_rms = math.sqrt(hf_sq / max(1, cnt))
+        bright = min(1.0, (hf_rms / max(m_rms, 1e-6)) / 1.4142)
+
+        # Count relative RMS onset peaks inside this window
+        onset_peaks = 0
+        if len(sub_rms_list) >= 3 and w_rms > 1e-5:
+            floor = 0.15 * w_rms
+            min_gap = max(1, int(round(0.10 / max(0.02, seg_dur / max(1, len(sub_rms_list))))))
+            last_pk = -min_gap
+            for k in range(1, len(sub_rms_list)):
+                prev_r = sub_rms_list[k - 1]
+                cur_r = sub_rms_list[k]
+                if cur_r >= floor and cur_r > prev_r:
+                    rel = (cur_r - prev_r) / max(prev_r, floor)
+                    if rel >= 0.14 and (k - last_pk) >= min_gap:
+                        onset_peaks += 1
+                        last_pk = k
+        onset_hz = onset_peaks / seg_dur
+
+        win_rms.append(w_rms)
+        win_dbs.append(w_db)
+        win_onsets.append(onset_hz)
+        win_bright.append(bright)
+
+    max_rms = max(win_rms) if win_rms else 0.0
+    if max_rms > 1e-6:
+        energy_curve = [round(max(0.0, min(1.0, r / max_rms)), 3) for r in win_rms]
+    else:
+        energy_curve = [0.0] * n_pts
+
+    active_dbs = [d for d in win_dbs if d > -65.0]
+    if not active_dbs:
+        active_dbs = win_dbs
+    dynamic_contrast_db = round(max(0.0, max(active_dbs) - min(active_dbs)), 2)
+
+    # Interior breakdown detection (must dip below BOTH pre-breakdown peak and post-breakdown return)
+    lo_idx = max(2, int(math.floor(n_pts * 0.20)))
+    hi_idx = min(n_pts - 2, int(math.ceil(n_pts * 0.85)))
+    avg_onset = sum(win_onsets) / float(n_pts)
+    avg_bright = sum(win_bright) / float(n_pts)
+
+    best_bd_idx = -1
+    best_drop_db = 0.0
+    for idx in range(lo_idx, hi_idx):
+        pre_peak = max(win_dbs[:idx])
+        post_peak = max(win_dbs[idx + 1 :])
+        shoulder_db = min(pre_peak, post_peak)
+        drop_db = shoulder_db - win_dbs[idx]
+        onset_dip = avg_onset > 0.4 and win_onsets[idx] < avg_onset * 0.65
+        bright_dip = avg_bright > 0.05 and win_bright[idx] < avg_bright * 0.72
+        if drop_db >= 4.5 or (drop_db >= 3.2 and (onset_dip or bright_dip)):
+            if drop_db > best_drop_db:
+                best_drop_db = drop_db
+                best_bd_idx = idx
+
+    has_breakdown = best_bd_idx >= 0
+    breakdown_position = round((best_bd_idx + 0.5) / float(n_pts), 3) if has_breakdown else 0.0
+
+    # Classify overall temporal arc_shape
+    max_step_db = max(
+        (abs(win_dbs[i] - win_dbs[i - 1]) for i in range(1, n_pts)),
+        default=0.0,
+    )
+    third = max(1, n_pts // 3)
+    early_db = sum(win_dbs[:third]) / float(third)
+    late_db = sum(win_dbs[-third:]) / float(third)
+
+    # Pearson correlation of window dB with monotonic time index
+    t_vals = [float(i) for i in range(n_pts)]
+    mt = sum(t_vals) / float(n_pts)
+    md = sum(win_dbs) / float(n_pts)
+    num = sum((t_vals[i] - mt) * (win_dbs[i] - md) for i in range(n_pts))
+    den_t = math.sqrt(sum((t_vals[i] - mt) ** 2 for i in range(n_pts)))
+    den_d = math.sqrt(sum((win_dbs[i] - md) ** 2 for i in range(n_pts)))
+    trend_r = (num / (den_t * den_d)) if (den_t > 1e-9 and den_d > 1e-9) else 0.0
+
+    if dynamic_contrast_db < 3.5 and not has_breakdown:
+        arc_shape = "steady"
+    elif has_breakdown:
+        arc_shape = "verse-chorus-bridge"
+    elif (late_db - early_db) >= 3.5 and trend_r >= 0.45:
+        arc_shape = "explosive" if (dynamic_contrast_db >= 14.0 and max_step_db >= 10.0) else "gradual-build"
+    elif dynamic_contrast_db >= 9.0 and max_step_db >= 6.5:
+        arc_shape = "explosive"
+    elif dynamic_contrast_db >= 5.0:
+        arc_shape = "verse-chorus-bridge"
+    else:
+        arc_shape = "steady"
+
+    return {
+        "energy_curve": energy_curve,
+        "segment_profile": {
+            "has_breakdown": has_breakdown,
+            "breakdown_position": breakdown_position,
+            "dynamic_contrast_db": dynamic_contrast_db,
+            "arc_shape": arc_shape,
+        },
+    }
+
+
 def _compute_mir_features(
     sr: int,
     stereo: array.array,
@@ -870,6 +1107,17 @@ def _compute_mir_features(
 
     recommended_mode = "sfx" if full_duration < SFX_DURATION_THRESHOLD_SECONDS else "instrumental"
 
+    # ---- Pass 4: Zero-Dependency Segmented Temporal Energy / Novelty MIR ----
+    left_ch = stereo[0::2]
+    right_ch = stereo[1::2]
+    temporal = _analyze_temporal_segments(
+        left_ch,
+        right_ch,
+        sr,
+        bpm if bpm_conf >= 0.25 else None,
+        analyzed_seconds,
+    )
+
     return {
         "duration_seconds": round(full_duration, 2),
         "analyzed_seconds": round(analyzed_seconds, 2),
@@ -881,6 +1129,8 @@ def _compute_mir_features(
         "suggested_mode": suggested_mode,
         "key_confidence": key_conf,
         "chroma": chroma_norm,
+        "energy_curve": temporal["energy_curve"],
+        "segment_profile": temporal["segment_profile"],
         "metrics": {
             "spectral_centroid_hz": round(spectral_centroid_hz, 1),
             "spectral_flatness": round(spectral_flatness, 4),
@@ -1327,13 +1577,91 @@ def _build_suggested_blocks(
     return block_ids, modular_blocks
 
 
+def _infer_instrument_role(name: str) -> str:
+    """Infer the 5-channel arrangement role ('lead'|'harmony'|'bass'|'rhythm'|'texture') for any instrument."""
+    low = str(name or "").strip().lower()
+    if not low:
+        return "lead"
+    exact = _PALETTE_ROLE_BY_EN.get(low)
+    if exact:
+        return exact
+    for known, role in _PALETTE_ROLE_BY_EN.items():
+        if known in low or low in known:
+            return role
+    if any(k in low for k in ("bass", "tuba", "808", "reese", "triangle-wave", "contrabass", "sub")):
+        return "bass"
+    if any(
+        k in low
+        for k in (
+            "vinyl", "crackle", "hiss", "tape", "rain", "wind", "chime", "celesta", "bell",
+            "riser", "choir", "halo", "starlight", "ambience", "thunder", "plasma", "noise",
+            "dust", "hammer", "handclap", "tambourine", "room air", "foley",
+        )
+    ):
+        return "texture"
+    if any(
+        k in low
+        for k in (
+            "drum", "snare", "kick", "hi-hat", "cymbal", "timpani", "taiko", "percussion",
+            "shaker", "rim-click", "woodblock", "boom-bap", "brush", "beat", "groove kit",
+        )
+    ):
+        return "rhythm"
+    if any(
+        k in low
+        for k in (
+            "pad", "chord", "string ensemble", "strings", "rhythm guitar", "arpeggio", "arps",
+            "organ", "harmonium", "harp", "drone", "counterpoint", "koto", "shamisen",
+            "accompaniment", "violins", "funk guitar", "chorus guitar",
+        )
+    ):
+        return "harmony"
+    return "lead"
+
+
+def _roles_dict_to_list(roles: dict[str, list[str]]) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for role in _VALID_ROLES:
+        for item in roles.get(role) or []:
+            clean = str(item).strip()
+            low = clean.lower()
+            if clean and low not in seen:
+                seen.add(low)
+                out.append({"name": clean, "role": role})
+    return out
+
+
+def _roles_list_to_dict(role_items: list[dict[str, str]]) -> dict[str, list[str]]:
+    grouped: dict[str, list[str]] = {r: [] for r in _VALID_ROLES}
+    seen: set[str] = set()
+    for entry in role_items:
+        name = str(entry.get("name") or "").strip()
+        role = str(entry.get("role") or "").strip().lower()
+        if role not in grouped:
+            role = _infer_instrument_role(name)
+        low = name.lower()
+        if name and low not in seen:
+            seen.add(low)
+            grouped[role].append(name)
+    return grouped
+
+
 def _build_suggested_sections(
     mir: dict[str, Any],
     top_presets: list[dict[str, Any]],
 ) -> tuple[list[dict[str, str]], str]:
-    """Build multi-section dynamic arrangement stages & compiled section-tag lyrics for non-SFX music."""
+    """Build multi-section dynamic arrangement stages modulated by detected `segment_profile`."""
     if mir["recommended_mode"] == "sfx":
         return [], ""
+
+    desc = mir.get("descriptors") or {}
+    rhythm_desc = str(desc.get("rhythm") or "mid-groove")
+    seg_prof = mir.get("segment_profile") or {}
+    has_breakdown = bool(seg_prof.get("has_breakdown", False))
+    breakdown_pos = float(seg_prof.get("breakdown_position") or 0.62)
+    breakdown_pos = max(0.25, min(0.82, breakdown_pos))
+    arc_shape = str(seg_prof.get("arc_shape") or "steady")
 
     top_preset = PRESET_BY_ID.get(top_presets[0]["preset_id"]) if top_presets else None
     raw_secs = (top_preset or {}).get("sections") or []
@@ -1345,16 +1673,65 @@ def _build_suggested_sections(
             continue
         sections.append({"tag": tag, "cue": cue, "lyrics": ""})
 
+    breakdown_cue = (
+        "stripped back to intimate solo reflection and sustained pedal before gentle return"
+        if rhythm_desc == "ambient"
+        else "drums drop back into stripped-back intimate breakdown and solo spotlight before building back to climax"
+    )
+
     if not sections:
-        desc = mir["descriptors"]
-        if desc["rhythm"] == "ambient":
+        if rhythm_desc == "ambient":
+            if arc_shape == "gradual-build":
+                sections = [
+                    {"tag": "Intro", "cue": "whisper-quiet sparse motif entering gently in open space", "lyrics": ""},
+                    {"tag": "Theme A", "cue": "warm harmonic layer unfolding gradually, drumless breathing flow", "lyrics": ""},
+                    {"tag": "Rising Build", "cue": "swelling counter-melody and shimmering upper layers building intensity", "lyrics": ""},
+                    {"tag": "Climax Swell", "cue": "full warm harmonic bloom at peak dynamic depth", "lyrics": ""},
+                    {"tag": "Outro", "cue": "unhurried decrescendo fading cleanly into tranquil room tail", "lyrics": ""},
+                ]
+            elif arc_shape == "explosive":
+                sections = [
+                    {"tag": "Intro", "cue": "hushed atmospheric suspension holding minimalist tension", "lyrics": ""},
+                    {"tag": "Surge Peak", "cue": "sudden high-contrast full harmonic swell with deep sub warmth", "lyrics": ""},
+                    {"tag": "Bridge", "cue": breakdown_cue, "lyrics": ""},
+                    {"tag": "Final Bloom", "cue": "expansive resonant reprise with shimmering upper texture", "lyrics": ""},
+                    {"tag": "Outro", "cue": "clean lingering decay into silence", "lyrics": ""},
+                ]
+            else:
+                sections = [
+                    {"tag": "Intro", "cue": "sparse delicate motif entering gently in open space", "lyrics": ""},
+                    {"tag": "Theme A", "cue": "warm harmonic layer unfolding slowly, drumless breathing flow", "lyrics": ""},
+                    {"tag": "Development", "cue": "subtle counter-melody and shimmering upper texture entering", "lyrics": ""},
+                    {"tag": "Bridge", "cue": breakdown_cue, "lyrics": ""},
+                    {"tag": "Reprise", "cue": "full warm harmonic bloom with expressive dynamic swell", "lyrics": ""},
+                    {"tag": "Outro", "cue": "gradual decrescendo fading cleanly into tranquil room tail", "lyrics": ""},
+                ]
+        elif arc_shape == "gradual-build":
             sections = [
-                {"tag": "Intro", "cue": "sparse delicate motif entering gently in open space", "lyrics": ""},
-                {"tag": "Theme A", "cue": "warm harmonic layer unfolding slowly, drumless breathing flow", "lyrics": ""},
-                {"tag": "Development", "cue": "subtle counter-melody and shimmering upper texture entering", "lyrics": ""},
-                {"tag": "Quiet Breakdown", "cue": "stripped back to solo lead and sustained bass pedal", "lyrics": ""},
-                {"tag": "Reprise", "cue": "full warm harmonic bloom with expressive dynamic swell", "lyrics": ""},
-                {"tag": "Outro", "cue": "gradual decrescendo fading cleanly into tranquil room tail", "lyrics": ""},
+                {"tag": "Intro", "cue": "sparse quiet lead motif pickup with soft minimal pulse", "lyrics": ""},
+                {"tag": "Theme A", "cue": "restrained groove entering steadily as bass and harmony layer in", "lyrics": ""},
+                {"tag": "Rising Build", "cue": "gradually intensifying arrangement with rising harmonic tension and fuller percussion", "lyrics": ""},
+                {"tag": "Bridge", "cue": breakdown_cue if has_breakdown else "brief expressive breath and harmonic turn before peak", "lyrics": ""},
+                {"tag": "Grand Climax", "cue": "full-band soaring climax at maximum layered energy and dynamic lift", "lyrics": ""},
+                {"tag": "Outro", "cue": "clean resolving turnaround tapering smoothly", "lyrics": ""},
+            ]
+        elif arc_shape == "explosive":
+            sections = [
+                {"tag": "Intro", "cue": "quiet hushed atmospheric opening setting stark dynamic contrast", "lyrics": ""},
+                {"tag": "Build-Up", "cue": "rapid accelerating rhythmic fill and ascending harmonic tension", "lyrics": ""},
+                {"tag": "Explosive Peak", "cue": "sudden high-contrast full-band impact with punchy bass and driving hook", "lyrics": ""},
+                {"tag": "Bridge", "cue": breakdown_cue, "lyrics": ""},
+                {"tag": "Final Surge", "cue": "maximum high-impact full arrangement finale with sparkling accents", "lyrics": ""},
+                {"tag": "Outro", "cue": "tight crisp cutoff ending cleanly", "lyrics": ""},
+            ]
+        elif arc_shape == "steady" and not has_breakdown:
+            sections = [
+                {"tag": "Intro", "cue": "crisp lead hook pickup locking straight into the steady groove", "lyrics": ""},
+                {"tag": "Theme A", "cue": "tight consistent groove pocket with clear melodic lead and bass", "lyrics": ""},
+                {"tag": "Theme B", "cue": "complementary counter-melody and harmonic lift keeping steady momentum", "lyrics": ""},
+                {"tag": "Variation", "cue": "tasteful rhythmic and textural shift adding fresh upper sparkle", "lyrics": ""},
+                {"tag": "Reprise", "cue": "cohesive full-groove return of primary hook", "lyrics": ""},
+                {"tag": "Outro", "cue": "clean turnaround cadence ready to resolve smoothly", "lyrics": ""},
             ]
         else:
             sections = [
@@ -1362,10 +1739,36 @@ def _build_suggested_sections(
                 {"tag": "Verse 1", "cue": "intimate restrained groove, sparse accompaniment leaving clear melodic space", "lyrics": ""},
                 {"tag": "Pre-Chorus", "cue": "rising harmonic tension and crisp percussion fill building lift", "lyrics": ""},
                 {"tag": "Chorus 1", "cue": "full-band arrival with rich harmony layers, punchy bass, and soaring hook", "lyrics": ""},
-                {"tag": "Bridge / Solo", "cue": "drums drop to tight pocket while featured solo instrument takes spotlight over fresh chords", "lyrics": ""},
+                {"tag": "Bridge", "cue": breakdown_cue, "lyrics": ""},
                 {"tag": "Final Chorus", "cue": "triumphant full arrangement peak with counter-melody and rhythmic sparkle", "lyrics": ""},
                 {"tag": "Outro", "cue": "crisp melodic turnaround fading cleanly", "lyrics": ""},
             ]
+
+    # Modulate preset or generic sections with real detected breakdown / dynamic arc
+    if has_breakdown and sections:
+        bd_idx = next(
+            (
+                idx
+                for idx, s in enumerate(sections)
+                if any(k in s["tag"].lower() for k in ("bridge", "breakdown", "solo", "break", "interlude"))
+            ),
+            -1,
+        )
+        if bd_idx < 0:
+            insert_at = max(1, min(len(sections) - 1, int(round(breakdown_pos * len(sections)))))
+            sections.insert(insert_at, {"tag": "Bridge", "cue": breakdown_cue, "lyrics": ""})
+        else:
+            existing_cue = sections[bd_idx]["cue"].lower()
+            if not any(k in existing_cue for k in ("drop", "strip", "quiet", "solo", "breakdown", "half-time")):
+                prefix = "stripped back quietly, " if rhythm_desc == "ambient" else "drums drop back, "
+                sections[bd_idx]["cue"] = f"{prefix}{sections[bd_idx]['cue']}".strip(", ")
+    elif arc_shape == "gradual-build" and len(sections) >= 3:
+        if "sparse" not in sections[0]["cue"].lower() and "quiet" not in sections[0]["cue"].lower():
+            sections[0]["cue"] = f"sparse gentle build-in, {sections[0]['cue']}".strip(", ")
+    elif arc_shape == "explosive" and len(sections) >= 4:
+        peak_idx = max(1, len(sections) - 2)
+        if "contrast" not in sections[peak_idx]["cue"].lower() and "explosive" not in sections[peak_idx]["cue"].lower():
+            sections[peak_idx]["cue"] = f"high-contrast dynamic surge, {sections[peak_idx]['cue']}".strip(", ")
 
     blocks = [f"[{s['tag']} - {s['cue']}]" if s["cue"] else f"[{s['tag']}]" for s in sections]
     return sections, "\n\n".join(blocks)
@@ -1780,17 +2183,28 @@ def _call_multimodal_llm(
         parsed = json.loads(cleaned)
         if isinstance(parsed, dict):
             mm_inst: list[str] = []
+            mm_inst_roles: list[dict[str, str]] = []
             raw_inst = parsed.get("instruments")
             if isinstance(raw_inst, list):
-                mm_inst = [str(x).strip() for x in raw_inst if str(x).strip()][:12]
+                for x in raw_inst:
+                    s = str(x).strip()
+                    if s and s.lower() not in {i.lower() for i in mm_inst}:
+                        mm_inst.append(s)
+                        mm_inst_roles.append({"name": s, "role": _infer_instrument_role(s)})
+                mm_inst = mm_inst[:12]
+                mm_inst_roles = mm_inst_roles[:12]
             elif isinstance(raw_inst, dict):
-                for grp in raw_inst.values():
+                for role_key, grp in raw_inst.items():
+                    norm_role = str(role_key).strip().lower()
                     if isinstance(grp, list):
                         for x in grp:
                             s = str(x).strip()
-                            if s and s not in mm_inst:
+                            if s and s.lower() not in {i.lower() for i in mm_inst}:
                                 mm_inst.append(s)
+                                eff_role = norm_role if norm_role in _VALID_ROLES else _infer_instrument_role(s)
+                                mm_inst_roles.append({"name": s, "role": eff_role})
                 mm_inst = mm_inst[:12]
+                mm_inst_roles = mm_inst_roles[:12]
 
             mm_secs: list[dict[str, str]] = []
             raw_secs = parsed.get("sections")
@@ -1807,6 +2221,7 @@ def _call_multimodal_llm(
                 "prompt_zh": str(parsed.get("prompt_zh") or "").strip(),
                 "caption": str(parsed.get("caption") or parsed.get("prompt_en") or cleaned).strip(),
                 "instruments": mm_inst,
+                "instrument_roles": mm_inst_roles,
                 "sections": mm_secs,
             }
     except json.JSONDecodeError:
@@ -1817,6 +2232,7 @@ def _call_multimodal_llm(
         "prompt_zh": "",
         "caption": content,
         "instruments": [],
+        "instrument_roles": [],
         "sections": [],
     }
 
@@ -1835,6 +2251,12 @@ def analyze_reference_audio(
     recommended_preset_id = top_presets[0]["preset_id"] if top_presets else ""
     suggested_blocks, suggested_modular_blocks = _build_suggested_blocks(mir, top_presets)
     prompt_en, prompt_zh, detected_instruments = _synthesize_mir_prompts(mir, top_presets)
+    top_preset_obj = PRESET_BY_ID.get(recommended_preset_id)
+    if mir["recommended_mode"] == "sfx":
+        detected_instrument_roles: list[dict[str, str]] = []
+    else:
+        preset_roles_map, _ = _extract_preset_instruments(top_preset_obj, mir["descriptors"]["rhythm"])
+        detected_instrument_roles = _roles_dict_to_list(preset_roles_map)
     suggested_sections, suggested_lyrics = _build_suggested_sections(mir, top_presets)
 
     analyzer = "local-mir"
@@ -1863,6 +2285,21 @@ def analyze_reference_audio(
             mm_inst = mm_res.get("instruments") or []
             if isinstance(mm_inst, list) and mm_inst:
                 detected_instruments = [str(x) for x in mm_inst]
+                mm_roles = mm_res.get("instrument_roles") or []
+                if isinstance(mm_roles, list) and mm_roles:
+                    detected_instrument_roles = [
+                        {
+                            "name": str(item.get("name") or "").strip(),
+                            "role": str(item.get("role") or _infer_instrument_role(str(item.get("name") or ""))),
+                        }
+                        for item in mm_roles
+                        if isinstance(item, dict) and str(item.get("name") or "").strip()
+                    ]
+                else:
+                    detected_instrument_roles = [
+                        {"name": inst_name, "role": _infer_instrument_role(inst_name)}
+                        for inst_name in detected_instruments
+                    ]
             mm_secs = mm_res.get("sections") or []
             if isinstance(mm_secs, list) and mm_secs and mir["recommended_mode"] != "sfx":
                 suggested_sections = mm_secs
@@ -1874,7 +2311,6 @@ def analyze_reference_audio(
             analyzer = "local-mir"
             multimodal_error = str(exc)
 
-    top_preset_obj = PRESET_BY_ID.get(recommended_preset_id)
     rec_dur: float | int = (
         round(max(1.0, min(10.0, float(mir["duration_seconds"]))), 1)
         if mir["recommended_mode"] == "sfx"
@@ -1899,12 +2335,15 @@ def analyze_reference_audio(
         "suggested_mode": mir["suggested_mode"],
         "key_confidence": mir["key_confidence"],
         "chroma": mir["chroma"],
+        "energy_curve": mir["energy_curve"],
+        "segment_profile": mir["segment_profile"],
         "metrics": mir["metrics"],
         "descriptors": mir["descriptors"],
         "recommended_mode": mir["recommended_mode"],
         "top_presets": top_presets,
         "recommended_preset_id": recommended_preset_id,
         "detected_instruments": detected_instruments,
+        "detected_instrument_roles": detected_instrument_roles,
         "suggested_sections": suggested_sections,
         "suggested_lyrics": suggested_lyrics,
         "suggested_blocks": suggested_blocks,
@@ -1914,4 +2353,679 @@ def analyze_reference_audio(
         "multimodal_caption": multimodal_caption,
         "multimodal_model": multimodal_model,
         "multimodal_error": multimodal_error,
+    }
+
+
+def _pick_contrasting_bridge_solo(
+    lead_instruments: list[str],
+    requested_solo: str | None,
+) -> tuple[str, str]:
+    """Return (solo_en, solo_zh) avoiding exact overlap with existing primary lead instruments."""
+    if requested_solo and requested_solo.strip():
+        clean = requested_solo.strip()
+        return clean, _to_zh_term(clean)
+
+    lead_blob = " ".join(x.lower() for x in lead_instruments)
+    for solo_en, solo_zh, clash_kws in _FRESH_TWIST_SOLO_POOL:
+        if not any(kw in lead_blob for kw in clash_kws):
+            return solo_en, solo_zh
+    return _FRESH_TWIST_SOLO_POOL[0][0], _FRESH_TWIST_SOLO_POOL[0][1]
+
+
+def _adapt_blueprint_sections_for_instrumental(
+    blueprint: dict[str, Any],
+    roles: dict[str, list[str]],
+    rhythm_desc: str,
+) -> list[dict[str, str]]:
+    """Adapt STRUCTURE_BLUEPRINTS stages into instrumental cues matching active instrumentation."""
+    lead_str = ", ".join((roles.get("lead") or [])[:2]) or "expressive primary lead"
+    harm_str = ", ".join((roles.get("harmony") or [])[:2]) or "rich harmonic layers"
+    bass_str = ", ".join((roles.get("bass") or [])[:1]) or "grounded bassline"
+    rhy_str = (
+        "spacious drumless flow"
+        if rhythm_desc == "ambient" or not (roles.get("rhythm") or [])
+        else ", ".join((roles.get("rhythm") or [])[:1])
+    )
+    tex_str = ", ".join((roles.get("texture") or [])[:1]) or "subtle ambient shimmer"
+
+    adapted: list[dict[str, str]] = []
+    for stg in blueprint.get("stages") or []:
+        tag = str(stg.get("tag") or "Section").strip()
+        cue = str(stg.get("cue") or "").strip()
+        if not tag:
+            continue
+        # Remove vocal-only wording since style-reverse music recipes are instrumental
+        cue = re.sub(r"\bintimate\s+lead\s+vocal\b", f"intimate {lead_str}", cue, flags=re.IGNORECASE)
+        cue = re.sub(r"\blead\s+vocals?\b", lead_str, cue, flags=re.IGNORECASE)
+        cue = re.sub(r"\bstacked\s+vocal\s+harmonies\b", f"stacked {harm_str}", cue, flags=re.IGNORECASE)
+        cue = re.sub(r"\bvocal\s+harmonies\b", harm_str, cue, flags=re.IGNORECASE)
+        cue = re.sub(r"\bwith\s+ad-libs\b", f"with expressive {lead_str} flourishes", cue, flags=re.IGNORECASE)
+        cue = re.sub(r"\bad-libs\b", f"{lead_str} flourishes", cue, flags=re.IGNORECASE)
+
+        tl = tag.lower()
+        if "intro" in tl:
+            cue = f"{lead_str} and {tex_str} pickup; {cue}" if cue else f"{lead_str} opening motif"
+        elif "chorus" in tl or "climax" in tl or "drop" in tl or "reprise" in tl:
+            cue = f"{lead_str} with {harm_str}, {bass_str}, and {rhy_str}; {cue}" if cue else f"full {lead_str} peak"
+        elif "bridge" in tl or "breakdown" in tl or "solo" in tl:
+            cue = (
+                f"stripped-back space highlighting {lead_str} over {harm_str}"
+                if rhythm_desc == "ambient"
+                else f"drums drop back into tight pocket while {lead_str} shines over {harm_str}"
+            )
+        elif "verse" in tl or "theme" in tl or "motif" in tl:
+            cue = f"{lead_str} over restrained {bass_str} and {rhy_str}"
+        elif "pre-chorus" in tl or "build" in tl or "development" in tl:
+            cue = f"rising {harm_str} and {tex_str} lifting momentum"
+        elif "outro" in tl or "coda" in tl:
+            cue = f"clean resolving {lead_str} and {harm_str} cadence"
+
+        adapted.append({"tag": tag, "cue": cue.strip(" ;,"), "lyrics": ""})
+    return adapted
+
+
+def _rewrite_sections_for_ensemble(
+    sections: list[dict[str, str]],
+    roles: dict[str, list[str]],
+    rhythm_desc: str,
+    bridge_solo_en: str | None = None,
+) -> list[dict[str, str]]:
+    """Rewrite section cues to reference the swapped mashup ensemble with zero contradiction."""
+    lead_str = ", ".join((roles.get("lead") or [])[:2]) or "ensemble lead"
+    harm_str = ", ".join((roles.get("harmony") or [])[:2]) or "ensemble harmony"
+    bass_str = ", ".join((roles.get("bass") or [])[:1]) or "ensemble bass"
+    rhy_str = (
+        "spacious drumless flow"
+        if rhythm_desc == "ambient" or not (roles.get("rhythm") or [])
+        else ", ".join((roles.get("rhythm") or [])[:1])
+    )
+    tex_str = ", ".join((roles.get("texture") or [])[:1]) or "signature ensemble accents"
+
+    rewritten: list[dict[str, str]] = []
+    for sec in sections:
+        tag = str(sec.get("tag") or "Section").strip()
+        tl = tag.lower()
+        if "intro" in tl:
+            cue = f"focused {lead_str} and {tex_str} motif pickup establishing the groove"
+        elif "verse" in tl or "theme a" in tl or "motif" in tl or "groove" in tl:
+            cue = f"restrained pocket spotlighting {lead_str} over {bass_str} and {rhy_str}"
+        elif "pre-chorus" in tl or "build" in tl or "development" in tl or "theme b" in tl:
+            cue = f"rising harmonic momentum layering {harm_str} and {tex_str}"
+        elif "bridge" in tl or "breakdown" in tl or "solo" in tl or "break" in tl:
+            solo_focus = bridge_solo_en or lead_str
+            cue = (
+                f"intimate stripped-back interlude featuring {solo_focus} over {harm_str}"
+                if rhythm_desc == "ambient"
+                else f"rhythm drops back to tight pocket while {solo_focus} takes spotlight over {harm_str}"
+            )
+        elif "final" in tl or "climax" in tl or "reprise" in tl or "drop" in tl:
+            cue = f"full-ensemble peak with {lead_str}, {harm_str}, {bass_str}, {rhy_str}, and {tex_str}"
+        elif "chorus" in tl:
+            cue = f"energetic full-arrangement hook with {lead_str}, {harm_str}, {bass_str}, and {rhy_str}"
+        elif "outro" in tl or "coda" in tl:
+            cue = f"clean resolving turnaround fading with {lead_str} and {tex_str}"
+        else:
+            cue = f"cohesive arrangement featuring {lead_str}, {harm_str}, and {rhy_str}"
+        rewritten.append({"tag": tag, "cue": cue, "lyrics": ""})
+    return rewritten
+
+
+def _clean_mixing_for_recipe(
+    mixing: list[str],
+    ensemble_id: str | None,
+    roles: dict[str, list[str]],
+    bpm: int | None,
+    key_label: str,
+    mode_id: str,
+) -> list[str]:
+    """Strip conflicting mixing tags and verify zero severity='error' issues via validate_recipe_integrity."""
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for m in mixing:
+        clean = str(m).strip()
+        if clean and clean.lower() not in seen:
+            seen.add(clean.lower())
+            deduped.append(clean)
+
+    is_dry_chip = (ensemble_id == "nes-2a03-chip") or any("dry console chip" in m.lower() for m in deduped)
+    if is_dry_chip:
+        deduped = [
+            m
+            for m in deduped
+            if not any(
+                bad in m.lower()
+                for bad in ("cathedral", "hall reverb", "plate reverb", "wooden room", "wide cinematic")
+            )
+        ]
+    elif any("cathedral" in m.lower() for m in deduped):
+        deduped = [m for m in deduped if "dry console chip" not in m.lower()]
+
+    # Verify via validate_recipe_integrity and strip any remaining error-inducing reverb clash
+    candidate = {
+        "instruments": roles,
+        "mixing_post": deduped,
+        "bpm": bpm,
+        "keyscale": key_label,
+        "mode_flavor": mode_id,
+    }
+    errs = [w for w in validate_recipe_integrity(candidate) if w.get("severity") == "error"]
+    if any(w.get("code") == "reverb_conflict" for w in errs):
+        deduped = [m for m in deduped if "cathedral" not in m.lower()]
+    return deduped
+
+
+def _align_duration_to_sections(duration: int, sections: list[dict[str, str]]) -> int:
+    """Ensure instrumental duration satisfies analyze_structure_duration_fit with status=='ok'."""
+    if not sections:
+        return max(15, min(240, int(duration)))
+    fit = analyze_structure_duration_fit(
+        {
+            "creation_mode": "instrumental",
+            "instrumental": True,
+            "duration": duration,
+            "stages": sections,
+        }
+    )
+    if fit.get("status") == "ok":
+        return int(duration)
+    rec_min = int(round(float(fit.get("recommended_min") or 30)))
+    rec_max = int(round(float(fit.get("recommended_max") or 120)))
+    return max(rec_min, min(rec_max, int(duration)))
+
+
+def build_reverse_variation_recipe(
+    reverse_result: dict[str, Any],
+    *,
+    variation_mode: str = "faithful",
+    selected_instruments: list[str] | None = None,
+    blueprint_id: str | None = None,
+    target_ensemble_id: str | None = None,
+    bridge_solo: str | None = None,
+    macro_id: str | None = None,
+) -> dict[str, Any]:
+    """Build a controlled 3-mode variation recipe ('faithful', 'fresh-twist', or 'mashup') from a reverse result."""
+    raw_mode = str(variation_mode or "faithful").strip().lower()
+    mode = raw_mode if raw_mode in ("faithful", "fresh-twist", "mashup") else "faithful"
+
+    recommended_mode = str(reverse_result.get("recommended_mode") or "instrumental").strip().lower()
+    is_sfx = recommended_mode == "sfx"
+
+    if is_sfx:
+        sfx_dur_raw = (
+            reverse_result.get("recommended_duration")
+            or reverse_result.get("duration_seconds")
+            or 3.0
+        )
+        try:
+            sfx_dur = max(1, min(10, int(round(float(sfx_dur_raw)))))
+        except (TypeError, ValueError):
+            sfx_dur = 3
+        sfx_prompt_en = str(reverse_result.get("prompt_en") or "").strip()
+        if not sfx_prompt_en:
+            sfx_prompt_en = (
+                f"Cinematic studio foley impact crafted around a {sfx_dur}-second envelope with crisp transient attack. "
+                "Sound effect only, no musical melody or rhythm loop."
+            )
+        sfx_prompt_zh = str(reverse_result.get("prompt_zh") or "").strip() or (
+            f"约 {sfx_dur} 秒影视拟音短音效，清晰瞬态起音与自然尾音；纯影视音效设计（无背景旋律与循环鼓点）。"
+        )
+        return {
+            "variation_mode": "faithful",
+            "prompt_en": sfx_prompt_en,
+            "prompt_zh": sfx_prompt_zh,
+            "detected_instruments": [],
+            "detected_instrument_roles": [],
+            "suggested_sections": [],
+            "suggested_lyrics": "",
+            "recommended_duration": sfx_dur,
+            "recommended_abc": False,
+            "take_strategy": "twin-seeds",
+            "loop_penalty": 1.2,
+            "bridge_solo": None,
+            "target_ensemble_id": None,
+            "suggested_blocks": list(reverse_result.get("suggested_blocks") or []),
+        }
+
+    # ---- Music Modes: faithful / fresh-twist / mashup ----
+    raw_bpm = reverse_result.get("bpm")
+    try:
+        bpm = max(40, min(240, int(round(float(raw_bpm))))) if raw_bpm is not None else 110
+    except (TypeError, ValueError):
+        bpm = 110
+
+    key_label = str(
+        reverse_result.get("key_label")
+        or reverse_result.get("keyscale")
+        or "C major"
+    ).strip() or "C major"
+    key_scale = str(reverse_result.get("key_scale") or ("minor" if "minor" in key_label.lower() else "major")).lower()
+    suggested_mode = str(reverse_result.get("suggested_mode") or ("aeolian" if key_scale == "minor" else "ionian")).lower()
+
+    desc = reverse_result.get("descriptors") or {}
+    brightness = str(desc.get("brightness") or "balanced")
+    rhythm_desc = str(desc.get("rhythm") or "mid-groove")
+    space_desc = str(desc.get("space") or "studio")
+    dynamics_desc = str(desc.get("dynamics") or "expressive")
+
+    seg_prof = reverse_result.get("segment_profile") or {}
+    arc_shape = str(seg_prof.get("arc_shape") or "steady")
+    has_breakdown = bool(seg_prof.get("has_breakdown", False))
+    breakdown_pos = float(seg_prof.get("breakdown_position") or 0.62)
+
+    top_preset_id = str(reverse_result.get("recommended_preset_id") or "").strip()
+    top_preset = PRESET_BY_ID.get(top_preset_id)
+    orig_ensemble_id = str((top_preset or {}).get("ensemble_id") or "").strip()
+
+    # Reconstruct baseline detected_instrument_roles
+    base_role_items: list[dict[str, str]] = []
+    raw_roles = reverse_result.get("detected_instrument_roles")
+    if isinstance(raw_roles, list) and raw_roles:
+        for item in raw_roles:
+            if isinstance(item, dict) and str(item.get("name") or "").strip():
+                nm = str(item["name"]).strip()
+                rl = str(item.get("role") or "").strip().lower()
+                base_role_items.append({"name": nm, "role": rl if rl in _VALID_ROLES else _infer_instrument_role(nm)})
+    elif isinstance(reverse_result.get("detected_instruments"), list) and reverse_result["detected_instruments"]:
+        for nm in reverse_result["detected_instruments"]:
+            clean = str(nm).strip()
+            if clean:
+                base_role_items.append({"name": clean, "role": _infer_instrument_role(clean)})
+    elif top_preset is not None:
+        p_roles, _ = _extract_preset_instruments(top_preset, rhythm_desc)
+        base_role_items = _roles_dict_to_list(p_roles)
+
+    # Filter baseline instruments when selected_instruments is supplied (non-empty)
+    cleaned_selected = [str(x).strip() for x in (selected_instruments or []) if str(x).strip()]
+    base_name_set = {item["name"].lower() for item in base_role_items}
+    sel_name_set = {x.lower() for x in cleaned_selected}
+    filtered_by_user = bool(cleaned_selected) and (sel_name_set != base_name_set)
+    if cleaned_selected:
+        base_by_low = {item["name"].lower(): item for item in base_role_items}
+        sel_items: list[dict[str, str]] = []
+        seen_sel: set[str] = set()
+        for nm in cleaned_selected:
+            low = nm.lower()
+            if low in seen_sel:
+                continue
+            seen_sel.add(low)
+            if low in base_by_low:
+                sel_items.append(dict(base_by_low[low]))
+            else:
+                sel_items.append({"name": nm, "role": _infer_instrument_role(nm)})
+        active_role_items = sel_items if sel_items else list(base_role_items)
+    else:
+        active_role_items = list(base_role_items)
+
+    active_roles = _roles_list_to_dict(active_role_items)
+
+    # Base sections & duration
+    base_sections: list[dict[str, str]] = []
+    for s in reverse_result.get("suggested_sections") or []:
+        if isinstance(s, dict) and str(s.get("tag") or "").strip():
+            base_sections.append(
+                {
+                    "tag": str(s["tag"]).strip(),
+                    "cue": str(s.get("cue") or "").strip(),
+                    "lyrics": "",
+                }
+            )
+    if not base_sections:
+        mir_stub = {
+            "recommended_mode": "instrumental",
+            "descriptors": {"rhythm": rhythm_desc, "brightness": brightness, "space": space_desc, "dynamics": dynamics_desc},
+            "segment_profile": seg_prof,
+        }
+        base_sections, _ = _build_suggested_sections(
+            mir_stub,
+            [{"preset_id": top_preset_id}] if top_preset_id else [],
+        )
+
+    rec_dur_raw = reverse_result.get("recommended_duration") or (top_preset or {}).get("duration") or 90
+    try:
+        recommended_duration = max(15, min(240, int(round(float(rec_dur_raw)))))
+    except (TypeError, ValueError):
+        recommended_duration = 90
+
+    # Existing blocks split into ensembles / modes / mixing
+    raw_blocks = [str(b).strip() for b in (reverse_result.get("suggested_blocks") or []) if str(b).strip()]
+    base_mixing = [b for b in raw_blocks if b in _MIXING_BY_EN]
+
+    # Optional Variation Macro lookup
+    macro = VARIATION_MACRO_BY_ID.get(str(macro_id or "").strip().lower()) if macro_id else None
+
+    effective_bridge_solo: str | None = None
+    effective_bridge_solo_zh: str | None = None
+    effective_ensemble_id: str | None = None
+    take_strategy = "twin-seeds"
+    loop_penalty = 1.28
+
+    style_en = str(((top_preset or {}).get("style") or {}).get("en") or "Modern studio arrangement").strip()
+    style_zh = str(((top_preset or {}).get("style") or {}).get("zh-CN") or "现代录音室编曲").strip()
+    arc_en = str(((top_preset or {}).get("dynamic_arc") or {}).get("en") or "").strip()
+    arc_zh = str(((top_preset or {}).get("dynamic_arc") or {}).get("zh-CN") or "").strip()
+
+    if not arc_en:
+        arc_en = {
+            "steady": "consistent locked groove momentum with subtle textural evolution",
+            "gradual-build": "sparse intimate opening swelling steadily into a soaring layered climax",
+            "verse-chorus-bridge": "contrasting sparse verses, full-arrangement choruses, stripped-back bridge breakdown, and triumphant finale",
+            "explosive": "hushed suspenseful opening surging into high-contrast explosive dynamic peaks",
+        }.get(arc_shape, "expressive multi-section dynamic arc")
+    if not arc_zh:
+        arc_zh = {
+            "steady": "稳态推进的清晰律动与细腻织体微调",
+            "gradual-build": "稀疏克制起音逐步推升至丰满高潮",
+            "verse-chorus-bridge": "主歌收敛、副歌饱满、桥段抽离对比与终极副歌回归",
+            "explosive": "克制铺陈骤然推向高反差爆发高潮",
+        }.get(arc_shape, "层次分明的多段落动态弧线")
+
+    emotion_en = ""
+    emotion_zh = ""
+    atmo_en = ""
+    atmo_zh = ""
+    active_mode_id = suggested_mode
+    active_mixing = list(base_mixing)
+    active_ensemble_for_blocks = orig_ensemble_id if orig_ensemble_id in ENSEMBLE_BY_ID else ""
+
+    # ---- Mode-specific transformations ----
+    if mode == "mashup":
+        take_strategy = "safe-vs-creative"
+        loop_penalty = 1.30
+        req_ens = str(target_ensemble_id or "").strip()
+        if req_ens in ENSEMBLE_BY_ID and req_ens != "sfx-foley-rack":
+            chosen_ens_id = req_ens
+        else:
+            chosen_ens_id = "symphony-orchestra" if orig_ensemble_id == "nes-2a03-chip" else "nes-2a03-chip"
+        effective_ensemble_id = chosen_ens_id
+        active_ensemble_for_blocks = chosen_ens_id
+        ens = ENSEMBLE_BY_ID[chosen_ens_id]
+
+        # Build swapped instrumentation from target ensemble kit
+        kit = ens.get("kit_instruments") or {}
+        swapped_roles: dict[str, list[str]] = {
+            "lead": [str(x).strip() for x in (kit.get("lead") or []) if str(x).strip()],
+            "harmony": [str(x).strip() for x in (kit.get("harmony") or []) if str(x).strip()],
+            "bass": [str(x).strip() for x in (kit.get("bass") or []) if str(x).strip()],
+            "rhythm": (
+                []
+                if rhythm_desc == "ambient"
+                else [str(x).strip() for x in (kit.get("rhythm") or []) if str(x).strip()]
+            ),
+            "texture": [str(x).strip() for x in (kit.get("texture") or []) if str(x).strip()],
+        }
+        swapped_role_items = _roles_dict_to_list(swapped_roles)
+        # If user explicitly selected a subset of the target ensemble's instruments, honor it
+        if cleaned_selected:
+            sel_low = {x.lower() for x in cleaned_selected}
+            matching = [item for item in swapped_role_items if item["name"].lower() in sel_low]
+            if matching:
+                swapped_role_items = matching
+                swapped_roles = _roles_list_to_dict(swapped_role_items)
+
+        active_role_items = swapped_role_items
+        active_roles = swapped_roles
+
+        ens_name_en = ens["name"]["en"]
+        ens_name_zh = ens["name"]["zh-CN"]
+        style_en = f"{ens_name_en} cross-genre re-arrangement preserving the reference groove and dynamic arc"
+        style_zh = f"{ens_name_zh}跨界重编（保留参考曲速度律动与分段动态弧线）"
+
+        # Swap mixing to target ensemble's recommended mixing + clean conflict filtering
+        active_mixing = list(ens.get("recommended_mixing") or []) + [
+            m for m in base_mixing if m not in (ens.get("recommended_mixing") or [])
+        ]
+        if bridge_solo and bridge_solo.strip():
+            effective_bridge_solo = bridge_solo.strip()
+            effective_bridge_solo_zh = _to_zh_term(effective_bridge_solo)
+
+    elif mode == "fresh-twist":
+        take_strategy = "safe-vs-creative"
+        loop_penalty = 1.32
+        effective_bridge_solo, effective_bridge_solo_zh = _pick_contrasting_bridge_solo(
+            active_roles.get("lead") or [],
+            bridge_solo,
+        )
+
+    # Apply optional Variation Macro (in fresh-twist or mashup, or explicitly passed)
+    if macro is not None:
+        if macro.get("mode_flavor"):
+            active_mode_id = str(macro["mode_flavor"]).lower()
+        if isinstance(macro.get("emotion"), dict):
+            emotion_en = str(macro["emotion"].get("en") or "")
+            emotion_zh = str(macro["emotion"].get("zh-CN") or "")
+        if isinstance(macro.get("dynamic_arc"), dict):
+            arc_en = str(macro["dynamic_arc"].get("en") or arc_en)
+            arc_zh = str(macro["dynamic_arc"].get("zh-CN") or arc_zh)
+        if isinstance(macro.get("atmosphere"), dict):
+            atmo_en = str(macro["atmosphere"].get("en") or "")
+            atmo_zh = str(macro["atmosphere"].get("zh-CN") or "")
+        for mx in macro.get("add_mixing") or []:
+            if mx not in active_mixing:
+                active_mixing.append(mx)
+
+    # Clean conflicting mixing tags & rebuild suggested_blocks cleanly
+    active_mixing = _clean_mixing_for_recipe(
+        active_mixing,
+        active_ensemble_for_blocks or None,
+        active_roles,
+        bpm,
+        key_label,
+        active_mode_id,
+    )
+
+    # Apply Blueprint if provided and valid (non-SFX)
+    bp = BLUEPRINT_BY_ID.get(str(blueprint_id or "").strip()) if blueprint_id else None
+    if bp is not None and str(bp.get("mode") or "") != "sfx":
+        sections = _adapt_blueprint_sections_for_instrumental(bp, active_roles, rhythm_desc)
+        recommended_duration = int(round(float(bp.get("recommended_duration") or recommended_duration)))
+    else:
+        sections = [dict(s) for s in base_sections]
+        if mode == "mashup":
+            sections = _rewrite_sections_for_ensemble(
+                sections,
+                active_roles,
+                rhythm_desc,
+                bridge_solo_en=effective_bridge_solo,
+            )
+
+    # Inject/update Bridge solo cue for fresh-twist (or explicit bridge_solo)
+    if effective_bridge_solo:
+        solo_cue = (
+            f"stripped-back spacious harmonic bed spotlighting {effective_bridge_solo} before warm reprise"
+            if rhythm_desc == "ambient" or not (active_roles.get("rhythm") or [])
+            else f"drums drop back to tight stripped-back pocket while {effective_bridge_solo} takes spotlight over fresh harmonic modulation"
+        )
+        bd_idx = next(
+            (
+                idx
+                for idx, s in enumerate(sections)
+                if any(k in s["tag"].lower() for k in ("bridge", "breakdown", "solo", "break", "interlude"))
+            ),
+            -1,
+        )
+        if bd_idx >= 0:
+            sections[bd_idx]["cue"] = solo_cue
+        elif bp is not None and len(sections) <= 4 and len(sections) >= 3:
+            # Keep compact blueprints (e.g. short-clip) within their 4-stage duration window
+            sections[-2]["tag"] = "Bridge / Solo"
+            sections[-2]["cue"] = solo_cue
+        else:
+            ins_at = max(1, min(len(sections) - 1, int(round(breakdown_pos * len(sections))))) if sections else 0
+            sections.insert(ins_at, {"tag": "Bridge", "cue": solo_cue, "lyrics": ""})
+    elif has_breakdown and mode == "faithful" and bp is None:
+        # Ensure breakdown clarity is preserved
+        bd_idx = next(
+            (
+                idx
+                for idx, s in enumerate(sections)
+                if any(k in s["tag"].lower() for k in ("bridge", "breakdown", "solo", "break", "interlude"))
+            ),
+            -1,
+        )
+        if bd_idx < 0 and sections:
+            ins_at = max(1, min(len(sections) - 1, int(round(breakdown_pos * len(sections)))))
+            cue_txt = (
+                "stripped back to intimate solo reflection before gentle return"
+                if rhythm_desc == "ambient"
+                else "drums drop back into stripped-back intimate breakdown before final peak"
+            )
+            sections.insert(ins_at, {"tag": "Bridge", "cue": cue_txt, "lyrics": ""})
+
+    # Keep duration strictly synchronized with section count for 100% lint compliance
+    recommended_duration = _align_duration_to_sections(recommended_duration, sections)
+
+    suggested_lyrics = "\n\n".join(
+        f"[{s['tag']} - {s['cue']}]" if s.get("cue") else f"[{s['tag']}]"
+        for s in sections
+    )
+
+    # Rebuild suggested_blocks (valid IDs only: ensemble + mode + clean mixing)
+    suggested_blocks: list[str] = []
+    seen_blk: set[str] = set()
+
+    def _add_blk(val: str) -> None:
+        if val and val not in seen_blk:
+            seen_blk.add(val)
+            suggested_blocks.append(val)
+
+    if active_ensemble_for_blocks in ENSEMBLE_BY_ID:
+        _add_blk(active_ensemble_for_blocks)
+    if active_mode_id in _MODE_BY_ID:
+        _add_blk(active_mode_id)
+    for mx in active_mixing:
+        if mx in _MIXING_BY_EN:
+            _add_blk(mx)
+
+    # ---- Synthesize clean, lint-compliant bilingual prompts ----
+    bright_en = {
+        "warm": "warm rounded low-mid tone",
+        "balanced": "balanced full-spectrum tone",
+        "bright": "crisp bright upper-harmonic presence",
+    }.get(brightness, "balanced full-spectrum tone")
+    bright_zh = {"warm": "温暖圆润中低频音色", "balanced": "均衡全频段音色", "bright": "明亮清脆高频质感"}.get(
+        brightness, "均衡全频段音色"
+    )
+    rhythm_en = {
+        "ambient": "spacious unhurried ambient flow",
+        "mid-groove": "steady organic mid-tempo groove",
+        "driving": "energetic driving rhythmic pulse",
+    }.get(rhythm_desc, "steady organic mid-tempo groove")
+    rhythm_zh = {"ambient": "舒缓流动的氛围铺陈", "mid-groove": "稳定自然的中速律动", "driving": "紧凑推进的高能节奏"}.get(
+        rhythm_desc, "稳定自然的中速律动"
+    )
+    dyn_en = {
+        "compressed": "tight punchy modern mastered dynamics",
+        "expressive": "expressive natural musical dynamics",
+        "cinematic-swell": "gradually swelling cinematic dynamic arc",
+    }.get(dynamics_desc, "expressive natural musical dynamics")
+    dyn_zh = {
+        "compressed": "紧致饱满的现代压缩动态",
+        "expressive": "富有呼吸感的自然动态起伏",
+        "cinematic-swell": "由弱渐强的电影级动态推升",
+    }.get(dynamics_desc, "富有呼吸感的自然动态起伏")
+
+    # Ensure zero drumless-vs-drums contradiction in prompt
+    has_active_rhythm = bool(active_roles.get("rhythm")) and not all(
+        "drumless" in r.lower() or "no drums" in r.lower() for r in active_roles["rhythm"]
+    )
+    clean_rhythm_list = [
+        r for r in (active_roles.get("rhythm") or [])
+        if not ("drumless" in r.lower() or "no drums" in r.lower())
+    ]
+
+    inst_bits: list[str] = []
+    if active_roles.get("lead"):
+        inst_bits.append(f"led by {', '.join(active_roles['lead'])}")
+    if active_roles.get("harmony"):
+        inst_bits.append(f"layered with {', '.join(active_roles['harmony'])}")
+    if active_roles.get("bass"):
+        inst_bits.append(f"anchored by {', '.join(active_roles['bass'])}")
+    if has_active_rhythm and clean_rhythm_list:
+        inst_bits.append(f"with {', '.join(clean_rhythm_list)}")
+    elif rhythm_desc == "ambient" and not has_active_rhythm:
+        inst_bits.append("drumless, no drums, no percussion")
+    if active_roles.get("texture"):
+        inst_bits.append(f"textured with {', '.join(active_roles['texture'])}")
+    inst_clause = ", ".join(inst_bits)
+
+    mode_entry = _MODE_BY_ID.get(active_mode_id)
+    mode_en = mode_entry["en"] if mode_entry else f"{key_scale} tonality"
+    mode_zh = mode_entry["zh-CN"] if mode_entry else key_label
+
+    mix_en = ", ".join(active_mixing) if active_mixing else (
+        "authentic dry console chip acoustics"
+        if active_ensemble_for_blocks == "nes-2a03-chip"
+        else "polished balanced studio room reverb"
+    )
+    mix_zh = "、".join(_to_zh_term(m) for m in active_mixing) if active_mixing else "精致均衡录音室混响"
+
+    detected_instruments = [item["name"] for item in active_role_items]
+
+    # Faithful with no overrides & already-rich prompt (e.g., Layer 2 multimodal): preserve faithfully if valid
+    reuse_original_prompt = (
+        mode == "faithful"
+        and not filtered_by_user
+        and bp is None
+        and macro is None
+        and bool(str(reverse_result.get("prompt_en") or "").strip())
+        and bool(str(reverse_result.get("prompt_zh") or "").strip())
+    )
+
+    if reuse_original_prompt:
+        prompt_en = str(reverse_result["prompt_en"]).strip()
+        prompt_zh = str(reverse_result["prompt_zh"]).strip()
+    else:
+        twist_en = ""
+        twist_zh = ""
+        if mode == "fresh-twist" and effective_bridge_solo:
+            twist_en = f"fresh creative twist introducing a contrasting {effective_bridge_solo} spotlight in the bridge"
+            twist_zh = f"创意改编：桥段抽离伴奏并加入对比鲜明的{effective_bridge_solo_zh or effective_bridge_solo}"
+        elif mode == "mashup" and effective_ensemble_id:
+            ens_en_lbl = ENSEMBLE_BY_ID[effective_ensemble_id]["name"]["en"]
+            ens_zh_lbl = ENSEMBLE_BY_ID[effective_ensemble_id]["name"]["zh-CN"]
+            twist_en = f"full timbre mashup re-imagined with {ens_en_lbl}"
+            twist_zh = f"音色跨界混搭：完整替换为{ens_zh_lbl}编制"
+
+        parts_en = [
+            f"{style_en} at around {bpm} BPM in {key_label} ({mode_en})",
+            inst_clause,
+            twist_en,
+            f"{emotion_en} mood" if emotion_en else "",
+            arc_en,
+            f"evoking {atmo_en}" if atmo_en else "",
+            f"{rhythm_en}, {bright_en}",
+            f"production featuring {mix_en} and {dyn_en}",
+            "instrumental",
+        ]
+        prompt_en = ". ".join(p.rstrip(". ") for p in parts_en if p) + "."
+
+        inst_zh_preview = "、".join(_to_zh_term(x) for x in detected_instruments[:6])
+        parts_zh = [
+            f"{style_zh}；速度约 {bpm} BPM，调性 {key_label}（{mode_zh}）",
+            f"核心配器：{inst_zh_preview}" if inst_zh_preview else "",
+            twist_zh,
+            f"情感色彩：{emotion_zh}" if emotion_zh else "",
+            f"动态演进：{arc_zh}" if arc_zh else "",
+            f"氛围场景：{atmo_zh}" if atmo_zh else "",
+            f"织体呈现{rhythm_zh}与{bright_zh}",
+            f"混音采用{mix_zh}及{dyn_zh}",
+            "纯音乐（无人声）",
+        ]
+        prompt_zh = "；".join(p.rstrip("；。 ") for p in parts_zh if p) + "。"
+
+    return {
+        "variation_mode": mode,
+        "prompt_en": prompt_en,
+        "prompt_zh": prompt_zh,
+        "detected_instruments": detected_instruments,
+        "detected_instrument_roles": active_role_items,
+        "suggested_sections": sections,
+        "suggested_lyrics": suggested_lyrics,
+        "recommended_duration": int(recommended_duration),
+        "recommended_abc": True,
+        "take_strategy": take_strategy,
+        "loop_penalty": loop_penalty,
+        "bridge_solo": effective_bridge_solo,
+        "target_ensemble_id": effective_ensemble_id,
+        "suggested_blocks": suggested_blocks,
     }

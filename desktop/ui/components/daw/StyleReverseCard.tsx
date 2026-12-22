@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -7,6 +7,9 @@ import {
   FileMusic,
   Loader2,
   Music2,
+  Pause,
+  Play,
+  Settings2,
   Sparkles,
   Sun,
   Wand2,
@@ -14,10 +17,19 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { pickLocalized } from '../../i18n';
+import { DawIcon } from '../../icons';
 import type {
+  ActiveReferenceTape,
   LocalizedText,
+  MusicianCatalog,
+  MusicianEnsembleKit,
+  ReverseVariationMode,
+  StyleReverseInstrumentRole,
   StyleReversePresetMatch,
   StyleReverseResult,
+  StyleReverseSectionSuggestion,
+  StyleReverseVariationResult,
 } from '../../types';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -27,14 +39,34 @@ export interface StyleReverseCardProps {
   result: StyleReverseResult;
   lang: 'zh-CN' | 'en';
   t: (key: string, vars?: Record<string, string | number>) => string;
+  catalog?: MusicianCatalog;
+  initialMode?: ReverseVariationMode;
   loadingMultimodal?: boolean;
   transcribingCover?: boolean;
   multimodalEnabled?: boolean;
   simpleMode?: boolean;
-  onApplyStyle: (presetId: string, promptText: string, result: StyleReverseResult) => void;
+  isPlayingReference?: boolean;
+  onPlayReference?: (audioPath: string, filename: string) => void;
+  onApplyStyle: (
+    presetId: string,
+    promptText: string,
+    result: StyleReverseResult,
+    variation?: StyleReverseVariationResult | null,
+  ) => void;
   onTranscribeCover?: (audioPath: string) => void;
   onReanalyzeMultimodal?: (audioPath: string) => void;
   onDismiss: () => void;
+}
+
+export interface ReferenceTapePillProps {
+  reference: ActiveReferenceTape;
+  lang: 'zh-CN' | 'en';
+  t: (key: string, vars?: Record<string, string | number>) => string;
+  isPlaying?: boolean;
+  onPlayReference?: (audioPath: string, filename: string) => void;
+  onReopenReverse?: () => void;
+  onClearReference?: () => void;
+  className?: string;
 }
 
 type ExtendedPresetMatch = StyleReversePresetMatch & {
@@ -42,6 +74,26 @@ type ExtendedPresetMatch = StyleReversePresetMatch & {
   name_en?: string;
   similarity?: number;
 };
+
+type BlueprintChoiceId = 'short-clip' | 'default' | 'modern-pop-full';
+
+const BRIDGE_SOLO_OPTIONS: Array<{ id: string; value: string; labelKey: string }> = [
+  { id: 'auto', value: '', labelKey: 'reverse.soloAuto' },
+  { id: 'alto-sax', value: 'Alto Saxophone', labelKey: 'reverse.soloAltoSax' },
+  { id: 'jazz-guitar', value: 'Clean Jazz Guitar', labelKey: 'reverse.soloJazzGuitar' },
+  { id: 'acoustic-piano', value: 'Acoustic Piano', labelKey: 'reverse.soloAcousticPiano' },
+  { id: 'analog-synth', value: 'Analog Synth Lead', labelKey: 'reverse.soloAnalogSynth' },
+];
+
+const BLUEPRINT_QUICK_OPTIONS: Array<{
+  id: BlueprintChoiceId;
+  duration: number;
+  labelKey: string;
+}> = [
+  { id: 'short-clip', duration: 60, labelKey: 'reverse.bpShortClip' },
+  { id: 'default', duration: 95, labelKey: 'reverse.bpDefault' },
+  { id: 'modern-pop-full', duration: 120, labelKey: 'reverse.bpModernPop' },
+];
 
 function formatMmSs(sec?: number | null): string {
   if (sec == null || !Number.isFinite(sec) || sec <= 0) return '0:00';
@@ -79,14 +131,343 @@ function resolvePresetSimilarity(preset: StyleReversePresetMatch): number {
   return Math.max(0, Math.min(100, Math.round(pct)));
 }
 
+function inferInstrumentRole(
+  name: string,
+  idx: number,
+  existingRoles?: StyleReverseInstrumentRole[],
+): StyleReverseInstrumentRole['role'] {
+  const low = name.trim().toLowerCase();
+  const hit = existingRoles?.find((r) => r.name.trim().toLowerCase() === low);
+  if (hit) return hit.role;
+  if (/(bass|808|sub|cello|tuba|contrabass)/i.test(low)) return 'bass';
+  if (/(drum|kick|snare|hat|percussion|timpani|beat|shaker|cymbal|taiko)/i.test(low)) return 'rhythm';
+  if (/(pad|vinyl|rain|crackle|ambient|air|noise|choir|texture|fx|reverb)/i.test(low)) return 'texture';
+  if (/(chord|piano|rhodes|keys|organ|harp|strings|guitar|guzheng|pipa)/i.test(low) && idx > 0) {
+    return 'harmony';
+  }
+  return idx === 0 ? 'lead' : 'harmony';
+}
+
+function getFallbackSections(
+  blueprintId: BlueprintChoiceId,
+  result: StyleReverseResult,
+  bridgeSolo: string,
+  variationMode: ReverseVariationMode,
+): StyleReverseSectionSuggestion[] {
+  const soloCue =
+    variationMode === 'fresh-twist' && bridgeSolo
+      ? `stripped-back turn spotlighting expressive ${bridgeSolo} solo`
+      : 'stripped-back harmonic contrast and intimate solo spotlight';
+
+  if (blueprintId === 'short-clip') {
+    return [
+      { tag: 'Intro', cue: 'immediate hook establishment with clean spatial depth' },
+      { tag: 'Theme A', cue: 'main groove and lead motif in full pocket' },
+      { tag: 'Bridge', cue: soloCue },
+      { tag: 'Outro', cue: 'tight cadence and clean tail fade' },
+    ];
+  }
+  if (blueprintId === 'modern-pop-full') {
+    return [
+      { tag: 'Intro', cue: 'atmospheric intro establishing tempo and signature texture' },
+      { tag: 'Verse 1', cue: 'focused pocket with clear lead melody and breathing room' },
+      { tag: 'Chorus 1', cue: 'full arrangement lift with wide stereo harmonics' },
+      { tag: 'Verse 2', cue: 'evolved counter-melody and tighter rhythmic drive' },
+      { tag: 'Bridge', cue: soloCue },
+      { tag: 'Final Chorus', cue: 'soaring full-ensemble climax with peak energy' },
+      { tag: 'Outro', cue: 'graceful release and clean studio resonance' },
+    ];
+  }
+
+  const base =
+    Array.isArray(result.suggested_sections) && result.suggested_sections.length >= 4
+      ? result.suggested_sections.map((s) => ({ ...s }))
+      : [
+          { tag: 'Intro', cue: 'opening motif establishing groove and timbre' },
+          { tag: 'Theme A', cue: 'primary melody with rhythmic foundation' },
+          { tag: 'Theme B', cue: 'expanded harmony and secondary counter-line' },
+          { tag: 'Bridge', cue: soloCue },
+          { tag: 'Theme A Reprise', cue: 'returning motif with elevated intensity' },
+          { tag: 'Outro', cue: 'natural resolution and clean decay' },
+        ];
+
+  if (variationMode === 'fresh-twist' && bridgeSolo) {
+    const idx = base.findIndex((s) => /bridge|solo|break/i.test(s.tag));
+    const targetIdx = idx >= 0 ? idx : Math.floor(base.length / 2);
+    if (base[targetIdx]) {
+      base[targetIdx] = {
+        ...base[targetIdx],
+        cue: `${base[targetIdx].cue ? `${base[targetIdx].cue}, ` : ''}spotlight ${bridgeSolo} solo`,
+      };
+    }
+  }
+  return base;
+}
+
+function buildLocalVariation(params: {
+  result: StyleReverseResult;
+  variationMode: ReverseVariationMode;
+  selectedInstruments: string[];
+  blueprintId: BlueprintChoiceId;
+  targetEnsemble?: MusicianEnsembleKit;
+  bridgeSolo: string;
+  macroId: string;
+  catalog?: MusicianCatalog;
+}): StyleReverseVariationResult {
+  const {
+    result,
+    variationMode,
+    selectedInstruments,
+    blueprintId,
+    targetEnsemble,
+    bridgeSolo,
+    macroId,
+    catalog,
+  } = params;
+
+  const macro = macroId ? catalog?.macros?.find((m) => m.id === macroId) : undefined;
+  let instrumentRoles: StyleReverseInstrumentRole[];
+
+  if (variationMode === 'mashup' && targetEnsemble) {
+    const roles: Array<'lead' | 'harmony' | 'bass' | 'rhythm' | 'texture'> = [
+      'lead',
+      'harmony',
+      'bass',
+      'rhythm',
+      'texture',
+    ];
+    instrumentRoles = [];
+    for (const role of roles) {
+      const firstTwo = (targetEnsemble.kit_instruments?.[role] || []).slice(0, role === 'lead' ? 2 : 1);
+      for (const instName of firstTwo) {
+        if (instName && !instrumentRoles.some((x) => x.name.toLowerCase() === instName.toLowerCase())) {
+          instrumentRoles.push({ name: instName, role });
+        }
+      }
+    }
+  } else {
+    const activeNames =
+      selectedInstruments.length > 0
+        ? selectedInstruments
+        : result.detected_instruments || result.detected_instrument_roles?.map((r) => r.name) || [];
+    instrumentRoles = activeNames.map((name, idx) => ({
+      name,
+      role: inferInstrumentRole(name, idx, result.detected_instrument_roles),
+    }));
+  }
+
+  const detectedInstruments = instrumentRoles.map((r) => r.name);
+  const bpOpt = BLUEPRINT_QUICK_OPTIONS.find((b) => b.id === blueprintId) || BLUEPRINT_QUICK_OPTIONS[1];
+  const sections = getFallbackSections(blueprintId, result, bridgeSolo, variationMode);
+  const suggestedLyrics = sections
+    .map((s) => (s.cue ? `[${s.tag} - ${s.cue}]` : `[${s.tag}]`))
+    .join('\n\n');
+
+  const baseEn = (result.prompt_en || '').trim();
+  const baseZh = (result.prompt_zh || result.prompt_en || '').trim();
+  const instLineEn = detectedInstruments.length > 0 ? detectedInstruments.join(', ') : '';
+
+  let promptEn = baseEn;
+  let promptZh = baseZh;
+
+  if (variationMode === 'mashup' && targetEnsemble) {
+    const bpmPart = result.bpm > 0 ? `${Math.round(result.bpm)} BPM` : '';
+    const keyPart = result.key_label || '';
+    const theoryEn = [bpmPart, keyPart].filter(Boolean).join(', ');
+    promptEn = `Cross-genre ${targetEnsemble.name.en} re-orchestration keeping the original groove and energy arc${theoryEn ? ` (${theoryEn})` : ''}, featuring ${instLineEn || targetEnsemble.name.en}, crisp studio mix, instrumental.`;
+    promptZh = `跨界混搭重编：保留原曲律动与动态起伏${theoryEn ? `（${theoryEn}）` : ''}，整套替换为「${targetEnsemble.name['zh-CN']}」编制（${instLineEn || targetEnsemble.name['zh-CN']}），层次清晰，纯音乐。`;
+  } else if (variationMode === 'fresh-twist') {
+    const twistPartsEn: string[] = [];
+    const twistPartsZh: string[] = [];
+    if (instLineEn) {
+      twistPartsEn.push(`active lineup: ${instLineEn}`);
+      twistPartsZh.push(`保留配器：${instLineEn}`);
+    }
+    if (bridgeSolo) {
+      twistPartsEn.push(`featured ${bridgeSolo} solo in the bridge`);
+      twistPartsZh.push(`中段 Bridge 加入「${bridgeSolo}」独奏转折`);
+    }
+    if (macro) {
+      twistPartsEn.push(`mood twist: ${macro.name.en}${macro.emotion?.en ? ` (${macro.emotion.en})` : ''}`);
+      twistPartsZh.push(`情绪变体：${macro.name['zh-CN']}`);
+    }
+    promptEn = [baseEn, twistPartsEn.length ? `Fresh twist variation with ${twistPartsEn.join('; ')}.` : '']
+      .filter(Boolean)
+      .join(' ');
+    promptZh = [baseZh, twistPartsZh.length ? `同风变奏：${twistPartsZh.join('，')}。` : '']
+      .filter(Boolean)
+      .join(' ');
+  } else {
+    // faithful
+    const origCount = (result.detected_instruments || []).length;
+    if (origCount > 0 && detectedInstruments.length > 0 && detectedInstruments.length < origCount) {
+      promptEn = `${baseEn} Focused instrumentation: ${instLineEn}.`.trim();
+      promptZh = `${baseZh} 精选配器阵容：${instLineEn}。`.trim();
+    }
+  }
+
+  const suggestedBlocks =
+    variationMode === 'mashup' && targetEnsemble
+      ? [
+          targetEnsemble.id,
+          ...(targetEnsemble.recommended_mixing || []).slice(0, 2),
+        ]
+      : [...(result.suggested_blocks || [])];
+
+  return {
+    variation_mode: variationMode,
+    prompt_en: promptEn,
+    prompt_zh: promptZh,
+    detected_instruments: detectedInstruments,
+    detected_instrument_roles: instrumentRoles,
+    suggested_sections: sections,
+    suggested_lyrics: suggestedLyrics,
+    recommended_duration: bpOpt.duration,
+    recommended_abc: Boolean(result.recommended_abc ?? true),
+    take_strategy: variationMode === 'faithful' ? 'twin-seeds' : 'safe-vs-creative',
+    loop_penalty: variationMode === 'faithful' ? 1.2 : variationMode === 'fresh-twist' ? 1.28 : 1.3,
+    bridge_solo: variationMode === 'fresh-twist' && bridgeSolo ? bridgeSolo : null,
+    target_ensemble_id: variationMode === 'mashup' && targetEnsemble ? targetEnsemble.id : null,
+    suggested_blocks: suggestedBlocks,
+  };
+}
+
+function getModeBadgeMeta(
+  mode: ReverseVariationMode,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): { emoji: string; label: string } {
+  if (mode === 'fresh-twist') {
+    return { emoji: '✨', label: t('reverse.modeFreshTwist') };
+  }
+  if (mode === 'mashup') {
+    return { emoji: '🔀', label: t('reverse.modeMashup') };
+  }
+  return { emoji: '🎯', label: t('reverse.modeFaithful') };
+}
+
+export function ReferenceTapePill({
+  reference,
+  lang,
+  t,
+  isPlaying = false,
+  onPlayReference,
+  onReopenReverse,
+  onClearReference,
+  className,
+}: ReferenceTapePillProps): React.ReactElement {
+  const modeMeta = getModeBadgeMeta(reference.mode, t);
+  const curve = Array.isArray(reference.energyCurve) ? reference.energyCurve.slice(0, 16) : [];
+
+  return (
+    <div
+      data-testid="reference-tape-pill"
+      data-lang={lang}
+      data-mode={reference.mode}
+      className={cn(
+        'inline-flex flex-wrap items-center gap-2 rounded-lg border border-primary/35 bg-primary/8 px-2.5 py-1.5 text-xs text-foreground shadow-2xs',
+        className,
+      )}
+    >
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <AudioLines className="h-3.5 w-3.5 shrink-0 text-primary" />
+        <span className="font-mono text-[10.5px] font-semibold uppercase tracking-tight text-muted-foreground">
+          {t('reverse.refPillPrefix')}:
+        </span>
+        <span
+          className="max-w-[150px] truncate font-medium text-foreground"
+          title={reference.filename}
+        >
+          {reference.filename}
+        </span>
+      </span>
+
+      <Badge variant="secondary" className="h-5 gap-1 px-1.5 text-[10px] font-medium">
+        <span aria-hidden="true">{modeMeta.emoji}</span>
+        <span>{modeMeta.label}</span>
+      </Badge>
+
+      {curve.length > 0 && (
+        <span
+          aria-hidden="true"
+          className="inline-flex h-4 items-end gap-[1.5px] rounded bg-background/70 px-1 py-0.5 border border-border/60"
+        >
+          {curve.map((val, idx) => {
+            const pct = Math.max(16, Math.min(100, Math.round((Number(val) || 0) * 100)));
+            return (
+              <span
+                key={idx}
+                className={cn(
+                  'w-[2px] rounded-full',
+                  val >= 0.72 ? 'bg-primary' : 'bg-foreground/45',
+                )}
+                style={{ height: `${pct}%` }}
+              />
+            );
+          })}
+        </span>
+      )}
+
+      <div className="inline-flex items-center gap-0.5 border-l border-border/70 pl-1.5">
+        {onPlayReference && reference.sourcePath && (
+          <button
+            type="button"
+            data-testid="btn-ref-pill-play"
+            onClick={() => onPlayReference(reference.sourcePath, reference.filename)}
+            aria-label={isPlaying ? t('reverse.pauseOriginal') : t('reverse.refPillPlay')}
+            title={isPlaying ? t('reverse.pauseOriginal') : t('reverse.refPillPlay')}
+            className={cn(
+              'inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors cursor-pointer',
+              isPlaying
+                ? 'bg-primary text-primary-foreground'
+                : 'text-foreground/80 hover:bg-background hover:text-foreground',
+            )}
+          >
+            {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 translate-x-[0.5px]" />}
+          </button>
+        )}
+
+        {onReopenReverse && (
+          <button
+            type="button"
+            data-testid="btn-ref-pill-reopen"
+            onClick={onReopenReverse}
+            aria-label={t('reverse.refPillReopen')}
+            title={t('reverse.refPillReopen')}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-foreground/80 hover:bg-background hover:text-foreground transition-colors cursor-pointer"
+          >
+            <Settings2 className="h-3 w-3" />
+          </button>
+        )}
+
+        {onClearReference && (
+          <button
+            type="button"
+            data-testid="btn-ref-pill-clear"
+            onClick={onClearReference}
+            aria-label={t('reverse.refPillClear')}
+            title={t('reverse.refPillClear')}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function StyleReverseCard({
   result,
   lang,
   t,
+  catalog,
+  initialMode = 'faithful',
   loadingMultimodal = false,
   transcribingCover = false,
   multimodalEnabled = false,
   simpleMode = false,
+  isPlayingReference = false,
+  onPlayReference,
   onApplyStyle,
   onTranscribeCover,
   onReanalyzeMultimodal,
@@ -97,32 +478,276 @@ export function StyleReverseCard({
     result.recommended_preset_id ||
     (topPresets.length > 0 ? resolvePresetId(topPresets[0]) : '');
 
+  const isSfx = result.recommended_mode === 'sfx';
+
+  const detectedInstrumentList = useMemo(() => {
+    if (Array.isArray(result.detected_instruments) && result.detected_instruments.length > 0) {
+      return result.detected_instruments;
+    }
+    if (Array.isArray(result.detected_instrument_roles) && result.detected_instrument_roles.length > 0) {
+      return result.detected_instrument_roles.map((r) => r.name);
+    }
+    return [];
+  }, [result.detected_instruments, result.detected_instrument_roles]);
+
+  const musicEnsembles = useMemo(
+    () =>
+      (catalog?.ensembles || []).filter(
+        (ens) => !/sfx|foley/i.test(ens.id) && !/sfx|foley/i.test(ens.name.en),
+      ),
+    [catalog?.ensembles],
+  );
+
+  const defaultBlueprintId: BlueprintChoiceId = 'default';
+
   const [selectedPresetId, setSelectedPresetId] = useState<string>(defaultPresetId);
+  const [variationMode, setVariationMode] = useState<ReverseVariationMode>(initialMode || 'faithful');
+  const [enabledInstruments, setEnabledInstruments] = useState<string[]>(detectedInstrumentList);
+  const [blueprintId, setBlueprintId] = useState<BlueprintChoiceId>(defaultBlueprintId);
+  const [bridgeSolo, setBridgeSolo] = useState<string>('');
+  const [macroId, setMacroId] = useState<string>('');
+  const [targetEnsembleId, setTargetEnsembleId] = useState<string>(
+    () => musicEnsembles[0]?.id || '',
+  );
+  const [resolvedVariation, setResolvedVariation] = useState<StyleReverseVariationResult | null>(null);
+  const [recompiling, setRecompiling] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState<string>(
     lang === 'zh-CN' ? result.prompt_zh || result.prompt_en : result.prompt_en || result.prompt_zh,
   );
 
+  const variationSeqRef = useRef(0);
+  const lastResultKeyRef = useRef<string>('');
+  const resolvedFingerprintRef = useRef<string>('');
+
+  const currentFingerprint = useMemo(
+    () =>
+      JSON.stringify([
+        result.source_path,
+        result.analyzer,
+        variationMode,
+        enabledInstruments,
+        blueprintId,
+        variationMode === 'mashup' ? targetEnsembleId : '',
+        variationMode === 'fresh-twist' ? bridgeSolo : '',
+        variationMode === 'fresh-twist' ? macroId : '',
+      ]),
+    [
+      result.source_path,
+      result.analyzer,
+      variationMode,
+      enabledInstruments,
+      blueprintId,
+      targetEnsembleId,
+      bridgeSolo,
+      macroId,
+    ],
+  );
+
+  // Reset controls cleanly when analyzing a new audio file / result
   useEffect(() => {
+    const key = `${result.source_path}|${result.analyzer}|${result.bpm}|${result.key_label}`;
+    if (lastResultKeyRef.current === key) return;
+    lastResultKeyRef.current = key;
+
     const nextPreset =
       result.recommended_preset_id ||
       (Array.isArray(result.top_presets) && result.top_presets.length > 0
         ? resolvePresetId(result.top_presets[0])
         : '');
     setSelectedPresetId(nextPreset);
-  }, [result]);
-
-  useEffect(() => {
-    const initialPrompt =
+    setVariationMode(initialMode || 'faithful');
+    setEnabledInstruments(detectedInstrumentList);
+    setBlueprintId(defaultBlueprintId);
+    setBridgeSolo('');
+    setMacroId('');
+    setResolvedVariation(null);
+    setEditedPrompt(
       lang === 'zh-CN'
         ? result.prompt_zh || result.prompt_en || ''
-        : result.prompt_en || result.prompt_zh || '';
-    setEditedPrompt(initialPrompt);
-  }, [result, lang]);
+        : result.prompt_en || result.prompt_zh || '',
+    );
+  }, [result, initialMode, detectedInstrumentList, defaultBlueprintId, lang]);
+
+  // Ensure a default mashup ensemble is chosen when catalog loads
+  useEffect(() => {
+    if (!targetEnsembleId && musicEnsembles.length > 0) {
+      const currentBlocksLow = new Set((result.suggested_blocks || []).map((b) => b.toLowerCase()));
+      const alt = musicEnsembles.find((e) => !currentBlocksLow.has(e.id.toLowerCase()));
+      setTargetEnsembleId((alt || musicEnsembles[0]).id);
+    }
+  }, [musicEnsembles, targetEnsembleId, result.suggested_blocks]);
+
+  // Update prompt preview when language switches
+  useEffect(() => {
+    if (resolvedVariation) {
+      setEditedPrompt(
+        lang === 'zh-CN'
+          ? resolvedVariation.prompt_zh || resolvedVariation.prompt_en
+          : resolvedVariation.prompt_en || resolvedVariation.prompt_zh,
+      );
+    } else {
+      setEditedPrompt(
+        lang === 'zh-CN'
+          ? result.prompt_zh || result.prompt_en || ''
+          : result.prompt_en || result.prompt_zh || '',
+      );
+    }
+  }, [lang, resolvedVariation, result.prompt_en, result.prompt_zh]);
+
+  // Live Variation Re-Compilation via `style.buildVariation` RPC (debounced ~80ms, with graceful local fallback)
+  useEffect(() => {
+    if (isSfx) {
+      variationSeqRef.current += 1;
+      resolvedFingerprintRef.current = '';
+      setResolvedVariation(null);
+      setRecompiling(false);
+      return;
+    }
+
+    const seq = ++variationSeqRef.current;
+    const targetFp = currentFingerprint;
+    const chosenEnsemble = musicEnsembles.find((e) => e.id === targetEnsembleId);
+    const allInstrumentsEnabled =
+      enabledInstruments.length === detectedInstrumentList.length &&
+      enabledInstruments.every((x, idx) => x === detectedInstrumentList[idx]);
+
+    const timer = window.setTimeout(() => {
+      setRecompiling(true);
+      const rpcParams: Record<string, unknown> = {
+        reverse_result: result,
+        variation_mode: variationMode,
+      };
+      if (!allInstrumentsEnabled && enabledInstruments.length > 0) {
+        rpcParams.selected_instruments = enabledInstruments;
+      }
+      if (blueprintId !== 'default') {
+        rpcParams.blueprint_id = blueprintId;
+      }
+      if (variationMode === 'mashup' && targetEnsembleId) {
+        rpcParams.target_ensemble_id = targetEnsembleId;
+      }
+      if (variationMode === 'fresh-twist') {
+        if (bridgeSolo) rpcParams.bridge_solo = bridgeSolo;
+        if (macroId) rpcParams.macro_id = macroId;
+      }
+
+      const applyResolved = (nextVar: StyleReverseVariationResult) => {
+        if (seq !== variationSeqRef.current) return;
+        resolvedFingerprintRef.current = targetFp;
+        setResolvedVariation(nextVar);
+        setRecompiling(false);
+      };
+
+      const callFn = window.aceStudio?.call;
+      if (!callFn) {
+        applyResolved(
+          buildLocalVariation({
+            result,
+            variationMode,
+            selectedInstruments: enabledInstruments,
+            blueprintId,
+            targetEnsemble: chosenEnsemble,
+            bridgeSolo,
+            macroId,
+            catalog,
+          }),
+        );
+        return;
+      }
+
+      callFn<StyleReverseVariationResult>('style.buildVariation', rpcParams)
+        .then((res) => {
+          if (res && typeof res === 'object' && res.variation_mode) {
+            applyResolved(res);
+          } else {
+            applyResolved(
+              buildLocalVariation({
+                result,
+                variationMode,
+                selectedInstruments: enabledInstruments,
+                blueprintId,
+                targetEnsemble: chosenEnsemble,
+                bridgeSolo,
+                macroId,
+                catalog,
+              }),
+            );
+          }
+        })
+        .catch(() => {
+          applyResolved(
+            buildLocalVariation({
+              result,
+              variationMode,
+              selectedInstruments: enabledInstruments,
+              blueprintId,
+              targetEnsemble: chosenEnsemble,
+              bridgeSolo,
+              macroId,
+              catalog,
+            }),
+          );
+        });
+    }, 80);
+
+    return () => {
+      variationSeqRef.current += 1;
+      window.clearTimeout(timer);
+      setRecompiling(false);
+    };
+  }, [
+    isSfx,
+    result,
+    variationMode,
+    enabledInstruments,
+    detectedInstrumentList,
+    blueprintId,
+    targetEnsembleId,
+    bridgeSolo,
+    macroId,
+    musicEnsembles,
+    catalog,
+    currentFingerprint,
+  ]);
+
+  function handleToggleInstrument(instName: string) {
+    setEnabledInstruments((prev) => {
+      const exists = prev.includes(instName);
+      if (exists) {
+        if (prev.length <= 1) return prev; // Keep at least 1 instrument enabled
+        return prev.filter((item) => item !== instName);
+      }
+      // Preserve original ordering from detectedInstrumentList
+      const nextSet = new Set([...prev, instName]);
+      return detectedInstrumentList.filter((item) => nextSet.has(item));
+    });
+  }
+
+  function handleClickApply() {
+    if (isSfx) {
+      onApplyStyle(selectedPresetId, editedPrompt.trim(), result, null);
+      return;
+    }
+    const chosenEnsemble = musicEnsembles.find((e) => e.id === targetEnsembleId);
+    const finalVariation =
+      resolvedVariation && resolvedFingerprintRef.current === currentFingerprint
+        ? resolvedVariation
+        : buildLocalVariation({
+            result,
+            variationMode,
+            selectedInstruments: enabledInstruments,
+            blueprintId,
+            targetEnsemble: chosenEnsemble,
+            bridgeSolo,
+            macroId,
+            catalog,
+          });
+    onApplyStyle(selectedPresetId, editedPrompt.trim(), result, finalVariation);
+  }
 
   const isMultimodal =
     result.analyzer === 'multimodal+mir' ||
     String(result.analyzer || '').toLowerCase().includes('multimodal');
-  const isSfx = result.recommended_mode === 'sfx';
   const bpmValid = typeof result.bpm === 'number' && Number.isFinite(result.bpm) && result.bpm > 0;
   const keyText = simpleMode
     ? result.key_label || '--'
@@ -135,15 +760,38 @@ export function StyleReverseCard({
     return translated !== key ? translated : raw;
   };
 
+  const localizeArcShape = (raw?: string | null): string => {
+    if (!raw || !raw.trim()) return '';
+    const norm = raw.trim().toLowerCase().replace(/[\s_]+/g, '-');
+    const key = `reverse.arc.${norm}`;
+    const translated = t(key);
+    return translated !== key ? translated : raw;
+  };
+
   const brightnessText = localizeDescriptor(result.descriptors?.brightness);
   const rhythmText = localizeDescriptor(result.descriptors?.rhythm);
   const spaceText = localizeDescriptor(result.descriptors?.space);
   const localBadgeLabel = simpleMode ? t('reverse.badgeLocalSimple') : t('reverse.badgeLocal');
 
+  const energyCurve = Array.isArray(result.energy_curve) ? result.energy_curve.slice(0, 16) : [];
+  const arcLabel = localizeArcShape(result.segment_profile?.arc_shape);
+  const displayedSections =
+    !isSfx && resolvedVariation?.suggested_sections?.length
+      ? resolvedVariation.suggested_sections
+      : result.suggested_sections || [];
+
+  const modeHintText =
+    variationMode === 'faithful'
+      ? t('reverse.modeHintFaithful')
+      : variationMode === 'fresh-twist'
+        ? t('reverse.modeHintFreshTwist')
+        : t('reverse.modeHintMashup');
+
   return (
     <div
       data-testid="style-reverse-card"
       data-lang={lang}
+      data-variation-mode={variationMode}
       className="daw-rack-panel daw-stage-enter rounded-xl border border-border bg-card text-card-foreground shadow-xs overflow-hidden"
     >
       {/* Header */}
@@ -155,7 +803,7 @@ export function StyleReverseCard({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
-                className="truncate text-xs font-semibold tracking-tight text-foreground max-w-[240px] sm:max-w-[340px]"
+                className="truncate text-xs font-semibold tracking-tight text-foreground max-w-[220px] sm:max-w-[300px]"
                 title={result.filename}
               >
                 {result.filename}
@@ -176,16 +824,39 @@ export function StyleReverseCard({
           </div>
         </div>
 
-        <button
-          type="button"
-          data-testid="btn-dismiss-reverse"
-          onClick={onDismiss}
-          aria-label={t('reverse.dismiss')}
-          title={t('reverse.dismiss')}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Original Reference Audition Button */}
+          {onPlayReference && result.source_path && (
+            <Button
+              type="button"
+              variant={isPlayingReference ? 'default' : 'outline'}
+              size="xs"
+              data-testid="btn-reverse-play-ref"
+              onClick={() => onPlayReference(result.source_path, result.filename)}
+              title={isPlayingReference ? t('reverse.pauseOriginal') : t('reverse.auditionOriginal')}
+            >
+              {isPlayingReference ? (
+                <Pause className="h-3 w-3" />
+              ) : (
+                <Play className="h-3 w-3 translate-x-[0.5px]" />
+              )}
+              <span>
+                {isPlayingReference ? t('reverse.pauseOriginal') : t('reverse.auditionOriginal')}
+              </span>
+            </Button>
+          )}
+
+          <button
+            type="button"
+            data-testid="btn-dismiss-reverse"
+            onClick={onDismiss}
+            aria-label={t('reverse.dismiss')}
+            title={t('reverse.dismiss')}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Body */}
@@ -200,7 +871,6 @@ export function StyleReverseCard({
 
         {/* Acoustic Telemetry Strip */}
         <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 bg-muted/30 p-2">
-          {/* BPM */}
           <div className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background px-2.5 py-1 text-[11px]">
             <Activity className="h-3 w-3 text-muted-foreground" />
             <span className="text-muted-foreground">{t('reverse.metricBpm')}</span>
@@ -209,35 +879,30 @@ export function StyleReverseCard({
             </span>
           </div>
 
-          {/* Key / Mode */}
           <div className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background px-2.5 py-1 text-[11px]">
             <Music2 className="h-3 w-3 text-muted-foreground" />
             <span className="text-muted-foreground">{t('reverse.metricKey')}</span>
             <span className="font-mono font-semibold text-foreground">{keyText}</span>
           </div>
 
-          {/* Brightness */}
           <div className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background px-2.5 py-1 text-[11px]">
             <Sun className="h-3 w-3 text-muted-foreground" />
             <span className="text-muted-foreground">{t('reverse.metricBrightness')}</span>
             <span className="font-medium text-foreground">{brightnessText}</span>
           </div>
 
-          {/* Rhythm */}
           <div className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background px-2.5 py-1 text-[11px]">
             <Waves className="h-3 w-3 text-muted-foreground" />
             <span className="text-muted-foreground">{t('reverse.metricRhythm')}</span>
             <span className="font-medium text-foreground">{rhythmText}</span>
           </div>
 
-          {/* Space */}
           <div className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background px-2.5 py-1 text-[11px]">
             <Compass className="h-3 w-3 text-muted-foreground" />
             <span className="text-muted-foreground">{t('reverse.metricSpace')}</span>
             <span className="font-medium text-foreground">{spaceText}</span>
           </div>
 
-          {/* Recommended Mode */}
           <Badge
             variant={isSfx ? 'warning' : 'secondary'}
             className="shrink-0 whitespace-nowrap text-[11px]"
@@ -247,9 +912,228 @@ export function StyleReverseCard({
           </Badge>
         </div>
 
+        {/* Mini Energy Curve Sparkline (28px tall DAW bar strip + arc badge) */}
+        {energyCurve.length > 0 && (
+          <div
+            data-testid="reverse-energy-curve"
+            className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/25 px-3 py-2"
+          >
+            <div className="flex shrink-0 flex-col gap-0.5">
+              <span className="text-[10.5px] font-medium text-muted-foreground">
+                {t('reverse.energyCurveLabel')}
+              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                {arcLabel && (
+                  <Badge variant="outline" className="h-4.5 px-1.5 text-[10px] font-medium">
+                    {arcLabel}
+                  </Badge>
+                )}
+                {result.segment_profile?.has_breakdown && (
+                  <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
+                    {t('reverse.breakdownBadge')}
+                  </Badge>
+                )}
+              </div>
+            </div>
+
+            <div
+              className="flex h-7 flex-1 items-end gap-1 rounded-md border border-border/60 bg-background/80 px-2 py-1"
+              aria-label={t('reverse.energyCurveLabel')}
+            >
+              {energyCurve.map((val, idx) => {
+                const clamped = Math.max(0, Math.min(1, Number(val) || 0));
+                const heightPct = Math.max(14, Math.round(clamped * 100));
+                const isPeak = clamped >= 0.72;
+                return (
+                  <div
+                    key={idx}
+                    title={`${Math.round(clamped * 100)}%`}
+                    className={cn(
+                      'flex-1 rounded-t-[2px] transition-all',
+                      isPeak
+                        ? 'bg-primary'
+                        : clamped >= 0.42
+                          ? 'bg-foreground/55'
+                          : 'bg-muted-foreground/35',
+                    )}
+                    style={{ height: `${heightPct}%` }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 3-Mode Variation Segmented Selector (non-SFX only; default 'faithful') */}
+        {!isSfx && (
+          <div className="space-y-2 rounded-lg border border-border/80 bg-muted/20 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-foreground">
+                {t('reverse.variationModeLabel')}
+              </span>
+              {recompiling && (
+                <span className="inline-flex items-center gap-1 text-[10.5px] text-muted-foreground">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>{t('reverse.recompiling')}</span>
+                </span>
+              )}
+            </div>
+
+            <div
+              data-testid="reverse-variation-selector"
+              className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted/70 p-0.5"
+            >
+              {(
+                [
+                  {
+                    id: 'faithful' as const,
+                    emoji: '🎯',
+                    label: t('reverse.modeFaithful'),
+                    testId: 'btn-reverse-mode-faithful',
+                  },
+                  {
+                    id: 'fresh-twist' as const,
+                    emoji: '✨',
+                    label: t('reverse.modeFreshTwist'),
+                    testId: 'btn-reverse-mode-fresh-twist',
+                  },
+                  {
+                    id: 'mashup' as const,
+                    emoji: '🔀',
+                    label: t('reverse.modeMashup'),
+                    testId: 'btn-reverse-mode-mashup',
+                  },
+                ] as const
+              ).map((item) => {
+                const active = variationMode === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={item.testId}
+                    aria-pressed={active}
+                    onClick={() => setVariationMode(item.id)}
+                    className={cn(
+                      'inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-all cursor-pointer',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      active
+                        ? 'bg-background text-foreground shadow-xs ring-1 ring-border'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <span aria-hidden="true">{item.emoji}</span>
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-[11px] leading-snug text-muted-foreground">{modeHintText}</p>
+
+            {/* Mode-Specific Controls: Fresh Twist -> Bridge Solo + Macro */}
+            {variationMode === 'fresh-twist' && (
+              <div className="space-y-2 border-t border-border/60 pt-2">
+                <div className="space-y-1" data-testid="reverse-bridge-solo-picker">
+                  <div className="text-[10.5px] font-medium text-muted-foreground">
+                    {t('reverse.bridgeSoloLabel')}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {BRIDGE_SOLO_OPTIONS.map((opt) => {
+                      const active = bridgeSolo === opt.value;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`btn-bridge-solo-${opt.id}`}
+                          aria-pressed={active}
+                          onClick={() => setBridgeSolo(opt.value)}
+                          className={cn(
+                            'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                            active
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-border bg-background text-foreground hover:border-foreground/30 hover:bg-accent/60',
+                          )}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {catalog?.macros && catalog.macros.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[10.5px] font-medium text-muted-foreground">
+                      {t('reverse.macroLabel')}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {catalog.macros.slice(0, 6).map((macro) => {
+                        const active = macroId === macro.id;
+                        return (
+                          <button
+                            key={macro.id}
+                            type="button"
+                            data-testid={`btn-reverse-macro-${macro.id}`}
+                            aria-pressed={active}
+                            onClick={() => setMacroId(active ? '' : macro.id)}
+                            className={cn(
+                              'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                              active
+                                ? 'border-primary bg-primary/15 text-foreground ring-1 ring-primary/40'
+                                : 'border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+                            )}
+                          >
+                            <DawIcon name={macro.icon || 'sparkles'} className="h-3 w-3" />
+                            <span>{pickLocalized(macro.name, lang)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Mode-Specific Controls: Mashup -> Target Ensemble Kit Picker */}
+            {variationMode === 'mashup' && musicEnsembles.length > 0 && (
+              <div
+                className="space-y-1.5 border-t border-border/60 pt-2"
+                data-testid="reverse-mashup-ensemble-picker"
+              >
+                <div className="text-[10.5px] font-medium text-muted-foreground">
+                  {t('reverse.mashupEnsembleLabel')}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {musicEnsembles.map((ens) => {
+                    const active = targetEnsembleId === ens.id;
+                    return (
+                      <button
+                        key={ens.id}
+                        type="button"
+                        data-testid={`btn-mashup-ensemble-${ens.id}`}
+                        aria-pressed={active}
+                        onClick={() => setTargetEnsembleId(ens.id)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer',
+                          active
+                            ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
+                            : 'border-border bg-background text-foreground hover:border-foreground/30 hover:bg-accent/60',
+                        )}
+                      >
+                        <DawIcon name={ens.icon || 'music'} className="h-3 w-3 shrink-0" />
+                        <span>{pickLocalized(ens.name, lang)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Top-3 Closest Built-in Presets Selector */}
         {topPresets.length > 0 && (
-          <div className="space-y-1.5">
+          <div className="space-y-1.5" data-testid="reverse-preset-pills">
             <div className="text-[11px] font-medium text-muted-foreground">
               {t('reverse.topPresetsLabel')}
             </div>
@@ -263,6 +1147,7 @@ export function StyleReverseCard({
                   <button
                     key={pid || idx}
                     type="button"
+                    data-testid={`btn-reverse-preset-${pid || idx}`}
                     aria-pressed={active}
                     onClick={() => setSelectedPresetId(pid)}
                     className={cn(
@@ -291,51 +1176,110 @@ export function StyleReverseCard({
           </div>
         )}
 
-        {/* Detected Instrumentation Lineup */}
-        {Array.isArray(result.detected_instruments) && result.detected_instruments.length > 0 && (
+        {/* Interactive Instrument Toggle Pills */}
+        {detectedInstrumentList.length > 0 && (
           <div className="space-y-1.5" data-testid="reverse-detected-instruments">
-            <div className="text-[11px] font-medium text-muted-foreground">
-              {t('reverse.instrumentsLabel')}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                {t('reverse.instrumentsLabel')}
+              </span>
+              <span className="text-[10px] text-muted-foreground">
+                {t('reverse.instrumentsToggleHint')}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {result.detected_instruments.slice(0, 8).map((inst, idx) => (
-                <Badge
-                  key={`${inst}-${idx}`}
-                  variant="outline"
-                  className="bg-background/90 text-[11px] font-normal text-foreground"
-                >
-                  {inst}
-                </Badge>
-              ))}
+              {detectedInstrumentList.map((inst, idx) => {
+                const isEnabled = enabledInstruments.includes(inst);
+                const isLastEnabled = isEnabled && enabledInstruments.length <= 1;
+                return (
+                  <button
+                    key={`${inst}-${idx}`}
+                    type="button"
+                    data-testid={`btn-reverse-inst-${idx}`}
+                    aria-pressed={isEnabled}
+                    onClick={() => handleToggleInstrument(inst)}
+                    title={isLastEnabled ? t('reverse.instrumentsToggleHint') : inst}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-all cursor-pointer',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      isEnabled
+                        ? 'border-border bg-background text-foreground hover:border-foreground/35 shadow-2xs'
+                        : 'border-border/50 bg-muted/50 text-muted-foreground line-through opacity-55 hover:opacity-80',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'h-1.5 w-1.5 rounded-full',
+                        isEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50',
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{inst}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* Suggested Arrangement Arc */}
-        {!isSfx &&
-          Array.isArray(result.suggested_sections) &&
-          result.suggested_sections.length > 0 && (
-            <div className="space-y-1.5" data-testid="reverse-suggested-sections">
-              <div className="text-[11px] font-medium text-muted-foreground">
-                {t('reverse.sectionsLabel')}
-              </div>
-              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-2">
-                {result.suggested_sections.map((sec, idx) => (
-                  <React.Fragment key={`${sec.tag}-${idx}`}>
-                    {idx > 0 && (
-                      <span className="text-[10px] text-muted-foreground/70 select-none">→</span>
-                    )}
-                    <span
-                      title={sec.cue ? `${sec.tag}: ${sec.cue}` : sec.tag}
-                      className="inline-flex items-center rounded-md border border-border/80 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground shadow-2xs"
+        {/* Structure Blueprint Quick Switcher & Arrangement Arc */}
+        {!isSfx && (
+          <div className="space-y-2">
+            <div
+              className="flex flex-wrap items-center justify-between gap-2"
+              data-testid="reverse-blueprint-switcher"
+            >
+              <span className="text-[11px] font-medium text-muted-foreground">
+                {t('reverse.blueprintLabel')}
+              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                {BLUEPRINT_QUICK_OPTIONS.map((bp) => {
+                  const active = blueprintId === bp.id;
+                  return (
+                    <button
+                      key={bp.id}
+                      type="button"
+                      data-testid={`btn-reverse-bp-${bp.id}`}
+                      aria-pressed={active}
+                      onClick={() => setBlueprintId(bp.id)}
+                      className={cn(
+                        'rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer',
+                        active
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+                      )}
                     >
-                      {sec.tag}
-                    </span>
-                  </React.Fragment>
-                ))}
+                      {t(bp.labelKey)}
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          )}
+
+            {displayedSections.length > 0 && (
+              <div className="space-y-1" data-testid="reverse-suggested-sections">
+                <div className="text-[11px] font-medium text-muted-foreground">
+                  {t('reverse.sectionsLabel')}
+                </div>
+                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-muted/25 p-2">
+                  {displayedSections.map((sec, idx) => (
+                    <React.Fragment key={`${sec.tag}-${idx}`}>
+                      {idx > 0 && (
+                        <span className="text-[10px] text-muted-foreground/70 select-none">→</span>
+                      )}
+                      <span
+                        title={sec.cue ? `${sec.tag}: ${sec.cue}` : sec.tag}
+                        className="inline-flex items-center rounded-md border border-border/80 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground shadow-2xs"
+                      >
+                        {sec.tag}
+                      </span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Editable Prompt Preview */}
         <div className="space-y-1.5">
@@ -347,6 +1291,7 @@ export function StyleReverseCard({
           </label>
           <textarea
             id="style-reverse-prompt-textarea"
+            data-testid="reverse-prompt-textarea"
             rows={3}
             value={editedPrompt}
             onChange={(e) => setEditedPrompt(e.target.value)}
@@ -366,7 +1311,7 @@ export function StyleReverseCard({
               variant="default"
               size="sm"
               data-testid="btn-apply-reverse-style"
-              onClick={() => onApplyStyle(selectedPresetId, editedPrompt.trim(), result)}
+              onClick={handleClickApply}
             >
               <Wand2 className="h-3.5 w-3.5" />
               <span>{t('reverse.applyBtn')}</span>
