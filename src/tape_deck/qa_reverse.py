@@ -1,7 +1,7 @@
 """Objective 100-Point QA Standard for Built-In Instrument Recognition & Fine-Grained Style Reverse.
 
 Evaluates the default local CPU pipeline (`local-tagger`: PANNs MobileNetV2 ONNX + Layer-1 MIR,
-with zero-dependency built-in acoustic fallback) across a 12-track multi-genre ground-truth suite
+with zero-dependency built-in acoustic fallback) across a 14-track multi-genre ground-truth suite
 bundled under `examples/showcase/audio/`:
   - Axis A (35 pts): Instrument Family Recall / Precision / F1 + Forbidden False-Positive Guard
   - Axis B (25 pts): Acoustic Anchor Accuracy (BPM 13 pts + Key/Scale/Relative-Key 12 pts)
@@ -457,8 +457,9 @@ def run_reverse_qa_benchmark(
     root: Path | None = None,
     *,
     models_dir: Path | None = None,
+    require_onnx: bool = False,
 ) -> dict[str, Any]:
-    """Run the 12-track built-in default (`local-tagger`) Instrument & Style Reverse QA benchmark."""
+    """Run the 14-track built-in default (`local-tagger`) Instrument & Style Reverse QA benchmark."""
     repo_root = resolve_qa_root(root)
     audio_dir = repo_root / "examples" / "showcase" / "audio"
     resolved_models = models_dir if models_dir is not None else (repo_root / "models")
@@ -472,7 +473,10 @@ def run_reverse_qa_benchmark(
 
     rows: list[dict[str, Any]] = []
     missing_files: list[str] = []
+    errors: list[str] = []
     onnx_active_count = 0
+    non_onnx_music_ids: list[str] = []
+    expected_music_cases = sum(1 for c in REVERSE_BENCHMARK_CASES if not c.get("expect_sfx"))
 
     for case in REVERSE_BENCHMARK_CASES:
         ap = audio_dir / case["audio_file"]
@@ -480,8 +484,11 @@ def run_reverse_qa_benchmark(
             missing_files.append(str(ap))
             continue
         res = analyze_reference_audio(ap, pipeline_config=default_pipeline, models_dir=resolved_models)
-        if res.get("tagger_engine") == "onnx-panns":
-            onnx_active_count += 1
+        if not case.get("expect_sfx"):
+            if res.get("tagger_engine") == "onnx-panns":
+                onnx_active_count += 1
+            else:
+                non_onnx_music_ids.append(str(case["id"]))
         rows.append(score_reverse_benchmark_case(case, res))
 
     avg_score = round(sum(r["total_score"] for r in rows) / max(1, len(rows)), 2)
@@ -491,18 +498,30 @@ def run_reverse_qa_benchmark(
     total_forbidden = sum(len(r["details"]["forbidden_hits"]) for r in rows)
 
     using_onnx = onnx_active_count > 0
-    threshold = 88.0 if using_onnx else 80.0
+    onnx_full_coverage = onnx_active_count == expected_music_cases and not non_onnx_music_ids
+    if require_onnx and not onnx_full_coverage:
+        missed = ", ".join(non_onnx_music_ids[:4]) + ("..." if len(non_onnx_music_ids) > 4 else "")
+        errors.append(
+            f"--require-onnx failed: only {onnx_active_count}/{expected_music_cases} music tracks ran with onnx-panns "
+            f"(fallback/missing: {missed or 'missing audio files'}; verify onnxruntime, numpy, and panns_mnv2.onnx in '{resolved_models}')."
+        )
+
+    strict_onnx_mode = using_onnx or require_onnx
+    threshold = 88.0 if strict_onnx_mode else 80.0
     passed = (
         not missing_files
+        and not errors
         and len(rows) == len(REVERSE_BENCHMARK_CASES)
         and avg_score >= threshold
-        and (min_score >= 75.0 if using_onnx else True)
-        and total_forbidden <= (1 if using_onnx else 2)
+        and (min_score >= 75.0 if strict_onnx_mode else True)
+        and total_forbidden <= (1 if strict_onnx_mode else 2)
     )
 
     return {
         "passed": passed,
         "engine_mode": "onnx-panns+mir" if using_onnx else "builtin-acoustic+mir",
+        "require_onnx": bool(require_onnx),
+        "onnx_music_coverage": f"{onnx_active_count}/{expected_music_cases}",
         "threshold": threshold,
         "average_score": avg_score,
         "min_score": min_score,
@@ -510,6 +529,7 @@ def run_reverse_qa_benchmark(
         "top1_style_hits": f"{top1_hits}/{len(rows)}",
         "forbidden_false_positives": total_forbidden,
         "missing_files": missing_files,
+        "errors": errors,
         "cases": rows,
     }
 
@@ -582,12 +602,18 @@ def score_audio_reverse_fidelity(
 
 def format_reverse_qa_summary(report: dict[str, Any]) -> str:
     status = "PASS" if report["passed"] else "FAIL"
+    onnx_cov = report.get("onnx_music_coverage")
+    cov_str = f", onnx={onnx_cov}" if onnx_cov else ""
     lines = [
         f"[QA Reverse & Instrument Gate] {status} — Avg {report['average_score']}/100 "
         f"(min={report['min_score']}, threshold>={report['threshold']}, "
-        f"engine={report['engine_mode']}, Top-1={report['top1_style_hits']}, "
+        f"engine={report['engine_mode']}{cov_str}, Top-1={report['top1_style_hits']}, "
         f"F1={report['avg_instrument_f1']}, forbidden_FP={report['forbidden_false_positives']})",
     ]
+    for mf in report.get("missing_files") or []:
+        lines.append(f"  MISSING: {mf}")
+    for err in report.get("errors") or []:
+        lines.append(f"  ERROR: {err}")
     for r in report["cases"]:
         b = r["breakdown"]
         d = r["details"]

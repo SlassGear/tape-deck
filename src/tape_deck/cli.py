@@ -732,7 +732,11 @@ def _cmd_qa(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             if getattr(args, "models_dir", None)
             else mgr.paths.models_dir
         )
-        result = run_reverse_qa_benchmark(qa_root, models_dir=models_dir)
+        result = run_reverse_qa_benchmark(
+            qa_root,
+            models_dir=models_dir,
+            require_onnx=bool(getattr(args, "require_onnx", False)),
+        )
         if args.json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
@@ -1371,6 +1375,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_qr.add_argument("--root", default=None, help="Optional repository root directory containing examples/showcase/audio/")
     p_qr.add_argument("--models-dir", default=None, help="Optional models directory containing audio-tagger/panns_mnv2.onnx")
+    p_qr.add_argument(
+        "--require-onnx",
+        action="store_true",
+        help="Fail the gate if any music track falls back to builtin-acoustic instead of real onnx-panns inference",
+    )
     p_qr.add_argument("--json", action="store_true")
 
     # Style Reverse-Engineering (drag-to-reorder fallback pipeline: local-tagger #1 default; optional local-cli & openai-compatible)

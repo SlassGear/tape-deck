@@ -177,16 +177,17 @@ Runs the 14-track multi-genre ground-truth benchmark against the default Priorit
 
 ```bash
 ./tape-deck qa check-reverse
+./tape-deck qa check-reverse --require-onnx
 ./tape-deck qa check-reverse --json
 ```
 
-Exit code: `0` on **PASS** (`>= 88.0` ONNX / `>= 80.0` fallback), `1` on **FAIL**.
+Exit code: `0` on **PASS** (`>= 88.0` ONNX / `>= 80.0` fallback), `1` on **FAIL**. Passing `--require-onnx` guarantees every music benchmark track executes on real `onnx-panns` inference (fails with exit code `1` if `onnxruntime`, `numpy`, or `panns_mnv2.onnx` is missing).
 
 ---
 
 ## 3. CI Enforcement & Contributor Promotion Workflow
 
-1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` on every push and Pull Request. Any failure blocks merge.
+1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5) AND `qa check-reverse` (Rule 8: real CPU ONNX `--require-onnx` in an isolated venv with cached `panns_mnv2.onnx` on Linux; zero-dependency fallback on Windows) on every push and Pull Request. Any failure blocks merge.
 2. **Adding a New Preset or Template**:
    - Author bilingual (`en` + `zh-CN`) copy, valid `icon`, ensemble mapping, and matching `sections`/`duration`.
    - Run `./tape-deck qa check-prompt ...` on the compiled prompt & lyrics.

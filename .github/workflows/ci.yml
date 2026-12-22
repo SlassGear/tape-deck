@@ -26,6 +26,35 @@ jobs:
         run: PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v
       - name: Run Hard QA Static Gate
         run: PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-static
+      - name: Cache CPU ONNX audio tagger model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/tape-deck-ci-models/audio-tagger
+          key: panns-mnv2-onnx-v1
+      - name: Run Hard QA Reverse & Instrument Gate (Rule 8 · Real ONNX)
+        run: |
+          set -euo pipefail
+          ONNX_VENV=/tmp/tape-deck-onnx-venv
+          CI_MODELS="$HOME/.cache/tape-deck-ci-models"
+          uv venv --clear --python python3 "$ONNX_VENV"
+          uv pip install --python "$ONNX_VENV/bin/python" "onnxruntime>=1.19,<2" "numpy>=1.26,<3"
+          PYTHONPATH=src "$ONNX_VENV/bin/python" -c '
+          import sys, time
+          from pathlib import Path
+          from tape_deck.audio_tagger import get_tagger_status, install_local_audio_tagger
+          mdir = Path(sys.argv[1])
+          if not get_tagger_status(mdir)["onnx_ready"]:
+              for attempt in (1, 2):
+                  try:
+                      install_local_audio_tagger(mdir)
+                      break
+                  except Exception as exc:
+                      if attempt == 2:
+                          raise
+                      print(f"Retrying ONNX model download after: {exc}", file=sys.stderr)
+                      time.sleep(3)
+          ' "$CI_MODELS"
+          PYTHONUTF8=1 PYTHONPATH=src "$ONNX_VENV/bin/python" -m tape_deck.cli qa check-reverse --root . --models-dir "$CI_MODELS" --require-onnx
       - name: Build desktop UI & run source E2E
         run: |
           node --check desktop/main.cjs
@@ -84,6 +113,9 @@ jobs:
       - name: Run Hard QA Static Gate
         shell: bash
         run: PYTHONUTF8=1 PYTHONPATH=src python -m tape_deck.cli qa check-static
+      - name: Run Hard QA Reverse & Instrument Gate (Rule 8 · Zero-Dep Fallback)
+        shell: bash
+        run: PYTHONUTF8=1 PYTHONPATH=src python -m tape_deck.cli qa check-reverse --root . --models-dir "${RUNNER_TEMP:-/tmp}/tape-deck-no-models"
       - name: Check Electron main syntax, build desktop UI & run source E2E
         shell: bash
         run: |

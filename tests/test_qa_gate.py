@@ -513,15 +513,110 @@ class SingleCaseAndCliTests(unittest.TestCase):
         self.assertIn("chip", scored_bad["details"]["forbidden_hits"])
         self.assertLess(scored_bad["breakdown"]["instrument_f1_35"], 35.0)
 
-        # CLI `qa check-reverse --json` runs cleanly in fallback mode too
+        # CLI `qa check-reverse --json` runs cleanly in fallback mode (real 14-track audio decode)
         if shutil.which("ffmpeg"):
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                rc = cli_main(["qa", "check-reverse", "--root", str(ROOT), "--models-dir", "/nonexistent", "--json"])
-            self.assertEqual(rc, 0)
-            rep = json.loads(buf.getvalue())
-            self.assertTrue(rep["passed"])
-            self.assertEqual(len(rep["cases"]), len(REVERSE_BENCHMARK_CASES))
+            with tempfile.TemporaryDirectory(prefix="ace-no-onnx-") as empty_models:
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = cli_main([
+                        "qa", "check-reverse",
+                        "--root", str(ROOT),
+                        "--models-dir", empty_models,
+                        "--json",
+                    ])
+                self.assertEqual(rc, 0)
+                rep = json.loads(buf.getvalue())
+                self.assertTrue(rep["passed"])
+                self.assertEqual(rep["engine_mode"], "builtin-acoustic+mir")
+                self.assertEqual(len(rep["cases"]), len(REVERSE_BENCHMARK_CASES))
+
+        # Fast mocked unit tests covering all 3 `--require-onnx` states (0/13, partial 12/13 + SFX mask guard, full 13/13)
+        case_by_file = {c["audio_file"]: c for c in REVERSE_BENCHMARK_CASES}
+        fam_sample = {
+            "chip": "8-bit square-wave",
+            "piano": "acoustic grand piano",
+            "guitar": "clean electric guitar",
+            "bass": "electric bass",
+            "drums": "crisp drums",
+            "brass": "punchy brass horn",
+            "sax": "expressive saxophone",
+            "strings": "lush strings",
+            "woodwind": "bamboo flute",
+            "plucked-folk": "plucked guzheng",
+            "synth": "analog synth pad",
+            "mallet": "wooden marimba",
+        }
+
+        def _make_mock_analyzer(fallback_ids: set[str], sfx_misclass_onnx: bool = False):
+            def _fake_analyze(ap: Path, **_kw: object) -> dict[str, object]:
+                c = case_by_file[ap.name]
+                if c.get("expect_sfx"):
+                    return {
+                        "analyzer": "local-mir",
+                        "tagger_engine": "onnx-panns" if sfx_misclass_onnx else "skipped-sfx",
+                        "recommended_mode": "sfx",
+                        "duration_seconds": 3.5,
+                        "top_presets": [{"preset_id": "37-sfx-cinema-boom-braam", "category": "sfx-cinema-film", "similarity": 99}],
+                        "prompt_en": "Massive Hollywood trailer sub-bass impact boom, pure foley, no musical melody or rhythm loop.",
+                    }
+                engine = "builtin-acoustic" if c["id"] in fallback_ids else "onnx-panns"
+                insts = [fam_sample[f] for f in c["expected_families"]]
+                pid = (c.get("expected_preset_ids") or ["01-8bit-virtuoso"])[0]
+                cat = c["expected_categories"][0]
+                return {
+                    "analyzer": "onnx-tagger+mir" if engine == "onnx-panns" else "local-mir",
+                    "tagger_engine": engine,
+                    "recommended_mode": "instrumental",
+                    "bpm": c["gt_bpm"],
+                    "key_label": c["gt_key"],
+                    "key_scale": "minor" if "minor" in c["gt_key"].lower() else "major",
+                    "recommended_duration": 90,
+                    "top_presets": [{"preset_id": pid, "category": cat, "similarity": 99}],
+                    "detected_instruments": insts,
+                    "prompt_en": f"Studio arrangement at {c['gt_bpm']} BPM in {c['gt_key']} with {', '.join(insts)}, instrumental.",
+                    "suggested_lyrics": "[Intro]\n\n[Theme A]\n\n[Bridge]\n\n[Outro]",
+                    "vocal_detection": {"has_vocals": bool(c.get("expect_vocal")), "confidence": 0.4 if c.get("expect_vocal") else 0.01},
+                    "detected_genres": [{"key": "electronic", "confidence": 0.3}],
+                    "detected_moods": [],
+                }
+            return _fake_analyze
+
+        # State 1: 0/13 ONNX -> FAIL (exit 1)
+        all_music_ids = {c["id"] for c in REVERSE_BENCHMARK_CASES if not c.get("expect_sfx")}
+        with mock.patch("tape_deck.qa_reverse.analyze_reference_audio", side_effect=_make_mock_analyzer(all_music_ids)):
+            buf_none = io.StringIO()
+            with redirect_stdout(buf_none):
+                rc_none = cli_main(["qa", "check-reverse", "--root", str(ROOT), "--require-onnx", "--json"])
+        self.assertEqual(rc_none, 1)
+        rep_none = json.loads(buf_none.getvalue())
+        self.assertFalse(rep_none["passed"])
+        self.assertEqual(rep_none["onnx_music_coverage"], "0/13")
+        self.assertTrue(any("--require-onnx" in e for e in rep_none["errors"]))
+
+        # State 2: 12/13 ONNX + 1 music fallback even if SFX falsely tagged onnx-panns -> MUST FAIL (no silent mask!)
+        with mock.patch(
+            "tape_deck.qa_reverse.analyze_reference_audio",
+            side_effect=_make_mock_analyzer({"bench-06-guofeng-traditional"}, sfx_misclass_onnx=True),
+        ):
+            buf_part = io.StringIO()
+            with redirect_stdout(buf_part):
+                rc_part = cli_main(["qa", "check-reverse", "--root", str(ROOT), "--require-onnx", "--json"])
+        self.assertEqual(rc_part, 1)
+        rep_part = json.loads(buf_part.getvalue())
+        self.assertFalse(rep_part["passed"])
+        self.assertEqual(rep_part["onnx_music_coverage"], "12/13")
+        self.assertTrue(any("bench-06-guofeng-traditional" in e for e in rep_part["errors"]))
+
+        # State 3: 13/13 ONNX + SFX skipped-sfx -> PASS (exit 0)
+        with mock.patch("tape_deck.qa_reverse.analyze_reference_audio", side_effect=_make_mock_analyzer(set())):
+            buf_full = io.StringIO()
+            with redirect_stdout(buf_full):
+                rc_full = cli_main(["qa", "check-reverse", "--root", str(ROOT), "--require-onnx", "--json"])
+        self.assertEqual(rc_full, 0)
+        rep_full = json.loads(buf_full.getvalue())
+        self.assertTrue(rep_full["passed"])
+        self.assertEqual(rep_full["onnx_music_coverage"], "13/13")
+        self.assertEqual(rep_full["errors"], [])
 
 
 if __name__ == "__main__":
