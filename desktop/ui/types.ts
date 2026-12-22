@@ -183,6 +183,48 @@ export interface LibraryState {
   entries: LibraryEntry[];
 }
 
+export interface DetectedAiCli {
+  id: 'agy' | 'claude' | 'codex';
+  binary: string;
+  native_audio: boolean;
+  label: string;
+}
+
+export interface ReverseCapabilities {
+  cli: {
+    available: DetectedAiCli[];
+    preferred: 'agy' | 'claude' | 'codex' | null;
+    checked: string[];
+  };
+  tagger: {
+    onnx_ready: boolean;
+    runtime_ready: boolean;
+    model_path: string;
+    provider: 'onnx-panns' | 'builtin-acoustic';
+    model_size_mb: number;
+  };
+}
+
+export type ReverseEngineId = 'local-tagger' | 'local-cli' | 'openai-compatible';
+
+export interface StyleReverseAnalyzeOptions {
+  useMultimodal?: boolean;
+  providerOverride?:
+    | 'auto'
+    | 'cli'
+    | 'local-cli'
+    | 'local-tagger'
+    | 'local-mir'
+    | 'openai-compatible';
+  cliOverride?: 'auto' | 'agy' | 'claude' | 'codex';
+}
+
+export interface StyleReverseTestResult {
+  ok: boolean;
+  message: string;
+  detail?: string;
+}
+
 export interface SetupState {
   platform: string;
   arch: string;
@@ -231,6 +273,7 @@ export interface SetupState {
   can_start: boolean;
   ready_to_generate: boolean;
   fixture_mode?: boolean;
+  reverse_capabilities?: ReverseCapabilities;
 }
 
 export interface StudioSettings {
@@ -243,7 +286,10 @@ export interface StudioSettings {
   online_library_enabled: boolean;
   library_origin: string;
   check_updates: boolean;
-  style_reverse_provider?: 'local-mir' | 'openai-compatible';
+  style_reverse_priority?: ReverseEngineId[];
+  style_reverse_enabled?: Record<ReverseEngineId, boolean>;
+  style_reverse_provider?: 'auto' | 'local-tagger' | 'local-mir' | 'local-cli' | 'openai-compatible';
+  style_reverse_cli?: 'auto' | 'agy' | 'claude' | 'codex';
   style_reverse_api_base?: string;
   style_reverse_api_key?: string;
   style_reverse_api_key_set?: boolean;
@@ -343,7 +389,10 @@ export interface ActiveReferenceTape {
 export interface StyleReverseResult {
   source_path: string;
   filename: string;
-  analyzer: 'local-mir' | 'multimodal+mir';
+  analyzer: string;
+  cli_used?: string | null;
+  tagger_engine?: string | null;
+  detected_clis?: DetectedAiCli[];
   multimodal_error?: string | null;
   duration_seconds: number;
   recommended_mode: 'instrumental' | 'sfx';

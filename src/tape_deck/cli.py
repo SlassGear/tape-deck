@@ -725,6 +725,9 @@ def _cmd_qa(mgr: AceMusicManager, args: argparse.Namespace) -> int:
 
 def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
     mode = analysis.get("recommended_mode") or "instrumental"
+    analyzer = analysis.get("analyzer")
+    cli_used = analysis.get("cli_used")
+    tagger_engine = analysis.get("tagger_engine")
     variation_mode = analysis.get("variation_mode")
     bpm = analysis.get("bpm")
     keyscale = analysis.get("key_label") or analysis.get("keyscale") or analysis.get("key")
@@ -735,6 +738,12 @@ def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
 
     print(f"[Reverse Analysis] {audio_file.name}")
     meta_parts: list[str] = [f"Mode: {mode}"]
+    if analyzer:
+        meta_parts.append(f"Analyzer: {analyzer}")
+    if cli_used:
+        meta_parts.append(f"CLI: {cli_used}")
+    if tagger_engine and tagger_engine != "skipped-sfx":
+        meta_parts.append(f"Tagger: {tagger_engine}")
     if variation_mode:
         meta_parts.append(f"Variation: {variation_mode}")
     if bpm is not None:
@@ -761,12 +770,167 @@ def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
 
 def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     import importlib
+    import inspect
 
     _style_reverse = importlib.import_module(".style_reverse", __package__)
+    _audio_tagger = importlib.import_module(".audio_tagger", __package__)
+
+    if getattr(args, "detect", False):
+        cli_info = _style_reverse.detect_local_ai_clis()
+        tagger_info = _audio_tagger.get_tagger_status(mgr.paths.models_dir)
+        payload = {"cli": cli_info, "tagger": tagger_info}
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("[Style Reverse Capabilities]")
+            avail = cli_info.get("available") or []
+            if avail:
+                print(f"  Preferred Local AI CLI: {cli_info.get('preferred')}")
+                for item in avail:
+                    aud = "native audio" if item.get("native_audio") else "MIR+tagger text"
+                    print(f"    - {item['id']:<8} {item['label']} ({aud}) -> {item['binary']}")
+            else:
+                print("  Local AI CLIs: none detected (checked: " + ", ".join(cli_info.get("checked") or []) + ")")
+            print(
+                f"  Tier-3 CPU Tagger: {tagger_info['provider']} "
+                f"(onnx_ready={tagger_info['onnx_ready']}, runtime_ready={tagger_info['runtime_ready']}, "
+                f"path={tagger_info['model_path']})"
+            )
+        return 0
+
+    if not getattr(args, "audio_file", None):
+        print("Error: audio_file is required unless --detect is specified.", file=sys.stderr)
+        return 1
 
     audio_path = Path(args.audio_file).expanduser().resolve()
+    provider = str(getattr(args, "provider", "auto") or "auto").strip().lower()
+    raw_cli_choice = getattr(args, "cli", None)
+    raw_priority = getattr(args, "priority", None)
+
+    settings_path = mgr.paths.root / "studio_settings.json"
+    saved: dict[str, Any] = {}
+    if settings_path.is_file():
+        try:
+            loaded = json.loads(settings_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                saved = loaded
+        except Exception:
+            pass
+    cli_choice = str(raw_cli_choice or saved.get("style_reverse_cli") or "auto").strip().lower()
+
+    norm_prio_fn = getattr(_style_reverse, "normalize_reverse_priority", None)
+    norm_en_fn = getattr(_style_reverse, "normalize_reverse_enabled", None)
+
+    def _norm_priority(seq: list[str] | None) -> list[str]:
+        if callable(norm_prio_fn):
+            return list(norm_prio_fn(seq))
+        base = ["local-tagger", "local-cli", "openai-compatible"]
+        out = [x for x in (seq or []) if x in base]
+        for b in base:
+            if b not in out:
+                out.append(b)
+        return out
+
+    def _norm_enabled(mapping: dict[str, Any] | None) -> dict[str, bool]:
+        if callable(norm_en_fn):
+            return dict(norm_en_fn(mapping))
+        out = {"local-tagger": True, "local-cli": False, "openai-compatible": False}
+        if isinstance(mapping, dict):
+            for k in out:
+                if k in mapping:
+                    out[k] = bool(mapping[k])
+        out["local-tagger"] = True
+        return out
+
+    engine_alias = {
+        "local-tagger": "local-tagger",
+        "local-mir": "local-tagger",
+        "local-cli": "local-cli",
+        "cli": "local-cli",
+        "openai-compatible": "openai-compatible",
+    }
+
+    if raw_priority:
+        parsed_engines: list[str] = []
+        for token in str(raw_priority).split(","):
+            tok = token.strip().lower()
+            if not tok:
+                continue
+            mapped = engine_alias.get(tok)
+            if mapped is None:
+                print(
+                    f"Error: Unknown engine '{tok}' in --priority. "
+                    "Valid values: local-tagger, local-cli, openai-compatible.",
+                    file=sys.stderr,
+                )
+                return 1
+            if mapped not in parsed_engines:
+                parsed_engines.append(mapped)
+        if not parsed_engines:
+            print("Error: --priority cannot be empty.", file=sys.stderr)
+            return 1
+        eff_priority = _norm_priority(parsed_engines)
+        eff_enabled = {
+            "local-tagger": True,
+            "local-cli": "local-cli" in parsed_engines,
+            "openai-compatible": "openai-compatible" in parsed_engines,
+        }
+    elif provider in ("local-tagger", "local-mir"):
+        eff_priority = ["local-tagger", "local-cli", "openai-compatible"]
+        eff_enabled = {"local-tagger": True, "local-cli": False, "openai-compatible": False}
+    elif provider in ("cli", "local-cli"):
+        eff_priority = ["local-cli", "local-tagger", "openai-compatible"]
+        eff_enabled = {"local-tagger": True, "local-cli": True, "openai-compatible": False}
+    elif provider == "openai-compatible":
+        eff_priority = ["openai-compatible", "local-tagger", "local-cli"]
+        eff_enabled = {"local-tagger": True, "local-cli": False, "openai-compatible": True}
+    else:
+        # auto: follow saved priority/enabled, defaulting to local-tagger #1 (fast 0-VRAM CPU)
+        has_saved_prio = "style_reverse_priority" in saved
+        has_saved_en = "style_reverse_enabled" in saved
+        legacy_prov = str(saved.get("style_reverse_provider") or "").strip().lower()
+        saved_base = str(saved.get("style_reverse_api_base") or "").strip()
+        saved_model = str(saved.get("style_reverse_model") or "").strip()
+        if (
+            not has_saved_prio
+            and not has_saved_en
+            and legacy_prov == "openai-compatible"
+            and saved_base
+            and saved_model
+        ):
+            eff_priority = ["openai-compatible", "local-tagger", "local-cli"]
+            eff_enabled = {"local-tagger": True, "local-cli": False, "openai-compatible": True}
+        else:
+            eff_priority = _norm_priority(saved.get("style_reverse_priority"))
+            eff_enabled = _norm_enabled(saved.get("style_reverse_enabled"))
+
+    pipeline_config: dict[str, Any] = {
+        "priority": eff_priority,
+        "enabled": eff_enabled,
+        "cli_id": cli_choice,
+        "multimodal_config": {
+            "enabled": True,
+            "provider": "openai-compatible",
+            "api_base": str(saved.get("style_reverse_api_base") or "").strip(),
+            "api_key": str(saved.get("style_reverse_api_key") or "").strip(),
+            "model": str(saved.get("style_reverse_model") or "").strip(),
+        },
+    }
+
+    analyze_fn = _style_reverse.analyze_reference_audio
+    call_kwargs: dict[str, Any] = {}
     try:
-        analysis = _style_reverse.analyze_reference_audio(audio_path)
+        sig_params = inspect.signature(analyze_fn).parameters
+        accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
+        if accepts_var_kw or "pipeline_config" in sig_params:
+            call_kwargs["pipeline_config"] = pipeline_config
+        if accepts_var_kw or "models_dir" in sig_params:
+            call_kwargs["models_dir"] = mgr.paths.models_dir
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        analysis = analyze_fn(audio_path, **call_kwargs)
     except (FileNotFoundError, ValueError, RuntimeError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -1182,12 +1346,39 @@ def build_parser() -> argparse.ArgumentParser:
     p_qc.add_argument("--generate", action="store_true", help="Generate audio on local GPU before evaluating")
     p_qc.add_argument("--json", action="store_true")
 
-    # Style Reverse-Engineering (CPU acoustic analysis + optional generation)
+    # Style Reverse-Engineering (drag-to-reorder fallback pipeline: local-tagger #1 default; optional local-cli & openai-compatible)
     p_rev_style = sub.add_parser(
         "reverse",
         help="Analyze a reference audio file to reverse-engineer its style prompt (CPU-only unless --generate)",
     )
-    p_rev_style.add_argument("audio_file", help="Path to local reference audio file (wav/mp3/flac)")
+    p_rev_style.add_argument(
+        "audio_file",
+        nargs="?",
+        default=None,
+        help="Path to local reference audio file (wav/mp3/flac); omit when using --detect",
+    )
+    p_rev_style.add_argument(
+        "--detect",
+        action="store_true",
+        help="Print detected local AI CLIs (agy/claude/codex) and Tier-3 CPU audio tagger status, then exit",
+    )
+    p_rev_style.add_argument(
+        "--provider",
+        choices=("auto", "local-tagger", "local-mir", "local-cli", "cli", "openai-compatible"),
+        default="auto",
+        help="Style reverse provider: auto (default: saved priority or local-tagger #1), local-tagger, local-mir, local-cli, cli, or openai-compatible",
+    )
+    p_rev_style.add_argument(
+        "--priority",
+        default=None,
+        help="Comma-separated engine fallback priority (e.g. local-cli,openai-compatible,local-tagger)",
+    )
+    p_rev_style.add_argument(
+        "--cli",
+        choices=("auto", "agy", "claude", "codex"),
+        default=None,
+        help="Preferred local AI CLI when local-cli runs (default: saved setting or auto -> agy > claude > codex)",
+    )
     p_rev_style.add_argument(
         "--variation",
         choices=("faithful", "fresh-twist", "mashup"),

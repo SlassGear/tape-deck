@@ -1,17 +1,22 @@
-"""Reference-audio Style Reverse analyzer (Layer 1 zero-dependency MIR + optional Layer 2 Multimodal Audio LLM).
+"""Reference-audio Style Reverse analyzer (Drag-and-Drop Prioritized Fallback Pipeline).
 
 Architecture:
-- Layer 1 (Default, 100% offline, pure Python stdlib + optional FFmpeg):
-  Decodes audio (max 90s) to stereo float32 PCM, computes onset-flux autocorrelation BPM
-  with octave/harmonic disambiguation, Krumhansl-Schmuckler 12-bin Chroma key & mode
-  estimation, spectral/stereo/dynamics acoustic metrics, Top-3 preset similarity matching
-  against `MUSICIAN_PRESETS`, valid modular block suggestions, and ACE-Music-V1-Flash
-  bilingual studio prompts.
-- Layer 2 (Optional pluggable Multimodal Audio LLM):
+- Engine 1 (`local-tagger`, Priority #1 & ALWAYS enabled by default, 0 GPU VRAM, <0.5s):
+  Pure-Python Layer-1 MIR (onset-flux autocorrelation BPM, Krumhansl-Schmuckler Chroma
+  key/mode, segmented energy/breakdown curve, acoustic metrics, Top-3 preset matching)
+  paired with `audio_tagger.py` (optional ~20 MB PANNs MobileNetV2 ONNX CPU inference or
+  zero-dependency multi-band acoustic instrument classifier).
+- Engine 2 (`local-cli`, optional user-enabled):
+  Auto-detects installed local AI CLIs (`agy` > `claude` > `codex`). When `agy` is
+  present, it listens natively to the reference audio via `read_file` with `AudioOptions`
+  while trusting Layer-1 MIR BPM/Key ground truth. On absence or any error, falls through
+  cleanly to the next enabled engine in the user's priority order.
+- Engine 3 (`openai-compatible`, optional user-enabled):
   Sends a compact (<=25s) base64 audio snippet + local MIR ground-truth BPM/Key anchor
   to any OpenAI-compatible `POST /v1/chat/completions` endpoint supporting `input_audio`
   (local vLLM Qwen2-Audio/Qwen2.5-Omni, Music/Audio Flamingo bridge, DashScope, Gemini,
-  OpenRouter, OpenAI). Falls back gracefully to Layer 1 on any error.
+  OpenRouter, OpenAI). On any error or missing config, falls through cleanly to the next
+  enabled engine in the priority order.
 """
 
 from __future__ import annotations
@@ -21,11 +26,13 @@ import base64
 import io
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -33,6 +40,7 @@ import wave
 from pathlib import Path
 from typing import Any, Sequence
 
+from .audio_tagger import tag_audio_instruments
 from .catalog_v4 import BLUEPRINT_BY_ID, analyze_structure_duration_fit
 from .client import windows_no_window_kwargs
 from .musician import (
@@ -50,6 +58,56 @@ TARGET_SAMPLE_RATE: int = 22050
 MAX_MULTIMODAL_SNIPPET_SECONDS: float = 25.0
 MAX_MULTIMODAL_SNIPPET_BYTES: int = 1_500_000
 SFX_DURATION_THRESHOLD_SECONDS: float = 10.5
+
+REVERSE_ENGINE_IDS: tuple[str, ...] = ("local-tagger", "local-cli", "openai-compatible")
+DEFAULT_REVERSE_PRIORITY: list[str] = ["local-tagger", "local-cli", "openai-compatible"]
+DEFAULT_REVERSE_ENABLED: dict[str, bool] = {
+    "local-tagger": True,
+    "local-cli": False,
+    "openai-compatible": False,
+}
+
+
+def normalize_reverse_priority(priority: Sequence[str] | None) -> list[str]:
+    """Deduplicate valid engine IDs from REVERSE_ENGINE_IDS and append missing ones in default order."""
+    valid = set(REVERSE_ENGINE_IDS)
+    seen: set[str] = set()
+    out: list[str] = []
+    if priority is not None and not isinstance(priority, (str, bytes)):
+        for raw in priority:
+            eng = str(raw or "").strip().lower()
+            if eng in valid and eng not in seen:
+                seen.add(eng)
+                out.append(eng)
+    for default_eng in DEFAULT_REVERSE_PRIORITY:
+        if default_eng not in seen:
+            seen.add(default_eng)
+            out.append(default_eng)
+    return out
+
+
+def normalize_reverse_enabled(enabled: dict[str, Any] | None) -> dict[str, bool]:
+    """Ensure all 3 engine keys exist as bools, with 'local-tagger' ALWAYS True as zero-fail fallback."""
+    out = dict(DEFAULT_REVERSE_ENABLED)
+    if isinstance(enabled, dict):
+        for eng in REVERSE_ENGINE_IDS:
+            if eng in enabled:
+                out[eng] = bool(enabled[eng])
+    out["local-tagger"] = True
+    return out
+
+
+def resolve_style_reverse_pipeline(
+    priority: Sequence[str] | None,
+    enabled: dict[str, Any] | None,
+) -> list[str]:
+    """Return the ordered list of enabled style-reverse engine IDs (always includes local-tagger)."""
+    norm_priority = normalize_reverse_priority(priority)
+    norm_enabled = normalize_reverse_enabled(enabled)
+    ordered = [eng for eng in norm_priority if norm_enabled.get(eng, False)]
+    if "local-tagger" not in ordered:
+        ordered.append("local-tagger")
+    return ordered
 
 _NOTE_NAMES: tuple[str, ...] = (
     "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
@@ -2018,6 +2076,82 @@ def _strip_json_fence(text: str) -> str:
     return s.strip()
 
 
+def _extract_json_object_text(text: str) -> str:
+    """Extract a JSON object payload from raw text, fenced markdown, or mixed CLI output."""
+    cleaned = _strip_json_fence(text)
+    if cleaned.startswith("{") and cleaned.endswith("}"):
+        return cleaned
+    fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.IGNORECASE | re.DOTALL)
+    if fence_match:
+        return fence_match.group(1).strip()
+    first = cleaned.find("{")
+    last = cleaned.rfind("}")
+    if first != -1 and last > first:
+        return cleaned[first : last + 1].strip()
+    return cleaned
+
+
+def _parse_structured_llm_content(content: str) -> dict[str, Any]:
+    """Parse structured JSON or plain-text style-reverse response into normalized fields."""
+    cleaned = _extract_json_object_text(content)
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            mm_inst: list[str] = []
+            mm_inst_roles: list[dict[str, str]] = []
+            raw_inst = parsed.get("instruments")
+            if isinstance(raw_inst, list):
+                for x in raw_inst:
+                    s = str(x).strip()
+                    if s and s.lower() not in {i.lower() for i in mm_inst}:
+                        mm_inst.append(s)
+                        mm_inst_roles.append({"name": s, "role": _infer_instrument_role(s)})
+                mm_inst = mm_inst[:12]
+                mm_inst_roles = mm_inst_roles[:12]
+            elif isinstance(raw_inst, dict):
+                for role_key, grp in raw_inst.items():
+                    norm_role = str(role_key).strip().lower()
+                    if isinstance(grp, list):
+                        for x in grp:
+                            s = str(x).strip()
+                            if s and s.lower() not in {i.lower() for i in mm_inst}:
+                                mm_inst.append(s)
+                                eff_role = norm_role if norm_role in _VALID_ROLES else _infer_instrument_role(s)
+                                mm_inst_roles.append({"name": s, "role": eff_role})
+                mm_inst = mm_inst[:12]
+                mm_inst_roles = mm_inst_roles[:12]
+
+            mm_secs: list[dict[str, str]] = []
+            raw_secs = parsed.get("sections")
+            if isinstance(raw_secs, list):
+                for item in raw_secs[:10]:
+                    if isinstance(item, dict):
+                        tag = str(item.get("tag") or "").strip()
+                        cue = str(item.get("cue") or "").strip()
+                        if tag:
+                            mm_secs.append({"tag": tag, "cue": cue, "lyrics": ""})
+
+            return {
+                "prompt_en": str(parsed.get("prompt_en") or "").strip(),
+                "prompt_zh": str(parsed.get("prompt_zh") or "").strip(),
+                "caption": str(parsed.get("caption") or parsed.get("prompt_en") or cleaned).strip(),
+                "instruments": mm_inst,
+                "instrument_roles": mm_inst_roles,
+                "sections": mm_secs,
+            }
+    except json.JSONDecodeError:
+        pass
+
+    return {
+        "prompt_en": "",
+        "prompt_zh": "",
+        "caption": content.strip(),
+        "instruments": [],
+        "instrument_roles": [],
+        "sections": [],
+    }
+
+
 def _extract_chat_content(resp_obj: dict[str, Any]) -> str:
     choices = resp_obj.get("choices") or []
     if not choices or not isinstance(choices[0], dict):
@@ -2048,6 +2182,16 @@ def _should_invoke_multimodal(cfg: dict[str, Any] | None) -> bool:
     return bool(api_base and model)
 
 
+def _validate_multimodal_url(url: str) -> urllib.parse.ParseResult:
+    """Validate that a multimodal API URL uses http:// or https:// with a non-empty hostname."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise ValueError(
+            "Invalid multimodal api_base: only http:// and https:// URLs with a hostname are allowed"
+        )
+    return parsed
+
+
 class _SafeHttpRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Reject HTTP redirects targeting non-http/https schemes or hostless URLs."""
 
@@ -2060,12 +2204,406 @@ class _SafeHttpRedirectHandler(urllib.request.HTTPRedirectHandler):
         headers: Any,
         newurl: str,
     ) -> urllib.request.Request | None:
-        parsed = urllib.parse.urlparse(newurl)
-        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
-            raise ValueError(
-                "Invalid multimodal api_base: only http:// and https:// URLs with a hostname are allowed"
-            )
+        _validate_multimodal_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_LOCAL_AI_CLI_SPECS: tuple[tuple[str, bool, str], ...] = (
+    ("agy", True, "Antigravity CLI (agy)"),
+    ("claude", False, "Claude Code CLI (claude)"),
+    ("codex", False, "OpenAI Codex CLI (codex)"),
+)
+
+
+def _find_cli_binary(cli_id: str) -> str | None:
+    """Locate a local AI CLI executable on PATH or standard user install locations."""
+    found = shutil.which(cli_id)
+    if found:
+        return str(Path(found).expanduser().resolve())
+
+    home = Path.home()
+    is_win = sys.platform == "win32"
+    search_dirs: list[Path] = [
+        home / ".local" / "bin",
+        home / ".gemini" / "antigravity-cli" / "bin",
+        home / ".npm-global" / "bin",
+    ]
+    if is_win:
+        search_dirs.extend([
+            home / "AppData" / "Roaming" / "npm",
+            home / "AppData" / "Local" / "Programs",
+        ])
+
+    names = (f"{cli_id}.exe", f"{cli_id}.cmd", f"{cli_id}.bat", cli_id) if is_win else (cli_id,)
+    for directory in search_dirs:
+        if not directory.is_dir():
+            continue
+        for name in names:
+            cand = directory / name
+            try:
+                if cand.is_file() and (is_win or os.access(cand, os.X_OK)):
+                    return str(cand.resolve())
+            except OSError:
+                continue
+        if is_win and directory.name.lower() == "programs":
+            sub = directory / cli_id
+            if sub.is_dir():
+                for name in names:
+                    cand = sub / name
+                    try:
+                        if cand.is_file():
+                            return str(cand.resolve())
+                    except OSError:
+                        continue
+    return None
+
+
+def detect_local_ai_clis() -> dict[str, Any]:
+    """Auto-detect installed local AI CLIs in priority order (`agy` > `claude` > `codex`)."""
+    available: list[dict[str, Any]] = []
+    seen_paths: set[str] = set()
+    is_win = sys.platform == "win32"
+
+    for cli_id, native_audio, label in _LOCAL_AI_CLI_SPECS:
+        binary = _find_cli_binary(cli_id)
+        if not binary:
+            continue
+        norm_key = binary.lower() if is_win else binary
+        if norm_key in seen_paths:
+            continue
+        seen_paths.add(norm_key)
+        available.append({
+            "id": cli_id,
+            "binary": binary,
+            "native_audio": native_audio,
+            "label": label,
+        })
+
+    return {
+        "available": available,
+        "preferred": available[0]["id"] if available else None,
+        "checked": [spec[0] for spec in _LOCAL_AI_CLI_SPECS],
+    }
+
+
+def _build_local_cli_prompts(
+    audio_path: Path,
+    mir: dict[str, Any],
+    tagger_result: dict[str, Any],
+) -> tuple[str, str]:
+    """Construct (agy_native_audio_prompt, text_only_cli_prompt) with MIR + Tier-3 anchors."""
+    desc = mir.get("descriptors") or {}
+    seg_prof = mir.get("segment_profile") or {}
+    curve = mir.get("energy_curve") or []
+    metrics = mir.get("metrics") or {}
+    tags = tagger_result.get("tags") or []
+    tag_lines = ", ".join(
+        f"{t.get('name')} ({t.get('role')}, conf={t.get('confidence')})"
+        for t in tags[:8]
+        if isinstance(t, dict) and t.get("name")
+    ) or "none"
+
+    mir_summary = (
+        f"Layer 1 MIR Ground-Truth Anchors (TRUST BPM & KEY as exact measurements):\n"
+        f"- File: {audio_path.name} (duration={mir.get('duration_seconds')}s)\n"
+        f"- BPM: {mir.get('bpm')} (confidence={mir.get('bpm_confidence')})\n"
+        f"- Key: {mir.get('key_label')} (mode={mir.get('suggested_mode')}, confidence={mir.get('key_confidence')})\n"
+        f"- Descriptors: brightness={desc.get('brightness')}, rhythm={desc.get('rhythm')}, "
+        f"space={desc.get('space')}, dynamics={desc.get('dynamics')}\n"
+        f"- Spectral metrics: centroid={metrics.get('spectral_centroid_hz')}Hz, "
+        f"flatness={metrics.get('spectral_flatness')}, "
+        f"bands(low/mid/high)={metrics.get('low_band_ratio')}/{metrics.get('mid_band_ratio')}/{metrics.get('high_band_ratio')}, "
+        f"onset_density={metrics.get('onset_density_hz')}Hz, stereo_width={metrics.get('stereo_width')}, "
+        f"crest={metrics.get('crest_factor_db')}dB, swell={metrics.get('dynamic_swell_db')}dB\n"
+        f"- Temporal energy_curve (0..1): {curve}\n"
+        f"- Segment profile: arc_shape={seg_prof.get('arc_shape')}, "
+        f"has_breakdown={seg_prof.get('has_breakdown')}, "
+        f"breakdown_position={seg_prof.get('breakdown_position')}, "
+        f"dynamic_contrast_db={seg_prof.get('dynamic_contrast_db')}\n"
+        f"- Tier-3 CPU Tagger ({tagger_result.get('engine', 'builtin-acoustic')}) candidate instruments: {tag_lines}\n"
+    )
+
+    schema_contract = (
+        'Return ONLY raw JSON (no markdown commentary outside the JSON object) with exact keys:\n'
+        '{"prompt_en": "...", "prompt_zh": "...", "caption": "...", '
+        '"instruments": ["instrument 1", "instrument 2", ...], '
+        '"sections": [{"tag": "Intro", "cue": "..."}, {"tag": "Verse 1", "cue": "..."}, ...]}.'
+    )
+
+    agy_prompt = (
+        f"Listen directly to the reference audio file at {str(audio_path)} by calling your `read_file` tool "
+        f'with `AudioOptions: {{"StartTime": 0, "EndTime": 35000}}` on Path="{str(audio_path)}".\n'
+        "You are a senior music producer reversing this reference track into an ACE-Music-V1-Flash studio prompt.\n"
+        "Trust the Layer 1 MIR BPM and Key anchors below, identify every audible instrument, era, production craft, "
+        "and section-by-section dynamic contrast (intro/verse/chorus/bridge breakdown/outro).\n\n"
+        f"{mir_summary}\n"
+        f"{schema_contract}"
+    )
+
+    text_prompt = (
+        "You are a senior music producer crafting an ACE-Music-V1-Flash production prompt from objective "
+        "Layer 1 MIR acoustic measurements, temporal energy curve, and Tier-3 CPU instrument tags.\n"
+        "Trust the measured BPM and Key as ground truth. Synthesize a vivid, authentic multi-instrument arrangement "
+        "and contrasting section cues matching the measured arc_shape and breakdown profile.\n\n"
+        f"{mir_summary}\n"
+        f"{schema_contract}"
+    )
+    return agy_prompt, text_prompt
+
+
+def _resolve_windows_cmd_shim(cli_binary: str) -> tuple[list[str], bool]:
+    """Resolve Windows npm `.cmd`/`.bat` shims directly to `[node, entry.js]` to bypass `cmd.exe`.
+
+    Returns `(argv_prefix, is_cmd_script)`. When `is_cmd_script` is True, callers must avoid
+    multiline arguments and `cmd.exe` shell metacharacters.
+    """
+    low = cli_binary.lower()
+    if not (low.endswith(".cmd") or low.endswith(".bat")):
+        return [cli_binary], False
+
+    shim_path = Path(cli_binary)
+    try:
+        if shim_path.is_file():
+            content = shim_path.read_text(encoding="utf-8", errors="replace")
+            # Standard npm .cmd shim references `"%dp0%\node_modules\...\cli.js"` or `"%_prog%"`
+            m = re.search(r'"%dp0%[\\/]([^"\r\n]+\.(?:c?m?js))"', content, re.IGNORECASE)
+            if m:
+                rel = m.group(1).replace("\\", os.sep).replace("/", os.sep)
+                js_entry = (shim_path.parent / rel).resolve()
+                if js_entry.is_file():
+                    node_bin = shutil.which("node")
+                    local_node = shim_path.parent / ("node.exe" if sys.platform == "win32" else "node")
+                    if local_node.is_file():
+                        node_bin = str(local_node)
+                    if node_bin:
+                        return [node_bin, str(js_entry)], False
+    except OSError:
+        pass
+    return [cli_binary], True
+
+
+def _call_local_ai_cli(
+    audio_path: Path,
+    mir: dict[str, Any],
+    tagger_result: dict[str, Any],
+    cli_id: str,
+    cli_binary: str,
+    timeout: float = 55.0,
+) -> dict[str, Any]:
+    """Invoke a detected local AI CLI (`agy`, `claude`, or `codex`) and parse structured JSON output."""
+    norm_id = str(cli_id or "").strip().lower()
+    if norm_id not in ("agy", "claude", "codex"):
+        raise ValueError(f"Unsupported local AI CLI: {cli_id!r}")
+
+    eff_timeout = max(5.0, min(180.0, float(timeout)))
+    agy_prompt, text_prompt = _build_local_cli_prompts(audio_path, mir, tagger_result)
+
+    argv_prefix, is_cmd_script = _resolve_windows_cmd_shim(cli_binary)
+    stdin_input: str | None = None
+
+    if is_cmd_script:
+        # Windows cmd.exe truncates on raw newlines and interprets & | ^ < > %
+        if any(ch in str(audio_path) for ch in "&|^<>%"):
+            raise RuntimeError(
+                f"Local CLI ({norm_id}) skipped: audio path contains unsafe cmd.exe characters on Windows .cmd shim"
+            )
+        agy_prompt = re.sub(r"[\r\n]+", " ", agy_prompt)
+        agy_prompt = re.sub(r"[&|^<>%]", " ", agy_prompt)
+
+    if norm_id == "agy":
+        cmd = [
+            *argv_prefix,
+            "--output-format", "json",
+            "--disable-slash-commands",
+            "--effort", "low",
+            "--print-timeout", f"{int(eff_timeout)}s",
+            "--dangerously-skip-permissions",
+            "--add-dir", str(audio_path.parent),
+            "-p", agy_prompt,
+        ]
+    elif norm_id == "claude":
+        if is_cmd_script:
+            cmd = [*argv_prefix, "-p", "-", "--output-format", "json"]
+            stdin_input = text_prompt
+        else:
+            cmd = [*argv_prefix, "-p", text_prompt, "--output-format", "json"]
+    else:  # codex
+        if is_cmd_script:
+            cmd = [*argv_prefix, "exec", "-"]
+            stdin_input = text_prompt
+        else:
+            cmd = [*argv_prefix, "exec", text_prompt]
+
+    run_kwargs: dict[str, Any] = {
+        "capture_output": True,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "timeout": eff_timeout + 5.0,
+        **windows_no_window_kwargs(force=True),
+    }
+    if stdin_input is not None:
+        run_kwargs["input"] = stdin_input
+    else:
+        run_kwargs["stdin"] = subprocess.DEVNULL
+
+    proc = subprocess.run(cmd, **run_kwargs)
+
+    if proc.returncode != 0:
+        err_detail = (proc.stderr or proc.stdout or "").strip()[:240]
+        raise RuntimeError(f"Local CLI ({norm_id}) exited with code {proc.returncode}: {err_detail}")
+
+    stdout_text = (proc.stdout or "").strip()
+    if not stdout_text:
+        raise RuntimeError(f"Local CLI ({norm_id}) returned empty stdout")
+
+    inner_text = stdout_text
+    if norm_id in ("agy", "claude"):
+        try:
+            outer = json.loads(_extract_json_object_text(stdout_text))
+            if isinstance(outer, dict):
+                if norm_id == "agy":
+                    status = outer.get("status")
+                    if status is not None and str(status).upper() != "SUCCESS":
+                        err_msg = str(outer.get("error") or outer.get("message") or status)
+                        raise RuntimeError(f"agy CLI returned status={status}: {err_msg}")
+                    if isinstance(outer.get("response"), str):
+                        inner_text = outer["response"]
+                    elif isinstance(outer.get("response"), dict):
+                        inner_text = json.dumps(outer["response"], ensure_ascii=False)
+                else:  # claude
+                    if outer.get("is_error"):
+                        raise RuntimeError(f"claude CLI reported error: {outer.get('result') or outer.get('error')}")
+                    for key in ("result", "response", "content"):
+                        val = outer.get(key)
+                        if isinstance(val, str) and val.strip():
+                            inner_text = val
+                            break
+                        if isinstance(val, dict):
+                            inner_text = json.dumps(val, ensure_ascii=False)
+                            break
+        except json.JSONDecodeError:
+            pass
+
+    parsed = _parse_structured_llm_content(inner_text)
+    if not any([
+        parsed.get("prompt_en"),
+        parsed.get("prompt_zh"),
+        parsed.get("caption"),
+        parsed.get("instruments"),
+        parsed.get("sections"),
+    ]):
+        raise RuntimeError(f"Local CLI ({norm_id}) output did not contain usable analysis fields")
+    return parsed
+
+
+def test_openai_compatible_provider(
+    api_base: str,
+    api_key: str,
+    model: str,
+    timeout: float = 10.0,
+) -> dict[str, Any]:
+    """Verify connectivity to an OpenAI-compatible API endpoint with SSRF protection."""
+    clean_base = str(api_base or "").strip().rstrip("/")
+    clean_model = str(model or "").strip()
+    clean_key = str(api_key or "").strip()
+    if not clean_base:
+        return {
+            "ok": False,
+            "provider": "openai-compatible",
+            "message": "API Base URL is required",
+            "detail": "Provide an http:// or https:// OpenAI-compatible base URL.",
+            "error": "API Base URL is required",
+            "latency_ms": 0,
+        }
+    if not clean_model:
+        return {
+            "ok": False,
+            "provider": "openai-compatible",
+            "message": "Model name is required",
+            "detail": "Specify a multimodal audio model name (e.g. gpt-4o-audio-preview or Qwen/Qwen2.5-Omni-7B).",
+            "error": "Model name is required",
+            "latency_ms": 0,
+        }
+
+    endpoint = clean_base if clean_base.endswith("/chat/completions") else f"{clean_base}/chat/completions"
+    t0 = time.monotonic()
+    try:
+        parsed_url = _validate_multimodal_url(endpoint)
+        eff_timeout = float(timeout)
+        if not math.isfinite(eff_timeout):
+            raise ValueError("Invalid multimodal timeout: must be a finite number")
+        eff_timeout = max(1.0, min(60.0, eff_timeout))
+
+        payload = {
+            "model": clean_model,
+            "max_tokens": 8,
+            "temperature": 0.0,
+            "messages": [{"role": "user", "content": "Reply with OK."}],
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        if clean_key:
+            headers["Authorization"] = f"Bearer {clean_key}"
+
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        host = (parsed_url.hostname or "").lower()
+        if host in ("127.0.0.1", "localhost", "::1"):
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SafeHttpRedirectHandler())
+        else:
+            opener = urllib.request.build_opener(_SafeHttpRedirectHandler())
+
+        try:
+            with opener.open(req, timeout=eff_timeout) as resp:
+                raw_body = resp.read(65536).decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = exc.read(4096).decode("utf-8", errors="replace")[:300]
+            finally:
+                exc.close()
+            raise RuntimeError(f"HTTP {exc.code}: {detail}") from exc
+
+        latency_ms = int(round((time.monotonic() - t0) * 1000.0))
+        try:
+            parsed_resp = json.loads(raw_body)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "Endpoint returned HTTP 200 but not valid JSON (check API base URL)"
+            ) from exc
+        if not isinstance(parsed_resp, dict) or not isinstance(parsed_resp.get("choices"), list):
+            raise RuntimeError(
+                "Endpoint returned HTTP 200 but missing OpenAI chat/completions 'choices' array"
+            )
+        reply = _extract_chat_content(parsed_resp)
+        return {
+            "ok": True,
+            "provider": "openai-compatible",
+            "endpoint": endpoint,
+            "model": clean_model,
+            "latency_ms": latency_ms,
+            "message": f"Connected to {clean_model} ({latency_ms} ms)",
+            "detail": reply[:120] if reply else endpoint,
+        }
+    except Exception as exc:
+        latency_ms = int(round((time.monotonic() - t0) * 1000.0))
+        err_str = str(exc)
+        return {
+            "ok": False,
+            "provider": "openai-compatible",
+            "endpoint": endpoint,
+            "model": clean_model,
+            "latency_ms": latency_ms,
+            "message": f"Connection failed: {err_str}",
+            "detail": endpoint,
+            "error": err_str,
+        }
 
 
 def _call_multimodal_llm(
@@ -2077,11 +2615,7 @@ def _call_multimodal_llm(
     """Call OpenAI-compatible `POST /chat/completions` with `input_audio` and MIR anchor."""
     api_base = str(cfg.get("api_base") or "").strip().rstrip("/")
     endpoint = api_base if api_base.endswith("/chat/completions") else f"{api_base}/chat/completions"
-    parsed_url = urllib.parse.urlparse(endpoint)
-    if parsed_url.scheme.lower() not in ("http", "https") or not parsed_url.hostname:
-        raise ValueError(
-            "Invalid multimodal api_base: only http:// and https:// URLs with a hostname are allowed"
-        )
+    parsed_url = _validate_multimodal_url(endpoint)
 
     model = str(cfg.get("model") or "").strip()
     api_key = str(cfg.get("api_key") or "").strip()
@@ -2157,7 +2691,7 @@ def _call_multimodal_llm(
         method="POST",
     )
 
-    host = parsed_url.hostname.lower()
+    host = (parsed_url.hostname or "").lower()
     if host in ("127.0.0.1", "localhost", "::1"):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SafeHttpRedirectHandler())
     else:
@@ -2178,71 +2712,18 @@ def _call_multimodal_llm(
     if not content:
         raise RuntimeError("Multimodal API returned empty message content")
 
-    cleaned = _strip_json_fence(content)
-    try:
-        parsed = json.loads(cleaned)
-        if isinstance(parsed, dict):
-            mm_inst: list[str] = []
-            mm_inst_roles: list[dict[str, str]] = []
-            raw_inst = parsed.get("instruments")
-            if isinstance(raw_inst, list):
-                for x in raw_inst:
-                    s = str(x).strip()
-                    if s and s.lower() not in {i.lower() for i in mm_inst}:
-                        mm_inst.append(s)
-                        mm_inst_roles.append({"name": s, "role": _infer_instrument_role(s)})
-                mm_inst = mm_inst[:12]
-                mm_inst_roles = mm_inst_roles[:12]
-            elif isinstance(raw_inst, dict):
-                for role_key, grp in raw_inst.items():
-                    norm_role = str(role_key).strip().lower()
-                    if isinstance(grp, list):
-                        for x in grp:
-                            s = str(x).strip()
-                            if s and s.lower() not in {i.lower() for i in mm_inst}:
-                                mm_inst.append(s)
-                                eff_role = norm_role if norm_role in _VALID_ROLES else _infer_instrument_role(s)
-                                mm_inst_roles.append({"name": s, "role": eff_role})
-                mm_inst = mm_inst[:12]
-                mm_inst_roles = mm_inst_roles[:12]
-
-            mm_secs: list[dict[str, str]] = []
-            raw_secs = parsed.get("sections")
-            if isinstance(raw_secs, list):
-                for item in raw_secs[:10]:
-                    if isinstance(item, dict):
-                        tag = str(item.get("tag") or "").strip()
-                        cue = str(item.get("cue") or "").strip()
-                        if tag:
-                            mm_secs.append({"tag": tag, "cue": cue, "lyrics": ""})
-
-            return {
-                "prompt_en": str(parsed.get("prompt_en") or "").strip(),
-                "prompt_zh": str(parsed.get("prompt_zh") or "").strip(),
-                "caption": str(parsed.get("caption") or parsed.get("prompt_en") or cleaned).strip(),
-                "instruments": mm_inst,
-                "instrument_roles": mm_inst_roles,
-                "sections": mm_secs,
-            }
-    except json.JSONDecodeError:
-        pass
-
-    return {
-        "prompt_en": "",
-        "prompt_zh": "",
-        "caption": content,
-        "instruments": [],
-        "instrument_roles": [],
-        "sections": [],
-    }
+    return _parse_structured_llm_content(content)
 
 
 def analyze_reference_audio(
     audio_path: Path,
     *,
     multimodal_config: dict[str, Any] | None = None,
+    cli_config: dict[str, Any] | None = None,
+    pipeline_config: dict[str, Any] | None = None,
+    models_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Analyze a reference audio file via Layer 1 local MIR and optional Layer 2 Multimodal Audio LLM."""
+    """Analyze a reference audio file via Drag-and-Drop Prioritized Fallback Pipeline or legacy configs."""
     src_path = Path(audio_path).expanduser().resolve()
     sr, stereo, full_duration = _decode_audio_stereo_f32(src_path, max_seconds=MAX_ANALYSIS_SECONDS)
     mir = _compute_mir_features(sr, stereo, full_duration)
@@ -2259,57 +2740,203 @@ def analyze_reference_audio(
         detected_instrument_roles = _roles_dict_to_list(preset_roles_map)
     suggested_sections, suggested_lyrics = _build_suggested_sections(mir, top_presets)
 
-    analyzer = "local-mir"
+    # Tier 3: Fast pure-CPU instrument tagger (ONNX PANNs if installed, otherwise built-in acoustic DSP)
+    baseline_analyzer = "local-mir"
+    if mir["recommended_mode"] == "sfx":
+        tagger_res: dict[str, Any] = {"engine": "skipped-sfx", "tags": [], "model_path": ""}
+    else:
+        tagger_res = tag_audio_instruments(src_path, mir, models_dir=models_dir)
+        if tagger_res.get("engine") == "onnx-panns" and tagger_res.get("tags"):
+            baseline_analyzer = "onnx-tagger+mir"
+            existing_low = {name.lower() for name in detected_instruments}
+            for tag_item in tagger_res["tags"]:
+                t_name = str(tag_item.get("name") or "").strip()
+                t_role = str(tag_item.get("role") or "").strip().lower()
+                if t_name and t_name.lower() not in existing_low:
+                    existing_low.add(t_name.lower())
+                    detected_instruments.append(t_name)
+                    detected_instrument_roles.append({
+                        "name": t_name,
+                        "role": t_role if t_role in _VALID_ROLES else _infer_instrument_role(t_name),
+                    })
+            detected_instruments = detected_instruments[:12]
+            detected_instrument_roles = detected_instrument_roles[:12]
+
+    detected_cli_info = detect_local_ai_clis()
+    analyzer = baseline_analyzer
+    cli_used: str | None = None
     multimodal_caption: str | None = None
     multimodal_model: str | None = None
     multimodal_error: str | None = None
+    pipeline_order: list[str] | None = None
 
-    if _should_invoke_multimodal(multimodal_config):
+    def _fuse_structured_result(res_obj: dict[str, Any], *, zh_prefix: str) -> None:
+        nonlocal prompt_en, prompt_zh, multimodal_caption, detected_instruments
+        nonlocal detected_instrument_roles, suggested_sections, suggested_lyrics
+
+        multimodal_caption = res_obj.get("caption") or None
+
+        if res_obj.get("prompt_en"):
+            prompt_en = res_obj["prompt_en"]
+        elif multimodal_caption:
+            prompt_en = f"{multimodal_caption.rstrip('. ')}. {prompt_en}"
+
+        if res_obj.get("prompt_zh"):
+            prompt_zh = res_obj["prompt_zh"]
+        elif multimodal_caption:
+            prompt_zh = f"{prompt_zh}（{zh_prefix}：{multimodal_caption}）"
+
+        mm_inst = res_obj.get("instruments") or []
+        if isinstance(mm_inst, list) and mm_inst:
+            detected_instruments = [str(x) for x in mm_inst]
+            mm_roles = res_obj.get("instrument_roles") or []
+            if isinstance(mm_roles, list) and mm_roles:
+                detected_instrument_roles = [
+                    {
+                        "name": str(item.get("name") or "").strip(),
+                        "role": str(item.get("role") or _infer_instrument_role(str(item.get("name") or ""))),
+                    }
+                    for item in mm_roles
+                    if isinstance(item, dict) and str(item.get("name") or "").strip()
+                ]
+            else:
+                detected_instrument_roles = [
+                    {"name": inst_name, "role": _infer_instrument_role(inst_name)}
+                    for inst_name in detected_instruments
+                ]
+        mm_secs = res_obj.get("sections") or []
+        if isinstance(mm_secs, list) and mm_secs and mir["recommended_mode"] != "sfx":
+            suggested_sections = mm_secs
+            suggested_lyrics = "\n\n".join(
+                f"[{s['tag']} - {s['cue']}]" if s.get("cue") else f"[{s['tag']}]"
+                for s in suggested_sections
+            )
+
+    if pipeline_config is not None:
+        ordered = resolve_style_reverse_pipeline(
+            pipeline_config.get("priority"),
+            pipeline_config.get("enabled"),
+        )
+        pipeline_order = ordered
+        if mir["recommended_mode"] != "sfx":
+            fallback_errors: list[str] = []
+            for engine in ordered:
+                if engine == "local-tagger":
+                    analyzer = baseline_analyzer
+                    break
+
+                if engine == "local-cli":
+                    if os.environ.get("TAPE_DECK_DISABLE_CLI_REVERSE") == "1":
+                        continue
+                    req_cli = str(pipeline_config.get("cli_id") or "auto").strip().lower()
+                    avail_list = detected_cli_info.get("available") or []
+                    chosen: dict[str, Any] | None = (
+                        (avail_list[0] if avail_list else None)
+                        if req_cli == "auto"
+                        else next((item for item in avail_list if item.get("id") == req_cli), None)
+                    )
+                    if chosen is None:
+                        if req_cli != "auto":
+                            fallback_errors.append(f"Local CLI ({req_cli}) not found")
+                        else:
+                            fallback_errors.append("No local AI CLI (agy/claude/codex) detected")
+                        continue
+                    chosen_id = str(chosen["id"])
+                    chosen_bin = str(chosen["binary"])
+                    raw_cli_timeout = pipeline_config.get("cli_timeout")
+                    if raw_cli_timeout in (None, ""):
+                        raw_cli_timeout = pipeline_config.get("timeout")
+                    cli_timeout = 55.0 if raw_cli_timeout in (None, "") else float(raw_cli_timeout)
+                    try:
+                        cli_res = _call_local_ai_cli(
+                            src_path,
+                            mir,
+                            tagger_res,
+                            chosen_id,
+                            chosen_bin,
+                            timeout=cli_timeout,
+                        )
+                        analyzer = f"cli:{chosen_id}+mir"
+                        cli_used = chosen_id
+                        multimodal_model = f"local-cli:{chosen_id}"
+                        _fuse_structured_result(cli_res, zh_prefix=f"本地 CLI ({chosen_id}) 补充")
+                        break
+                    except Exception as exc:
+                        analyzer = baseline_analyzer
+                        cli_used = None
+                        fallback_errors.append(f"Local CLI ({chosen_id}) fallback: {exc}")
+                        continue
+
+                if engine == "openai-compatible":
+                    mm_cfg = pipeline_config.get("multimodal_config")
+                    api_base_val = str(mm_cfg.get("api_base") or "").strip() if isinstance(mm_cfg, dict) else ""
+                    model_val = str(mm_cfg.get("model") or "").strip() if isinstance(mm_cfg, dict) else ""
+                    if not (isinstance(mm_cfg, dict) and api_base_val and model_val):
+                        fallback_errors.append(
+                            "OpenAI-compatible API not configured (api_base/model missing)"
+                        )
+                        continue
+                    try:
+                        mm_res = _call_multimodal_llm(src_path, mir, top_presets, mm_cfg)
+                        analyzer = "multimodal+mir"
+                        multimodal_model = model_val or None
+                        _fuse_structured_result(mm_res, zh_prefix="多模态补充")
+                        break
+                    except Exception as exc:
+                        analyzer = baseline_analyzer
+                        fallback_errors.append(f"OpenAI-compatible API fallback: {exc}")
+                        continue
+
+            if fallback_errors:
+                multimodal_error = "; ".join(fallback_errors)
+    elif _should_invoke_multimodal(multimodal_config):
         assert multimodal_config is not None
         try:
             mm_res = _call_multimodal_llm(src_path, mir, top_presets, multimodal_config)
             analyzer = "multimodal+mir"
             multimodal_model = str(multimodal_config.get("model") or "").strip() or None
-            multimodal_caption = mm_res.get("caption") or None
-
-            if mm_res.get("prompt_en"):
-                prompt_en = mm_res["prompt_en"]
-            elif multimodal_caption:
-                prompt_en = f"{multimodal_caption.rstrip('. ')}. {prompt_en}"
-
-            if mm_res.get("prompt_zh"):
-                prompt_zh = mm_res["prompt_zh"]
-            elif multimodal_caption:
-                prompt_zh = f"{prompt_zh}（多模态补充：{multimodal_caption}）"
-
-            mm_inst = mm_res.get("instruments") or []
-            if isinstance(mm_inst, list) and mm_inst:
-                detected_instruments = [str(x) for x in mm_inst]
-                mm_roles = mm_res.get("instrument_roles") or []
-                if isinstance(mm_roles, list) and mm_roles:
-                    detected_instrument_roles = [
-                        {
-                            "name": str(item.get("name") or "").strip(),
-                            "role": str(item.get("role") or _infer_instrument_role(str(item.get("name") or ""))),
-                        }
-                        for item in mm_roles
-                        if isinstance(item, dict) and str(item.get("name") or "").strip()
-                    ]
-                else:
-                    detected_instrument_roles = [
-                        {"name": inst_name, "role": _infer_instrument_role(inst_name)}
-                        for inst_name in detected_instruments
-                    ]
-            mm_secs = mm_res.get("sections") or []
-            if isinstance(mm_secs, list) and mm_secs and mir["recommended_mode"] != "sfx":
-                suggested_sections = mm_secs
-                suggested_lyrics = "\n\n".join(
-                    f"[{s['tag']} - {s['cue']}]" if s.get("cue") else f"[{s['tag']}]"
-                    for s in suggested_sections
-                )
+            _fuse_structured_result(mm_res, zh_prefix="多模态补充")
         except Exception as exc:
-            analyzer = "local-mir"
+            analyzer = baseline_analyzer
             multimodal_error = str(exc)
+    elif (
+        isinstance(cli_config, dict)
+        and cli_config.get("enabled")
+        and os.environ.get("TAPE_DECK_DISABLE_CLI_REVERSE") != "1"
+        and mir["recommended_mode"] != "sfx"
+    ):
+        req_cli = str(cli_config.get("cli_id") or "auto").strip().lower()
+        avail_list = detected_cli_info.get("available") or []
+        chosen = (
+            (avail_list[0] if avail_list else None)
+            if req_cli == "auto"
+            else next((item for item in avail_list if item.get("id") == req_cli), None)
+        )
+
+        if chosen is not None:
+            chosen_id = str(chosen["id"])
+            chosen_bin = str(chosen["binary"])
+            raw_cli_timeout = cli_config.get("timeout")
+            cli_timeout = 55.0 if raw_cli_timeout in (None, "") else float(raw_cli_timeout)
+            try:
+                cli_res = _call_local_ai_cli(
+                    src_path,
+                    mir,
+                    tagger_res,
+                    chosen_id,
+                    chosen_bin,
+                    timeout=cli_timeout,
+                )
+                analyzer = f"cli:{chosen_id}+mir"
+                cli_used = chosen_id
+                multimodal_model = f"local-cli:{chosen_id}"
+                _fuse_structured_result(cli_res, zh_prefix=f"本地 CLI ({chosen_id}) 补充")
+            except Exception as exc:
+                analyzer = baseline_analyzer
+                cli_used = None
+                multimodal_error = f"Local CLI ({chosen_id}) fallback: {exc}"
+        elif req_cli != "auto":
+            multimodal_error = f"Local CLI ({req_cli}) not found; using local Tier-3 fallback"
 
     rec_dur: float | int = (
         round(max(1.0, min(10.0, float(mir["duration_seconds"]))), 1)
@@ -2318,8 +2945,11 @@ def analyze_reference_audio(
     )
     recommended_abc = mir["recommended_mode"] != "sfx" and len(suggested_sections) >= 4
 
-    return {
+    result: dict[str, Any] = {
         "analyzer": analyzer,
+        "cli_used": cli_used,
+        "tagger_engine": tagger_res.get("engine"),
+        "detected_clis": detected_cli_info["available"],
         "audio_path": str(src_path),
         "source_path": str(src_path),
         "filename": src_path.name,
@@ -2354,6 +2984,9 @@ def analyze_reference_audio(
         "multimodal_model": multimodal_model,
         "multimodal_error": multimodal_error,
     }
+    if pipeline_order is not None:
+        result["pipeline_order"] = pipeline_order
+    return result
 
 
 def _pick_contrasting_bridge_solo(

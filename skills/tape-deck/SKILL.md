@@ -77,8 +77,14 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 ./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav --json
 
 # Reference audio style reverse-engineering (CPU-only unless --generate)
-# V6.2 3-mode variations: --variation faithful (default) | fresh-twist | mashup
+# V6.3 drag-to-reorder prioritized fallback pipeline:
+#   Default Priority #1: local-tagger (pure-CPU PANNs ONNX / built-in acoustic DSP + MIR, 0 VRAM, <0.5s)
+#   Optional user-enabled engines: local-cli (agy native audio > claude > codex), openai-compatible API
+./tape-deck reverse --detect --json
 ./tape-deck reverse reference.mp3 --json
+./tape-deck reverse reference.mp3 --provider cli --cli agy --json
+./tape-deck reverse reference.mp3 --priority local-cli,openai-compatible,local-tagger --json
+# V6.2 3-mode variations: --variation faithful (default) | fresh-twist | mashup
 ./tape-deck reverse reference.mp3 --variation fresh-twist --bridge-solo "expressive soaring alto saxophone solo" --blueprint game-bgm-loop --json
 ./tape-deck reverse reference.mp3 --variation mashup --mashup-ensemble nes-2a03-chip --generate --json
 

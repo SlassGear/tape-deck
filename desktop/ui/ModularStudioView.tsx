@@ -70,6 +70,7 @@ import type {
   MusicianCompiledResult,
   PlayableItem,
   ReverseVariationMode,
+  StyleReverseAnalyzeOptions,
   StyleReverseInstrumentRole,
   StyleReverseResult,
   StyleReverseVariationResult,
@@ -104,6 +105,7 @@ interface ModularStudioViewProps {
   onDeleteCustomPreset: (id: string) => Promise<void>;
   onGoLibrary: () => void;
   onGoSettings: () => void;
+  onOpenReverseSettings?: () => void;
   onFavorite: (id: string) => void;
   onDeleteTrack: (id: string) => void;
   onExportTrack: (track: TrackRecord) => void;
@@ -117,7 +119,10 @@ interface ModularStudioViewProps {
   transcribingCover?: boolean;
   pendingCoverAbc?: { abc: string; filename: string; nonce: number } | null;
   onConsumePendingCoverAbc?: () => void;
-  onAnalyzeReferenceAudio?: (audioPath: string, useMultimodal?: boolean) => Promise<void> | void;
+  onAnalyzeReferenceAudio?: (
+    audioPath: string,
+    opts?: boolean | StyleReverseAnalyzeOptions,
+  ) => Promise<void> | void;
   onDismissReverse?: () => void;
   onPlayReference?: (audioPath: string, filename: string) => void;
   onSetActiveReference?: (refTape: ActiveReferenceTape | null) => void;
@@ -350,6 +355,7 @@ export function ModularStudioView({
   onDeleteCustomPreset,
   onGoLibrary,
   onGoSettings,
+  onOpenReverseSettings,
   onFavorite,
   onDeleteTrack,
   onExportTrack,
@@ -1771,9 +1777,13 @@ export function ModularStudioView({
               loadingMultimodal={reversingAudio}
               transcribingCover={transcribingCover}
               multimodalEnabled={Boolean(
-                state.settings?.style_reverse_api_base?.trim() &&
+                (state.settings?.style_reverse_enabled
+                  ? state.settings.style_reverse_enabled['openai-compatible']
+                  : true) &&
+                  state.settings?.style_reverse_api_base?.trim() &&
                   state.settings?.style_reverse_model?.trim()
               )}
+              reverseCapabilities={state.setup.reverse_capabilities ?? null}
               isPlayingReference={Boolean(
                 playingRefPath && playingRefPath === reverseResult.source_path
               )}
@@ -1784,9 +1794,26 @@ export function ModularStudioView({
               }
               onReanalyzeMultimodal={
                 onAnalyzeReferenceAudio
-                  ? audioPath => void onAnalyzeReferenceAudio(audioPath, true)
+                  ? audioPath =>
+                      void onAnalyzeReferenceAudio(audioPath, {
+                        useMultimodal: true,
+                        providerOverride: 'openai-compatible',
+                      })
                   : undefined
               }
+              onReanalyzeWithCli={
+                onAnalyzeReferenceAudio
+                  ? (audioPath, cliId) =>
+                      void onAnalyzeReferenceAudio(audioPath, {
+                        providerOverride: 'cli',
+                        cliOverride:
+                          cliId === 'agy' || cliId === 'claude' || cliId === 'codex'
+                            ? cliId
+                            : 'auto',
+                      })
+                  : undefined
+              }
+              onOpenReverseSettings={onOpenReverseSettings}
               onDismiss={() => onDismissReverse?.()}
             />
           )}

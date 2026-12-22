@@ -41,6 +41,7 @@ import type {
   Preferences,
   ReverseVariationMode,
   StudioExperienceMode,
+  StyleReverseAnalyzeOptions,
   StyleReverseResult,
   TrackRecord,
 } from './types';
@@ -82,6 +83,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [openSettingsExtensions, setOpenSettingsExtensions] = useState(false);
 
   // V6 Reference Audio Style Reverse, ABC Cover Transcription & Retake state
   const [reverseResult, setReverseResult] = useState<StyleReverseResult | null>(null);
@@ -479,19 +481,37 @@ export function App() {
     }
   }
 
-  async function handleAnalyzeReferenceAudio(audioPath: string, useMultimodal?: boolean) {
+  async function handleAnalyzeReferenceAudio(
+    audioPath: string,
+    opts?: boolean | StyleReverseAnalyzeOptions,
+  ) {
     if (!audioPath || !audioPath.trim()) return;
+    const normalized: StyleReverseAnalyzeOptions =
+      typeof opts === 'boolean' ? { useMultimodal: opts } : opts || {};
     const seq = ++reverseSeqRef.current;
-    if (useMultimodal === undefined) {
+    if (
+      normalized.useMultimodal === undefined &&
+      !normalized.providerOverride &&
+      !normalized.cliOverride
+    ) {
       setReverseInitialMode('faithful');
     }
     setReversingAudio(true);
     setError(null);
     try {
-      const res = await window.aceStudio.call<StyleReverseResult>('style.reverse', {
+      const params: Record<string, unknown> = {
         audio_path: audioPath,
-        ...(useMultimodal !== undefined ? { use_multimodal: useMultimodal } : {}),
-      });
+      };
+      if (normalized.useMultimodal !== undefined) {
+        params.use_multimodal = normalized.useMultimodal;
+      }
+      if (normalized.providerOverride) {
+        params.provider_override = normalized.providerOverride;
+      }
+      if (normalized.cliOverride) {
+        params.cli_override = normalized.cliOverride;
+      }
+      const res = await window.aceStudio.call<StyleReverseResult>('style.reverse', params);
       if (seq !== reverseSeqRef.current) return;
       setReverseResult(res);
     } catch (err) {
@@ -503,6 +523,11 @@ export function App() {
         setReversingAudio(false);
       }
     }
+  }
+
+  function handleOpenReverseSettings() {
+    setOpenSettingsExtensions(true);
+    setTab('settings');
   }
 
   function handleDismissReverse() {
@@ -889,6 +914,7 @@ export function App() {
                 onOpenLibrary={() => setTab('library')}
                 onOpenKnowledge={() => setTab('knowledge')}
                 onOpenSettings={() => setTab('settings')}
+                onOpenReverseSettings={handleOpenReverseSettings}
                 playingId={playing ? currentPlayable?.id || null : null}
                 onPlayTrack={handlePlayTrack}
                 onToggleFavorite={handleToggleFavorite}
@@ -926,6 +952,7 @@ export function App() {
                 onDeleteCustomPreset={handleDeleteCustomPreset}
                 onGoLibrary={() => setTab('library')}
                 onGoSettings={() => setTab('settings')}
+                onOpenReverseSettings={handleOpenReverseSettings}
                 onFavorite={handleToggleFavorite}
                 onDeleteTrack={handleDeleteTrack}
                 onExportTrack={handleExport}
@@ -994,6 +1021,8 @@ export function App() {
             state={state}
             prefs={prefs}
             t={t}
+            initialOpenExtensions={openSettingsExtensions}
+            onConsumeInitialOpenExtensions={() => setOpenSettingsExtensions(false)}
             onUpdatePrefs={updatePrefs}
             onSaveSettings={async patch => {
               const next = await window.aceStudio.call<AppState>('setup.set', patch as Record<string, unknown>);

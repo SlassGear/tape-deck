@@ -15,15 +15,32 @@ from typing import Any
 from unittest import mock
 import wave
 
+from tape_deck.audio_tagger import (
+    AUDIOSET_INSTRUMENT_INDEX,
+    MODEL_FILENAME,
+    MODEL_SUBDIR,
+    classify_acoustic_instruments,
+    get_tagger_status,
+    install_local_audio_tagger,
+    tag_audio_instruments,
+)
 from tape_deck.musician import ENSEMBLE_BY_ID, MUSICIAN_PALETTES, PRESET_BY_ID
 from tape_deck.qa_gate import lint_prompt_and_recipe
 from tape_deck.style_reverse import (
+    DEFAULT_REVERSE_ENABLED,
+    DEFAULT_REVERSE_PRIORITY,
     MAX_MULTIMODAL_SNIPPET_BYTES,
+    REVERSE_ENGINE_IDS,
     _SafeHttpRedirectHandler,
     _analyze_temporal_segments,
     _prepare_multimodal_audio_snippet,
     analyze_reference_audio,
     build_reverse_variation_recipe,
+    detect_local_ai_clis,
+    normalize_reverse_enabled,
+    normalize_reverse_priority,
+    resolve_style_reverse_pipeline,
+    test_openai_compatible_provider,
 )
 
 _VALID_BLOCK_IDS: set[str] = (
@@ -1223,6 +1240,676 @@ class StyleReverseTests(unittest.TestCase):
                 keyscale="F major",
             )
             self.assertGreaterEqual(lint["score"], 85.0, f"Blueprint {bp_id} lint < 85: {lint}")
+
+
+class V63ZeroConfigCliAndTaggerTests(unittest.TestCase):
+    def test_detect_local_ai_clis_priority_order(self) -> None:
+        def _which_all(name: str) -> str | None:
+            return {
+                "agy": "/usr/local/bin/agy",
+                "claude": "/usr/local/bin/claude",
+                "codex": "/usr/local/bin/codex",
+            }.get(name)
+
+        with mock.patch("tape_deck.style_reverse.shutil.which", side_effect=_which_all):
+            info = detect_local_ai_clis()
+        self.assertEqual(info["checked"], ["agy", "claude", "codex"])
+        self.assertEqual(info["preferred"], "agy")
+        self.assertEqual([c["id"] for c in info["available"]], ["agy", "claude", "codex"])
+        self.assertTrue(info["available"][0]["native_audio"])
+        self.assertFalse(info["available"][1]["native_audio"])
+        self.assertFalse(info["available"][2]["native_audio"])
+
+        def _which_no_agy(name: str) -> str | None:
+            return {"claude": "/opt/bin/claude", "codex": "/opt/bin/codex"}.get(name)
+
+        with tempfile.TemporaryDirectory(prefix="ace-empty-home-") as empty_home:
+            with (
+                mock.patch("tape_deck.style_reverse.shutil.which", side_effect=_which_no_agy),
+                mock.patch("tape_deck.style_reverse.Path.home", return_value=Path(empty_home)),
+            ):
+                info2 = detect_local_ai_clis()
+            self.assertEqual(info2["preferred"], "claude")
+            self.assertEqual([c["id"] for c in info2["available"]], ["claude", "codex"])
+
+            with (
+                mock.patch("tape_deck.style_reverse.shutil.which", return_value=None),
+                mock.patch("tape_deck.style_reverse.Path.home", return_value=Path(empty_home)),
+            ):
+                info3 = detect_local_ai_clis()
+            self.assertIsNone(info3["preferred"])
+            self.assertEqual(info3["available"], [])
+
+    def test_agy_cli_json_envelope_and_native_audio_prompt(self) -> None:
+        captured_cmds: list[list[str]] = []
+
+        inner_payload = {
+            "prompt_en": "Crisp 120 BPM C major funk-pop instrumental with sparkling Rhodes, slap bass, brass stabs, and tight live drums.",
+            "prompt_zh": "120 BPM C 大调放克流行纯音乐，温暖 Rhodes 电钢、Slap 贝斯、铜管重音与紧致实鼓。",
+            "caption": "Bright C-major funk-pop groove heard directly by agy.",
+            "instruments": [
+                "sparkling Rhodes electric piano",
+                "punchy brass horn stabs",
+                "bouncy slap electric bass",
+                "tight live studio drum kit",
+            ],
+            "sections": [
+                {"tag": "Intro", "cue": "Rhodes pickup and crisp hi-hat count-in"},
+                {"tag": "Verse 1", "cue": "tight slap bass pocket with muted rhythm chords"},
+                {"tag": "Chorus 1", "cue": "full brass stabs and energetic funk groove"},
+                {"tag": "Bridge", "cue": "stripped-back Rhodes solo over half-time drums"},
+                {"tag": "Outro", "cue": "crisp brass hit turnaround"},
+            ],
+        }
+        agy_envelope = {
+            "status": "SUCCESS",
+            "response": "```json\n" + json.dumps(inner_payload) + "\n```",
+        }
+
+        def _fake_run(cmd: list[str], **_kwargs: Any) -> mock.Mock:
+            captured_cmds.append(list(cmd))
+            return mock.Mock(returncode=0, stdout=json.dumps(agy_envelope), stderr="")
+
+        with tempfile.TemporaryDirectory(prefix="ace-cli-agy-") as tmpdir:
+            wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "agy_ref.wav")
+            fake_clis = {
+                "available": [
+                    {
+                        "id": "agy",
+                        "binary": "/fake/bin/agy",
+                        "native_audio": True,
+                        "label": "Antigravity CLI (agy)",
+                    }
+                ],
+                "preferred": "agy",
+                "checked": ["agy", "claude", "codex"],
+            }
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse.subprocess.run", side_effect=_fake_run),
+            ):
+                res = analyze_reference_audio(
+                    wav_path,
+                    cli_config={"enabled": True, "cli_id": "auto", "timeout": 40.0},
+                )
+
+        self.assertEqual(res["analyzer"], "cli:agy+mir")
+        self.assertEqual(res["cli_used"], "agy")
+        self.assertIsNone(res["multimodal_error"])
+        self.assertIn("Rhodes", res["prompt_en"])
+        self.assertIn("Rhodes", res["prompt_zh"])
+        self.assertEqual(len(res["detected_instruments"]), 4)
+        self.assertEqual(len(res["suggested_sections"]), 5)
+        self.assertIn("[Bridge - stripped-back Rhodes solo", res["suggested_lyrics"])
+
+        # Verify agy CLI invocation syntax: flags BEFORE `-p <prompt>` and native audio `read_file` instruction
+        agy_calls = [c for c in captured_cmds if c and c[0] == "/fake/bin/agy"]
+        self.assertEqual(len(agy_calls), 1)
+        cmd = agy_calls[0]
+        p_idx = cmd.index("-p")
+        self.assertEqual(p_idx, len(cmd) - 2, f"-p must be immediately followed by prompt at end: {cmd}")
+        for required_flag in (
+            "--output-format",
+            "--disable-slash-commands",
+            "--effort",
+            "--print-timeout",
+            "--dangerously-skip-permissions",
+            "--add-dir",
+        ):
+            self.assertIn(required_flag, cmd[:p_idx])
+        prompt_arg = cmd[p_idx + 1]
+        self.assertIn("read_file", prompt_arg)
+        self.assertIn("AudioOptions", prompt_arg)
+        self.assertIn("35000", prompt_arg)
+        self.assertIn(str(wav_path.resolve()), prompt_arg)
+
+    def test_claude_codex_and_timeout_error_fallback_to_tier3(self) -> None:
+        import os
+        import subprocess
+
+        with tempfile.TemporaryDirectory(prefix="ace-cli-multi-") as tmpdir:
+            wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "multi_ref.wav")
+            fake_clis = {
+                "available": [
+                    {"id": "claude", "binary": "/fake/claude", "native_audio": False, "label": "Claude Code CLI (claude)"},
+                    {"id": "codex", "binary": "/fake/codex", "native_audio": False, "label": "OpenAI Codex CLI (codex)"},
+                ],
+                "preferred": "claude",
+                "checked": ["agy", "claude", "codex"],
+            }
+
+            # 1. Claude CLI JSON stdout (`result` key)
+            claude_out = json.dumps({
+                "result": json.dumps({
+                    "prompt_en": "120 BPM C major bright indie pop synthesized via claude CLI, instrumental.",
+                    "prompt_zh": "120 BPM C 大调明亮独立流行纯音乐（Claude CLI）。",
+                    "caption": "Bright indie pop arrangement",
+                    "instruments": ["bright indie electric guitar", "punchy bass guitar", "crisp indie drums"],
+                    "sections": [{"tag": "Intro", "cue": "clean guitar riff"}, {"tag": "Chorus 1", "cue": "full band"}],
+                })
+            })
+            claude_cmds: list[list[str]] = []
+
+            def _run_claude(cmd: list[str], **_kw: Any) -> mock.Mock:
+                claude_cmds.append(list(cmd))
+                return mock.Mock(returncode=0, stdout=claude_out, stderr="")
+
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse.subprocess.run", side_effect=_run_claude),
+            ):
+                res_cl = analyze_reference_audio(wav_path, cli_config={"enabled": True, "cli_id": "claude"})
+            self.assertEqual(res_cl["analyzer"], "cli:claude+mir")
+            self.assertEqual(res_cl["cli_used"], "claude")
+            self.assertIsNone(res_cl["multimodal_error"])
+            self.assertIn("claude CLI", res_cl["prompt_en"])
+            cl_call = [c for c in claude_cmds if c and c[0] == "/fake/claude"][0]
+            self.assertEqual(cl_call[1], "-p")
+            self.assertIn("--output-format", cl_call)
+
+            # 2. Codex CLI (`codex exec <prompt>`) with log preamble around JSON
+            codex_stdout = (
+                "codex exec starting...\n"
+                + json.dumps({
+                    "prompt_en": "120 BPM C major crisp synth-rock crafted via codex CLI, instrumental.",
+                    "prompt_zh": "120 BPM C 大调清脆合成摇滚（Codex CLI）。",
+                    "caption": "Crisp synth-rock groove",
+                    "instruments": ["analog synth lead", "driving electric bass", "tight rock drums"],
+                })
+            )
+            codex_cmds: list[list[str]] = []
+
+            def _run_codex(cmd: list[str], **_kw: Any) -> mock.Mock:
+                codex_cmds.append(list(cmd))
+                return mock.Mock(returncode=0, stdout=codex_stdout, stderr="")
+
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse.subprocess.run", side_effect=_run_codex),
+            ):
+                res_cx = analyze_reference_audio(wav_path, cli_config={"enabled": True, "cli_id": "codex"})
+            self.assertEqual(res_cx["analyzer"], "cli:codex+mir")
+            self.assertEqual(res_cx["cli_used"], "codex")
+            self.assertIn("codex CLI", res_cx["prompt_en"])
+            cx_call = [c for c in codex_cmds if c and c[0] == "/fake/codex"][0]
+            self.assertEqual(cx_call[:2], ["/fake/codex", "exec"])
+
+            # 3. Timeout falls back cleanly to Tier 3 without raising
+            def _run_timeout(cmd: list[str], **_kw: Any) -> mock.Mock:
+                if cmd and cmd[0] == "/fake/claude":
+                    raise subprocess.TimeoutExpired(cmd, 55)
+                return mock.Mock(returncode=1, stdout="", stderr="")
+
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse.subprocess.run", side_effect=_run_timeout),
+            ):
+                res_to = analyze_reference_audio(wav_path, cli_config={"enabled": True, "cli_id": "auto"})
+            self.assertEqual(res_to["analyzer"], "local-mir")
+            self.assertIsNone(res_to["cli_used"])
+            self.assertIsNotNone(res_to["multimodal_error"])
+            self.assertIn("Local CLI (claude) fallback", res_to["multimodal_error"])
+
+            # 4. TAPE_DECK_DISABLE_CLI_REVERSE=1 disables CLI execution
+            with (
+                mock.patch.dict(os.environ, {"TAPE_DECK_DISABLE_CLI_REVERSE": "1"}),
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse._call_local_ai_cli") as cli_mock,
+            ):
+                res_dis = analyze_reference_audio(wav_path, cli_config={"enabled": True, "cli_id": "auto"})
+            cli_mock.assert_not_called()
+            self.assertEqual(res_dis["analyzer"], "local-mir")
+            self.assertIsNone(res_dis["cli_used"])
+
+    def test_audio_tagger_builtin_acoustic_and_mocked_onnx_inference(self) -> None:
+        import sys
+        import types
+
+        # 1. Built-in zero-dependency acoustic profiles
+        chip_tags = classify_acoustic_instruments({
+            "recommended_mode": "instrumental",
+            "duration_seconds": 30.0,
+            "metrics": {
+                "low_band_ratio": 0.30,
+                "mid_band_ratio": 0.58,
+                "high_band_ratio": 0.12,
+                "spectral_centroid_hz": 2850.0,
+                "spectral_flatness": 0.55,
+                "onset_density_hz": 4.8,
+                "stereo_width": 0.01,
+                "crest_factor_db": 10.0,
+                "dynamic_swell_db": 0.3,
+            },
+            "descriptors": {"brightness": "bright", "rhythm": "driving", "space": "dry", "dynamics": "expressive"},
+        })
+        chip_names = " ".join(t["name"].lower() for t in chip_tags)
+        self.assertIn("square-wave", chip_names)
+        self.assertIn("triangle-wave", chip_names)
+
+        funk_tags = classify_acoustic_instruments({
+            "recommended_mode": "instrumental",
+            "duration_seconds": 60.0,
+            "metrics": {
+                "low_band_ratio": 0.62,
+                "mid_band_ratio": 0.32,
+                "high_band_ratio": 0.06,
+                "spectral_centroid_hz": 1950.0,
+                "spectral_flatness": 0.28,
+                "onset_density_hz": 5.0,
+                "stereo_width": 0.12,
+                "crest_factor_db": 18.2,
+                "dynamic_swell_db": -0.5,
+            },
+            "descriptors": {"brightness": "balanced", "rhythm": "driving", "space": "dry", "dynamics": "expressive"},
+        })
+        funk_names = " ".join(t["name"].lower() for t in funk_tags)
+        self.assertIn("slap", funk_names)
+        self.assertIn("funk", funk_names)
+
+        orch_tags = classify_acoustic_instruments({
+            "recommended_mode": "instrumental",
+            "duration_seconds": 90.0,
+            "metrics": {
+                "low_band_ratio": 0.55,
+                "mid_band_ratio": 0.40,
+                "high_band_ratio": 0.05,
+                "spectral_centroid_hz": 980.0,
+                "spectral_flatness": 0.08,
+                "onset_density_hz": 1.1,
+                "stereo_width": 0.52,
+                "crest_factor_db": 14.0,
+                "dynamic_swell_db": 6.5,
+            },
+            "descriptors": {"brightness": "warm", "rhythm": "ambient", "space": "wide", "dynamics": "cinematic-swell"},
+        })
+        orch_names = " ".join(t["name"].lower() for t in orch_tags)
+        self.assertIn("orchestral string", orch_names)
+        self.assertIn("brass", orch_names)
+        self.assertIn("piano", orch_names)
+
+        self.assertEqual(classify_acoustic_instruments({"recommended_mode": "sfx", "duration_seconds": 3.0}), [])
+
+        # 2. Missing ONNX model reports builtin-acoustic
+        with tempfile.TemporaryDirectory(prefix="ace-tagger-") as tmpdir:
+            models_dir = Path(tmpdir) / "models"
+            st0 = get_tagger_status(models_dir)
+            self.assertFalse(st0["onnx_ready"])
+            self.assertEqual(st0["provider"], "builtin-acoustic")
+            self.assertEqual(st0["model_size_mb"], 20)
+
+            # 3. Mocked ONNX model + mocked onnxruntime & numpy (pure CPU execution)
+            onnx_file = models_dir / MODEL_SUBDIR / MODEL_FILENAME
+            onnx_file.parent.mkdir(parents=True, exist_ok=True)
+            onnx_file.write_bytes(b"ONNX" + b"\x00" * 1_050_000)
+
+            wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "onnx_probe.wav")
+            providers_seen: list[list[str]] = []
+
+            class _FakeArr:
+                def __init__(self, data: list[float], shape: tuple[int, ...] | None = None) -> None:
+                    self._data = list(data)
+                    self.shape = shape if shape is not None else (len(self._data),)
+                    self.ndim = len(self.shape)
+                    self.size = len(self._data)
+
+                def reshape(self, *dims: int) -> "_FakeArr":
+                    if len(dims) == 2 and dims[0] == 1:
+                        return _FakeArr(self._data, (1, len(self._data)))
+                    if len(dims) == 1 and dims[0] == -1:
+                        return _FakeArr(self._data, (len(self._data),))
+                    return _FakeArr(self._data, (1, self.shape[-1]))
+
+                def mean(self, axis: int = 0) -> "_FakeArr":
+                    return _FakeArr(self._data, (len(self._data),))
+
+                def min(self) -> float:
+                    return min(self._data) if self._data else 0.0
+
+                def max(self) -> float:
+                    return max(self._data) if self._data else 0.0
+
+                def __getitem__(self, idx: int) -> float:
+                    return self._data[idx]
+
+            fake_np = types.ModuleType("numpy")
+            fake_np.float32 = float  # type: ignore[attr-defined]
+            fake_np.asarray = lambda x, dtype=None: x if isinstance(x, _FakeArr) else _FakeArr(list(x))  # type: ignore[attr-defined]
+            fake_np.pad = lambda a, pad_width, mode="constant": _FakeArr(a._data + [0.0] * pad_width[1])  # type: ignore[attr-defined]
+
+            probs_vec = [0.01] * 527
+            probs_vec[153] = 0.88  # acoustic grand piano
+            probs_vec[188] = 0.64  # expressive saxophone
+            probs_vec[142] = 0.52  # electric bass guitar
+            probs_vec[161] = 0.41  # acoustic drum kit
+
+            class _FakeSession:
+                def __init__(self, _path: str, providers: list[str] | None = None) -> None:
+                    providers_seen.append(list(providers or []))
+
+                def get_inputs(self) -> list[Any]:
+                    return [types.SimpleNamespace(name="waveform", shape=[1, 32000])]
+
+                def run(self, _out: Any, _feed: dict[str, Any]) -> list[Any]:
+                    return [_FakeArr(probs_vec, (1, 527))]
+
+            fake_ort = types.ModuleType("onnxruntime")
+            fake_ort.InferenceSession = _FakeSession  # type: ignore[attr-defined]
+
+            with (
+                mock.patch("tape_deck.audio_tagger.importlib.util.find_spec", return_value=object()),
+                mock.patch.dict(sys.modules, {"numpy": fake_np, "onnxruntime": fake_ort}),
+            ):
+                st1 = get_tagger_status(models_dir)
+                self.assertTrue(st1["onnx_ready"])
+                self.assertTrue(st1["runtime_ready"])
+                self.assertEqual(st1["provider"], "onnx-panns")
+
+                tag_res = tag_audio_instruments(wav_path, {"recommended_mode": "instrumental"}, models_dir=models_dir)
+                self.assertEqual(tag_res["engine"], "onnx-panns")
+                self.assertEqual(providers_seen[0], ["CPUExecutionProvider"])
+                tag_names = [t["name"] for t in tag_res["tags"]]
+                self.assertEqual(tag_names[0], AUDIOSET_INSTRUMENT_INDEX[153][0])
+                self.assertIn(AUDIOSET_INSTRUMENT_INDEX[188][0], tag_names)
+
+                # analyze_reference_audio merges ONNX tags into detected instruments & analyzer='onnx-tagger+mir'
+                rev = analyze_reference_audio(wav_path, models_dir=models_dir)
+                self.assertEqual(rev["analyzer"], "onnx-tagger+mir")
+                self.assertEqual(rev["tagger_engine"], "onnx-panns")
+                self.assertIn(AUDIOSET_INSTRUMENT_INDEX[188][0], rev["detected_instruments"])
+
+            # 4. install_local_audio_tagger atomic install + URL validation
+            with self.assertRaises(ValueError):
+                install_local_audio_tagger(models_dir, url="http://insecure.example.com/model.onnx")
+
+            models_dir2 = Path(tmpdir) / "models_install"
+            fake_blob = b"ONNX" + b"\x01" * 1_100_000
+
+            class _FakeResp:
+                def __init__(self, data: bytes) -> None:
+                    self._buf = data
+                    self._pos = 0
+
+                def read(self, n: int = -1) -> bytes:
+                    if self._pos >= len(self._buf):
+                        return b""
+                    chunk = self._buf[self._pos :] if n < 0 else self._buf[self._pos : self._pos + n]
+                    self._pos += len(chunk)
+                    return chunk
+
+                def __enter__(self) -> "_FakeResp":
+                    return self
+
+                def __exit__(self, *_a: Any) -> bool:
+                    return False
+
+            class _FakeOpener:
+                def open(self, *_a: Any, **_kw: Any) -> _FakeResp:
+                    return _FakeResp(fake_blob)
+
+            with mock.patch("tape_deck.audio_tagger.urllib.request.build_opener", return_value=_FakeOpener()):
+                st_installed = install_local_audio_tagger(models_dir2)
+            self.assertTrue(st_installed["onnx_ready"])
+            self.assertTrue((models_dir2 / MODEL_SUBDIR / MODEL_FILENAME).is_file())
+            self.assertTrue((models_dir2 / MODEL_SUBDIR / "audioset_music_labels.json").is_file())
+            self.assertFalse((models_dir2 / MODEL_SUBDIR / f"{MODEL_FILENAME}.part").exists())
+
+    def test_openai_compatible_provider_connectivity_and_ssrf(self) -> None:
+        _MockMultimodalHandler.recorded_requests = []
+        _MockMultimodalHandler.mode = "plain"
+        server = http.server.HTTPServer(("127.0.0.1", 0), _MockMultimodalHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            ok_res = test_openai_compatible_provider(
+                api_base=f"http://127.0.0.1:{port}/v1",
+                api_key="sk-probe-123",
+                model="Qwen/Qwen2.5-Omni-7B",
+                timeout=10.0,
+            )
+            self.assertTrue(ok_res["ok"])
+            self.assertGreaterEqual(ok_res["latency_ms"], 0)
+            self.assertEqual(ok_res["model"], "Qwen/Qwen2.5-Omni-7B")
+
+            _MockMultimodalHandler.mode = "error500"
+            err_res = test_openai_compatible_provider(
+                api_base=f"http://127.0.0.1:{port}/v1",
+                api_key="sk-probe-123",
+                model="Qwen/Qwen2.5-Omni-7B",
+                timeout=10.0,
+            )
+            self.assertFalse(err_res["ok"])
+            self.assertIn("500", err_res["message"])
+
+            ssrf_res = test_openai_compatible_provider(
+                api_base="file:///etc/passwd",
+                api_key="",
+                model="gpt-4o-audio-preview",
+            )
+            self.assertFalse(ssrf_res["ok"])
+            self.assertIn("http://", ssrf_res["message"])
+
+            no_model_res = test_openai_compatible_provider(
+                api_base=f"http://127.0.0.1:{port}/v1",
+                api_key="",
+                model="",
+            )
+            self.assertFalse(no_model_res["ok"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2.0)
+            _MockMultimodalHandler.mode = "json"
+
+    def test_normalize_and_resolve_reverse_pipeline(self) -> None:
+        self.assertEqual(REVERSE_ENGINE_IDS, ("local-tagger", "local-cli", "openai-compatible"))
+        self.assertEqual(DEFAULT_REVERSE_PRIORITY, ["local-tagger", "local-cli", "openai-compatible"])
+        self.assertEqual(
+            DEFAULT_REVERSE_ENABLED,
+            {"local-tagger": True, "local-cli": False, "openai-compatible": False},
+        )
+
+        # Deduplicates, ignores invalid IDs, appends missing in default order
+        self.assertEqual(
+            normalize_reverse_priority(["openai-compatible", "bogus", "openai-compatible", "local-cli"]),
+            ["openai-compatible", "local-cli", "local-tagger"],
+        )
+        self.assertEqual(normalize_reverse_priority(None), ["local-tagger", "local-cli", "openai-compatible"])
+
+        # local-tagger is ALWAYS forced True
+        self.assertEqual(
+            normalize_reverse_enabled({"local-tagger": False, "local-cli": True}),
+            {"local-tagger": True, "local-cli": True, "openai-compatible": False},
+        )
+
+        # Default pipeline resolves to ["local-tagger"]
+        self.assertEqual(resolve_style_reverse_pipeline(None, None), ["local-tagger"])
+        self.assertEqual(
+            resolve_style_reverse_pipeline(
+                ["local-cli", "openai-compatible", "local-tagger"],
+                {"local-tagger": False, "local-cli": True, "openai-compatible": True},
+            ),
+            ["local-cli", "openai-compatible", "local-tagger"],
+        )
+
+    def test_pipeline_default_local_tagger_first_never_calls_cli_or_api(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-pipe-def-") as tmpdir:
+            wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "pipe_def.wav")
+            fake_clis = {
+                "available": [
+                    {"id": "agy", "binary": "/fake/agy", "native_audio": True, "label": "Antigravity CLI (agy)"}
+                ],
+                "preferred": "agy",
+                "checked": ["agy", "claude", "codex"],
+            }
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse._call_local_ai_cli") as cli_mock,
+                mock.patch("tape_deck.style_reverse._call_multimodal_llm") as api_mock,
+            ):
+                # 1. Default priority & enabled (only local-tagger enabled)
+                res = analyze_reference_audio(
+                    wav_path,
+                    pipeline_config={
+                        "priority": list(DEFAULT_REVERSE_PRIORITY),
+                        "enabled": dict(DEFAULT_REVERSE_ENABLED),
+                        "cli_id": "auto",
+                        "multimodal_config": {
+                            "api_base": "http://127.0.0.1:9999/v1",
+                            "api_key": "sk-unused",
+                            "model": "Qwen/Qwen2.5-Omni-7B",
+                        },
+                    },
+                )
+                self.assertEqual(res["analyzer"], "local-mir")
+                self.assertEqual(res["pipeline_order"], ["local-tagger"])
+                self.assertIsNone(res["cli_used"])
+                self.assertIsNone(res["multimodal_error"])
+                cli_mock.assert_not_called()
+                api_mock.assert_not_called()
+
+                # 2. Even if all 3 are enabled, local-tagger at Priority #1 stops immediately
+                res2 = analyze_reference_audio(
+                    wav_path,
+                    pipeline_config={
+                        "priority": ["local-tagger", "local-cli", "openai-compatible"],
+                        "enabled": {"local-tagger": True, "local-cli": True, "openai-compatible": True},
+                        "cli_id": "auto",
+                        "multimodal_config": {
+                            "api_base": "http://127.0.0.1:9999/v1",
+                            "model": "Qwen/Qwen2.5-Omni-7B",
+                        },
+                    },
+                )
+                self.assertEqual(res2["analyzer"], "local-mir")
+                self.assertEqual(res2["pipeline_order"], ["local-tagger", "local-cli", "openai-compatible"])
+                cli_mock.assert_not_called()
+                api_mock.assert_not_called()
+
+    def test_pipeline_reordered_cli_then_api_then_tagger_fallthrough(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-pipe-cli-api-") as tmpdir:
+            wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "pipe_cli_api.wav")
+            fake_clis = {
+                "available": [
+                    {"id": "agy", "binary": "/fake/agy", "native_audio": True, "label": "Antigravity CLI (agy)"}
+                ],
+                "preferred": "agy",
+                "checked": ["agy", "claude", "codex"],
+            }
+            pipe_cfg = {
+                "priority": ["local-cli", "openai-compatible", "local-tagger"],
+                "enabled": {"local-tagger": True, "local-cli": True, "openai-compatible": True},
+                "cli_id": "auto",
+                "multimodal_config": {
+                    "api_base": "http://127.0.0.1:9999/v1",
+                    "api_key": "sk-test",
+                    "model": "Qwen/Qwen2.5-Omni-7B",
+                },
+            }
+
+            # Case 1: CLI succeeds -> API never called
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch(
+                    "tape_deck.style_reverse._call_local_ai_cli",
+                    return_value={
+                        "prompt_en": "CLI priority #1 prompt",
+                        "prompt_zh": "CLI 优先提示词",
+                        "caption": "Heard by agy",
+                        "instruments": ["electric piano"],
+                        "instrument_roles": [{"name": "electric piano", "role": "lead"}],
+                        "sections": [],
+                    },
+                ) as cli_mock,
+                mock.patch("tape_deck.style_reverse._call_multimodal_llm") as api_mock,
+            ):
+                res1 = analyze_reference_audio(wav_path, pipeline_config=pipe_cfg)
+            self.assertEqual(res1["analyzer"], "cli:agy+mir")
+            self.assertEqual(res1["cli_used"], "agy")
+            self.assertEqual(res1["pipeline_order"], ["local-cli", "openai-compatible", "local-tagger"])
+            self.assertIsNone(res1["multimodal_error"])
+            cli_mock.assert_called_once()
+            api_mock.assert_not_called()
+
+            # Case 2: CLI fails -> falls through to API #2 which succeeds
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse._call_local_ai_cli", side_effect=RuntimeError("agy timed out")),
+                mock.patch(
+                    "tape_deck.style_reverse._call_multimodal_llm",
+                    return_value={
+                        "prompt_en": "API fallback #2 prompt",
+                        "prompt_zh": "API 回退提示词",
+                        "caption": "Heard by Qwen",
+                        "instruments": ["analog synth"],
+                        "instrument_roles": [{"name": "analog synth", "role": "lead"}],
+                        "sections": [],
+                    },
+                ) as api_mock2,
+            ):
+                res2 = analyze_reference_audio(wav_path, pipeline_config=pipe_cfg)
+            self.assertEqual(res2["analyzer"], "multimodal+mir")
+            self.assertIsNone(res2["cli_used"])
+            self.assertEqual(res2["multimodal_model"], "Qwen/Qwen2.5-Omni-7B")
+            self.assertIn("agy timed out", res2["multimodal_error"] or "")
+            api_mock2.assert_called_once()
+
+            # Case 3: CLI fails AND API fails -> falls through cleanly to local-tagger #3
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse._call_local_ai_cli", side_effect=RuntimeError("cli broken")),
+                mock.patch("tape_deck.style_reverse._call_multimodal_llm", side_effect=RuntimeError("api 502")),
+            ):
+                res3 = analyze_reference_audio(wav_path, pipeline_config=pipe_cfg)
+            self.assertEqual(res3["analyzer"], "local-mir")
+            self.assertIsNone(res3["cli_used"])
+            self.assertIn("cli broken", res3["multimodal_error"] or "")
+            self.assertIn("api 502", res3["multimodal_error"] or "")
+
+    def test_pipeline_reordered_api_then_cli_then_tagger_fallthrough(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-pipe-api-cli-") as tmpdir:
+            wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "pipe_api_cli.wav")
+            fake_clis = {
+                "available": [
+                    {"id": "agy", "binary": "/fake/agy", "native_audio": True, "label": "Antigravity CLI (agy)"}
+                ],
+                "preferred": "agy",
+                "checked": ["agy", "claude", "codex"],
+            }
+            pipe_cfg = {
+                "priority": ["openai-compatible", "local-cli", "local-tagger"],
+                "enabled": {"local-tagger": True, "local-cli": True, "openai-compatible": True},
+                "cli_id": "auto",
+                "multimodal_config": {
+                    "api_base": "http://127.0.0.1:9999/v1",
+                    "api_key": "sk-test",
+                    "model": "gpt-4o-audio-preview",
+                },
+            }
+
+            # API #1 fails -> falls through to CLI #2 which succeeds
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch("tape_deck.style_reverse._call_multimodal_llm", side_effect=RuntimeError("rate limited")) as api_mock,
+                mock.patch(
+                    "tape_deck.style_reverse._call_local_ai_cli",
+                    return_value={
+                        "prompt_en": "CLI #2 recovered prompt",
+                        "prompt_zh": "CLI 接管提示词",
+                        "caption": "Recovered by agy",
+                        "instruments": ["rhodes piano"],
+                        "instrument_roles": [{"name": "rhodes piano", "role": "lead"}],
+                        "sections": [],
+                    },
+                ) as cli_mock,
+            ):
+                res = analyze_reference_audio(wav_path, pipeline_config=pipe_cfg)
+            api_mock.assert_called_once()
+            cli_mock.assert_called_once()
+            self.assertEqual(res["analyzer"], "cli:agy+mir")
+            self.assertEqual(res["cli_used"], "agy")
+            self.assertEqual(res["pipeline_order"], ["openai-compatible", "local-cli", "local-tagger"])
+            self.assertIn("rate limited", res["multimodal_error"] or "")
 
 
 if __name__ == "__main__":

@@ -77,8 +77,8 @@ KNOWLEDGE_DOCS: tuple[dict[str, Any], ...] = (
             "en": "External Audio Analysis, Multimodal Captioning & Cover Models",
         },
         "summary": {
-            "zh-CN": "对比三层互补音频理解架构：Layer 1 零依赖本地 MIR 声学剖析、Layer 2 OpenAI 兼容 input_audio 多模态大模型（Qwen2-Audio / Qwen2.5-Omni / Flamingo）及 Layer 3 SheetSage2 音频转 ABC 乐谱翻唱。",
-            "en": "Compares the 3-layer audio understanding stack: Layer 1 zero-dependency local MIR, Layer 2 OpenAI-compatible input_audio Audio LLMs (Qwen2-Audio / Qwen2.5-Omni / Flamingo), and Layer 3 SheetSage2 audio-to-ABC cover.",
+            "zh-CN": "详述 V6.3 可拖拽排序回退管线：默认 Priority #1 本地纯 CPU 轻量乐器识别与 MIR（local-tagger，PANNs MobileNetV2 ONNX ~20MB + 内置声学分类 + MIR，0 显存 <0.5s 永不失败兜底），支持按需启用并自由拖拽排布本机 AI CLI（local-cli：agy 原生听音频 > claude > codex）与自定义 OpenAI 兼容多模态 API（openai-compatible，一键测通）的优先级及 SheetSage2 扒谱翻唱。",
+            "en": "Details the V6.3 drag-to-reorder prioritized fallback pipeline: default Priority #1 pure-CPU instrument tagger + MIR (`local-tagger`, PANNs MobileNetV2 ONNX ~20MB + built-in DSP + MIR, 0 VRAM <0.5s guaranteed fallback), plus optional user-enabled `local-cli` (`agy` native audio > `claude` > `codex`) and `openai-compatible` multimodal Audio LLM API with freely reorderable priority, 1-click connectivity testing, and SheetSage2 ABC cover.",
         },
         "audience": "pro",
         "badge": {"zh-CN": "音频分析与扒谱", "en": "Audio MIR & Cover"},
@@ -344,16 +344,16 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "新手路径：在极简模式拖入或选择一首参考音频，Layer 1 零依赖本地 MIR 自动剖析 BPM、调式、12–16 段能量/转折曲线（segment_profile）、五声道配器角色（detected_instrument_roles）与 Top-3 预设。",
-                    "三模式可控变体（V6.2）：默认 faithful（锁死速度/调性/配器与真实分段弧线，twin-seeds）；可一键切至 fresh-twist（保留律动底盘并注入对比鲜明的 Bridge 独奏与安全/创意双策略）或 mashup（保留速度律动与动态弧线，整体替换编制如 nes-2a03-chip / symphony-orchestra，CLI 支持 --variation / --mashup-ensemble / --bridge-solo / --blueprint）。",
+                    "默认秒级本地识别与可拖拽排序回退管线（V6.3）：在极简模式拖入参考音频后，默认优先运行 Priority #1 本地纯 CPU 轻量乐器识别 + MIR（`local-tagger`，0 显存、<0.5s 即刻出结果，支持 ~20 MB PANNs ONNX 与内置零依赖声学分类）；用户可在设置中按需勾选并自由拖拽排布本机 AI CLI（`local-cli`：agy 原生直听音频 > claude > codex）与自定义 OpenAI 兼容多模态 API（`openai-compatible`）的执行优先级，任一引擎未就绪或出错自动无感回退至下一引擎。",
+                    "三模式可控变体（V6.2）：默认 faithful（锁死速度/调性/配器与真实分段弧线，twin-seeds）；可一键切至 fresh-twist（保留律动底盘并注入对比鲜明的 Bridge 独奏与安全/创意双策略）或 mashup（保留速度律动与动态弧线，整体替换编制如 nes-2a03-chip / symphony-orchestra，CLI 支持 --detect / --provider / --priority / --cli / --variation / --mashup-ensemble / --bridge-solo / --blueprint）。",
                     "生成与局部微调：点击「一键载入该风格」生成候选；若前 18 秒极佳但后半段不满意，点击作品卡「局部重做（Retake）」拖至 0:18 仅重写后半段并保留前段衔接。",
-                    "进阶语义增强与翻唱：可在设置中接入 OpenAI 兼容多模态 Audio LLM（Qwen2.5-Omni / Qwen2-Audio）细化配器，或点击「扒谱翻唱（SheetSage2）」提取 ABC 总谱配合移调（score_semitones / score_octaves）跨风格翻唱。",
+                    "按需精析与扒谱翻唱：反推卡片上亦可一键单次触发「使用 agy/claude/codex 精析」或「多模态 AI 精析」（支持设置页一键测通 Qwen2.5-Omni / Qwen2-Audio / Gemini），或点击「扒谱翻唱（SheetSage2）」提取 ABC 总谱配合移调（score_semitones / score_octaves）跨风格翻唱。",
                 ],
                 "en": [
-                    "Beginner flow: drop or pick a reference audio file in Simple Studio; Layer 1 zero-dependency local MIR extracts BPM, key/mode, 12–16 point segmented energy/breakdown profile, 5-channel instrument roles, and Top-3 presets.",
-                    "3-mode controlled variation (V6.2): defaults to faithful (locks BPM, key, selected instruments, and real section arc with twin-seeds); freely switch to fresh-twist (injects a contrasting Bridge solo + safe-vs-creative takes) or mashup (keeps BPM/arc while swapping ensemble chassis such as nes-2a03-chip or symphony-orchestra; CLI supports --variation / --mashup-ensemble / --bridge-solo / --blueprint).",
+                    "Instant local default & drag-to-reorder fallback pipeline (V6.3): drop a reference audio file in Simple Studio to run Priority #1 `local-tagger` (pure-CPU instrument tagger + MIR, 0 VRAM, <0.5s, optional ~20 MB PANNs ONNX or zero-dependency acoustic DSP); optionally enable and drag-to-reorder `local-cli` (`agy` native audio > `claude` > `codex`) and `openai-compatible` multimodal Audio LLM API in Settings with automatic fallthrough on any failure.",
+                    "3-mode controlled variation (V6.2): defaults to faithful (locks BPM, key, selected instruments, and real section arc with twin-seeds); freely switch to fresh-twist (injects a contrasting Bridge solo + safe-vs-creative takes) or mashup (keeps BPM/arc while swapping ensemble chassis such as nes-2a03-chip or symphony-orchestra; CLI supports --detect / --provider / --priority / --cli / --variation / --mashup-ensemble / --bridge-solo / --blueprint).",
                     "Generate & refine: click Apply Style to render takes; if the opening 18s shines but the ending drifts, use Retake at 0:18 to regenerate only the continuation.",
-                    "Pro semantic refinement & Cover: optionally enable an OpenAI-compatible multimodal Audio LLM (Qwen2.5-Omni / Qwen2-Audio) or transcribe to editable ABC notation via SheetSage2 for transposed covers.",
+                    "On-demand refinement & Cover: trigger one-click card overrides (`local-cli` or `openai-compatible` with 1-click connectivity testing for Qwen2.5-Omni / Qwen2-Audio / Gemini), or transcribe to editable ABC notation via SheetSage2 for transposed covers.",
                 ],
             },
             "recommended_mode": "simple",

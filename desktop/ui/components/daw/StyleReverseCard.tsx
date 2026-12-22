@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   AudioLines,
   Compass,
+  Cpu,
   FileMusic,
   Loader2,
   Music2,
@@ -24,6 +25,7 @@ import type {
   LocalizedText,
   MusicianCatalog,
   MusicianEnsembleKit,
+  ReverseCapabilities,
   ReverseVariationMode,
   StyleReverseInstrumentRole,
   StyleReversePresetMatch,
@@ -44,6 +46,7 @@ export interface StyleReverseCardProps {
   loadingMultimodal?: boolean;
   transcribingCover?: boolean;
   multimodalEnabled?: boolean;
+  reverseCapabilities?: ReverseCapabilities | null;
   simpleMode?: boolean;
   isPlayingReference?: boolean;
   onPlayReference?: (audioPath: string, filename: string) => void;
@@ -55,6 +58,8 @@ export interface StyleReverseCardProps {
   ) => void;
   onTranscribeCover?: (audioPath: string) => void;
   onReanalyzeMultimodal?: (audioPath: string) => void;
+  onReanalyzeWithCli?: (audioPath: string, cliId?: string) => void;
+  onOpenReverseSettings?: () => void;
   onDismiss: () => void;
 }
 
@@ -465,12 +470,15 @@ export function StyleReverseCard({
   loadingMultimodal = false,
   transcribingCover = false,
   multimodalEnabled = false,
+  reverseCapabilities = null,
   simpleMode = false,
   isPlayingReference = false,
   onPlayReference,
   onApplyStyle,
   onTranscribeCover,
   onReanalyzeMultimodal,
+  onReanalyzeWithCli,
+  onOpenReverseSettings,
   onDismiss,
 }: StyleReverseCardProps): React.ReactElement {
   const topPresets = Array.isArray(result.top_presets) ? result.top_presets.slice(0, 3) : [];
@@ -745,9 +753,27 @@ export function StyleReverseCard({
     onApplyStyle(selectedPresetId, editedPrompt.trim(), result, finalVariation);
   }
 
+  const analyzerLower = String(result.analyzer || '').toLowerCase();
+  const cliFromAnalyzer = analyzerLower.startsWith('cli:')
+    ? analyzerLower.slice(4).split('+')[0]
+    : analyzerLower.startsWith('local-cli:')
+      ? analyzerLower.slice(10).split('+')[0]
+      : '';
+  const activeCli = (result.cli_used || cliFromAnalyzer || '').trim().toLowerCase();
+  const isCliAnalyzed = Boolean(activeCli) || analyzerLower.includes('local-cli');
   const isMultimodal =
-    result.analyzer === 'multimodal+mir' ||
-    String(result.analyzer || '').toLowerCase().includes('multimodal');
+    analyzerLower.includes('multimodal') || analyzerLower.includes('openai');
+  const isOnnxTagger =
+    !isCliAnalyzed &&
+    !isMultimodal &&
+    (analyzerLower.includes('onnx') ||
+      String(result.tagger_engine || '').toLowerCase().includes('onnx'));
+  const isAiEnhanced = isCliAnalyzed || isMultimodal;
+  const preferredCli =
+    reverseCapabilities?.cli?.preferred ||
+    result.detected_clis?.[0]?.id ||
+    null;
+
   const bpmValid = typeof result.bpm === 'number' && Number.isFinite(result.bpm) && result.bpm > 0;
   const keyText = simpleMode
     ? result.key_label || '--'
@@ -772,6 +798,33 @@ export function StyleReverseCard({
   const rhythmText = localizeDescriptor(result.descriptors?.rhythm);
   const spaceText = localizeDescriptor(result.descriptors?.space);
   const localBadgeLabel = simpleMode ? t('reverse.badgeLocalSimple') : t('reverse.badgeLocal');
+
+  const engineBadge = isCliAnalyzed
+    ? {
+        variant: 'success' as const,
+        icon: 'sparkles' as const,
+        label:
+          activeCli === 'agy'
+            ? t('reverse.badgeCliAgy')
+            : t('reverse.badgeCliGeneric', { cli: activeCli }),
+      }
+    : isMultimodal
+      ? {
+          variant: 'success' as const,
+          icon: 'sparkles' as const,
+          label: t('reverse.badgeMultimodal'),
+        }
+      : isOnnxTagger
+        ? {
+            variant: 'secondary' as const,
+            icon: 'cpu' as const,
+            label: t('reverse.badgeOnnxTagger'),
+          }
+        : {
+            variant: 'secondary' as const,
+            icon: 'none' as const,
+            label: localBadgeLabel,
+          };
 
   const energyCurve = Array.isArray(result.energy_curve) ? result.energy_curve.slice(0, 16) : [];
   const arcLabel = localizeArcShape(result.segment_profile?.arc_shape);
@@ -812,13 +865,13 @@ export function StyleReverseCard({
                 {formatMmSs(result.duration_seconds)}
               </Badge>
               <Badge
-                variant={isMultimodal ? 'success' : 'secondary'}
+                data-testid="reverse-engine-badge"
+                variant={engineBadge.variant}
                 className="text-[10px]"
               >
-                {isMultimodal && <Sparkles className="h-2.5 w-2.5" />}
-                <span>
-                  {isMultimodal ? t('reverse.badgeMultimodal') : localBadgeLabel}
-                </span>
+                {engineBadge.icon === 'sparkles' && <Sparkles className="h-2.5 w-2.5" />}
+                {engineBadge.icon === 'cpu' && <Cpu className="h-2.5 w-2.5" />}
+                <span>{engineBadge.label}</span>
               </Badge>
             </div>
           </div>
@@ -866,6 +919,40 @@ export function StyleReverseCard({
           <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>{t('reverse.fallbackNotice', { reason: result.multimodal_error })}</span>
+          </div>
+        )}
+
+        {/* Smart Prompt Banner when local CLI (agy / claude / codex) is detected and not yet used */}
+        {!isSfx && !isAiEnhanced && preferredCli && onReanalyzeWithCli && (
+          <div
+            data-testid="reverse-cli-prompt-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px]"
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800 dark:text-emerald-300">
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('reverse.cliPromptBanner', { cli: preferredCli })}</span>
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              data-testid="btn-reverse-use-local-cli"
+              disabled={loadingMultimodal || !result.source_path}
+              onClick={() => onReanalyzeWithCli(result.source_path, preferredCli)}
+              className="border-emerald-500/40 bg-background/80 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+            >
+              {loadingMultimodal ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>{t('reverse.reanalyzingCliBtn', { cli: preferredCli })}</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3 w-3" />
+                  <span>{t('reverse.useLocalCliBtn', { cli: preferredCli })}</span>
+                </>
+              )}
+            </Button>
           </div>
         )}
 
@@ -1341,27 +1428,43 @@ export function StyleReverseCard({
             )}
           </div>
 
-          {multimodalEnabled && onReanalyzeMultimodal && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={loadingMultimodal}
-              onClick={() => onReanalyzeMultimodal(result.source_path)}
-            >
-              {loadingMultimodal ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>{t('reverse.refiningMultimodalBtn')}</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>{t('reverse.refineMultimodalBtn')}</span>
-                </>
-              )}
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!isSfx && multimodalEnabled && onReanalyzeMultimodal && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={loadingMultimodal}
+                onClick={() => onReanalyzeMultimodal(result.source_path)}
+              >
+                {loadingMultimodal ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>{t('reverse.refiningMultimodalBtn')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>{t('reverse.refineMultimodalBtn')}</span>
+                  </>
+                )}
+              </Button>
+            )}
+
+            {onOpenReverseSettings && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="btn-reverse-open-settings"
+                onClick={onOpenReverseSettings}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                <span>{t('reverse.openSettingsBtn')}</span>
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>

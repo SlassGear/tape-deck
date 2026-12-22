@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
+  ArrowDown,
+  ArrowUp,
   AudioLines,
   CheckCircle2,
   Cpu,
   Download,
   FileMusic,
   FolderOpen,
+  GripVertical,
   HardDrive,
   Loader2,
   PackageCheck,
@@ -14,9 +18,11 @@ import {
   Save,
   SearchCheck,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Terminal,
   TriangleAlert,
+  Zap,
 } from 'lucide-react';
 import {
   Badge,
@@ -26,24 +32,111 @@ import {
   CardHeader,
   CardTitle,
   CollapsibleSection,
-  SegmentedTabs,
   Separator,
   cn,
 } from './components/ui';
 import { TapeDeckLoading } from './components/brand';
+import { reorderList } from './dndUtils';
 import type {
   AppState,
   CoverStatus,
   Locale,
   Preferences,
+  ReverseCapabilities,
+  ReverseEngineId,
   StudioSettings,
+  StyleReverseTestResult,
   ThemeMode,
 } from './types';
+
+type ReverseCliPreference = 'auto' | 'agy' | 'claude' | 'codex';
+
+const DND_MIME_REVERSE_ENGINE = 'application/x-ace-reverse-engine';
+const DEFAULT_REVERSE_PRIORITY: ReverseEngineId[] = [
+  'local-tagger',
+  'local-cli',
+  'openai-compatible',
+];
+
+function isReverseEngineId(value: unknown): value is ReverseEngineId {
+  return value === 'local-tagger' || value === 'local-cli' || value === 'openai-compatible';
+}
+
+function normalizeReversePriority(raw?: ReverseEngineId[] | null): ReverseEngineId[] {
+  const seen = new Set<ReverseEngineId>();
+  const out: ReverseEngineId[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (isReverseEngineId(item) && !seen.has(item)) {
+        seen.add(item);
+        out.push(item);
+      }
+    }
+  }
+  for (const fallback of DEFAULT_REVERSE_PRIORITY) {
+    if (!seen.has(fallback)) {
+      seen.add(fallback);
+      out.push(fallback);
+    }
+  }
+  return out;
+}
+
+function normalizeReverseEnabled(
+  raw?: Partial<Record<ReverseEngineId, boolean>> | null,
+): Record<ReverseEngineId, boolean> {
+  return {
+    'local-tagger': true,
+    'local-cli': Boolean(raw?.['local-cli']),
+    'openai-compatible': Boolean(raw?.['openai-compatible']),
+  };
+}
+
+function getPrimaryEnabledEngine(
+  priority: ReverseEngineId[],
+  enabled: Record<ReverseEngineId, boolean>,
+): ReverseEngineId {
+  return priority.find(id => enabled[id]) || 'local-tagger';
+}
+
+const API_GATEWAY_PRESETS: ReadonlyArray<{
+  id: 'gemini' | 'dashscope' | 'openai' | 'local-vllm';
+  labelKey: string;
+  apiBase: string;
+  model: string;
+}> = [
+  {
+    id: 'gemini',
+    labelKey: 'cover.presetGemini',
+    apiBase: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-2.5-flash',
+  },
+  {
+    id: 'dashscope',
+    labelKey: 'cover.presetDashscope',
+    apiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen-omni-turbo',
+  },
+  {
+    id: 'openai',
+    labelKey: 'cover.presetOpenai',
+    apiBase: 'https://api.openai.com/v1',
+    model: 'gpt-4o-audio-preview',
+  },
+  {
+    id: 'local-vllm',
+    labelKey: 'cover.presetLocalVllm',
+    apiBase: 'http://127.0.0.1:8000/v1',
+    model: 'Qwen/Qwen2.5-Omni-7B',
+  },
+];
 
 interface SettingsViewProps {
   state: AppState;
   prefs: Preferences;
   t: (key: string, values?: Record<string, string | number>) => string;
+  initialOpenExtensions?: boolean;
+  onConsumeInitialOpenExtensions?: () => void;
   onUpdatePrefs: (change: Partial<Preferences>) => void;
   onSaveSettings: (patch: Partial<StudioSettings>) => Promise<void>;
   onDeploy: () => Promise<void>;
@@ -57,6 +150,8 @@ export function SettingsView({
   state,
   prefs,
   t,
+  initialOpenExtensions = false,
+  onConsumeInitialOpenExtensions,
   onUpdatePrefs,
   onSaveSettings,
   onDeploy,
@@ -67,12 +162,24 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [form, setForm] = useState<StudioSettings>(state.settings);
   const lastSyncedSettingsRef = useRef<string>(JSON.stringify(state.settings));
+  const extensionsRef = useRef<HTMLDivElement | null>(null);
   const [logs, setLogs] = useState<string>('');
   const [loadingLogs, setLoadingLogs] = useState(false);
-  const [extensionsOpen, setExtensionsOpen] = useState(false);
+  const [extensionsOpen, setExtensionsOpen] = useState(Boolean(initialOpenExtensions));
   const [coverStatus, setCoverStatus] = useState<CoverStatus | null>(null);
   const [checkingCover, setCheckingCover] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
+  const [capabilities, setCapabilities] = useState<ReverseCapabilities | null>(
+    state.setup.reverse_capabilities ?? null,
+  );
+  const [detectingCapabilities, setDetectingCapabilities] = useState(false);
+  const [installingTagger, setInstallingTagger] = useState(false);
+  const [taggerError, setTaggerError] = useState<string | null>(null);
+  const [testingProvider, setTestingProvider] = useState(false);
+  const [providerTestResult, setProviderTestResult] = useState<StyleReverseTestResult | null>(null);
+  const [draggingEngineId, setDraggingEngineId] = useState<ReverseEngineId | null>(null);
+  const [dragOverEngineId, setDragOverEngineId] = useState<ReverseEngineId | null>(null);
+  const [dragBlockedEngineId, setDragBlockedEngineId] = useState<ReverseEngineId | null>(null);
 
   useEffect(() => {
     const serialized = JSON.stringify(state.settings);
@@ -81,6 +188,38 @@ export function SettingsView({
       setForm(state.settings);
     }
   }, [state.settings]);
+
+  useEffect(() => {
+    if (state.setup.reverse_capabilities) {
+      setCapabilities(state.setup.reverse_capabilities);
+    }
+  }, [state.setup.reverse_capabilities]);
+
+  useEffect(() => {
+    if (!initialOpenExtensions) return;
+    setExtensionsOpen(true);
+    onConsumeInitialOpenExtensions?.();
+    const timer = window.setTimeout(() => {
+      extensionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [initialOpenExtensions, onConsumeInitialOpenExtensions]);
+
+  useEffect(() => {
+    if (!extensionsOpen || capabilities) return;
+    let cancelled = false;
+    window.aceStudio
+      .call<ReverseCapabilities>('style.capabilities')
+      .then(res => {
+        if (!cancelled && res && res.cli && res.tagger) {
+          setCapabilities(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [extensionsOpen, capabilities]);
 
   const gpu = state.setup.hardware?.hardware?.gpus?.[0];
   const rec = state.setup.hardware?.recommended;
@@ -133,8 +272,150 @@ export function SettingsView({
     }
   }
 
-  const reverseProvider: 'local-mir' | 'openai-compatible' =
-    form.style_reverse_provider === 'openai-compatible' ? 'openai-compatible' : 'local-mir';
+  async function redetectCapabilities() {
+    setDetectingCapabilities(true);
+    setTaggerError(null);
+    try {
+      const res = await window.aceStudio.call<ReverseCapabilities>('style.capabilities');
+      if (res && res.cli && res.tagger) {
+        setCapabilities(res);
+      }
+    } catch {
+      // Keep previous capability state if worker cannot re-scan right now
+    } finally {
+      setDetectingCapabilities(false);
+    }
+  }
+
+  async function installOnnxTagger() {
+    setInstallingTagger(true);
+    setTaggerError(null);
+    try {
+      const res = await window.aceStudio.call<
+        ReverseCapabilities['tagger'] | { tagger: ReverseCapabilities['tagger'] }
+      >('style.installTagger');
+      const nextTagger =
+        res && typeof res === 'object' && 'tagger' in res && res.tagger
+          ? res.tagger
+          : (res as ReverseCapabilities['tagger']);
+      if (nextTagger && typeof nextTagger === 'object') {
+        setCapabilities(prev => ({
+          cli: prev?.cli || { available: [], preferred: null, checked: ['agy', 'claude', 'codex'] },
+          tagger: nextTagger,
+        }));
+      } else {
+        await redetectCapabilities();
+      }
+    } catch (err) {
+      setTaggerError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstallingTagger(false);
+    }
+  }
+
+  async function testReverseProvider() {
+    setTestingProvider(true);
+    setProviderTestResult(null);
+    try {
+      const res = await window.aceStudio.call<StyleReverseTestResult>('style.testProvider', {
+        provider: 'openai-compatible',
+        api_base: (form.style_reverse_api_base || '').trim(),
+        api_key: (form.style_reverse_api_key || '').trim() || undefined,
+        model: (form.style_reverse_model || '').trim(),
+      });
+      setProviderTestResult(res);
+    } catch (err) {
+      setProviderTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setTestingProvider(false);
+    }
+  }
+
+  const reversePriority = normalizeReversePriority(form.style_reverse_priority);
+  const reverseEnabled = normalizeReverseEnabled(form.style_reverse_enabled);
+  const primaryEngine = getPrimaryEnabledEngine(reversePriority, reverseEnabled);
+
+  const reverseCli: ReverseCliPreference =
+    form.style_reverse_cli === 'agy' ||
+    form.style_reverse_cli === 'claude' ||
+    form.style_reverse_cli === 'codex'
+      ? form.style_reverse_cli
+      : 'auto';
+
+  const availableClis = capabilities?.cli?.available || [];
+  const preferredCliId =
+    reverseCli !== 'auto' && availableClis.some(c => c.id === reverseCli)
+      ? reverseCli
+      : capabilities?.cli?.preferred || availableClis[0]?.id || null;
+  const taggerInfo = capabilities?.tagger || null;
+  const taggerSizeMb = taggerInfo?.model_size_mb || 20;
+
+  function updateReversePipeline(
+    nextPriority: ReverseEngineId[],
+    nextEnabled: Record<ReverseEngineId, boolean>,
+  ) {
+    const normalizedPriority = normalizeReversePriority(nextPriority);
+    const normalizedEnabled = normalizeReverseEnabled(nextEnabled);
+    const nextPrimary = getPrimaryEnabledEngine(normalizedPriority, normalizedEnabled);
+    setForm(prev => ({
+      ...prev,
+      style_reverse_priority: normalizedPriority,
+      style_reverse_enabled: normalizedEnabled,
+      style_reverse_provider: nextPrimary,
+    }));
+  }
+
+  function moveReverseEngine(fromIdx: number, toIdx: number) {
+    if (
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= reversePriority.length ||
+      toIdx >= reversePriority.length ||
+      fromIdx === toIdx
+    ) {
+      return;
+    }
+    updateReversePipeline(reorderList(reversePriority, fromIdx, toIdx), reverseEnabled);
+  }
+
+  function toggleReverseEngine(engineId: ReverseEngineId) {
+    if (engineId === 'local-tagger') return;
+    const nextEnabled: Record<ReverseEngineId, boolean> = {
+      ...reverseEnabled,
+      [engineId]: !reverseEnabled[engineId],
+    };
+    updateReversePipeline(reversePriority, nextEnabled);
+    if (engineId === 'openai-compatible') {
+      setProviderTestResult(null);
+    }
+  }
+
+  function buildSavePayload(extra?: Partial<StudioSettings>): Partial<StudioSettings> {
+    return {
+      ...form,
+      ...extra,
+      style_reverse_priority: reversePriority,
+      style_reverse_enabled: reverseEnabled,
+      style_reverse_provider: primaryEngine,
+      style_reverse_cli: reverseCli,
+    };
+  }
+
+  const onnxFullyReady = Boolean(taggerInfo?.onnx_ready && taggerInfo?.runtime_ready);
+  const taggerIndex = reversePriority.indexOf('local-tagger');
+
+  const extensionsHeaderBadge =
+    primaryEngine === 'openai-compatible'
+      ? { variant: 'success' as const, label: t('cover.engineOpenaiShort') }
+      : primaryEngine === 'local-cli'
+        ? { variant: 'success' as const, label: t('cover.engineLocalCliShort') }
+        : {
+            variant: onnxFullyReady ? ('success' as const) : ('secondary' as const),
+            label: t('cover.engineLocalTaggerShort'),
+          };
 
   const checklist = [
     {
@@ -465,7 +746,7 @@ export function SettingsView({
                   variant="default"
                   size="sm"
                   data-testid="btn-save-settings"
-                  onClick={() => onSaveSettings(form)}
+                  onClick={() => onSaveSettings(buildSavePayload())}
                 >
                   <Save className="h-3.5 w-3.5" />
                   <span>{t('settings.saveConfig')}</span>
@@ -535,7 +816,7 @@ export function SettingsView({
       </div>
 
       {/* Optional Style Reverse & Audio Cover Extensions (Default Collapsed) */}
-      <div className="mt-5">
+      <div ref={extensionsRef} className="mt-5">
         <CollapsibleSection
           title={t('cover.settingsTitle')}
           subtitle={t('cover.settingsSubtitle')}
@@ -543,113 +824,662 @@ export function SettingsView({
           onOpenChange={setExtensionsOpen}
           testId="settings-extensions-toggle"
           badge={
-            <Badge variant={reverseProvider === 'openai-compatible' ? 'success' : 'secondary'}>
-              {reverseProvider === 'openai-compatible'
-                ? t('reverse.badgeMultimodal')
-                : t('reverse.badgeLocal')}
+            <Badge variant={extensionsHeaderBadge.variant}>
+              {extensionsHeaderBadge.label}
             </Badge>
           }
         >
           <div data-testid="settings-extensions-panel" className="space-y-5 text-xs">
-            {/* Style Reverse Engine */}
+            {/* Style Reverse Engine: Drag-and-Drop Priority Pipeline Rack */}
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <AudioLines className="h-4 w-4 text-muted-foreground" />
-                  <span>{t('cover.providerLabel')}</span>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold text-foreground">
+                    <AudioLines className="h-4 w-4 text-muted-foreground" />
+                    <span>{t('cover.providerLabel')}</span>
+                  </div>
                 </div>
-                <SegmentedTabs<'local-mir' | 'openai-compatible'>
-                  value={reverseProvider}
-                  onValueChange={val =>
-                    setForm(prev => ({ ...prev, style_reverse_provider: val }))
-                  }
-                  items={[
-                    {
-                      value: 'local-mir',
-                      label: t('cover.providerLocal'),
-                      testId: 'provider-local-mir',
-                    },
-                    {
-                      value: 'openai-compatible',
-                      label: t('cover.providerMultimodal'),
-                      testId: 'provider-openai-compatible',
-                    },
-                  ]}
-                />
+                <p className="flex items-center gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                  <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
+                  <span>{t('cover.priorityHint')}</span>
+                </p>
               </div>
 
-              {reverseProvider === 'openai-compatible' && (
-                <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/35 p-3.5 md:grid-cols-3">
-                  <div>
-                    <label className="mb-1.5 block font-medium text-foreground">
-                      {t('cover.apiBaseLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      data-testid="input-reverse-api-base"
-                      value={form.style_reverse_api_base || ''}
-                      onChange={e =>
-                        setForm(prev => ({ ...prev, style_reverse_api_base: e.target.value }))
-                      }
-                      placeholder={t('cover.apiBasePlaceholder')}
-                      className={cn(inputClass, 'font-mono')}
-                    />
-                  </div>
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <label className="block font-medium text-foreground">
-                        {t('cover.apiKeyLabel')}
-                      </label>
-                      {state.settings.style_reverse_api_key_set && (
-                        <button
-                          type="button"
-                          data-testid="btn-clear-reverse-api-key"
-                          onClick={() => {
-                            setForm(prev => ({ ...prev, style_reverse_api_key: '' }));
-                            void onSaveSettings({
-                              ...form,
-                              style_reverse_api_key: '',
-                              style_reverse_api_key_clear: true,
-                            });
-                          }}
-                          className="text-[11px] font-medium text-destructive hover:underline cursor-pointer"
+              <div data-testid="reverse-priority-list" className="space-y-2.5">
+                {reversePriority.map((engineId, idx) => {
+                  const isEnabled = reverseEnabled[engineId];
+                  const isPrimary = engineId === primaryEngine;
+                  const isDragging = draggingEngineId === engineId;
+                  const isDropTarget =
+                    dragOverEngineId === engineId && draggingEngineId !== engineId;
+                  const isAlwaysOn = engineId === 'local-tagger';
+
+                  const engineTitle =
+                    engineId === 'local-tagger'
+                      ? t('cover.engineLocalTagger')
+                      : engineId === 'local-cli'
+                        ? t('cover.engineLocalCli')
+                        : t('cover.engineOpenai');
+
+                  const engineDesc =
+                    engineId === 'local-tagger'
+                      ? t('cover.engineLocalTaggerDesc')
+                      : engineId === 'local-cli'
+                        ? t('cover.engineLocalCliDesc')
+                        : t('cover.engineOpenaiDesc');
+
+                  const isBelowLocalTagger =
+                    engineId !== 'local-tagger' && isEnabled && taggerIndex >= 0 && idx > taggerIndex;
+                  const isInteractiveDragBlocked = dragBlockedEngineId === engineId;
+
+                  const isReverseDragEvent = (e: React.DragEvent): boolean =>
+                    draggingEngineId !== null ||
+                    Array.from(e.dataTransfer?.types || []).includes(DND_MIME_REVERSE_ENGINE);
+
+                  return (
+                    <div
+                      key={engineId}
+                      data-testid={`reverse-engine-item-${engineId}`}
+                      data-engine-enabled={isEnabled ? 'true' : 'false'}
+                      data-rank={idx + 1}
+                      draggable={!isInteractiveDragBlocked}
+                      onPointerDown={e => {
+                        const target = e.target as HTMLElement | null;
+                        if (target?.closest('input, textarea, select, button, a, label')) {
+                          setDragBlockedEngineId(engineId);
+                        } else if (dragBlockedEngineId !== null) {
+                          setDragBlockedEngineId(null);
+                        }
+                      }}
+                      onPointerUp={() => {
+                        if (dragBlockedEngineId !== null) setDragBlockedEngineId(null);
+                      }}
+                      onDragStart={e => {
+                        if (isInteractiveDragBlocked) {
+                          e.preventDefault();
+                          return;
+                        }
+                        e.dataTransfer.effectAllowed = 'move';
+                        try {
+                          e.dataTransfer.setData(DND_MIME_REVERSE_ENGINE, engineId);
+                        } catch {
+                          // Ignore restricted MIME
+                        }
+                        try {
+                          e.dataTransfer.setData('text/plain', engineId);
+                        } catch {
+                          // Ignore
+                        }
+                        setDraggingEngineId(engineId);
+                      }}
+                      onDragEnter={e => {
+                        if (!isReverseDragEvent(e)) return;
+                        e.preventDefault();
+                        if (dragOverEngineId !== engineId) {
+                          setDragOverEngineId(engineId);
+                        }
+                      }}
+                      onDragOver={e => {
+                        if (!isReverseDragEvent(e)) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverEngineId !== engineId) {
+                          setDragOverEngineId(engineId);
+                        }
+                      }}
+                      onDragLeave={e => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          setDragOverEngineId(curr => (curr === engineId ? null : curr));
+                        }
+                      }}
+                      onDrop={e => {
+                        if (!isReverseDragEvent(e)) return;
+                        e.preventDefault();
+                        const rawSrc =
+                          e.dataTransfer.getData(DND_MIME_REVERSE_ENGINE) ||
+                          e.dataTransfer.getData('text/plain') ||
+                          draggingEngineId ||
+                          '';
+                        const srcId = rawSrc.trim();
+                        if (isReverseEngineId(srcId) && srcId !== engineId) {
+                          const fromIdx = reversePriority.indexOf(srcId);
+                          const toIdx = reversePriority.indexOf(engineId);
+                          if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+                            moveReverseEngine(fromIdx, toIdx);
+                          }
+                        }
+                        setDraggingEngineId(null);
+                        setDragOverEngineId(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingEngineId(null);
+                        setDragOverEngineId(null);
+                        setDragBlockedEngineId(null);
+                      }}
+                      className={cn(
+                        'rounded-xl border transition-all',
+                        isPrimary
+                          ? 'border-primary/45 bg-card shadow-2xs'
+                          : isEnabled
+                            ? 'border-border bg-card'
+                            : 'border-border/70 bg-muted/25',
+                        isDragging && 'opacity-60',
+                        isDropTarget && 'ring-2 ring-primary/60 border-primary/60 bg-primary/5',
+                      )}
+                    >
+                      {/* Rack Item Header */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 select-none">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          {/* Left Drag Handle */}
+                          <span
+                            title={t('dnd.dragToReorder')}
+                            className="inline-flex h-7 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-accent hover:text-foreground cursor-grab active:cursor-grabbing"
+                          >
+                            <GripVertical className="h-4 w-4" />
+                          </span>
+
+                          {/* Priority Rank Badge (#1, #2, #3) */}
+                          <span
+                            data-testid={`reverse-engine-rank-${engineId}`}
+                            className={cn(
+                              'inline-flex h-6 min-w-[28px] shrink-0 items-center justify-center rounded-md border px-1.5 font-mono text-[11px] font-bold tabular-nums',
+                              isPrimary
+                                ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
+                                : isEnabled
+                                  ? 'border-border bg-secondary text-foreground'
+                                  : 'border-border/70 bg-muted text-muted-foreground',
+                            )}
+                          >
+                            #{idx + 1}
+                          </span>
+
+                          {/* ↑ / ↓ Reorder Micro-Buttons */}
+                          <div className="inline-flex shrink-0 items-center gap-0.5">
+                            <button
+                              type="button"
+                              data-testid={`btn-move-up-${engineId}`}
+                              disabled={idx === 0}
+                              onClick={() => moveReverseEngine(idx, idx - 1)}
+                              aria-label={t('cover.moveUp')}
+                              title={t('cover.moveUp')}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded border border-border/80 bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`btn-move-down-${engineId}`}
+                              disabled={idx === reversePriority.length - 1}
+                              onClick={() => moveReverseEngine(idx, idx + 1)}
+                              aria-label={t('cover.moveDown')}
+                              title={t('cover.moveDown')}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded border border-border/80 bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                          </div>
+
+                          {/* Engine Icon + Title + Tagline */}
+                          <div className="min-w-0 flex-1 pl-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {engineId === 'local-tagger' && (
+                                <Cpu className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              )}
+                              {engineId === 'local-cli' && (
+                                <Terminal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              )}
+                              {engineId === 'openai-compatible' && (
+                                <Zap className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              )}
+                              <span
+                                className={cn(
+                                  'text-xs font-semibold',
+                                  isEnabled ? 'text-foreground' : 'text-muted-foreground',
+                                )}
+                              >
+                                {engineTitle}
+                              </span>
+                              <span
+                                className={cn(
+                                  'rounded px-1.5 py-0.5 text-[10px] font-medium',
+                                  isPrimary
+                                    ? 'bg-primary/15 text-primary'
+                                    : isEnabled
+                                      ? 'bg-secondary text-muted-foreground'
+                                      : 'bg-muted text-muted-foreground/75',
+                                )}
+                              >
+                                {isPrimary
+                                  ? t('cover.rankPrimary')
+                                  : isEnabled
+                                    ? t('cover.rankFallback')
+                                    : t('cover.rankDisabled')}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                              {engineDesc}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Right Controls: Status Badge + Enable Switch */}
+                        <div className="flex shrink-0 items-center gap-2">
+                          {engineId === 'local-tagger' && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              {t('cover.alwaysOnFallback')}
+                            </Badge>
+                          )}
+
+                          {engineId === 'local-cli' && (
+                            <Badge
+                              variant={availableClis.length > 0 ? 'success' : 'secondary'}
+                              className="text-[10px]"
+                            >
+                              {availableClis.length > 0 ? (
+                                <>
+                                  <CheckCircle2 className="h-2.5 w-2.5" />
+                                  <span>
+                                    {t('cover.cliStatusDetected', {
+                                      cli: preferredCliId || availableClis[0].id,
+                                    })}
+                                  </span>
+                                </>
+                              ) : (
+                                <span>{t('cover.cliStatusNone')}</span>
+                              )}
+                            </Badge>
+                          )}
+
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isEnabled}
+                            aria-label={t('cover.toggleEngineAria', { engine: engineTitle })}
+                            data-testid={`toggle-reverse-engine-${engineId}`}
+                            disabled={isAlwaysOn}
+                            onClick={() => toggleReverseEngine(engineId)}
+                            className={cn(
+                              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              isEnabled ? 'bg-primary' : 'bg-input',
+                              isAlwaysOn
+                                ? 'cursor-not-allowed opacity-70'
+                                : 'cursor-pointer',
+                            )}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                'pointer-events-none block h-4 w-4 rounded-full bg-background shadow-xs ring-0 transition-transform',
+                                isEnabled ? 'translate-x-4' : 'translate-x-0',
+                              )}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Inline Detail Body: Local CPU Instrument Tagger */}
+                      {engineId === 'local-tagger' && (
+                        <div
+                          data-testid="settings-tagger-panel"
+                          className="space-y-2 border-t border-border/70 bg-muted/20 px-3.5 py-2.5"
                         >
-                          {t('cover.clearApiKey')}
-                        </button>
+                          <div className="flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="min-w-0 flex items-center gap-2">
+                              {onnxFullyReady ? (
+                                <Badge
+                                  variant="success"
+                                  title={taggerInfo?.model_path || undefined}
+                                  className="text-[10.5px]"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  <span>{t('cover.taggerOnnxReady', { size: taggerSizeMb })}</span>
+                                </Badge>
+                              ) : taggerInfo?.onnx_ready && !taggerInfo?.runtime_ready ? (
+                                <Badge
+                                  variant="warning"
+                                  title={taggerInfo.model_path || undefined}
+                                  className="text-[10.5px]"
+                                >
+                                  <TriangleAlert className="h-3 w-3" />
+                                  <span>{t('cover.taggerRuntimeMissing')}</span>
+                                </Badge>
+                              ) : (
+                                <span className="text-[11px] text-muted-foreground">
+                                  {t('cover.taggerBuiltinNotice', { size: taggerSizeMb })}
+                                </span>
+                              )}
+                            </div>
+
+                            {!taggerInfo?.onnx_ready && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                data-testid="btn-install-onnx-tagger"
+                                disabled={installingTagger}
+                                onClick={installOnnxTagger}
+                                className="shrink-0"
+                              >
+                                {installingTagger ? (
+                                  <>
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    <span>{t('cover.taggerInstallingBtn')}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Download className="h-3 w-3" />
+                                    <span>
+                                      {t('cover.taggerInstallBtn', { size: taggerSizeMb })}
+                                    </span>
+                                  </>
+                                )}
+                              </Button>
+                            )}
+                          </div>
+
+                          {taggerError && (
+                            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+                              {taggerError}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Inline Detail Body: Local AI CLI */}
+                      {engineId === 'local-cli' && (
+                        <div
+                          data-testid="settings-cli-panel"
+                          className="space-y-2.5 border-t border-border/70 bg-muted/20 px-3.5 py-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            {availableClis.length > 0 ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {availableClis.map(cli => (
+                                  <div
+                                    key={cli.id}
+                                    data-testid={`detected-cli-pill-${cli.id}`}
+                                    title={cli.binary}
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                                  >
+                                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                    <span className="font-mono font-semibold">{cli.id}</span>
+                                    {cli.native_audio && (
+                                      <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[10px] font-semibold">
+                                        {t('cover.cliNativeAudioTag')}
+                                      </span>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                {t('cover.cliNoneCompact')}
+                              </span>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {(isEnabled || availableClis.length > 0) && (
+                                <div className="flex items-center gap-1.5">
+                                  <label
+                                    htmlFor="select-reverse-cli"
+                                    className="shrink-0 text-[11px] font-medium text-muted-foreground"
+                                  >
+                                    {t('cover.cliPreferredLabel')}
+                                  </label>
+                                  <select
+                                    id="select-reverse-cli"
+                                    data-testid="select-reverse-cli"
+                                    value={reverseCli}
+                                    onChange={e =>
+                                      setForm(prev => ({
+                                        ...prev,
+                                        style_reverse_cli: e.target.value as ReverseCliPreference,
+                                      }))
+                                    }
+                                    className="h-7 rounded-md border border-input bg-background px-2 font-mono text-[11px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+                                  >
+                                    <option value="auto">{t('cover.cliPreferredAuto')}</option>
+                                    <option value="agy">agy</option>
+                                    <option value="claude">claude</option>
+                                    <option value="codex">codex</option>
+                                  </select>
+                                </div>
+                              )}
+
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                data-testid="btn-redetect-cli"
+                                disabled={detectingCapabilities}
+                                onClick={redetectCapabilities}
+                              >
+                                <RefreshCw
+                                  className={cn(
+                                    'h-3 w-3',
+                                    detectingCapabilities && 'animate-spin',
+                                  )}
+                                />
+                                <span>{t('cover.cliRedetectBtn')}</span>
+                              </Button>
+                            </div>
+                          </div>
+
+                          {isEnabled && availableClis.length === 0 && (
+                            <div
+                              data-testid="settings-cli-missing-banner"
+                              className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300"
+                            >
+                              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span>{t('cover.cliMissingBanner')}</span>
+                            </div>
+                          )}
+
+                          {isEnabled && preferredCliId && isPrimary && (
+                            <div
+                              data-testid="settings-cli-detected-banner"
+                              className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
+                            >
+                              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                              <span>{t('cover.cliDetectedBanner', { cli: preferredCliId })}</span>
+                            </div>
+                          )}
+
+                          {isBelowLocalTagger && (
+                            <div className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-background/70 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                              <ArrowUp className="h-3 w-3 shrink-0" />
+                              <span>{t('cover.dragAboveTaggerHint')}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Inline Detail Body: Custom OpenAI-Compatible API (Expanded when enabled) */}
+                      {engineId === 'openai-compatible' && isEnabled && (
+                        <div
+                          data-testid="settings-api-panel"
+                          className="space-y-3.5 border-t border-border/70 bg-muted/20 p-3.5"
+                        >
+                          {isBelowLocalTagger && (
+                            <div className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-background/70 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                              <ArrowUp className="h-3 w-3 shrink-0" />
+                              <span>{t('cover.dragAboveTaggerHint')}</span>
+                            </div>
+                          )}
+                          {/* 4 One-Click Gateway Presets */}
+                          <div className="space-y-1.5" data-testid="reverse-api-presets">
+                            <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                              <Zap className="h-3 w-3" />
+                              <span>{t('cover.apiPresetsLabel')}</span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {API_GATEWAY_PRESETS.map(preset => {
+                                const isActive =
+                                  (form.style_reverse_api_base || '').trim() === preset.apiBase &&
+                                  (form.style_reverse_model || '').trim() === preset.model;
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    data-testid={`btn-api-preset-${preset.id}`}
+                                    aria-pressed={isActive}
+                                    onClick={() => {
+                                      setForm(prev => ({
+                                        ...prev,
+                                        style_reverse_api_base: preset.apiBase,
+                                        style_reverse_model: preset.model,
+                                      }));
+                                      setProviderTestResult(null);
+                                    }}
+                                    className={cn(
+                                      'rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                                      isActive
+                                        ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
+                                        : 'border-border bg-background text-foreground hover:border-foreground/35 hover:bg-accent/60',
+                                    )}
+                                  >
+                                    {t(preset.labelKey)}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                            <div>
+                              <label className="mb-1.5 block font-medium text-foreground">
+                                {t('cover.apiBaseLabel')}
+                              </label>
+                              <input
+                                type="text"
+                                data-testid="input-reverse-api-base"
+                                value={form.style_reverse_api_base || ''}
+                                onChange={e =>
+                                  setForm(prev => ({
+                                    ...prev,
+                                    style_reverse_api_base: e.target.value,
+                                  }))
+                                }
+                                placeholder={t('cover.apiBasePlaceholder')}
+                                className={cn(inputClass, 'font-mono')}
+                              />
+                            </div>
+                            <div>
+                              <div className="mb-1.5 flex items-center justify-between gap-2">
+                                <label className="block font-medium text-foreground">
+                                  {t('cover.apiKeyLabel')}
+                                </label>
+                                {state.settings.style_reverse_api_key_set && (
+                                  <button
+                                    type="button"
+                                    data-testid="btn-clear-reverse-api-key"
+                                    onClick={() => {
+                                      setForm(prev => ({ ...prev, style_reverse_api_key: '' }));
+                                      void onSaveSettings(
+                                        buildSavePayload({
+                                          style_reverse_api_key: '',
+                                          style_reverse_api_key_clear: true,
+                                        }),
+                                      );
+                                    }}
+                                    className="text-[11px] font-medium text-destructive hover:underline cursor-pointer"
+                                  >
+                                    {t('cover.clearApiKey')}
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="password"
+                                data-testid="input-reverse-api-key"
+                                value={form.style_reverse_api_key || ''}
+                                onChange={e =>
+                                  setForm(prev => ({
+                                    ...prev,
+                                    style_reverse_api_key: e.target.value,
+                                  }))
+                                }
+                                placeholder={
+                                  state.settings.style_reverse_api_key_set &&
+                                  !form.style_reverse_api_key
+                                    ? t('cover.apiKeySavedPlaceholder')
+                                    : t('cover.apiKeyPlaceholder')
+                                }
+                                className={cn(inputClass, 'font-mono')}
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1.5 block font-medium text-foreground">
+                                {t('cover.modelLabel')}
+                              </label>
+                              <input
+                                type="text"
+                                data-testid="input-reverse-model"
+                                value={form.style_reverse_model || ''}
+                                onChange={e =>
+                                  setForm(prev => ({
+                                    ...prev,
+                                    style_reverse_model: e.target.value,
+                                  }))
+                                }
+                                placeholder={t('cover.modelPlaceholder')}
+                                className={cn(inputClass, 'font-mono')}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Connectivity Test Button + Inline Status */}
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="xs"
+                              data-testid="btn-test-reverse-provider"
+                              disabled={testingProvider}
+                              onClick={testReverseProvider}
+                            >
+                              {testingProvider ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  <span>{t('cover.testingProviderBtn')}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Activity className="h-3 w-3" />
+                                  <span>{t('cover.testProviderBtn')}</span>
+                                </>
+                              )}
+                            </Button>
+
+                            {providerTestResult && (
+                              <div
+                                data-testid="reverse-provider-test-result"
+                                className={cn(
+                                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium',
+                                  providerTestResult.ok
+                                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-destructive/35 bg-destructive/10 text-destructive',
+                                )}
+                              >
+                                {providerTestResult.ok ? (
+                                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                ) : (
+                                  <TriangleAlert className="h-3 w-3 shrink-0" />
+                                )}
+                                <span>
+                                  {providerTestResult.message}
+                                  {providerTestResult.detail
+                                    ? ` (${providerTestResult.detail})`
+                                    : ''}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
-                    <input
-                      type="password"
-                      data-testid="input-reverse-api-key"
-                      value={form.style_reverse_api_key || ''}
-                      onChange={e =>
-                        setForm(prev => ({ ...prev, style_reverse_api_key: e.target.value }))
-                      }
-                      placeholder={
-                        state.settings.style_reverse_api_key_set && !form.style_reverse_api_key
-                          ? t('cover.apiKeySavedPlaceholder')
-                          : t('cover.apiKeyPlaceholder')
-                      }
-                      className={cn(inputClass, 'font-mono')}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block font-medium text-foreground">
-                      {t('cover.modelLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      data-testid="input-reverse-model"
-                      value={form.style_reverse_model || ''}
-                      onChange={e =>
-                        setForm(prev => ({ ...prev, style_reverse_model: e.target.value }))
-                      }
-                      placeholder={t('cover.modelPlaceholder')}
-                      className={cn(inputClass, 'font-mono')}
-                    />
-                  </div>
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
 
             <Separator />
@@ -742,7 +1572,7 @@ export function SettingsView({
                 variant="default"
                 size="sm"
                 data-testid="btn-save-extensions"
-                onClick={() => onSaveSettings(form)}
+                onClick={() => onSaveSettings(buildSavePayload())}
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>{t('settings.saveConfig')}</span>

@@ -962,9 +962,363 @@ class CliParserRetakeCoverReverseTests(unittest.TestCase):
         self.assertEqual(args.format, "flac")
         self.assertEqual(args.seed, 42)
 
-        # Default variation mode must be faithful
+        # Default variation mode must be faithful; default provider is auto and --cli inherits saved setting
         args_default = parser.parse_args(["reverse", "sample.wav"])
         self.assertEqual(args_default.variation, "faithful")
+        self.assertEqual(args_default.provider, "auto")
+        self.assertIsNone(args_default.cli)
+        self.assertFalse(args_default.detect)
+
+        # --detect works without audio_file; --provider & --cli parse cleanly
+        args_detect = parser.parse_args(["reverse", "--detect", "--json"])
+        self.assertTrue(args_detect.detect)
+        self.assertIsNone(args_detect.audio_file)
+        self.assertTrue(args_detect.json)
+
+        args_prov = parser.parse_args(["reverse", "sample.wav", "--provider", "cli", "--cli", "agy"])
+        self.assertEqual(args_prov.provider, "cli")
+        self.assertEqual(args_prov.cli, "agy")
+        self.assertIsNone(args_prov.priority)
+
+        # New V6.3 canonical provider aliases and --priority flag
+        args_lt = parser.parse_args(["reverse", "sample.wav", "--provider", "local-tagger"])
+        self.assertEqual(args_lt.provider, "local-tagger")
+        args_lc = parser.parse_args(["reverse", "sample.wav", "--provider", "local-cli"])
+        self.assertEqual(args_lc.provider, "local-cli")
+        args_prio = parser.parse_args(
+            ["reverse", "sample.wav", "--priority", "local-cli,openai-compatible,local-tagger"]
+        )
+        self.assertEqual(args_prio.priority, "local-cli,openai-compatible,local-tagger")
+
+    def test_cli_reverse_detect_flag_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-cli-detect-") as tmp:
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            fake_clis = {
+                "available": [
+                    {"id": "agy", "binary": "/usr/local/bin/agy", "native_audio": True, "label": "Antigravity CLI (agy)"}
+                ],
+                "preferred": "agy",
+                "checked": ["agy", "claude", "codex"],
+            }
+            with (
+                mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(Path(tmp) / "home")}),
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                redirect_stdout(out_buf),
+                redirect_stderr(err_buf),
+            ):
+                rc = cli_main(["reverse", "--detect", "--json"])
+            self.assertEqual(rc, 0, err_buf.getvalue())
+            parsed = json.loads(out_buf.getvalue())
+            self.assertEqual(parsed["cli"]["preferred"], "agy")
+            self.assertIn("provider", parsed["tagger"])
+
+            # Plain text output also exits 0
+            out_txt = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(Path(tmp) / "home")}),
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                redirect_stdout(out_txt),
+            ):
+                rc_txt = cli_main(["reverse", "--detect"])
+            self.assertEqual(rc_txt, 0)
+            self.assertIn("Antigravity CLI (agy)", out_txt.getvalue())
+
+    def test_worker_v63_capabilities_test_provider_and_reverse_auto_routing(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-worker-v63-") as tmp:
+            tmp_dir = Path(tmp)
+            # 1. Fixture mode defaults & RPCs
+            worker = StudioWorker(home_dir=tmp_dir / "home_fix", fixture_mode=True)
+            try:
+                st = worker.handle("state", {})
+                self.assertEqual(
+                    st["settings"]["style_reverse_priority"],
+                    ["local-tagger", "local-cli", "openai-compatible"],
+                )
+                self.assertEqual(
+                    st["settings"]["style_reverse_enabled"],
+                    {"local-tagger": True, "local-cli": False, "openai-compatible": False},
+                )
+                self.assertEqual(st["settings"]["style_reverse_provider"], "local-tagger")
+                self.assertEqual(st["settings"]["style_reverse_cli"], "auto")
+                self.assertIn("reverse_capabilities", st["setup"])
+                self.assertIn("cli", st["setup"]["reverse_capabilities"])
+                self.assertIn("tagger", st["setup"]["reverse_capabilities"])
+
+                # Persist reordered style_reverse_priority & style_reverse_enabled + cli
+                st2 = worker.handle(
+                    "setup.set",
+                    {
+                        "style_reverse_cli": "agy",
+                        "style_reverse_priority": ["local-cli", "openai-compatible", "local-tagger"],
+                        "style_reverse_enabled": {
+                            "local-tagger": False,  # forced True by normalizer
+                            "local-cli": True,
+                            "openai-compatible": True,
+                        },
+                    },
+                )
+                self.assertEqual(st2["settings"]["style_reverse_cli"], "agy")
+                self.assertEqual(
+                    st2["settings"]["style_reverse_priority"],
+                    ["local-cli", "openai-compatible", "local-tagger"],
+                )
+                self.assertEqual(
+                    st2["settings"]["style_reverse_enabled"],
+                    {"local-tagger": True, "local-cli": True, "openai-compatible": True},
+                )
+                self.assertEqual(st2["settings"]["style_reverse_provider"], "local-cli")
+
+                # Reload from disk confirms persistence
+                worker_reloaded = StudioWorker(home_dir=tmp_dir / "home_fix", fixture_mode=True)
+                try:
+                    self.assertEqual(
+                        worker_reloaded.settings["style_reverse_priority"],
+                        ["local-cli", "openai-compatible", "local-tagger"],
+                    )
+                    self.assertEqual(
+                        worker_reloaded.settings["style_reverse_enabled"],
+                        {"local-tagger": True, "local-cli": True, "openai-compatible": True},
+                    )
+                    self.assertEqual(worker_reloaded.settings["style_reverse_provider"], "local-cli")
+                finally:
+                    worker_reloaded.shutdown()
+
+                # style.capabilities fresh probe
+                fake_clis = {
+                    "available": [
+                        {"id": "agy", "binary": "/fake/agy", "native_audio": True, "label": "Antigravity CLI (agy)"}
+                    ],
+                    "preferred": "agy",
+                    "checked": ["agy", "claude", "codex"],
+                }
+                with mock.patch("tape_deck.worker.detect_local_ai_clis", return_value=fake_clis):
+                    caps = worker.handle("style.capabilities", {})
+                    self.assertEqual(caps["cli"]["preferred"], "agy")
+                    self.assertIn("tagger", caps)
+
+                    # style.testProvider for auto / local-cli / local-tagger / local-mir
+                    tp_auto = worker.handle("style.testProvider", {"provider": "auto"})
+                    self.assertTrue(tp_auto["ok"])
+                    self.assertEqual(tp_auto["cli"], "agy")
+
+                    tp_lcli = worker.handle("style.testProvider", {"provider": "local-cli"})
+                    self.assertTrue(tp_lcli["ok"])
+                    self.assertEqual(tp_lcli["cli"], "agy")
+
+                    tp_local = worker.handle("style.testProvider", {"provider": "local-mir"})
+                    self.assertTrue(tp_local["ok"])
+
+                    tp_tagger = worker.handle("style.testProvider", {"provider": "local-tagger"})
+                    self.assertTrue(tp_tagger["ok"])
+
+                # style.testProvider with no CLIs falls back cleanly for auto, fails for explicit cli
+                empty_clis = {"available": [], "preferred": None, "checked": ["agy", "claude", "codex"]}
+                with mock.patch("tape_deck.worker.detect_local_ai_clis", return_value=empty_clis):
+                    tp_fb = worker.handle("style.testProvider", {"provider": "auto"})
+                    self.assertTrue(tp_fb["ok"])
+                    self.assertIsNone(tp_fb["cli"])
+
+                    tp_missing = worker.handle("style.testProvider", {"provider": "cli", "cli": "claude"})
+                    self.assertFalse(tp_missing["ok"])
+
+                # style.reverse in fixture_mode must disable local-cli even when enabled in settings
+                wav = worker.manager.paths.tracks_dir / "fix_ref.wav"
+                _generate_fixture_wav(wav, duration=4.0, bpm=120)
+                with mock.patch("tape_deck.style_reverse.analyze_reference_audio", return_value={"analyzer": "local-mir"}) as mock_ana:
+                    worker.handle("style.reverse", {"audio_path": str(wav)})
+                mock_ana.assert_called_once()
+                _, kw = mock_ana.call_args
+                self.assertFalse(kw["pipeline_config"]["enabled"]["local-cli"])
+                self.assertTrue(kw["pipeline_config"]["enabled"]["local-tagger"])
+            finally:
+                worker.shutdown()
+
+            # 2. Legacy settings migration: openai-compatible with api_base+model -> prioritized #1
+            legacy_api_home = tmp_dir / "home_legacy_api"
+            legacy_api_home.mkdir(parents=True, exist_ok=True)
+            (legacy_api_home / "studio_settings.json").write_text(
+                json.dumps({
+                    "style_reverse_provider": "openai-compatible",
+                    "style_reverse_api_base": "http://127.0.0.1:9999/v1",
+                    "style_reverse_model": "Qwen/Qwen2.5-Omni-7B",
+                }),
+                encoding="utf-8",
+            )
+            worker_leg = StudioWorker(home_dir=legacy_api_home, fixture_mode=True)
+            try:
+                self.assertEqual(
+                    worker_leg.settings["style_reverse_priority"],
+                    ["openai-compatible", "local-tagger", "local-cli"],
+                )
+                self.assertTrue(worker_leg.settings["style_reverse_enabled"]["openai-compatible"])
+                self.assertFalse(worker_leg.settings["style_reverse_enabled"]["local-cli"])
+                self.assertEqual(worker_leg.settings["style_reverse_provider"], "openai-compatible")
+            finally:
+                worker_leg.shutdown()
+
+            # 3. Normal mode (fixture_mode=False): default local-tagger #1, reordered pipeline, and single-run overrides
+            with mock.patch.dict(os.environ, {"TAPE_DECK_NO_AUTOSTART": "1"}):
+                worker_real = StudioWorker(home_dir=tmp_dir / "home_real", fixture_mode=False)
+                try:
+                    wav_real = worker_real.manager.paths.tracks_dir / "real_ref.wav"
+                    _generate_fixture_wav(wav_real, duration=4.0, bpm=120)
+                    worker_real.handle(
+                        "setup.set",
+                        {
+                            "style_reverse_api_base": "http://127.0.0.1:9999/v1",
+                            "style_reverse_api_key": "sk-saved-key",
+                            "style_reverse_model": "Qwen/Qwen2.5-Omni-7B",
+                        },
+                    )
+
+                    # Default -> pipeline_config has local-tagger #1 and CLI/API disabled
+                    with mock.patch("tape_deck.style_reverse.analyze_reference_audio", return_value={"analyzer": "local-mir"}) as mock_ana:
+                        worker_real.handle("style.reverse", {"audio_path": str(wav_real)})
+                    _, kw_def = mock_ana.call_args
+                    pc_def = kw_def["pipeline_config"]
+                    self.assertEqual(pc_def["priority"], ["local-tagger", "local-cli", "openai-compatible"])
+                    self.assertEqual(
+                        pc_def["enabled"],
+                        {"local-tagger": True, "local-cli": False, "openai-compatible": False},
+                    )
+
+                    # Explicit provider_override='cli' + cli_override='codex' -> local-cli prioritized & enabled
+                    with mock.patch("tape_deck.style_reverse.analyze_reference_audio", return_value={"analyzer": "cli:codex+mir"}) as mock_ana:
+                        worker_real.handle(
+                            "style.reverse",
+                            {"audio_path": str(wav_real), "provider_override": "cli", "cli_override": "codex"},
+                        )
+                    _, kw_cli = mock_ana.call_args
+                    pc_cli = kw_cli["pipeline_config"]
+                    self.assertEqual(pc_cli["priority"][0], "local-cli")
+                    self.assertTrue(pc_cli["enabled"]["local-cli"])
+                    self.assertEqual(pc_cli["cli_id"], "codex")
+
+                    # Explicit provider_override='openai-compatible' uses saved API settings
+                    with mock.patch("tape_deck.style_reverse.analyze_reference_audio", return_value={"analyzer": "multimodal+mir"}) as mock_ana:
+                        worker_real.handle(
+                            "style.reverse",
+                            {"audio_path": str(wav_real), "provider_override": "openai-compatible"},
+                        )
+                    _, kw_api = mock_ana.call_args
+                    pc_api = kw_api["pipeline_config"]
+                    self.assertEqual(pc_api["priority"][0], "openai-compatible")
+                    self.assertTrue(pc_api["enabled"]["openai-compatible"])
+                    self.assertEqual(pc_api["multimodal_config"]["api_key"], "sk-saved-key")
+                    self.assertEqual(pc_api["multimodal_config"]["model"], "Qwen/Qwen2.5-Omni-7B")
+
+                    # Reordered saved priority persists and routes directly in style.reverse
+                    worker_real.handle(
+                        "setup.set",
+                        {
+                            "style_reverse_priority": ["local-cli", "openai-compatible", "local-tagger"],
+                            "style_reverse_enabled": {
+                                "local-tagger": True,
+                                "local-cli": True,
+                                "openai-compatible": True,
+                            },
+                        },
+                    )
+                    with mock.patch("tape_deck.style_reverse.analyze_reference_audio", return_value={"analyzer": "cli:agy+mir"}) as mock_ana:
+                        worker_real.handle("style.reverse", {"audio_path": str(wav_real)})
+                    _, kw_saved = mock_ana.call_args
+                    self.assertEqual(
+                        kw_saved["pipeline_config"]["priority"],
+                        ["local-cli", "openai-compatible", "local-tagger"],
+                    )
+                    self.assertEqual(
+                        kw_saved["pipeline_config"]["enabled"],
+                        {"local-tagger": True, "local-cli": True, "openai-compatible": True},
+                    )
+
+                    # provider_override='local-mir' overrides even when CLI/API are enabled in saved settings
+                    with mock.patch("tape_deck.style_reverse.analyze_reference_audio", return_value={"analyzer": "local-mir"}) as mock_ana:
+                        worker_real.handle("style.reverse", {"audio_path": str(wav_real), "provider_override": "local-mir"})
+                    _, kw_local = mock_ana.call_args
+                    self.assertEqual(kw_local["pipeline_config"]["priority"][0], "local-tagger")
+
+                    # style.testProvider for openai-compatible reuses saved API key when omitted
+                    with mock.patch(
+                        "tape_deck.worker.test_openai_compatible_provider",
+                        return_value={"ok": True, "message": "Connected", "latency_ms": 12},
+                    ) as mock_test_api:
+                        tp_api = worker_real.handle("style.testProvider", {"provider": "openai-compatible"})
+                    self.assertTrue(tp_api["ok"])
+                    mock_test_api.assert_called_once_with(
+                        api_base="http://127.0.0.1:9999/v1",
+                        api_key="sk-saved-key",
+                        model="Qwen/Qwen2.5-Omni-7B",
+                        timeout=10.0,
+                    )
+                finally:
+                    worker_real.shutdown()
+
+    def test_cli_reverse_default_local_tagger_and_priority_flags(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ace-cli-prio-") as tmp:
+            tmp_dir = Path(tmp)
+            ref = tmp_dir / "ref_prio.wav"
+            _generate_fixture_wav(ref, duration=4.0, bpm=120)
+            captured: list[dict[str, Any]] = []
+
+            def _fake_analyze(_path: Path, *, pipeline_config: dict[str, Any] | None = None, **_kw: Any) -> dict[str, Any]:
+                captured.append(dict(pipeline_config or {}))
+                return {
+                    "analyzer": "local-mir",
+                    "recommended_mode": "instrumental",
+                    "bpm": 120,
+                    "key_label": "C major",
+                    "prompt_en": "Bright C major synth-pop instrumental with crisp drums.",
+                    "prompt_zh": "C 大调明亮合成流行纯音乐。",
+                }
+
+            # 1. Default flags -> local-tagger #1 (only local-tagger enabled)
+            out1 = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(tmp_dir / "home")}),
+                mock.patch("tape_deck.style_reverse.analyze_reference_audio", side_effect=_fake_analyze),
+                redirect_stdout(out1),
+            ):
+                rc1 = cli_main(["reverse", str(ref), "--json"])
+            self.assertEqual(rc1, 0)
+            self.assertEqual(captured[-1]["priority"], ["local-tagger", "local-cli", "openai-compatible"])
+            self.assertEqual(
+                captured[-1]["enabled"],
+                {"local-tagger": True, "local-cli": False, "openai-compatible": False},
+            )
+
+            # 2. --provider cli -> local-cli #1
+            out2 = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(tmp_dir / "home")}),
+                mock.patch("tape_deck.style_reverse.analyze_reference_audio", side_effect=_fake_analyze),
+                redirect_stdout(out2),
+            ):
+                rc2 = cli_main(["reverse", str(ref), "--provider", "cli", "--cli", "agy", "--json"])
+            self.assertEqual(rc2, 0)
+            self.assertEqual(captured[-1]["priority"][0], "local-cli")
+            self.assertTrue(captured[-1]["enabled"]["local-cli"])
+            self.assertEqual(captured[-1]["cli_id"], "agy")
+
+            # 3. --priority local-cli,openai-compatible,local-tagger -> all 3 enabled in exact order
+            out3 = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(tmp_dir / "home")}),
+                mock.patch("tape_deck.style_reverse.analyze_reference_audio", side_effect=_fake_analyze),
+                redirect_stdout(out3),
+            ):
+                rc3 = cli_main(
+                    ["reverse", str(ref), "--priority", "local-cli,openai-compatible,local-tagger", "--json"]
+                )
+            self.assertEqual(rc3, 0)
+            self.assertEqual(
+                captured[-1]["priority"],
+                ["local-cli", "openai-compatible", "local-tagger"],
+            )
+            self.assertEqual(
+                captured[-1]["enabled"],
+                {"local-tagger": True, "local-cli": True, "openai-compatible": True},
+            )
 
     def test_cli_reverse_variation_json_and_generate(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ace-cli-rev-var-") as tmp:
@@ -995,7 +1349,10 @@ class CliParserRetakeCoverReverseTests(unittest.TestCase):
             out_buf = io.StringIO()
             err_buf = io.StringIO()
             with (
-                mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(tmp_dir / "home")}),
+                mock.patch.dict(
+                    os.environ,
+                    {"TAPE_DECK_HOME": str(tmp_dir / "home"), "TAPE_DECK_DISABLE_CLI_REVERSE": "1"},
+                ),
                 mock.patch.object(AceMusicManager, "start_service") as start_mock,
                 redirect_stdout(out_buf),
                 redirect_stderr(err_buf),
@@ -1034,7 +1391,10 @@ class CliParserRetakeCoverReverseTests(unittest.TestCase):
                 out_buf2 = io.StringIO()
                 err_buf2 = io.StringIO()
                 with (
-                    mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(tmp_dir / "home")}),
+                    mock.patch.dict(
+                        os.environ,
+                        {"TAPE_DECK_HOME": str(tmp_dir / "home"), "TAPE_DECK_DISABLE_CLI_REVERSE": "1"},
+                    ),
                     redirect_stdout(out_buf2),
                     redirect_stderr(err_buf2),
                 ):

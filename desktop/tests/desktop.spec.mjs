@@ -545,6 +545,7 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await page.getByTestId('btn-simple-reverse-audio').click();
     const reverseCard = page.getByTestId('style-reverse-card');
     await expect(reverseCard).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('reverse-engine-badge')).toBeVisible();
     await expect(reverseCard).toContainText(/\d+\s*BPM/i);
     await expect(reverseCard).toContainText(/(?:major|minor|[A-G][#b]?)/i);
 
@@ -661,6 +662,87 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await expect(abcScoreInput).toBeVisible({ timeout: 15_000 });
     await expect(abcScoreInput).toHaveValue(/X:1/i, { timeout: 15_000 });
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+
+    // 7. Verify Settings -> Drag-and-Drop Priority Pipeline Rack, Toggles, 4 API Presets & Persistence
+    await page.getByTestId('nav-settings').click();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await page.getByTestId('settings-extensions-toggle').click();
+    await expect(page.getByTestId('settings-extensions-panel')).toBeVisible();
+
+    const priorityList = page.getByTestId('reverse-priority-list');
+    await expect(priorityList).toBeVisible();
+
+    // Verify default order: #1 local-tagger (ON, always on), #2 local-cli (OFF), #3 openai-compatible (OFF)
+    await expect(page.getByTestId('reverse-engine-rank-local-tagger')).toContainText('#1');
+    await expect(page.getByTestId('reverse-engine-rank-local-cli')).toContainText('#2');
+    await expect(page.getByTestId('reverse-engine-rank-openai-compatible')).toContainText('#3');
+
+    await expect(page.getByTestId('toggle-reverse-engine-local-tagger')).toBeChecked();
+    await expect(page.getByTestId('toggle-reverse-engine-local-tagger')).toBeDisabled();
+    await expect(page.getByTestId('toggle-reverse-engine-local-cli')).not.toBeChecked();
+    await expect(page.getByTestId('toggle-reverse-engine-openai-compatible')).not.toBeChecked();
+    await expect(page.getByTestId('settings-tagger-panel')).toBeVisible();
+    await expect(page.getByTestId('settings-cli-panel')).toBeVisible();
+    await expect(page.getByTestId('settings-api-panel')).toBeHidden();
+
+    // Toggle ON Local AI CLI & Custom Audio LLM API
+    await page.getByTestId('toggle-reverse-engine-local-cli').click();
+    await expect(page.getByTestId('toggle-reverse-engine-local-cli')).toBeChecked();
+
+    await page.getByTestId('toggle-reverse-engine-openai-compatible').click();
+    await expect(page.getByTestId('toggle-reverse-engine-openai-compatible')).toBeChecked();
+    await expect(page.getByTestId('settings-api-panel')).toBeVisible();
+    await expect(page.getByTestId('reverse-api-presets')).toBeVisible();
+    await expect(page.getByTestId('btn-test-reverse-provider')).toBeVisible();
+
+    // Verify 4 1-click API gateway presets auto-fill endpoint & model
+    await page.getByTestId('btn-api-preset-gemini').click();
+    await expect(page.getByTestId('input-reverse-api-base')).toHaveValue(
+      'https://generativelanguage.googleapis.com/v1beta/openai',
+    );
+    await expect(page.getByTestId('input-reverse-model')).toHaveValue('gemini-2.5-flash');
+
+    await page.getByTestId('btn-api-preset-dashscope').click();
+    await expect(page.getByTestId('input-reverse-api-base')).toHaveValue(
+      'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    );
+    await expect(page.getByTestId('input-reverse-model')).toHaveValue('qwen-omni-turbo');
+
+    await page.getByTestId('btn-api-preset-openai').click();
+    await expect(page.getByTestId('input-reverse-api-base')).toHaveValue(
+      'https://api.openai.com/v1',
+    );
+    await expect(page.getByTestId('input-reverse-model')).toHaveValue('gpt-4o-audio-preview');
+
+    await page.getByTestId('btn-api-preset-local-vllm').click();
+    await expect(page.getByTestId('input-reverse-api-base')).toHaveValue(
+      'http://127.0.0.1:8000/v1',
+    );
+    await expect(page.getByTestId('input-reverse-model')).toHaveValue('Qwen/Qwen2.5-Omni-7B');
+
+    // Drag-and-drop local-cli onto local-tagger -> local-cli becomes rank #1!
+    const cliItem = page.getByTestId('reverse-engine-item-local-cli');
+    const taggerItem = page.getByTestId('reverse-engine-item-local-tagger');
+    await cliItem.scrollIntoViewIfNeeded();
+    await cliItem.dragTo(taggerItem);
+    await expect(page.getByTestId('reverse-engine-rank-local-cli')).toContainText('#1');
+    await expect(page.getByTestId('reverse-engine-rank-local-tagger')).toContainText('#2');
+    await expect(page.getByTestId('reverse-engine-rank-openai-compatible')).toContainText('#3');
+
+    // Save settings and verify priority order & toggles persist across navigation
+    const saveBtn = page.getByTestId('btn-save-settings');
+    await saveBtn.scrollIntoViewIfNeeded();
+    await saveBtn.click();
+    await expect(page.getByTestId('banner-notice')).toBeVisible({ timeout: 10_000 });
+
+    await page.getByTestId('nav-studio').click();
+    await page.getByTestId('nav-settings').click();
+    await page.getByTestId('settings-extensions-toggle').click();
+    await expect(page.getByTestId('reverse-priority-list')).toBeVisible();
+    await expect(page.getByTestId('reverse-engine-rank-local-cli')).toContainText('#1');
+    await expect(page.getByTestId('reverse-engine-rank-local-tagger')).toContainText('#2');
+    await expect(page.getByTestId('toggle-reverse-engine-local-cli')).toBeChecked();
+    await expect(page.getByTestId('toggle-reverse-engine-openai-compatible')).toBeChecked();
   } finally {
     await app.close();
     safeCleanup(root);

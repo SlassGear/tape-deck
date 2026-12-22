@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import atexit
-import concurrent.futures
 import json
 import math
 import os
@@ -23,8 +22,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .audio_tagger import get_tagger_status, install_local_audio_tagger
 from .catalog import TemplateLibrary
-from .client import AceMusicError, AceMusicManager, ProjectPaths
+from .client import AceMusicError, AceMusicManager, ProjectPaths, windows_no_window_kwargs
 from .constants import APP_VERSION, DOWNLOAD_PAGE_PATH, UPDATE_SCHEMA, UPDATE_URL
 from .home_move import finish_move
 from .knowledge import get_knowledge_payload
@@ -34,6 +34,15 @@ from .musician import (
     get_musician_catalog,
 )
 from .sfx import process_sfx_audio
+from .style_reverse import (
+    DEFAULT_REVERSE_ENABLED,
+    DEFAULT_REVERSE_PRIORITY,
+    detect_local_ai_clis,
+    normalize_reverse_enabled,
+    normalize_reverse_priority,
+    resolve_style_reverse_pipeline,
+    test_openai_compatible_provider,
+)
 
 
 def _slugify(text: str, max_len: int = 36) -> str:
@@ -220,6 +229,7 @@ class StudioWorker:
         self.jobs: list[dict[str, Any]] = []
         self._cancel_events: dict[str, threading.Event] = {}
         self.update_info: dict[str, Any] | None = None
+        self._reverse_caps_cache: tuple[float, dict[str, Any]] | None = None
 
         self.manager = self._build_manager()
         online_enabled = self.settings.get("online_library_enabled", True) and not fixture_mode
@@ -328,19 +338,52 @@ class StudioWorker:
             "online_library_enabled": True,
             "library_origin": "",
             "check_updates": True,
-            "style_reverse_provider": "local-mir",
+            "style_reverse_priority": list(DEFAULT_REVERSE_PRIORITY),
+            "style_reverse_enabled": dict(DEFAULT_REVERSE_ENABLED),
+            "style_reverse_provider": "local-tagger",
+            "style_reverse_cli": "auto",
             "style_reverse_api_base": "",
             "style_reverse_api_key": "",
             "style_reverse_model": "",
             "sheetsage2_dir": "",
         }
+        saved: dict[str, Any] = {}
         if self.settings_file.is_file():
             try:
-                saved = json.loads(self.settings_file.read_text(encoding="utf-8"))
-                if isinstance(saved, dict):
+                loaded = json.loads(self.settings_file.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    saved = loaded
                     defaults.update(saved)
             except Exception:
                 pass
+
+        has_saved_priority = "style_reverse_priority" in saved
+        has_saved_enabled = "style_reverse_enabled" in saved
+        legacy_provider = str(saved.get("style_reverse_provider") or "").strip().lower()
+        saved_api_base = str(defaults.get("style_reverse_api_base") or "").strip()
+        saved_model = str(defaults.get("style_reverse_model") or "").strip()
+
+        if (
+            not has_saved_priority
+            and not has_saved_enabled
+            and legacy_provider == "openai-compatible"
+            and saved_api_base
+            and saved_model
+        ):
+            priority = ["openai-compatible", "local-tagger", "local-cli"]
+            enabled = {
+                "local-tagger": True,
+                "local-cli": False,
+                "openai-compatible": True,
+            }
+        else:
+            priority = normalize_reverse_priority(defaults.get("style_reverse_priority"))
+            enabled = normalize_reverse_enabled(defaults.get("style_reverse_enabled"))
+
+        defaults["style_reverse_priority"] = priority
+        defaults["style_reverse_enabled"] = enabled
+        ordered = resolve_style_reverse_pipeline(priority, enabled)
+        defaults["style_reverse_provider"] = ordered[0] if ordered else "local-tagger"
         return defaults
 
     def _save_settings(self) -> None:
@@ -441,6 +484,22 @@ class StudioWorker:
                     job.update(fields)
                     return
 
+    def _get_reverse_capabilities(self, *, force: bool = False) -> dict[str, Any]:
+        now = time.monotonic()
+        with self._lock:
+            if not force and self._reverse_caps_cache is not None:
+                ts, cached = self._reverse_caps_cache
+                if (now - ts) < 30.0:
+                    return cached
+            models_dir = self.manager.paths.models_dir
+        caps = {
+            "cli": detect_local_ai_clis(),
+            "tagger": get_tagger_status(models_dir),
+        }
+        with self._lock:
+            self._reverse_caps_cache = (time.monotonic(), caps)
+        return caps
+
     def state(self) -> dict[str, Any]:
         doc = self.manager.doctor()
         if self.fixture_mode:
@@ -450,6 +509,7 @@ class StudioWorker:
             doc["service_running"] = True
         else:
             doc["fixture_mode"] = False
+        doc["reverse_capabilities"] = self._get_reverse_capabilities()
 
         with self._lock:
             busy = any(j["status"] in ("running", "queued") for j in self.jobs)
@@ -502,13 +562,49 @@ class StudioWorker:
                     "online_library_enabled",
                     "library_origin",
                     "check_updates",
+                    "style_reverse_priority",
+                    "style_reverse_enabled",
                     "style_reverse_provider",
+                    "style_reverse_cli",
                     "style_reverse_api_base",
                     "style_reverse_model",
                     "sheetsage2_dir",
                 ):
                     if key in params:
                         self.settings[key] = params[key]
+                if (
+                    "style_reverse_provider" in params
+                    and "style_reverse_priority" not in params
+                    and "style_reverse_enabled" not in params
+                ):
+                    prov_req = str(params.get("style_reverse_provider") or "").strip().lower()
+                    cur_prio = normalize_reverse_priority(self.settings.get("style_reverse_priority"))
+                    cur_en = normalize_reverse_enabled(self.settings.get("style_reverse_enabled"))
+                    if prov_req == "openai-compatible":
+                        self.settings["style_reverse_priority"] = normalize_reverse_priority(
+                            ["openai-compatible", *cur_prio]
+                        )
+                        cur_en["openai-compatible"] = True
+                        self.settings["style_reverse_enabled"] = cur_en
+                    elif prov_req in ("cli", "local-cli"):
+                        self.settings["style_reverse_priority"] = normalize_reverse_priority(
+                            ["local-cli", *cur_prio]
+                        )
+                        cur_en["local-cli"] = True
+                        self.settings["style_reverse_enabled"] = cur_en
+                    elif prov_req in ("local-tagger", "local-mir"):
+                        self.settings["style_reverse_priority"] = normalize_reverse_priority(
+                            ["local-tagger", *cur_prio]
+                        )
+                        self.settings["style_reverse_enabled"] = cur_en
+                norm_prio = normalize_reverse_priority(self.settings.get("style_reverse_priority"))
+                norm_en = normalize_reverse_enabled(self.settings.get("style_reverse_enabled"))
+                self.settings["style_reverse_priority"] = norm_prio
+                self.settings["style_reverse_enabled"] = norm_en
+                ordered = resolve_style_reverse_pipeline(norm_prio, norm_en)
+                self.settings["style_reverse_provider"] = ordered[0] if ordered else "local-tagger"
+                if "models_dir" in params:
+                    self._reverse_caps_cache = None
                 if params.get("style_reverse_api_key_clear"):
                     self.settings["style_reverse_api_key"] = ""
                 elif "style_reverse_api_key" in params:
@@ -1079,6 +1175,120 @@ class StudioWorker:
             threading.Thread(target=_run_generate, daemon=True).start()
             return self.state()
 
+        if method == "style.capabilities":
+            return self._get_reverse_capabilities(force=True)
+
+        if method == "style.installTagger":
+            with self._lock:
+                models_dir = self.manager.paths.models_dir
+            status = install_local_audio_tagger(models_dir)
+            self._get_reverse_capabilities(force=True)
+            return status
+
+        if method == "style.testProvider":
+            with self._lock:
+                saved_provider = str(self.settings.get("style_reverse_provider") or "local-tagger").strip()
+                saved_base = str(self.settings.get("style_reverse_api_base") or "").strip()
+                saved_key = str(self.settings.get("style_reverse_api_key") or "").strip()
+                saved_model = str(self.settings.get("style_reverse_model") or "").strip()
+                saved_cli = str(self.settings.get("style_reverse_cli") or "auto").strip()
+            req_provider = str(params.get("provider") or saved_provider).strip().lower()
+            if req_provider == "openai-compatible":
+                api_base = (
+                    str(params.get("api_base") or "").strip()
+                    if "api_base" in params
+                    else saved_base
+                )
+                api_key = str(params.get("api_key") or "").strip() or saved_key
+                model = (
+                    str(params.get("model") or "").strip()
+                    if "model" in params
+                    else saved_model
+                )
+                timeout_raw = params.get("timeout")
+                timeout_val = 10.0 if timeout_raw in (None, "") else float(timeout_raw)
+                return test_openai_compatible_provider(
+                    api_base=api_base,
+                    api_key=api_key,
+                    model=model,
+                    timeout=timeout_val,
+                )
+
+            caps = self._get_reverse_capabilities(force=True)
+            tagger_st = caps["tagger"]
+            if req_provider in ("local-mir", "local-tagger"):
+                return {
+                    "ok": True,
+                    "provider": "local-tagger" if req_provider == "local-tagger" else "local-mir",
+                    "tagger": tagger_st,
+                    "message": f"Local CPU analyzer ready ({tagger_st['provider']})",
+                    "detail": tagger_st["model_path"],
+                }
+
+            cli_info = caps["cli"]
+            avail = cli_info.get("available") or []
+            req_cli = str(
+                params.get("cli")
+                or params.get("cli_id")
+                or saved_cli
+                or "auto"
+            ).strip().lower()
+            chosen = (
+                (avail[0] if avail else None)
+                if req_cli == "auto"
+                else next((c for c in avail if c.get("id") == req_cli), None)
+            )
+            if chosen is not None:
+                version_txt = ""
+                if not self.fixture_mode:
+                    try:
+                        import subprocess as _sub
+
+                        proc = _sub.run(
+                            [str(chosen["binary"]), "--version"],
+                            stdin=_sub.DEVNULL,
+                            capture_output=True,
+                            text=True,
+                            encoding="utf-8",
+                            errors="replace",
+                            timeout=8.0,
+                            **windows_no_window_kwargs(force=True),
+                        )
+                        out_line = (proc.stdout or proc.stderr or "").strip().splitlines()
+                        if out_line:
+                            version_txt = out_line[0][:80]
+                    except Exception:
+                        version_txt = ""
+                ver_suffix = f" · {version_txt}" if version_txt else ""
+                return {
+                    "ok": True,
+                    "provider": "local-cli" if req_provider == "local-cli" else "cli",
+                    "cli": chosen["id"],
+                    "binary": chosen["binary"],
+                    "native_audio": bool(chosen.get("native_audio")),
+                    "message": f"{chosen['label']} ready{ver_suffix}",
+                    "detail": str(chosen["binary"]),
+                }
+
+            if req_provider == "auto":
+                return {
+                    "ok": True,
+                    "provider": "local-tagger",
+                    "cli": None,
+                    "tagger": tagger_st,
+                    "message": (
+                        f"No local AI CLI detected; automatic Tier-3 CPU fallback ({tagger_st['provider']}) is ready."
+                    ),
+                    "detail": tagger_st["provider"],
+                }
+            return {
+                "ok": False,
+                "provider": "local-cli" if req_provider == "local-cli" else "cli",
+                "cli": None,
+                "message": f"Requested local AI CLI ({req_cli}) was not found on PATH.",
+                "detail": "Install agy, claude, or codex, or enable local-tagger as Priority #1.",
+            }
+
         if method == "style.reverse":
             raw_path = str(params.get("audio_path") or "").strip()
             audio_path = Path(raw_path).expanduser().resolve() if raw_path else None
@@ -1088,32 +1298,62 @@ class StudioWorker:
             from .style_reverse import analyze_reference_audio
 
             use_multimodal = params.get("use_multimodal")
+            raw_prov_override = params.get("provider_override")
+            if raw_prov_override is None:
+                raw_prov_override = params.get("providerOverride")
+            provider_override = str(raw_prov_override or "").strip().lower() or None
+
+            raw_cli_override = params.get("cli_override")
+            if raw_cli_override is None:
+                raw_cli_override = params.get("cliOverride")
+            cli_override = str(raw_cli_override or "").strip().lower() or None
+
             with self._lock:
-                provider = str(self.settings.get("style_reverse_provider") or "local-mir").strip()
+                saved_priority = normalize_reverse_priority(self.settings.get("style_reverse_priority"))
+                saved_enabled = normalize_reverse_enabled(self.settings.get("style_reverse_enabled"))
+                saved_cli = str(self.settings.get("style_reverse_cli") or "auto").strip().lower()
                 api_base = str(self.settings.get("style_reverse_api_base") or "").strip()
                 api_key = str(self.settings.get("style_reverse_api_key") or "").strip()
                 model = str(self.settings.get("style_reverse_model") or "").strip()
+                models_dir = self.manager.paths.models_dir
 
-            multimodal_config: dict[str, Any] | None = None
-            should_use_multimodal = (
-                (use_multimodal is True)
-                or (
-                    use_multimodal is None
-                    and provider == "openai-compatible"
-                    and bool(api_base)
-                    and bool(model)
-                )
-            )
-            if should_use_multimodal:
-                multimodal_config = {
+            effective_cli = cli_override or saved_cli or "auto"
+            eff_priority = list(saved_priority)
+            eff_enabled = dict(saved_enabled)
+
+            if provider_override == "openai-compatible" or (provider_override is None and use_multimodal is True):
+                eff_priority = normalize_reverse_priority(["openai-compatible", *saved_priority])
+                eff_enabled["openai-compatible"] = True
+            elif provider_override in ("cli", "local-cli"):
+                eff_priority = normalize_reverse_priority(["local-cli", *saved_priority])
+                eff_enabled["local-cli"] = True
+            elif provider_override in ("local-mir", "local-tagger") or (
+                provider_override is None and use_multimodal is False
+            ):
+                eff_priority = normalize_reverse_priority(["local-tagger", *saved_priority])
+                eff_enabled["local-tagger"] = True
+
+            if self.fixture_mode:
+                eff_enabled["local-cli"] = False
+
+            pipeline_config: dict[str, Any] = {
+                "priority": eff_priority,
+                "enabled": eff_enabled,
+                "cli_id": effective_cli,
+                "multimodal_config": {
                     "enabled": True,
                     "provider": "openai-compatible",
                     "api_base": api_base,
                     "api_key": api_key,
                     "model": model,
-                }
+                },
+            }
 
-            return analyze_reference_audio(audio_path, multimodal_config=multimodal_config)
+            return analyze_reference_audio(
+                audio_path,
+                pipeline_config=pipeline_config,
+                models_dir=models_dir,
+            )
 
         if method == "style.buildVariation":
             from .style_reverse import build_reverse_variation_recipe
@@ -1636,7 +1876,13 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
 
-    async_rpc_methods = frozenset({"style.reverse", "cover.status", "cover.transcribe"})
+    async_rpc_methods = frozenset({
+        "style.reverse",
+        "style.installTagger",
+        "style.testProvider",
+        "cover.status",
+        "cover.transcribe",
+    })
 
     try:
         for raw_line in sys.stdin:

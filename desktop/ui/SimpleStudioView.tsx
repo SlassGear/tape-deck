@@ -63,6 +63,7 @@ import type {
   MusicianCompiledResult,
   MusicianPreset,
   ReverseVariationMode,
+  StyleReverseAnalyzeOptions,
   StyleReverseInstrumentRole,
   StyleReverseResult,
   StyleReverseVariationResult,
@@ -83,6 +84,7 @@ export interface SimpleStudioViewProps {
   onOpenLibrary: () => void;
   onOpenKnowledge: () => void;
   onOpenSettings: () => void;
+  onOpenReverseSettings?: () => void;
   playingId: string | null;
   onPlayTrack: (track: TrackRecord) => void;
   onToggleFavorite: (id: string) => void;
@@ -96,7 +98,10 @@ export interface SimpleStudioViewProps {
   playingRefPath?: string | null;
   reversingAudio?: boolean;
   transcribingCover?: boolean;
-  onAnalyzeReferenceAudio?: (audioPath: string, useMultimodal?: boolean) => Promise<void> | void;
+  onAnalyzeReferenceAudio?: (
+    audioPath: string,
+    opts?: boolean | StyleReverseAnalyzeOptions,
+  ) => Promise<void> | void;
   onDismissReverse?: () => void;
   onPlayReference?: (audioPath: string, filename: string) => void;
   onSetActiveReference?: (refTape: ActiveReferenceTape | null) => void;
@@ -435,6 +440,7 @@ export function SimpleStudioView({
   onOpenLibrary,
   onOpenKnowledge,
   onOpenSettings,
+  onOpenReverseSettings,
   playingId,
   onPlayTrack,
   onToggleFavorite,
@@ -1364,9 +1370,13 @@ export function SimpleStudioView({
                       loadingMultimodal={Boolean(reversingAudio)}
                       transcribingCover={Boolean(transcribingCover)}
                       multimodalEnabled={Boolean(
-                        state.settings?.style_reverse_api_base?.trim() &&
+                        (state.settings?.style_reverse_enabled
+                          ? state.settings.style_reverse_enabled['openai-compatible']
+                          : true) &&
+                          state.settings?.style_reverse_api_base?.trim() &&
                           state.settings?.style_reverse_model?.trim(),
                       )}
+                      reverseCapabilities={state.setup.reverse_capabilities ?? null}
                       isPlayingReference={Boolean(
                         playingRefPath && playingRefPath === reverseResult.source_path,
                       )}
@@ -1382,10 +1392,27 @@ export function SimpleStudioView({
                       onReanalyzeMultimodal={
                         onAnalyzeReferenceAudio
                           ? (audioPath) => {
-                              void onAnalyzeReferenceAudio(audioPath, true);
+                              void onAnalyzeReferenceAudio(audioPath, {
+                                useMultimodal: true,
+                                providerOverride: 'openai-compatible',
+                              });
                             }
                           : undefined
                       }
+                      onReanalyzeWithCli={
+                        onAnalyzeReferenceAudio
+                          ? (audioPath, cliId) => {
+                              void onAnalyzeReferenceAudio(audioPath, {
+                                providerOverride: 'cli',
+                                cliOverride:
+                                  cliId === 'agy' || cliId === 'claude' || cliId === 'codex'
+                                    ? cliId
+                                    : 'auto',
+                              });
+                            }
+                          : undefined
+                      }
+                      onOpenReverseSettings={onOpenReverseSettings}
                       onDismiss={() => onDismissReverse?.()}
                     />
                   )}
