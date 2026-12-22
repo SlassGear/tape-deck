@@ -7,6 +7,7 @@ import base64
 import http.server
 import json
 import math
+import os
 import tempfile
 import threading
 import unittest
@@ -48,6 +49,15 @@ _VALID_BLOCK_IDS: set[str] = (
     | {m["id"] for m in MUSICIAN_PALETTES["mode_flavors"]}
     | {m["en"] for m in MUSICIAN_PALETTES["mixing_post"]}
 )
+
+
+def setUpModule() -> None:
+    """Use an empty home: the optional ONNX tagger installed on this machine changes the results."""
+    home = tempfile.TemporaryDirectory(prefix="tape-deck-reverse-home-")
+    unittest.addModuleCleanup(home.cleanup)
+    env = mock.patch.dict(os.environ, {"TAPE_DECK_HOME": home.name})
+    env.start()
+    unittest.addModuleCleanup(env.stop)
 
 
 def _write_stereo_wav(path: Path, sr: int, samples_l: list[float], samples_r: list[float]) -> None:
