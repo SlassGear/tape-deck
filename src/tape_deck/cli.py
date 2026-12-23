@@ -1156,7 +1156,7 @@ def _cmd_cover(mgr: AceMusicManager, args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tape-deck",
-        description="SG-03 Tape Deck — Local AI Music Workshop & CLI (Powered by ACE-Music-V1-Flash)",
+        description="SG-03 Tape Deck — Local AI Music Workshop & CLI (Powered by ACE-Music-V1-Flash; ACE Music, https://acemusic.ai)",
     )
     parser.add_argument(
         "--version",

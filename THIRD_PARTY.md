@@ -1,7 +1,6 @@
 # Third-Party Components and Licenses
 
-Tape Deck itself is licensed under the MIT License (`LICENSE`).
-It orchestrates or bundles the following third-party software and models, which remain under their own licenses:
+Tape Deck orchestrates or bundles the following third-party software and models. Each stays under its own license; the no-redistribution terms of Tape Deck (`LICENSE`) do not apply to them.
 
 | Component | Source | License |
 | --- | --- | --- |
@@ -13,3 +12,12 @@ It orchestrates or bundles the following third-party software and models, which 
 | Tailwind CSS | https://tailwindcss.com/ | MIT |
 | Lucide Icons | https://lucide.dev/ | ISC |
 | CPython (standalone relocatable seed) | https://www.python.org/ | PSF-2.0 |
+
+## ACE Music v1 Flash
+
+ACE Music v1 Flash is licensed under the ACE Music v1 Flash Community License Agreement, Copyright © 2026 TimeDomain, Inc. All Rights Reserved.
+
+- Made by [ACE Music](https://acemusic.ai). The source code is Apache-2.0; the model weights use the Community License.
+- Full texts are in `licenses/ace-music/`: `LICENSE` (Community License with its Acceptable Use Policy), `LICENSE-APACHE-2.0.txt` and `NOTICE`. They ship with the installers and with every offline bundle that carries the weights.
+- Using the weights means accepting the Community License and its Acceptable Use Policy. Commercial use has conditions, among them a revenue threshold (Section 4.2) and a separate license for services built mainly for music generation (Section 4.3).
+- The language model is derived from Qwen3.5-2B-Base (Apache-2.0).

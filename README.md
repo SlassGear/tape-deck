@@ -8,14 +8,14 @@
   <h1>SG-03 Tape Deck</h1>
 
   <p>
-    <strong>Local-first AI Music Creation Studio &amp; CLI</strong> · Powered by <a href="https://huggingface.co/ACE-Music/ACE-Music-V1-Flash">ACE-Music-V1-Flash</a><br />
-    <sub>SG-03 本地作曲工坊 · Part of the <a href="https://slassgear.com">SlassGear</a> Open-Source Toolkit · Formerly <em>ACE Music Studio</em></sub>
+    <strong>Local-first AI Music Creation Studio &amp; CLI</strong> · Powered by <a href="https://huggingface.co/ACE-Music/ACE-Music-V1-Flash">ACE-Music-V1-Flash</a> by <a href="https://acemusic.ai">ACE Music</a><br />
+    <sub>SG-03 本地作曲工坊 · Part of the <a href="https://slassgear.com">SlassGear</a> Creator Toolkit · Formerly <em>ACE Music Studio</em></sub>
   </p>
 
   <p>
     <a href="https://github.com/SlassGear/tape-deck/actions/workflows/ci.yml"><img src="https://github.com/SlassGear/tape-deck/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/SlassGear/tape-deck/releases"><img src="https://img.shields.io/github/v/release/SlassGear/tape-deck?include_prereleases&amp;label=release" alt="Release" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4ADE80.svg" alt="MIT License" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Free%20use%20%C2%B7%20No%20redistribution-4ADE80.svg" alt="License: free use, no redistribution" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-252A34.svg" alt="Platforms" />
     <img src="https://img.shields.io/badge/audio-48%20kHz%20Stereo-252A34.svg" alt="48 kHz Stereo" />
   </p>
@@ -223,7 +223,7 @@ Contributions, bug reports, preset improvements, and platform packaging fixes ar
 
 ## License & Acknowledgments
 
-- **Tape Deck source code**: [MIT License](LICENSE)
+- **Tape Deck**: free for personal and commercial use; redistribution, mirroring, repackaging and resale are not allowed. See the [SlassGear EULA](LICENSE). It applies from v0.3.1; versions up to v0.3.0 were released under MIT and stay under MIT.
 - **Third-party software & weights**: See [THIRD_PARTY.md](THIRD_PARTY.md). Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) code is licensed under Apache 2.0 and model weights under the ACE Music v1 Flash Community License.
 
 ---
@@ -232,7 +232,7 @@ Contributions, bug reports, preset improvements, and platform packaging fixes ar
 
 ## 简体中文
 
-**SG-03 Tape Deck（本地作曲工坊，原 ACE Music Studio）** 是 [SlassGear](https://slassgear.com) 开源创作者工具系列中的本地 AI 作曲桌面客户端与命令行工具，底层引擎 **Powered by [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)**。支持 Windows 与 Linux 自动打包、本地 GPU 一键部署、离线包原地挂载，以及与 `slassgear.com` 同步的在线提示词模板与音频案例库。
+**SG-03 Tape Deck（本地作曲工坊，原 ACE Music Studio）** 是 [SlassGear](https://slassgear.com) 创作者工具系列中的本地 AI 作曲桌面客户端与命令行工具，底层引擎 **Powered by [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)**。支持 Windows 与 Linux 自动打包、本地 GPU 一键部署、离线包原地挂载，以及与 `slassgear.com` 同步的在线提示词模板与音频案例库。
 
 > **从 ACE Music Studio 升级**：新版本不再读取旧名下的任何内容。
 > - **数据只搬一次**：首次启动（桌面端或命令行）会把 `~/.ace-music-studio` 改名为 `~/.tape-deck`，并更新其中保存的路径（设置、作品库、模型目录、GPU 运行时），无需重新下载。桌面端同时把偏好设置从应用数据目录（Windows 为 `%APPDATA%`，Linux 为 `~/.config`）下的 `ACE Music Studio` 搬到 `Tape Deck`。请先关闭 ACE Music Studio；搬迁失败时不会改动任何文件，Tape Deck 会说明原因并退出，下次启动再重试。
@@ -279,15 +279,15 @@ make test        # Python 后端单元测试
 make e2e         # 前端构建 + 无头 Electron Playwright E2E
 ```
 
-### 开源协议
+### 许可
 
-本项目源码采用 [MIT License](LICENSE) 开源；第三方依赖与底层模型权重许可详见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+个人和商业使用均免费，禁止二次分发、镜像搬运、重新打包和倒卖，条款见 [SlassGear EULA](LICENSE)。自 v0.3.1 起适用；v0.3.0 及更早版本已按 MIT 发布，仍按 MIT 授权。底层模型来自 [ACE Music](https://acemusic.ai)，代码和权重各有许可，商用前请看 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
 ---
 
 ## More from SlassGear
 
-Part of the **[SlassGear](https://slassgear.com)** open-source indie-dev & creator toolkit:
+Part of the **[SlassGear](https://slassgear.com)** indie-dev & creator toolkit:
 
 - **SG-00 [Magi Dock](https://github.com/SlassGear/magi-dock)** — Local-first multi-agent command & session dock（代理指挥台）
 - **SG-01 [Rift Frame](https://github.com/SlassGear/rift-frame)** — Pixel-art character & sprite-sheet workshop（像素角色工坊）

@@ -93,6 +93,15 @@ def prune_python(py_dest: Path) -> None:
         shutil.rmtree(cache_dir, ignore_errors=True)
 
 
+def copy_licenses(target: Path) -> list[Path]:
+    """Tape Deck's own terms plus the ACE Music license and NOTICE, which must travel with the weights."""
+    target.mkdir(parents=True, exist_ok=True)
+    for name in ("LICENSE", "THIRD_PARTY.md"):
+        shutil.copyfile(REPO / name, target / name)
+    shutil.copytree(REPO / "licenses" / "ace-music", target / "ace-music")
+    return sorted(p for p in target.rglob("*") if p.is_file())
+
+
 def make_desktop(args: argparse.Namespace) -> None:
     stage = HERE / "resources"
     if stage.exists():
@@ -122,10 +131,7 @@ def make_desktop(args: argparse.Namespace) -> None:
     shutil.copytree(REPO / "examples" / "showcase", stage / "showcase")
 
     lic_dir = stage / "licenses"
-    lic_dir.mkdir(parents=True, exist_ok=True)
-    for fname in ("LICENSE", "THIRD_PARTY.md"):
-        if (REPO / fname).is_file():
-            shutil.copyfile(REPO / fname, lic_dir / fname)
+    copy_licenses(lic_dir)
 
     bin_dir = stage / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
@@ -253,6 +259,10 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         sums[rel_str] = digest
         model_records.append({"path": rel_str, "size": dest.stat().st_size, "sha256": digest})
 
+    # 4. Licenses
+    for path in copy_licenses(inner / "licenses"):
+        sums[path.relative_to(inner).as_posix()] = sha256(path)
+
     manifest_name = f"tape-deck-offline-v{version}-{target_os}-x64.json"
     manifest = {
         "schema": "tape-deck-offline-bundle",
@@ -288,7 +298,10 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         f"   c) 应用会自动校验并提取 Windows 原生 acemusic.exe，原地挂载 8.6 GiB 模型权重（不重复占空间）。\n"
         f"   d) 若首次在本机运行，点击「一键自动部署环境与模型」（已选清华镜像源，仅补齐 Python/vLLM GPU 运行时，不再重复下载 8.6 GiB 权重）。\n"
         f"   e) 点击「启动本地推理服务」，等待状态变为「本地引擎就绪」即可开始创作！\n\n"
-        f"可用 tape-deck-offline/SHA256SUMS.txt 核对所有文件完整性。\n"
+        f"可用 tape-deck-offline/SHA256SUMS.txt 核对所有文件完整性。\n\n"
+        f"许可：Tape Deck 个人和商业使用均免费，禁止二次分发和倒卖，请分享官方下载页 https://slassgear.com/downloads/ 。\n"
+        f"模型权重来自 ACE Music（https://acemusic.ai），适用 ACE Music v1 Flash Community License，使用即表示接受该许可及其可接受使用政策。\n"
+        f"许可全文和 NOTICE 在 tape-deck-offline/licenses/。\n"
     )
     (out / "README-使用说明.txt").write_text(readme, encoding="utf-8")
     total_gb = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / (1024**3)

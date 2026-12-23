@@ -70,9 +70,13 @@ export function AboutNameplateModal({
               <span className="rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
                 {t('about.role')}
               </span>
-              <span className="rounded border border-[#4ADE80]/35 bg-[#4ADE80]/10 px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#15803d] dark:text-[#4ADE80]">
-                Powered by ACE-Music-V1-Flash
-              </span>
+              <button
+                type="button"
+                onClick={() => onOpenExternal('https://acemusic.ai')}
+                className="rounded border border-[#4ADE80]/35 bg-[#4ADE80]/10 px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#15803d] hover:underline dark:text-[#4ADE80]"
+              >
+                Powered by ACE-Music-V1-Flash · ACE Music
+              </button>
             </div>
 
             <p className="text-xs leading-relaxed text-muted-foreground">
@@ -83,7 +87,7 @@ export function AboutNameplateModal({
             </p>
 
             <div className="pt-1 font-mono text-[10.5px] tracking-wide text-muted-foreground">
-              MIT License · Offline-First
+              Free EULA · Offline-First
             </div>
           </div>
         </div>
