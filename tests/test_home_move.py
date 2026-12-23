@@ -433,7 +433,7 @@ class OldOfflineBundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="tape-deck-old-bundle-") as tmp:
             manifest = _write(Path(tmp) / "ace-offline" / "ace-offline-v0.1.0-windows-x64.json", json.dumps({"schema": "ace-offline-bundle", "schema_version": 1}))
             worker = StudioWorker(home_dir=Path(tmp) / "home", bundled_showcase_dir=ROOT / "examples" / "showcase", fixture_mode=True)
-            with self.assertRaisesRegex(AceMusicError, r"ACE Music Studio 0\.1\.0.*Download the Tape Deck .* offline bundle"):
+            with self.assertRaisesRegex(AceMusicError, r"ACE Music Studio 0\.1\.0.*Download a Tape Deck offline bundle \(0\.2\.0 or newer\)"):
                 worker.handle("setup.importOfflineBundle", {"manifest_path": str(manifest)})
 
 

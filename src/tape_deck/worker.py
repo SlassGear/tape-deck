@@ -670,7 +670,7 @@ class StudioWorker:
             if manifest.get("schema") == "ace-offline-bundle":
                 raise AceMusicError(
                     "This offline bundle is from ACE Music Studio 0.1.0 and no longer imports. "
-                    f"Download the Tape Deck {APP_VERSION} offline bundle from "
+                    "Download a Tape Deck offline bundle (0.2.0 or newer) from "
                     f"{self.library.origin}{DOWNLOAD_PAGE_PATH} and import its tape-deck-offline-*.json."
                 )
             if manifest.get("schema") != "tape-deck-offline-bundle" or manifest.get("schema_version") != 1:
