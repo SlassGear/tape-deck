@@ -89,7 +89,7 @@ export function JobProgress({ job, t }: { job: JobRecord; t: Translate }): React
   return (
     <div data-testid="active-generation-card" className="rounded-xl border border-[#4ADE80]/45 bg-card p-3">
       <div className="flex items-center gap-3">
-        <TapeDeckLoading scale={1.5} mode="generating" label={job.label} />
+        <TapeDeckLoading size={60} label={job.label} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-xs font-semibold">{job.label || t('studio.activeJob')}</span>

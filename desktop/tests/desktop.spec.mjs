@@ -1232,7 +1232,7 @@ test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear
 
     // 1. Verify window title, dynamic micro-cartridge wordmark & clickable [SG-03] badge
     expect(await page.title()).toBe('Tape Deck');
-    await expect(page.locator('svg[aria-label="Tape Deck"]')).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Tape Deck', exact: true })).toBeVisible();
     await expect(page.getByTestId('btn-about-sg03')).toBeVisible();
 
     // 2. Click [SG-03] badge -> About Unit Nameplate Modal
@@ -1242,12 +1242,13 @@ test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear
     await expect(aboutModal).toContainText('SG-03 Tape Deck');
     await expect(aboutModal).toContainText('Powered by ACE-Music-V1-Flash');
     await expect(aboutModal).toContainText('MIT License');
-    await expect(page.getByTestId('about-unit-sprite')).toBeVisible();
+    await expect(page.getByTestId('about-unit-plate').locator('.sg-mech path').first()).toBeAttached();
     await expect(page.getByTestId('about-unit-sg-00')).toBeVisible();
     await expect(page.getByTestId('about-unit-sg-01')).toBeVisible();
     await expect(page.getByTestId('about-unit-sg-02')).toBeVisible();
     await expect(page.getByTestId('about-unit-sg-03')).toBeVisible();
-    await page.waitForTimeout(180);
+    await expect(page.getByTestId('about-unit-sg-06')).toBeVisible();
+    await page.waitForTimeout(1500); // the nameplate's one-time entrance
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '20-about-nameplate-zh-dark.png') });
     }

@@ -468,8 +468,8 @@ export function SettingsView({
           )}
         >
           <TapeDeckLoading
-            scale={1.5}
-            mode={latestFailedOp ? 'error' : 'boot'}
+            size={60}
+            error={Boolean(latestFailedOp)}
             label={
               latestFailedOp
                 ? t('settings.serviceErrorTitle')

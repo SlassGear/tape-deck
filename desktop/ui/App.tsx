@@ -691,8 +691,7 @@ export function App() {
         className="flex h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center"
       >
         <TapeDeckLoading
-          scale={3}
-          mode={bootError ? 'error' : 'boot'}
+          error={Boolean(bootError)}
           label={bootError ? t('status.bootError') : t('status.checking')}
         />
         <div className="space-y-1">
@@ -811,7 +810,6 @@ export function App() {
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-5 py-2.5">
         <div className="flex items-center gap-5">
           <TapeDeckLockup
-            scale={2}
             onOpenAbout={() => setAboutOpen(true)}
             badgeTitle={t('about.badgeTitle')}
           />
