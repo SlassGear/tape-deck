@@ -307,6 +307,7 @@
   "about.close": "Close Unit Nameplate",
   "about.role": "SG-03 Local Music Workshop",
   "about.archiveLine1": "Twin open-reel spools locked inside a smoked-glass roll cage, bound by a central Seed Lock latch.",
+  "about.licenseNote": "Free for personal and commercial use. No commercial competing use, paid reselling, or hosted substitutes.",
   "about.archiveLine2": "Four section slots and three bypass switches feed the acoustic horn turret to cut 48 kHz stereo masters offline.",
   "move.keptBoth.title": "Tape Deck no longer reads {from}",
   "move.keptBoth.detail": "Tape Deck uses {to}, and the folder {from} from ACE Music Studio is still there. Move anything you still need from it into {to}, then delete it.",

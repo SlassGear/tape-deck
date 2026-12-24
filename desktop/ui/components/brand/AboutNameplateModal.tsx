@@ -87,8 +87,9 @@ export function AboutNameplateModal({
             </p>
 
             <div className="pt-1 font-mono text-[10.5px] tracking-wide text-muted-foreground">
-              Free EULA · Offline-First
+              FSL-1.1-MIT · Offline-First
             </div>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{t('about.licenseNote')}</p>
           </div>
         </div>
 

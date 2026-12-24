@@ -1,6 +1,6 @@
 # Third-Party Components and Licenses
 
-Tape Deck orchestrates or bundles the following third-party software and models. Each stays under its own license; the no-redistribution terms of Tape Deck (`LICENSE`) do not apply to them.
+Tape Deck's own code is licensed under [`FSL-1.1-MIT`](LICENSE). It orchestrates or bundles the following third-party software and models. Each stays under its own license; FSL-1.1-MIT does not apply to them.
 
 | Component | Source | License |
 | --- | --- | --- |

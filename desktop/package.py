@@ -299,7 +299,7 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         f"   d) 若首次在本机运行，点击「一键自动部署环境与模型」（已选清华镜像源，仅补齐 Python/vLLM GPU 运行时，不再重复下载 8.6 GiB 权重）。\n"
         f"   e) 点击「启动本地推理服务」，等待状态变为「本地引擎就绪」即可开始创作！\n\n"
         f"可用 tape-deck-offline/SHA256SUMS.txt 核对所有文件完整性。\n\n"
-        f"许可：Tape Deck 个人和商业使用均免费，禁止二次分发和倒卖，请分享官方下载页 https://slassgear.com/downloads/ 。\n"
+        f"许可：Tape Deck 采用 FSL-1.1-MIT，个人和商业使用均免费，禁止收费倒卖、套壳竞品和收费托管。官方下载页 https://slassgear.com/downloads/ 。\n"
         f"模型权重来自 ACE Music（https://acemusic.ai），适用 ACE Music v1 Flash Community License，使用即表示接受该许可及其可接受使用政策。\n"
         f"许可全文和 NOTICE 在 tape-deck-offline/licenses/。\n"
     )

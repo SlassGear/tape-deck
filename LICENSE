@@ -1,135 +1,110 @@
-SlassGear End-User License Agreement (Free Use, No Redistribution) — v1.0
-Copyright (c) 2026 winkidney / SlassGear (https://slassgear.com)
+# Functional Source License, Version 1.1, MIT Future License
 
-========================================================================
-PLAIN-LANGUAGE SUMMARY (Non-Binding) / 30 秒白话摘要（非法律正文）
-========================================================================
-- FREE FOR PERSONAL & COMMERCIAL USE: You may download and use official
-  builds of SG-03 Tape Deck free of charge for personal and commercial
-  projects (individuals, indie teams, and studios).
-- NO CLAIM ON YOUR OUTPUTS: SlassGear claims no ownership or royalties
-  over outputs you create with this software (third-party AI models and
-  engines remain subject to their own upstream licenses).
-- CLOSED SOURCE & NO REDISTRIBUTION: Source code is proprietary. You may
-  NOT redistribute, mirror, repackage, bundle, decompile/rebrand, or
-  resell the software or installers—free or paid. Share official links.
-- THIRD-PARTY COMPONENTS UNAFFECTED: Open-source libraries, runtimes,
-  fonts, and AI weights listed in THIRD_PARTY.md remain under their own
-  licenses and are not restricted by this EULA.
+## Abbreviation
 
-- 个人与商业免费使用：个人、独立团队与商业工作室均可免费下载并使用
-  SG-03 Tape Deck 官方版本进行个人或商业创作。
-- 不对您的产出主张权利：SlassGear 对您生成的成品不主张版权或抽成（但调用
-  第三方 AI 模型/引擎时，仍须遵守对应上游模型许可）。
-- 闭源且严禁二次分发与倒卖：本软件源码不公开。无论收费还是免费，严禁向任何
-  第三方二次分发、镜像搬运、重新打包、反编译套壳或在任何平台/社群转卖。
-  欢迎直接分享官方下载链接。
-- 第三方组件不受限制：THIRD_PARTY.md 中列明的第三方开源组件与模型权重各自
-  遵循其原协议，本协议不限制用户对第三方开源组件的法定权利。
+FSL-1.1-MIT
 
-========================================================================
-LICENSE TERMS / 正式授权条款
-========================================================================
+## Notice
 
-1. SCOPE AND PROPRIETARY OWNERSHIP / 适用范围与权属
-SG-03 Tape Deck ("the Software") is proprietary software owned by
-winkidney / SlassGear ("the Licensor"). This Agreement governs all
-versions of the Software starting from v0.3.1 and all
-subsequent versions. Any earlier version previously distributed under
-the MIT License remains governed by the MIT License for that earlier
-version only and is not revoked.
+Copyright 2026 winkidney / SlassGear (https://slassgear.com)
 
-SG-03 Tape Deck（下称“本软件”）为 winkidney / SlassGear（下称“许可方”）
-拥有全部著作权的专有软件。本协议适用于自 v0.3.1 起及之后的全部
-版本。此前如曾有早期版本按 MIT 协议分发，该早期版本的 MIT 授权不受本协议
-溯及影响。
+## Terms and Conditions
 
-2. PERMITTED USES / 允许的使用方式
-The Licensor grants you a non-exclusive, worldwide, royalty-free,
-non-transferable license to:
-(a) Download, install, and run official builds of the Software (or use
-    the official hosted web build at https://slassgear.com) for
-    personal, educational, or commercial projects;
-(b) Deploy official builds internally on devices owned or controlled by
-    your single studio/organization for internal production use;
-(c) Share links pointing to official SlassGear distribution pages
-    (https://slassgear.com and https://github.com/SlassGear).
+### Licensor ("We")
 
-许可方授予您一项非排他、全球性、免版税、不可转让的许可，允许您：
-(a) 下载、安装并运行本软件官方发布版本（或访问 https://slassgear.com 提供的
-    官方网页版），用于个人、学习或商业项目；
-(b) 在您所在的单一工作室/公司内部设备上部署官方版本供内部生产使用；
-(c) 分享指向 SlassGear 官方发布页（https://slassgear.com 及
-    https://github.com/SlassGear）的链接。
+The party offering the Software under these Terms and Conditions.
 
-3. PROHIBITIONS (NO REDISTRIBUTION) / 禁止行为（严禁二次分发）
-Unless you obtain prior express written permission from the Licensor,
-you may NOT:
-(a) Redistribute, republish, mirror, upload, host, rent, lease, lend,
-    sublicense, or transfer the Software—in whole or in part, unmodified
-    or modified, standalone or bundled inside an offline pack, cloud
-    image, or archive—to any third party, whether free or paid;
-(b) Sell or charge fees for the Software, its installers, web bundles,
-    or access links on any marketplace, store, website, netdisk, or paid
-    community (e.g., Xianyu, Taobao, third-party download sites);
-(c) Reverse engineer, decompile, disassemble, or modify the Software
-    (except to the extent expressly permitted by mandatory applicable
-    law), or remove/alter copyright notices, third-party notices, or
-    SlassGear branding.
+### The Software
 
-未经许可方事先明确书面授权，您不得：
-(a) 以任何形式（无论收费或免费、无论完整或部分、无论原版或修改版、也无论是否
-    打包进离线整合包/云端镜像/网页镜像）向任何第三方二次分发、转载、镜像搬运、
-    托管、出租、出借、转许可或转让本软件；
-(b) 在任何电商/二手交易平台（如闲鱼、淘宝）、第三方资源站、网盘渠道或付费社群
-    中直接或变相售卖本软件、安装包或访问入口；
-(c) 对本软件进行反向工程、反编译、反汇编或篡改（强制性法律明确允许的除外），
-    或删除、遮挡本软件中的版权声明、第三方声明与 SlassGear 品牌标识。
+The "Software" is each version of the software that we make available under
+these Terms and Conditions, as indicated by our inclusion of these Terms and
+Conditions with the Software.
 
-4. USER OUTPUTS & THIRD-PARTY AI MODELS / 用户产出与第三方 AI 模型边界
-The Licensor claims no ownership, copyright, or royalty rights over
-assets, images, audio, videos, or other outputs you generate using the
-Software.
-HOWEVER, where the Software invokes third-party AI models, engines, or
-APIs (such as ACE-Music-V1-Flash, MiniMax H3, Krea 2, MOSS-Image,
-Z-Image, or other components listed in THIRD_PARTY.md), your commercial
-use, distribution, or regional display of generated outputs remains
-strictly subject to those third-party providers' respective licenses.
+### License Grant
 
-许可方对您使用本软件创作生成的素材、图像、音频、视频或其他产出物不主张任何
-版权、所有权或收益分成。
-但是，当本软件调用第三方 AI 模型、引擎或 API（例如 THIRD_PARTY.md 所列之
-ACE-Music-V1-Flash、MiniMax H3、Krea 2、MOSS-Image、Z-Image 等）时，您对
-生成内容的商用、分发与地区展示权限均受对应上游协议约束。
+Subject to your compliance with this License Grant and the Patents,
+Redistribution and Trademark clauses below, we hereby grant you the right to
+use, copy, modify, create derivative works, publicly perform, publicly display
+and redistribute the Software for any Permitted Purpose identified below.
 
-5. THIRD-PARTY OPEN-SOURCE COMPONENTS / 第三方开源组件例外声明
-Independent third-party libraries, runtimes, fonts, and model weights
-referenced or distributed alongside the Software are listed in
-THIRD_PARTY.md and remain strictly governed by their own respective
-licenses (including GNU GPL-3.0, LGPL-2.1, SIL OFL 1.1, Apache-2.0,
-MIT, and BSD where applicable). Nothing in this Agreement restricts or
-diminishes any rights granted to you under those third-party licenses.
+### Permitted Purpose
 
-随本软件配合运行或并行提供的独立第三方库、运行时、字体及模型权重均列于
-THIRD_PARTY.md，并严格适用其各自原协议（包括但不限于 GNU GPL-3.0、LGPL-2.1、
-SIL OFL 1.1、Apache-2.0、MIT、BSD 等）。本协议绝不限制或削减您依据上述第三方
-开源协议享有的任何法定权利。
+A Permitted Purpose is any purpose other than a Competing Use. A Competing Use
+means making the Software available to others in a commercial product or
+service that:
 
-6. DISCLAIMER & LIMITATION OF LIABILITY / 免责与责任限制
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
-OR IMPLIED. IN NO EVENT SHALL THE LICENSOR BE LIABLE FOR ANY DIRECT,
-INDIRECT, INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES ARISING FROM THE
-USE OF OR INABILITY TO USE THE SOFTWARE.
+1. substitutes for the Software;
 
-本软件按“现状”提供，不附带任何明示或默示担保。在任何情况下，许可方均不对因
-使用或无法使用本软件而产生的任何直接、间接、附带、特殊或后果性损害承担责任。
+2. substitutes for any other product or service we offer using the Software
+   that exists as of the date we make the Software available; or
 
-7. TERMINATION & GOVERNING LAW / 终止与适用法律
-Any breach of Section 3 automatically terminates your license under this
-Agreement. This Agreement is governed by the laws of the People's
-Republic of China (without regard to conflict-of-law principles).
-Official contact & releases: https://slassgear.com
+3. offers the same or substantially similar functionality as the Software.
 
-若您违反第 3 条规定，您在本协议项下的授权即自动终止。本协议适用中华人民共和国
-法律（不含冲突法规则）。
-官方发布与联系方式：https://slassgear.com
+Permitted Purposes specifically include using the Software:
+
+1. for your internal use and access;
+
+2. for non-commercial education;
+
+3. for non-commercial research; and
+
+4. in connection with professional services that you provide to a licensee
+   using the Software in accordance with these Terms and Conditions.
+
+### Patents
+
+To the extent your use for a Permitted Purpose would necessarily infringe our
+patents, the license grant above includes a license under our patents. If you
+make a claim against any party that the Software infringes or contributes to
+the infringement of any patent, then your patent license to the Software ends
+immediately.
+
+### Redistribution
+
+The Terms and Conditions apply to all copies, modifications and derivatives of
+the Software.
+
+If you redistribute any copies, modifications or derivatives of the Software,
+you must include a copy of or a link to these Terms and Conditions and not
+remove any copyright notices provided in or with the Software.
+
+### Disclaimer
+
+THE SOFTWARE IS PROVIDED "AS IS" AND WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING WITHOUT LIMITATION WARRANTIES OF FITNESS FOR A PARTICULAR
+PURPOSE, MERCHANTABILITY, TITLE OR NON-INFRINGEMENT.
+
+IN NO EVENT WILL WE HAVE ANY LIABILITY TO YOU ARISING OUT OF OR RELATED TO THE
+SOFTWARE, INCLUDING INDIRECT, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES,
+EVEN IF WE HAVE BEEN INFORMED OF THEIR POSSIBILITY IN ADVANCE.
+
+### Trademarks
+
+Except for displaying the License Details and identifying us as the origin of
+the Software, you have no right under these Terms and Conditions to use our
+trademarks, trade names, service marks or product names.
+
+## Grant of Future License
+
+We hereby irrevocably grant you an additional license to use the Software under
+the MIT license that is effective on the second anniversary of the date we make
+the Software available. On or after that date, you may use the Software under
+the MIT license, in which case the following will apply:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

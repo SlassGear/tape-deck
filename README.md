@@ -15,7 +15,7 @@
   <p>
     <a href="https://github.com/SlassGear/tape-deck/actions/workflows/ci.yml"><img src="https://github.com/SlassGear/tape-deck/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/SlassGear/tape-deck/releases"><img src="https://img.shields.io/github/v/release/SlassGear/tape-deck?include_prereleases&amp;label=release" alt="Release" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Free%20use%20%C2%B7%20No%20redistribution-4ADE80.svg" alt="License: free use, no redistribution" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--MIT-4ADE80.svg" alt="License: FSL-1.1-MIT" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-252A34.svg" alt="Platforms" />
     <img src="https://img.shields.io/badge/audio-48%20kHz%20Stereo-252A34.svg" alt="48 kHz Stereo" />
   </p>
@@ -223,8 +223,15 @@ Contributions, bug reports, preset improvements, and platform packaging fixes ar
 
 ## License & Acknowledgments
 
-- **Tape Deck**: free for personal and commercial use; redistribution, mirroring, repackaging and resale are not allowed. See the [SlassGear EULA](LICENSE). It applies from v0.3.1; versions up to v0.3.0 were released under MIT and stay under MIT.
-- **Third-party software & weights**: See [THIRD_PARTY.md](THIRD_PARTY.md). Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) code is licensed under Apache 2.0 and model weights under the ACE Music v1 Flash Community License.
+Tape Deck is licensed under the **[Functional Source License, Version 1.1, MIT Future License (`FSL-1.1-MIT`)](LICENSE)**:
+
+- **Free for personal & commercial use**: individuals, indie teams and studios may use it free of charge, and may pass on free copies that keep the copyright notice and the license.
+- **No commercial competing use, paid reselling, or hosted substitutes**: for 2 years from each version's release, you may not sell it, repackage or rebrand it as a competing commercial product, or offer it as a paid hosted service.
+- **Converts to MIT after 2 years**: each version becomes available under the MIT License on the second anniversary of its release.
+- **Your outputs**: SlassGear claims no rights or royalties over what you create.
+- **Third-party components and models** stay under their own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) code is licensed under Apache 2.0 and model weights under the ACE Music v1 Flash Community License.
 
 ---
 
@@ -281,7 +288,9 @@ make e2e         # 前端构建 + 无头 Electron Playwright E2E
 
 ### 许可
 
-个人和商业使用均免费，禁止二次分发、镜像搬运、重新打包和倒卖，条款见 [SlassGear EULA](LICENSE)。自 v0.3.1 起适用；v0.3.0 及更早版本已按 MIT 发布，仍按 MIT 授权。底层模型来自 [ACE Music](https://acemusic.ai)，代码和权重各有许可，商用前请看 [THIRD_PARTY.md](THIRD_PARTY.md)。
+**简体中文说明**：本软件采用 **[`FSL-1.1-MIT`](LICENSE)**（功能源许可，2 年后自动转 MIT），以英文许可正文为准。个人、独立团队和公司都可以免费使用，包括商用；保留版权和许可声明即可免费转发。每个版本发布后 2 年内，禁止收费倒卖、套壳竞品和收费托管；满 2 年后该版本自动转为 MIT。SlassGear 对你的产出不主张任何权利；第三方组件和 AI 模型各按 [THIRD_PARTY.md](THIRD_PARTY.md) 所列的原许可。
+
+底层模型来自 [ACE Music](https://acemusic.ai)，代码和权重各有许可，商用前请看 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
 ---
 
