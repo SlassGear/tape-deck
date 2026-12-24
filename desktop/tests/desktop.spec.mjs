@@ -628,6 +628,9 @@ test('Musician: each readout leads to its one input, and changed settings can be
     await page.getByTestId('btn-load-preset-01-8bit-virtuoso').click();
     await page.getByTestId('btn-toggle-dock').click();
     await expect(page.getByTestId('btn-generate')).toBeInViewport();
+    // The model license asks for this link where music is made.
+    await expect(page.getByTestId('link-ace-music')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('link-ace-music')).toHaveText('ACE Music');
 
     // Readouts, from a section, lead to the input of the whole song
     const inputs = { bpm: 'input-bpm', keyscale: 'select-key', timesignature: 'btn-meter-4', duration: 'input-duration' };

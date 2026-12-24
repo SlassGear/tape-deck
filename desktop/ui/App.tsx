@@ -1145,6 +1145,7 @@ export function App() {
       {/* Persistent DAW Master Transport & LED Visualizer */}
       <PlayerDock
         t={t}
+        onOpenExternal={url => window.aceStudio.openExternal(url)}
         current={currentPlayable}
         playing={playing}
         currentTime={currentTime}

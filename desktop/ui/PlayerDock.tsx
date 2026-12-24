@@ -27,6 +27,7 @@ interface PlayerDockProps {
   onSeek: (sec: number) => void;
   onVolume: (v: number) => void;
   onToggleLoop: () => void;
+  onOpenExternal: (url: string) => void;
 }
 
 const SPECTRUM_WEIGHTS = [0.35, 0.58, 0.82, 0.96, 0.75, 0.92, 0.68, 0.88, 0.72, 0.55, 0.8, 0.62, 0.45, 0.3];
@@ -53,6 +54,7 @@ export function PlayerDock({
   onSeek,
   onVolume,
   onToggleLoop,
+  onOpenExternal,
 }: PlayerDockProps) {
   return (
     <footer
@@ -215,6 +217,17 @@ export function PlayerDock({
           aria-label="Volume"
         />
       </div>
+
+      {/* The model license asks for this link wherever music is made or played; the dock is always in view. */}
+      <button
+        type="button"
+        data-testid="link-ace-music"
+        onClick={() => onOpenExternal('https://acemusic.ai')}
+        title="https://acemusic.ai"
+        className="shrink-0 whitespace-nowrap text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground cursor-pointer"
+      >
+        ACE Music
+      </button>
     </footer>
   );
 }
