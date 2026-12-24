@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tape-deck"
-version = "0.3.0"
+version = "0.3.1"
 description = "SG-03 Tape Deck — Local AI music workshop & CLI powered by ACE-Music-V1-Flash"
 readme = "README.md"
 license = { text = "SlassGear EULA (Free Use, No Redistribution), see LICENSE" }

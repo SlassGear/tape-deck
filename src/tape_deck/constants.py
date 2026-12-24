@@ -11,7 +11,7 @@ from .home_move import FAILED, HOME_NAME, HomeMoveError, finish_move, move_old_h
 APP_NAME = "Tape Deck"
 APP_CODE = "SG-03"
 ENGINE_NAME = "ACE-Music-V1-Flash"
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.3.1"
 DEFAULT_MODEL_REPO = "ACE-Music/ACE-Music-V1-Flash"
 DEFAULT_RELEASE_BASE = (
     "https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download"
