@@ -121,7 +121,7 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
         ),
         "plan": row.get("plan") if isinstance(row.get("plan"), dict) else {},
         "author": str(row.get("author", "SG-03 Tape Deck"))[:120],
-        "license": str(row.get("license", "MIT / ACE Music Community License"))[:120],
+        "license": str(row.get("license", "FSL-1.1-MIT / ACE Music Community License"))[:120],
     }
 
     audio = row.get("audio")
@@ -433,7 +433,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "timesignature": 4,
             "seed": 5101,
             "author": "SG-03 Tape Deck",
-            "license": "MIT",
+            "license": "FSL-1.1-MIT",
         },
         {
             "id": "tpl-vocal-guofeng-zh",
@@ -472,7 +472,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "timesignature": 4,
             "seed": 5102,
             "author": "SG-03 Tape Deck",
-            "license": "MIT",
+            "license": "FSL-1.1-MIT",
         },
         {
             "id": "tpl-8bit-boss-battle",
@@ -502,7 +502,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "timesignature": 4,
             "seed": 5103,
             "author": "SG-03 Tape Deck",
-            "license": "MIT",
+            "license": "FSL-1.1-MIT",
         },
         {
             "id": "tpl-bossa-nova-sunset",
@@ -532,7 +532,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "timesignature": 4,
             "seed": 5104,
             "author": "SG-03 Tape Deck",
-            "license": "MIT",
+            "license": "FSL-1.1-MIT",
         },
         {
             "id": "tpl-felt-piano-minimal",
@@ -562,7 +562,7 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "timesignature": 3,
             "seed": 5105,
             "author": "SG-03 Tape Deck",
-            "license": "MIT",
+            "license": "FSL-1.1-MIT",
         },
         {
             "id": "tpl-deep-house-groove",
@@ -592,6 +592,6 @@ def build_extra_prompt_templates() -> list[dict[str, Any]]:
             "timesignature": 4,
             "seed": 5106,
             "author": "SG-03 Tape Deck",
-            "license": "MIT",
+            "license": "FSL-1.1-MIT",
         },
     ]
