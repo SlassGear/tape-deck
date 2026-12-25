@@ -90,3 +90,22 @@
 2. **新主力路线 =「自然阶段编排走向编译」+「模型自然写谱 / `Vocal → Ins` 转纯音乐」+「v0.4.1 原生局部替换/插入/裁剪」**：
    - **自然阶段编排走向（`musician.py`）**：用户在时间轴拖入各阶段的乐器、情绪与自定义提示词，编译为 LM 100% 完整读取的自然英文/中文编排演进句（开场引入 → 展开推进 → 高潮叠加 → 尾声收束）并在时间轴横幅实时预览，既能定制各阶段配器发展，又保留模型自由乐感（RTX 4070 SUPER 实测 75s 武侠 `43.11s`，Rule 6 **97.6 S**）。
    - **`Vocal → Ins` 一键转纯音乐（`src/tape_deck/score_transfer.py` + `ScoreDialog` + `./tape-deck score to-instrumental`）**：先由模型自然写出主旋律与和弦，再把 `V: Vocal` 旋律音符无损移至 `V: Ins`（保留和弦与非重叠间奏、清空唱词与人声描述），送回 `--score` 渲染纯音乐（RTX 4070 SUPER 实测搬运 58 音符 / 保留 21 和弦，渲染 `59.12s` 零漂移，Rule 6 **96.2 S**；并按 YuE2 `#208` 诚实提示若偶发轻哼可换种子重试）。
+
+---
+
+## 六、V7.2 生产落地与 RTX 4070 SUPER 实测验收（Score-Only 极速转谱 + 60 预设 / 37 案例）
+
+在 V7.1 路线共识基础上，V7.2 完成了双路线纯器乐生产化、Score-Only 极速写谱管线、6 套高燃国风与游戏循环预设、10 首 320 kbps 案例归档，以及原生 4 主题同步多轨时间轴 + 实时 100 分 QA 评分卡的闭环验证：
+
+1. **两条经过实证的纯器乐曲式路线（`form_method`）**：
+   - **方法① `organic-arc`（默认）+ 游戏循环模式（`loop_mode=True`，默认 `loop_penalty=1.05`）**：将时间轴各阶段配器演进编译为自然 `arrangement_arc` 注入 `caption`，兼顾自由乐感与游戏 BGM 无缝循环；新增第 9 套曲式蓝图 `game-earworm-loop`（40–60s，4 段 `Hook A1 → Hook A2 → Turnaround B → Loop Return`）。
+   - **方法② `vocal-score-transfer`（6 段双副歌保证）**：直接调用 `acemusic v0.4.1` 原生 **Score-Only** 接口（`compose_score_only(music=False, abc=True)`）配合 4 套内置 6 段 `DRAFT_LYRICS_TEMPLATES`（`guofeng-battle-6` / `guofeng-wuxia-6` / `synthpop-modern-6` / `epic-adventure-6`）只写乐谱不渲染人声音频，再经确定性 `transfer_vocal_to_ins()` 搬运主旋律至 `V: Ins` 并单次渲染纯器乐；可选 `keep_vocal_reference=True`（CLI `--keep-vocal-ref`）保留同时间戳人声参考以便 A/B 对比。
+2. **RTX 4070 SUPER 端到端 Score-Only 实测数据（`acemusic v0.4.1`）**：
+   - **Step 1 `compose_score_only(music=False, abc=True)`**：耗时 **`11.45s`**（较渲染完整人声音频提速约 **5×**），产出完整 6 段 ABC（`intro / verse / chorus / verse / chorus / outro`，`1402` 字符，`136 BPM / D minor / 90s`）。
+   - **Step 2 `transfer_vocal_to_ins()`**：耗时 **`4.12 ms`**，无损搬运 **`169` 个主旋律音符**至 `V: Ins`，保留 **`50` 处和弦**，`trimmed=0 / dropped=0 / post_has_vocal=False`。
+   - **Step 3 单次纯器乐渲染**：耗时 **`44.15s`**（输出 `89.04s` 成品，全链路总耗时 **`55.60s`**）。
+   - **Step 4 `evaluate_track_record_qa()`（纯 CPU）**：耗时 **`825.7 ms`**，综合得分 **`99.0 / 100 (S)`**（`plan_adherence=30.0` / `audio_fidelity=25.0` / `semantic_alignment=24.0` / `acoustic_profile=20.0`，`issues=[]`；RMS `-18.84 dBFS`、Crest `16.22 dB`、零削波、音阶聚焦 `63.8%`）。
+3. **预设库与离线 320 kbps 案例库扩充 + 实时 QA 可视化**：
+   - 预设库由 `54 → 60`（54 音乐 + 6 影视 SFX）：新增 6 套高燃国风与游戏循环预设（`55-guofeng-battle-epic` **98.7 S**、`56-guofeng-battle-anthem` **99.7 S**、`57-guofeng-changan-loop` **96.5 S**、`58-guofeng-wuxia-action-loop` **96.9 S**、`59-guofeng-boss-demon-loop` **99.7 S**、`60-symphonic-rock-boss-loop` **97.3 S**），6/6 全员 S 级，均分 **98.13 (S)**。
+   - 离线音频案例库由 `27 → 37` 首实测音频（总计 43 条目录项）：新增 10 首 V7.2 案例（`55`–`64`，含上述 6 首新预设 + CityPop/8-bit/武侠/Synthwave 4 首 6 段示范），全部保留原始 **320 kbps MP3** 无损归档，附 SHA-256、`ffprobe` 时长、`score_abc`、`stage_markers` 与预计算 4 维 QA（10 首均分 **97.49 S**）。
+   - 桌面端上线原生 4 主题同步多轨时间轴 `TrackTimelineView`（波形拖动 + 轨 A 实际 ABC 段落/小节/和弦 + 轨 B 计划阶段 + 循环/A-B 切换 + Rule 10 实时 100 分 QA 评分卡及 `track.evaluateQa` RPC），Light / Dark / System / SlassGear 4 主题 WCAG AA 对比度全数通过。

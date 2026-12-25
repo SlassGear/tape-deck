@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import array
+import copy
 import json
 import math
 import re
@@ -463,7 +464,8 @@ def _scale_chroma_energy(chroma: list[float], keyscale: str, mode_flavor: str | 
     else:
         intervals = (0, 2, 3, 5, 7, 8, 10) if (len(parts) > 1 and "minor" in parts[1]) else (0, 2, 4, 5, 7, 9, 11)
     scale_pcs = {(root + iv) % 12 for iv in intervals}
-    return round(sum(chroma[pc] for pc in scale_pcs), 4)
+    raw_energy = sum(chroma[pc] for pc in scale_pcs)
+    return round(max(0.0, min(1.0, float(raw_energy))), 4)
 
 
 def _tokenize_en(text: str) -> set[str]:
@@ -557,22 +559,28 @@ def evaluate_track(
         s_meter = 0.0
         issues.append(f"Meter mismatch: requested {req_meter}, planned {plan_meter}")
 
-    target_dur = float(recipe.get("duration") or plan.get("duration") or 30)
+    raw_target_dur = recipe.get("duration") if recipe.get("duration") not in (None, "") else plan.get("duration")
     actual_dur = float(audio.get("duration_seconds") or meta.get("duration_seconds") or 0.0)
-    dur_err = abs(actual_dur - target_dur)
-    tol_full = max(2.5, target_dur * 0.04)
-    tol_good = max(4.5, target_dur * 0.08)
-    tol_warn = max(7.0, target_dur * 0.14)
-    if dur_err <= tol_full:
-        s_dur = 8.0
-    elif dur_err <= tol_good:
-        s_dur = 6.5
-    elif dur_err <= tol_warn:
-        s_dur = 4.0
-        issues.append(f"Duration drift: target {target_dur}s, actual {actual_dur:.1f}s")
+    if raw_target_dur not in (None, ""):
+        target_dur: float | None = float(raw_target_dur)
+        dur_err = abs(actual_dur - target_dur)
+        tol_full = max(2.5, target_dur * 0.04)
+        tol_good = max(4.5, target_dur * 0.08)
+        tol_warn = max(7.0, target_dur * 0.14)
+        if dur_err <= tol_full:
+            s_dur = 8.0
+        elif dur_err <= tol_good:
+            s_dur = 6.5
+        elif dur_err <= tol_warn:
+            s_dur = 4.0
+            issues.append(f"Duration drift: target {target_dur}s, actual {actual_dur:.1f}s")
+        else:
+            s_dur = 1.0
+            issues.append(f"Large duration drift: target {target_dur}s, actual {actual_dur:.1f}s")
     else:
-        s_dur = 1.0
-        issues.append(f"Large duration drift: target {target_dur}s, actual {actual_dur:.1f}s")
+        target_dur = None
+        # Neutral measured-only duration score when no planned target duration was supplied
+        s_dur = 6.0 if actual_dur > 0.0 else 0.0
 
     score_plan = round(s_bpm + s_key + s_meter + s_dur, 1)
 
@@ -696,6 +704,338 @@ def evaluate_track(
         "elapsed_seconds": meta.get("elapsed_seconds"),
         "issues": issues,
     }
+
+
+def _infer_expected_profile_from_text(
+    style_text: str,
+    instruments: dict[str, list[str]],
+    *,
+    instrumental: bool,
+) -> dict[str, Any]:
+    low = (
+        style_text
+        + " "
+        + " ".join(
+            (instruments.get("lead") or [])
+            + (instruments.get("rhythm") or [])
+            + (instruments.get("texture") or [])
+        )
+    ).lower()
+    is_calm = any(
+        tok in low
+        for tok in (
+            "ambient",
+            "meditative",
+            "drone",
+            "drumless",
+            "minimalist",
+            "solo piano",
+            "felt piano",
+            "soundscape",
+            "lullaby",
+            "space",
+        )
+    )
+    rhythm_list = [str(x).lower() for x in (instruments.get("rhythm") or []) if str(x).strip()]
+    is_drumless = any("no drums" in r or "drumless" in r for r in rhythm_list) or any(
+        tok in low for tok in ("no drums", "drumless", "without drums", "no percussion")
+    )
+    active_rhythm = [r for r in rhythm_list if "no drums" not in r and "drumless" not in r]
+    low_clean = re.sub(r"\b(?:no\s+drums?|drumless|without\s+drums?|no\s+percussion)\b", "", low)
+    has_rhythm = bool(active_rhythm) or any(
+        re.search(rf"\b{tok}\b", low_clean)
+        for tok in ("drum", "drums", "percussion", "beat", "beats", "kick", "snare", "groove", "funk", "pop", "rock", "8-bit", "chiptune")
+    )
+    percussive = False if is_drumless else (has_rhythm or not is_calm)
+    return {
+        "energy": "low" if is_calm else "medium",
+        "percussive": percussive,
+        "stereo_wide": True,
+        "vocal": not instrumental,
+    }
+
+
+def evaluate_track_record_qa(
+    track: dict[str, Any],
+    recipe_payload: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Fast CPU per-track quantitative QA evaluator returning a compact normalized scorecard.
+
+    Handles both Music and SFX TrackRecords. Never raises on missing/corrupt audio or missing ffmpeg;
+    returns ``None`` cleanly if audio cannot be located or decoded.
+    """
+    try:
+        if not isinstance(track, dict):
+            return None
+        raw_audio = str(track.get("audio_path") or "").strip()
+        if not raw_audio:
+            return None
+        audio_path = Path(raw_audio).expanduser()
+        if not audio_path.is_file():
+            return None
+
+        creation_mode = str(track.get("creation_mode") or "").strip().lower()
+        genre_key = str(track.get("genre_key") or "").strip().lower()
+        is_sfx = creation_mode == "sfx" or genre_key.startswith("sfx")
+        template_id = str(track.get("template_id") or "").strip()
+        plan = track.get("plan") if isinstance(track.get("plan"), dict) else {}
+
+        if is_sfx:
+            if template_id and template_id in PRESET_BY_ID:
+                sfx_preset = copy.deepcopy(PRESET_BY_ID[template_id])
+            else:
+                sfx_preset = {
+                    "id": str(track.get("id") or "sfx-custom"),
+                    "category": "sfx-cinema-film",
+                    "ensemble_id": "sfx-foley-rack",
+                    "sfx_profile": "impact",
+                    "duration": None,
+                }
+            planned_sfx_dur = (
+                track.get("planned_duration")
+                or track.get("target_duration")
+                or track.get("duration")
+                or plan.get("duration")
+            )
+            if planned_sfx_dur not in (None, ""):
+                try:
+                    sfx_preset["duration"] = float(planned_sfx_dur)
+                except (TypeError, ValueError):
+                    pass
+
+            raw_sfx = evaluate_sfx_track(
+                sfx_preset,
+                audio_path,
+                {
+                    "plan": plan,
+                    "duration_seconds": track.get("duration_seconds"),
+                    "elapsed_seconds": track.get("elapsed_seconds"),
+                },
+            )
+            if not isinstance(raw_sfx, dict) or raw_sfx.get("error"):
+                return None
+
+            bd = raw_sfx.get("breakdown") or {}
+            dur_fit = round(float(bd.get("duration_fit", 0.0)), 1)
+            sig_qual = round(float(bd.get("signal_quality", 0.0)), 1)
+            spec_fit = round(float(bd.get("spectral_fit", 0.0)), 1)
+            env_fit = round(float(bd.get("envelope_fit", 0.0)), 1)
+            total = round(min(100.0, float(raw_sfx.get("total_score", dur_fit + sig_qual + spec_fit + env_fit))), 1)
+            grade = "S" if total >= 95.0 else ("A" if total >= 90.0 else ("B" if total >= 80.0 else "C"))
+
+            sfx_m = raw_sfx.get("metrics") or {}
+            sfx_am = raw_sfx.get("audio_metrics") or {}
+            clipped_ratio_val = sfx_m.get("clipped_ratio", sfx_am.get("clipped_ratio"))
+            issues: list[str] = []
+            if dur_fit < 25.0:
+                issues.append(f"SFX duration drift: actual {sfx_m.get('actual_duration')}s vs target {sfx_m.get('target_duration')}s")
+            if isinstance(clipped_ratio_val, (int, float)) and float(clipped_ratio_val) > 0.02:
+                issues.append(f"SFX audio clipping: clipped_ratio={float(clipped_ratio_val):.4f} (> 0.02)")
+            if sig_qual < 25.0:
+                issues.append("SFX loudness, peak, or active energy below target")
+            if env_fit < 25.0:
+                issues.append("SFX transient envelope / crest factor below target")
+            if spec_fit < 25.0:
+                issues.append("SFX spectral character outside target profile")
+
+            return {
+                "total_score": total,
+                "grade": grade,
+                "passed": bool(total >= 90.0),
+                "kind": "sfx",
+                "breakdown": {
+                    "duration_fit": dur_fit,
+                    "signal_quality": sig_qual,
+                    "spectral_fit": spec_fit,
+                    "envelope_fit": env_fit,
+                },
+                "metrics": {
+                    "rms_dbfs": sfx_m.get("rms_db", sfx_am.get("rms_dbfs")),
+                    "peak_dbfs": sfx_m.get("peak_db"),
+                    "clipped_ratio": clipped_ratio_val,
+                    "duration_seconds": sfx_m.get("actual_duration", sfx_am.get("duration_seconds")),
+                    "spectral_centroid_hz": sfx_m.get("centroid_hz", sfx_am.get("spectral_centroid_hz")),
+                },
+                "issues": issues,
+            }
+
+        # Music track: build accurate recipe from preset or synthetic freestyle/modular composition
+        if template_id and template_id in PRESET_BY_ID:
+            recipe = copy.deepcopy(PRESET_BY_ID[template_id])
+            if track.get("bpm") not in (None, ""):
+                recipe["bpm"] = track["bpm"]
+            if str(track.get("keyscale") or "").strip():
+                recipe["keyscale"] = str(track["keyscale"]).strip()
+            if track.get("timesignature") not in (None, ""):
+                try:
+                    recipe["timesignature"] = int(str(track["timesignature"]).split("/")[0])
+                except (TypeError, ValueError):
+                    pass
+            dur_ov = (
+                track.get("planned_duration")
+                or track.get("target_duration")
+                or track.get("duration")
+            )
+            if dur_ov not in (None, ""):
+                try:
+                    recipe["duration"] = float(dur_ov)
+                except (TypeError, ValueError):
+                    pass
+            if "instrumental" in track:
+                recipe["instrumental"] = bool(track["instrumental"])
+            lang_ov = str(track.get("language") or "").strip()
+            if lang_ov:
+                recipe["language"] = lang_ov
+        else:
+            comp = (
+                recipe_payload.get("composition")
+                if isinstance(recipe_payload, dict) and isinstance(recipe_payload.get("composition"), dict)
+                else {}
+            )
+            instruments: dict[str, list[str]] = {
+                "lead": [],
+                "harmony": [],
+                "bass": [],
+                "rhythm": [],
+                "texture": [],
+            }
+            mixing_post: list[str] = []
+            motifs: list[str] = []
+            emotions: list[str] = []
+            atmospheres: list[str] = []
+            mode_flavor: str | None = None
+
+            def _collect_blocks(blocks: Any) -> None:
+                nonlocal mode_flavor
+                if not isinstance(blocks, list):
+                    return
+                for blk in blocks:
+                    if not isinstance(blk, dict) or not blk.get("enabled", True):
+                        continue
+                    kind = str(blk.get("kind") or "").strip().lower()
+                    val = str(blk.get("value") or blk.get("labelEn") or "").strip()
+                    if not val:
+                        continue
+                    if kind == "instrument":
+                        role = str(blk.get("role") or "lead").strip().lower()
+                        if role not in instruments:
+                            role = "lead"
+                        if val not in instruments[role]:
+                            instruments[role].append(val)
+                    elif kind == "mixing":
+                        if val not in mixing_post:
+                            mixing_post.append(val)
+                    elif kind == "motif":
+                        if val not in motifs:
+                            motifs.append(val)
+                    elif kind == "emotion":
+                        if val not in emotions:
+                            emotions.append(val)
+                    elif kind == "atmosphere":
+                        if val not in atmospheres:
+                            atmospheres.append(val)
+                    elif kind == "mode" and not mode_flavor:
+                        mode_flavor = val.lower()
+
+            _collect_blocks(comp.get("globalBlocks"))
+            for stg in comp.get("stages") or []:
+                if isinstance(stg, dict) and stg.get("enabled", True):
+                    _collect_blocks(stg.get("blocks"))
+
+            style_parts = [
+                str(comp.get("styleEn") or "").strip(),
+                str(comp.get("freePrompt") or "").strip(),
+            ]
+            style_en = " ".join(p for p in style_parts if p).strip() or str(track.get("prompt") or "").strip()
+            instrumental = bool(track.get("instrumental", comp.get("instrumental", True)))
+            req_lang = str(track.get("language") or comp.get("language") or "").strip()
+            req_bpm = track.get("bpm") if track.get("bpm") not in (None, "") else comp.get("bpm")
+            req_key = str(track.get("keyscale") or comp.get("keyscale") or "").strip()
+            raw_meter = track.get("timesignature") or comp.get("timesignature") or 4
+            try:
+                req_meter = int(str(raw_meter).split("/")[0])
+            except (TypeError, ValueError):
+                req_meter = 4
+            planned_dur = (
+                track.get("planned_duration")
+                or track.get("target_duration")
+                or track.get("duration")
+                or comp.get("duration")
+                or plan.get("duration")
+            )
+            req_dur: float | None = None
+            if planned_dur not in (None, ""):
+                try:
+                    req_dur = float(planned_dur)
+                except (TypeError, ValueError):
+                    req_dur = None
+
+            recipe = {
+                "id": str(track.get("id") or "custom"),
+                "category": genre_key or "custom",
+                "ensemble_id": "",
+                "name": {"en": str(track.get("title") or "Custom Track"), "zh-CN": str(track.get("title") or "Custom Track")},
+                "style": {"en": style_en, "zh-CN": style_en},
+                "instruments": instruments,
+                "mixing_post": mixing_post,
+                "motif": {"en": ", ".join(motifs), "zh-CN": ", ".join(motifs)} if motifs else {},
+                "emotion": {"en": ", ".join(emotions), "zh-CN": ", ".join(emotions)} if emotions else {},
+                "atmosphere": {"en": ", ".join(atmospheres), "zh-CN": ", ".join(atmospheres)} if atmospheres else {},
+                "mode_flavor": mode_flavor,
+                "bpm": req_bpm,
+                "keyscale": req_key,
+                "timesignature": req_meter,
+                "duration": req_dur,
+                "instrumental": instrumental,
+                "language": req_lang,
+                "expected_profile": _infer_expected_profile_from_text(
+                    style_en, instruments, instrumental=instrumental
+                ),
+            }
+
+        raw_music = evaluate_track(
+            recipe,
+            audio_path,
+            {
+                "plan": plan,
+                "duration_seconds": track.get("duration_seconds") or track.get("duration"),
+                "elapsed_seconds": track.get("elapsed_seconds"),
+            },
+        )
+        am = raw_music.get("audio_metrics") or {}
+        if not am.get("valid"):
+            return None
+
+        bd = raw_music.get("breakdown") or {}
+        total = round(float(raw_music.get("total_score", 0.0)), 1)
+        grade = str(
+            raw_music.get("grade")
+            or ("S" if total >= 95.0 else ("A" if total >= 90.0 else ("B" if total >= 80.0 else "C")))
+        )
+        return {
+            "total_score": total,
+            "grade": grade,
+            "passed": bool(total >= 90.0),
+            "kind": "music",
+            "breakdown": {
+                "plan_adherence": round(float(bd.get("plan_adherence", 0.0)), 1),
+                "audio_fidelity": round(float(bd.get("audio_fidelity", 0.0)), 1),
+                "semantic_alignment": round(float(bd.get("semantic_alignment", 0.0)), 1),
+                "acoustic_profile": round(float(bd.get("acoustic_profile", 0.0)), 1),
+            },
+            "metrics": {
+                "rms_dbfs": am.get("rms_dbfs"),
+                "crest_db": am.get("crest_db"),
+                "clipped_ratio": am.get("clipped_ratio"),
+                "stereo_width": am.get("stereo_width"),
+                "onset_density_hz": am.get("onset_density_hz"),
+                "spectral_centroid_hz": am.get("spectral_centroid_hz"),
+                "scale_chroma_energy": raw_music.get("scale_chroma_energy"),
+            },
+            "issues": list(raw_music.get("issues") or []),
+        }
+    except Exception:
+        return None
 
 
 def run_control_ablations(

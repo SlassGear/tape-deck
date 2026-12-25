@@ -80,7 +80,7 @@ _SFX_FORBIDDEN_MELODIC_RE = re.compile(
 _CONCRETE_SONIC_CUE_RE = re.compile(
     r"(?:"
     r"\b(?:piano|guitar|synth|synthesizer|violin|cello|strings|brass|horn|flute|dizi|xiao|erhu|guzheng|pipa|"
-    r"guqin|yangqin|tanggu|ruan|shakuhachi|koto|shamisen|sanshin|shinobue|tagelharpa|lyre|kravik|bukkehorn|"
+    r"guqin|yangqin|tanggu|suona|woodblock|ruan|shakuhachi|koto|shamisen|sanshin|shinobue|tagelharpa|lyre|kravik|bukkehorn|"
     r"lur|nyckelharpa|hardanger|fiddle|uilleann|pipes|whistle|bouzouki|bodhran|oud|ney|darbuka|qanun|"
     r"bass|sub-bass|drums?|percussion|snare|kick|hi-hat|timpani|taiko|rhodes|organ|harp|"
     r"marimba|celesta|trumpet|saxophone|chiptune|8-bit|16-bit|nes|snes|lofi|lo-fi|chillhop|jazz|bossa|"
@@ -89,7 +89,7 @@ _CONCRETE_SONIC_CUE_RE = re.compile(
     r"vocal|vocals|choir|reverb|delay|tape|vinyl|analog|"
     r"arpeggio|arpeggios|ostinato|pad|pads|boom|braam|riser|whoosh|impact|explosion|blast|foley|sfx|"
     r"sound\s+effect|thud|rumble|sweep|surge|glitch|drone|chime|chimes|bell|bells|instrumental)\b|"
-    r"(?:钢琴|吉他|合成器|提琴|弦乐|铜管|圆号|竹笛|洞箫|二胡|古筝|琵琶|古琴|扬琴|堂鼓|尺八|三味线|三线|日本筝|"
+    r"(?:钢琴|吉他|合成器|提琴|弦乐|铜管|圆号|竹笛|洞箫|二胡|古筝|琵琶|古琴|扬琴|堂鼓|唢呐|木鱼|尺八|三味线|三线|日本筝|"
     r"弓弦琴|里拉琴|羊角号|风笛|哨笛|乌德琴|奈伊笛|手鼓|贝斯|低音|鼓|打击乐|"
     r"爵士|交响|管弦|流行|摇滚|民谣|国风|古风|北欧|维京|凯尔特|丝路|电子|氛围|芯片|复古|人声|混响|磁带|黑胶|音效|重击|"
     r"推升|爆破|风声|撞击|拟音|纯音乐)"
@@ -660,6 +660,8 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
             "passed_count": sec_gate["passed_count"],
             "min_score": sec_gate["min_score"],
             "custom_cue_zxx_safe": sec_gate["custom_cue_zxx_safe"],
+            "draft_lyrics_templates_ok": sec_gate.get("draft_lyrics_templates_ok", True),
+            "score_transfer_roundtrip_ok": sec_gate.get("score_transfer_roundtrip_ok", True),
         },
         "errors": c6_errors,
         "warnings": c6_warnings,
@@ -963,7 +965,68 @@ def run_section_restoration_gate(preset_ids: list[str] | None = None) -> dict[st
                     "Instrumental customCue sanitization regression: newline/bracket/marker leaked into lyrics or prompt."
                 )
 
-    passed = len(errors) == 0 and passed_count == len(targets) and custom_cue_zxx_safe
+    # Verify V7.2 Draft Lyrics Templates (all 4 have >= 5 bracket sections, real sung lines, zero shorthand tags)
+    from .catalog_v72 import DRAFT_LYRICS_TEMPLATES
+    from .score_transfer import has_vocal_melody, transfer_vocal_to_ins
+
+    draft_lyrics_templates_ok = True
+    if len(DRAFT_LYRICS_TEMPLATES) < 4:
+        draft_lyrics_templates_ok = False
+        errors.append(
+            f"DRAFT_LYRICS_TEMPLATES has only {len(DRAFT_LYRICS_TEMPLATES)} template(s); expected at least 4."
+        )
+    for tpl in DRAFT_LYRICS_TEMPLATES:
+        tid = str(tpl.get("id") or "<unknown>")
+        t_stages, t_lines, t_shorthand = _parse_lyrics_sections(str(tpl.get("lyrics") or ""))
+        if len(t_stages) < 5:
+            draft_lyrics_templates_ok = False
+            errors.append(f"Draft lyrics template '{tid}' has only {len(t_stages)} section(s) (minimum 5).")
+        if len(t_lines) < 4:
+            draft_lyrics_templates_ok = False
+            errors.append(f"Draft lyrics template '{tid}' has too few sung lyric lines ({len(t_lines)}).")
+        if t_shorthand:
+            draft_lyrics_templates_ok = False
+            errors.append(f"Draft lyrics template '{tid}' contains forbidden shorthand tag(s): {', '.join(t_shorthand)}")
+
+    # Verify V7.2 Vocal -> Ins score_transfer round-trip contract sanity
+    score_transfer_roundtrip_ok = True
+    sample_vocal_abc = (
+        "X:1\nT:V7.2 Contract Check\nM:4/4\nL:1/16\nQ:1/4=120\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:Dm\n"
+        "% verse\n"
+        '[V: Vocal] "Dm"D4 F4 A4 G4 | "C"G4 E4 C4 D4 |\n'
+        "w: test one two three four five six sev-en\n"
+        "[V: Ins] z16 | z16 |\n"
+        "% chorus\n"
+        '[V: Vocal] "Bb"F4 G4 A4 F4 | "Dm"D8 z8 |]\n'
+        "w: rise a-bove the storm to-night\n"
+        "[V: Ins] z16 | D4 A4 z8 |]\n"
+    )
+    try:
+        xfer = transfer_vocal_to_ins(sample_vocal_abc)
+        if (
+            xfer.get("moved", 0) <= 0
+            or xfer.get("chords_kept", 0) < 4
+            or has_vocal_melody(xfer.get("abc", ""))
+        ):
+            score_transfer_roundtrip_ok = False
+            errors.append(
+                f"score_transfer round-trip contract failed: moved={xfer.get('moved')}, "
+                f"chords_kept={xfer.get('chords_kept')}, post_has_vocal={has_vocal_melody(xfer.get('abc', ''))}"
+            )
+    except Exception as exc:
+        score_transfer_roundtrip_ok = False
+        errors.append(f"score_transfer round-trip raised exception: {exc}")
+
+    passed = (
+        len(errors) == 0
+        and passed_count == len(targets)
+        and custom_cue_zxx_safe
+        and draft_lyrics_templates_ok
+        and score_transfer_roundtrip_ok
+    )
     return {
         "passed": passed,
         "score": 100.0 if passed else round(min_score, 1),
@@ -971,6 +1034,8 @@ def run_section_restoration_gate(preset_ids: list[str] | None = None) -> dict[st
         "passed_count": passed_count,
         "min_score": round(min_score, 1),
         "custom_cue_zxx_safe": custom_cue_zxx_safe,
+        "draft_lyrics_templates_ok": draft_lyrics_templates_ok,
+        "score_transfer_roundtrip_ok": score_transfer_roundtrip_ok,
         "presets": per_preset,
         "errors": errors,
         "warnings": warnings,

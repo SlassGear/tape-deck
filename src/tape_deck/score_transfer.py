@@ -1807,3 +1807,126 @@ def transfer_vocal_to_ins(abc: str, *, overlap: str = "vocal") -> dict[str, Any]
         "sections": sections,
         "already_instrumental": False,
     }
+
+
+# ---------------------------------------------------------------------------
+# Shared Vocal <-> Instrumental prompt transformation helpers (used by worker & CLI)
+# ---------------------------------------------------------------------------
+
+_CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+
+_EN_INSTRUMENTAL_PHRASE_RE = re.compile(
+    r"\b(?:purely\s+instrumental|instrumental\s+only|instrumental|"
+    r"no\s+vocals?|without\s+vocals?|no\s+singing|without\s+singing|no\s+voice|without\s+voice)\b",
+    re.IGNORECASE,
+)
+
+_ZH_INSTRUMENTAL_PHRASE_RE = re.compile(
+    r"(?:纯音乐\s*[（(]\s*无人声\s*[）)]|纯音乐|纯器乐|无声乐|无人声|没有人声|不含人声|纯伴奏)"
+)
+
+_EN_VOCAL_MOD = (
+    r"(?:soaring|expressive|clear|warm|bright|emotional|soft|powerful|intimate|airy|breathy|"
+    r"haunting|ethereal|soulful|smooth|raw|passionate|tender|sweet|operatic|dramatic|epic|"
+    r"rich|deep|high|low|gentle|energetic|melodic|lyrical|angelic|whispered|spoken|sung|"
+    r"mandarin\s+chinese|chinese|english|japanese|korean|"
+    r"lead|backing|background|female|male|duet|solo|choral|pop|mandopop|rock|folk|indie|jazz|classical|gospel)"
+)
+
+_EN_VOCAL_HEAD = (
+    r"(?:vocals?|vocalists?|singing|singers?|chanting|chants?|choirs?|"
+    r"falsettos?|lyrics|sung|voices?|"
+    r"soprano(?!\s+(?:sax(?:ophone)?|recorder|ukulele|cornet|glockenspiel)\b)|"
+    r"alto(?!\s+(?:sax(?:ophone)?|flute|recorder|clarinet|horn|trombone|viol|gamba)\b)|"
+    r"tenor(?!\s+(?:sax(?:ophone)?|banjo|ukulele|horn|trombone|drum|recorder)\b)|"
+    r"baritone(?!\s+(?:sax(?:ophone)?|guitar|horn|ukulele|euphonium)\b)|"
+    r"vocal)"
+)
+
+_EN_VOCAL_TAIL = (
+    r"(?:\s+(?:melody|melodies|line|lines|harmony|harmonies|part|parts|"
+    r"vocals?|vocalists?|singing|chant|chants|solo|performance|delivery|arrangement|track|tracks|halo))*"
+)
+
+_EN_VOCAL_CORE = rf"(?:{_EN_VOCAL_MOD}(?:[\s\-/]+))*{_EN_VOCAL_HEAD}{_EN_VOCAL_TAIL}"
+
+_EN_VOCAL_WITH_AND_RE = re.compile(
+    rf"\b(with|featuring|feat\.?)\s+{_EN_VOCAL_CORE}\s+and\s+",
+    re.IGNORECASE,
+)
+_EN_VOCAL_AND_RE = re.compile(
+    rf"\band\s+{_EN_VOCAL_CORE}\b",
+    re.IGNORECASE,
+)
+_EN_VOCAL_PHRASE_RE = re.compile(
+    rf"\b(?:(?:with|featuring|feat\.?)\s+)?{_EN_VOCAL_CORE}\b",
+    re.IGNORECASE,
+)
+
+_ZH_VOCAL_FIELD_RE = re.compile(r"人声设定\s*[:：][^；。，,]*")
+_ZH_VOCAL_PHRASE_RE = re.compile(
+    r"(?:带有|包含|加入|搭配|配以)?"
+    r"(?:富有|深情|清亮|清澈|高亢|温柔|空灵|抒情|戏腔|国风|流行|现代|中文|英文|华语|"
+    r"男|女|双人|多声部|主|和声|伴唱|领唱|美声|摇滚|说唱|磁性|甜美|苍凉|浑厚|高音|低音|童声)*"
+    r"(?:人声旋律|人声演唱|主唱人声|女声主唱|男声主唱|女声独唱|男声独唱|人声合唱|人声伴唱|合唱团|"
+    r"人声|主唱|唱词|独唱|合唱|女声|男声|演唱|歌唱|歌声|唱腔|领唱|伴唱|戏腔|歌手|声乐)"
+)
+
+
+def _clean_prompt_punctuation(text: str) -> str:
+    """Collapse dangling connectors, empty parentheses, and duplicate EN/ZH punctuation."""
+    s = text
+    # Remove empty brackets/parentheses left behind after stripping terms
+    s = re.sub(r"[（(]\s*[）)]", "", s)
+    # Remove dangling English connectors before punctuation or end-of-string
+    s = re.sub(r"\b(?:with|and|featuring|feat\.?)\s*(?=[,;.]|$)", "", s, flags=re.IGNORECASE)
+    # Remove dangling English connectors right after opening punctuation
+    s = re.sub(r"(?:^|(?<=[,;.]))\s*(?:and|with|featuring|feat\.?)\s*(?=[,;.]|$)", "", s, flags=re.IGNORECASE)
+    # Remove dangling Chinese connectors before punctuation or end-of-string
+    s = re.sub(r"(?:带有|搭配|配以|包含|加入|以及|和|与)\s*(?=[，,；;。、]|$)", "", s)
+    # Normalize spacing around punctuation
+    s = re.sub(r"\s+([,;:.，；、。])", r"\1", s)
+    # Collapse repeated punctuation runs (e.g., ", ,", "，，", "；；", ", ;")
+    s = re.sub(r"[,;]\s*[,;]+", ", ", s)
+    s = re.sub(r"[，、；]\s*[，、；]+", "，", s)
+    s = re.sub(r"[，,]\s*[；;]|[；;]\s*[，,]", "；", s)
+    s = re.sub(r"\.\s*,", ".", s)
+    s = re.sub(r",\s*\.", ".", s)
+    s = re.sub(r"\.\s*\.+", ".", s)
+    s = re.sub(r"。\s*。+", "。", s)
+    s = re.sub(r"\s{2,}", " ", s)
+    return s.strip(" ,;:.，；、。-")
+
+
+def infer_draft_language(draft_lyrics: str, explicit_lang: str | None = None) -> str:
+    """Infer vocal draft language ('zh' or 'en') from explicit override or CJK detection."""
+    if explicit_lang and explicit_lang.strip().lower() not in ("", "zxx", "unknown", "none"):
+        return explicit_lang.strip().lower()
+    if _CJK_RE.search(draft_lyrics or ""):
+        return "zh"
+    return "en"
+
+
+def build_vocal_draft_prompt(prompt: str, draft_lang: str) -> str:
+    """Strip instrumental-only terms (EN & ZH) and steer Step 1 toward a clear vocal melody draft."""
+    base = _EN_INSTRUMENTAL_PHRASE_RE.sub("", prompt or "")
+    base = _ZH_INSTRUMENTAL_PHRASE_RE.sub("", base)
+    base = _clean_prompt_punctuation(base)
+    lang_hint = "Mandarin Chinese" if draft_lang == "zh" else "English"
+    suffix = f"expressive {lang_hint} lead vocal melody with clear multi-section song structure"
+    return f"{base}, {suffix}" if base else suffix
+
+
+def build_instrumental_render_prompt(caption: str) -> str:
+    """Strip vocal terms (multi-adjective EN & ZH) and lock Step 3 to pure instrumental rendering."""
+    cleaned = _EN_INSTRUMENTAL_PHRASE_RE.sub("", caption or "")
+    cleaned = _ZH_INSTRUMENTAL_PHRASE_RE.sub("", cleaned)
+    cleaned = _ZH_VOCAL_FIELD_RE.sub("", cleaned)
+    cleaned = _ZH_VOCAL_PHRASE_RE.sub("", cleaned)
+    cleaned = _EN_VOCAL_WITH_AND_RE.sub(r"\1 ", cleaned)
+    cleaned = _EN_VOCAL_AND_RE.sub("", cleaned)
+    cleaned = _EN_VOCAL_PHRASE_RE.sub("", cleaned)
+    cleaned = _clean_prompt_punctuation(cleaned)
+    if cleaned:
+        return f"{cleaned}, purely instrumental, no vocals"
+    return "purely instrumental, no vocals"

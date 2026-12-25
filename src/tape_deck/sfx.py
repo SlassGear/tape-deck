@@ -16,7 +16,7 @@ from .client import windows_no_window_kwargs
 
 def _read_pcm_stereo_i16(audio_path: Path) -> tuple[int, int, array.array] | None:
     """Decode WAV or MP3/FLAC into interleaved int16 PCM (sample_rate, channels, samples)."""
-    if not audio_path.is_file() or audio_path.stat().st_size < 64:
+    if not audio_path.is_file() or audio_path.stat().st_size < 44:
         return None
     if audio_path.suffix.lower() == ".wav":
         try:
@@ -24,9 +24,16 @@ def _read_pcm_stereo_i16(audio_path: Path) -> tuple[int, int, array.array] | Non
                 if wf.getsampwidth() == 2:
                     sr = wf.getframerate()
                     ch = wf.getnchannels()
-                    raw = wf.readframes(wf.getnframes())
+                    nframes = wf.getnframes()
+                    if sr <= 0 or ch <= 0 or nframes <= 0:
+                        return None
+                    raw = wf.readframes(nframes)
+                    if not raw:
+                        return None
                     arr = array.array("h")
                     arr.frombytes(raw[: len(raw) - (len(raw) % (2 * ch))])
+                    if len(arr) < ch:
+                        return None
                     return sr, ch, arr
         except Exception:
             pass
@@ -51,6 +58,8 @@ def _read_pcm_stereo_i16(audio_path: Path) -> tuple[int, int, array.array] | Non
         if proc.returncode == 0 and len(proc.stdout) >= 4:
             arr = array.array("h")
             arr.frombytes(proc.stdout[: len(proc.stdout) - (len(proc.stdout) % (2 * ch))])
+            if len(arr) < ch:
+                return None
             return sr, ch, arr
     except Exception:
         return None
@@ -221,9 +230,19 @@ def evaluate_sfx_track(
         }
 
     sr, ch, samples = decoded
-    n_frames = len(samples) // ch
+    n_frames = len(samples) // ch if ch > 0 else 0
+    if sr <= 0 or ch <= 0 or n_frames <= 0:
+        return {
+            "id": preset.get("id"),
+            "total_score": 0.0,
+            "grade": "F",
+            "passed": False,
+            "breakdown": {"duration_fit": 0.0, "signal_quality": 0.0, "spectral_fit": 0.0, "envelope_fit": 0.0},
+            "error": "invalid_audio",
+        }
     actual_dur = n_frames / float(sr)
-    target_dur = float(preset.get("duration") or 3.0)
+    raw_target = preset.get("duration") if "duration" in preset else 3.0
+    target_dur: float | None = float(raw_target) if raw_target not in (None, "") else None
 
     # Convert to mono float list (or numpy if available)
     mono = [0.0] * n_frames
@@ -278,7 +297,9 @@ def evaluate_sfx_track(
         pass
 
     # 1. Duration fit (25 pts): SFX after trim should be concise (<= target_dur + 0.8s, >= 0.25s)
-    if 0.25 <= actual_dur <= max(target_dur * 1.25, target_dur + 0.75):
+    if target_dur is None:
+        dur_score = 25.0 if actual_dur >= 0.25 else 12.0
+    elif 0.25 <= actual_dur <= max(target_dur * 1.25, target_dur + 0.75):
         dur_score = 25.0
     elif actual_dur <= target_dur * 1.6:
         dur_score = 19.0
@@ -340,6 +361,7 @@ def evaluate_sfx_track(
             "valid": True,
             "duration_seconds": round(actual_dur, 2),
             "rms_dbfs": round(rms_db, 1),
+            "clipped_ratio": round(clipped_ratio, 5),
             "spectral_centroid_hz": round(centroid_hz, 0),
             "stereo_width": 0.5,
             "onset_density_hz": 0.0,
@@ -349,6 +371,7 @@ def evaluate_sfx_track(
             "actual_duration": round(actual_dur, 2),
             "rms_db": round(rms_db, 1),
             "peak_db": round(peak_db, 1),
+            "clipped_ratio": round(clipped_ratio, 5),
             "centroid_hz": round(centroid_hz, 0),
             "swell_db": round(swell_db, 1),
             "active_ratio": round(active_ratio, 3),

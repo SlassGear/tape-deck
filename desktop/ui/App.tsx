@@ -58,6 +58,7 @@ import type {
   StudioMode,
   StyleReverseAnalyzeOptions,
   StyleReverseResult,
+  TrackQaScore,
   TrackRecipe,
   TrackRecord,
 } from './types';
@@ -97,6 +98,8 @@ function normalizePrefs(raw?: Partial<Preferences> | null): Preferences {
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
+  const stateRef = useRef<AppState | null>(null);
+  stateRef.current = state;
   const [prefs, setPrefs] = useState<Preferences>(() => normalizePrefs());
   const [tab, setTab] = useState<TabKey>('studio');
   /** The score of a finished track, or the one in the editor. */
@@ -142,11 +145,15 @@ export function App() {
   const [retakeError, setRetakeError] = useState<string | null>(null);
   const [stemsTarget, setStemsTarget] = useState<TrackRecord | null>(null);
   const [exportVideoTarget, setExportVideoTarget] = useState<TrackRecord | null>(null);
+  const evaluatingQaRef = useRef<Set<string>>(new Set());
+  const [evaluatingQaIds, setEvaluatingQaIds] = useState<Set<string>>(() => new Set());
+  const downloadingLibIdsRef = useRef<Set<string>>(new Set());
   const reverseSeqRef = useRef(0);
 
   // Audio player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const pendingMetaRef = useRef<(() => void) | null>(null);
+  const autoLoopRef = useRef(false);
   const [currentPlayable, setCurrentPlayable] = useState<PlayableItem | null>(null);
   const [playQueue, setPlayQueue] = useState<PlayableItem[]>([]);
   const [playing, setPlaying] = useState(false);
@@ -292,6 +299,15 @@ export function App() {
     }
   }
 
+  function handleToggleLoop() {
+    autoLoopRef.current = false;
+    setLoop(l => {
+      const next = !l;
+      if (audioRef.current) audioRef.current.loop = next;
+      return next;
+    });
+  }
+
   function playItem(item: PlayableItem, queue?: PlayableItem[], seekSeconds?: number) {
     const el = audioRef.current;
     if (!el) return;
@@ -304,12 +320,54 @@ export function App() {
       return;
     }
 
+    if (same && seekSeconds === -1) {
+      if (el.paused) el.play().catch(() => {});
+      return;
+    }
+
+    if (same && seekSeconds !== undefined && seekSeconds >= 0) {
+      clearPendingMeta(el);
+      const applySeek = () => {
+        const targetTime =
+          Number.isFinite(el.duration) && el.duration > 0
+            ? Math.min(seekSeconds, Math.max(0, el.duration - 0.25))
+            : seekSeconds;
+        el.currentTime = Math.max(0, targetTime);
+        if (el.paused) el.play().catch(() => {});
+      };
+      if (el.readyState >= 1) {
+        applySeek();
+      } else {
+        const onMeta = () => {
+          pendingMetaRef.current = null;
+          applySeek();
+        };
+        pendingMetaRef.current = onMeta;
+        el.addEventListener('loadedmetadata', onMeta, { once: true });
+      }
+      return;
+    }
+
     const carryTime = seekSeconds === -1 ? el.currentTime || 0 : seekSeconds || 0;
+    let nextLoop = loop;
+    if (!same) {
+      if (item.defaultLoop && !loop) {
+        nextLoop = true;
+        autoLoopRef.current = true;
+        setLoop(true);
+      } else if (!item.defaultLoop && autoLoopRef.current) {
+        nextLoop = false;
+        autoLoopRef.current = false;
+        setLoop(false);
+      }
+    }
     clearPendingMeta(el);
     setCurrentPlayable(item);
+    setCurrentTime(carryTime);
+    setDuration(0);
     el.src = window.aceStudio.assetUrl(item.audioPath);
     el.volume = volume;
-    el.loop = loop;
+    el.loop = nextLoop;
     const onMeta = () => {
       pendingMetaRef.current = null;
       if (carryTime > 0 && Number.isFinite(el.duration) && el.duration > 0) {
@@ -324,9 +382,10 @@ export function App() {
 
   function buildTrackQueue(tracks: TrackRecord[]): PlayableItem[] {
     return tracks.map(tr => {
-      const partner = tr.batch_id
-        ? tracks.find(other => other.batch_id === tr.batch_id && other.id !== tr.id)
-        : undefined;
+      const partner =
+        (tr.source_vocal_track_id ? tracks.find(other => other.id === tr.source_vocal_track_id) : undefined) ||
+        tracks.find(other => other.source_vocal_track_id === tr.id) ||
+        (tr.batch_id ? tracks.find(other => other.batch_id === tr.batch_id && other.id !== tr.id) : undefined);
       return {
         id: `track:${tr.id}`,
         title: tr.title,
@@ -334,6 +393,7 @@ export function App() {
         audioPath: tr.audio_path,
         accent: '#18181b',
         partnerId: partner ? `track:${partner.id}` : undefined,
+        defaultLoop: Boolean(tr.loop_mode),
       };
     });
   }
@@ -386,6 +446,8 @@ export function App() {
     if (!state) return;
     let audioPath = entry.audio_local_path;
     if (!audioPath && entry.audio) {
+      if (downloadingLibIdsRef.current.has(entry.id)) return;
+      downloadingLibIdsRef.current.add(entry.id);
       try {
         const res = await window.aceStudio.call<{ audio_path: string; state: AppState }>(
           'library.downloadAudio',
@@ -396,6 +458,8 @@ export function App() {
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
         return;
+      } finally {
+        downloadingLibIdsRef.current.delete(entry.id);
       }
     }
     if (!audioPath) return;
@@ -426,6 +490,7 @@ export function App() {
           audioPath: e.audio_local_path!,
           accent: e.accent,
           partnerId: p ? `lib:${p.id}` : undefined,
+          defaultLoop: Boolean(e.default_loop || e.loop_mode),
         };
       });
 
@@ -437,22 +502,58 @@ export function App() {
         audioPath,
         accent: entry.accent,
         partnerId: partnerEntry ? `lib:${partnerEntry.id}` : undefined,
+        defaultLoop: Boolean(entry.default_loop || entry.loop_mode),
       },
       showcaseQueue,
       seekSeconds
     );
   }
 
+  const liveAB = useMemo<{ partnerId: string; label: string } | null>(() => {
+    if (!currentPlayable || !state) return null;
+    if (currentPlayable.id.startsWith('track:')) {
+      const curId = currentPlayable.id.slice('track:'.length);
+      const cur = state.tracks.find(tr => tr.id === curId);
+      if (!cur) {
+        if (currentPlayable.partnerId?.startsWith('track:')) {
+          const pid = currentPlayable.partnerId.slice('track:'.length);
+          if (state.tracks.some(tr => tr.id === pid)) {
+            return { partnerId: currentPlayable.partnerId, label: t('player.swapAB') };
+          }
+        }
+        return null;
+      }
+      if (cur.source_vocal_track_id) {
+        const vocal = state.tracks.find(tr => tr.id === cur.source_vocal_track_id);
+        if (vocal) return { partnerId: `track:${vocal.id}`, label: t('timeline.swapToVocal') };
+      }
+      const inst = state.tracks.find(tr => tr.source_vocal_track_id === cur.id);
+      if (inst) return { partnerId: `track:${inst.id}`, label: t('timeline.swapToInstrumental') };
+      if (cur.batch_id) {
+        const twin = state.tracks.find(tr => tr.batch_id === cur.batch_id && tr.id !== cur.id);
+        if (twin) return { partnerId: `track:${twin.id}`, label: t('player.swapAB') };
+      }
+      return null;
+    }
+    if (currentPlayable.id.startsWith('lib:')) {
+      if (!currentPlayable.partnerId?.startsWith('lib:')) return null;
+      const pid = currentPlayable.partnerId.slice('lib:'.length);
+      const exists = state.library.entries.some(e => e.id === pid);
+      return exists ? { partnerId: currentPlayable.partnerId, label: t('player.swapAB') } : null;
+    }
+    return null;
+  }, [currentPlayable, state, t]);
+
   function handleSwapAB() {
-    if (!currentPlayable?.partnerId || !state) return;
-    if (currentPlayable.partnerId.startsWith('lib:')) {
-      const targetLibId = currentPlayable.partnerId.replace(/^lib:/, '');
+    if (!liveAB || !currentPlayable || !state) return;
+    if (liveAB.partnerId.startsWith('lib:')) {
+      const targetLibId = liveAB.partnerId.replace(/^lib:/, '');
       const entry = state.library.entries.find(e => e.id === targetLibId);
       if (entry) handlePlayLibraryEntry(entry, -1);
       return;
     }
-    if (currentPlayable.partnerId.startsWith('track:')) {
-      const targetTrackId = currentPlayable.partnerId.replace(/^track:/, '');
+    if (liveAB.partnerId.startsWith('track:')) {
+      const targetTrackId = liveAB.partnerId.replace(/^track:/, '');
       const tr = state.tracks.find(x => x.id === targetTrackId);
       if (tr) {
         playItem(
@@ -463,11 +564,38 @@ export function App() {
             audioPath: tr.audio_path,
             accent: '#18181b',
             partnerId: currentPlayable.id,
+            defaultLoop: Boolean(tr.loop_mode),
           },
-          playQueue,
+          buildTrackQueue(state.tracks),
           -1
         );
       }
+    }
+  }
+
+  function handleDockSeek(sec: number, autoplay = false) {
+    const el = audioRef.current;
+    if (!el || !currentPlayable) return;
+    const clampedBase = Math.max(0, sec);
+    const apply = () => {
+      const target =
+        Number.isFinite(el.duration) && el.duration > 0
+          ? Math.max(0, Math.min(clampedBase, el.duration))
+          : clampedBase;
+      el.currentTime = target;
+      setCurrentTime(target);
+      if (autoplay && el.paused) el.play().catch(() => {});
+    };
+    if (el.readyState >= 1) {
+      apply();
+    } else {
+      clearPendingMeta(el);
+      const onMeta = () => {
+        pendingMetaRef.current = null;
+        apply();
+      };
+      pendingMetaRef.current = onMeta;
+      el.addEventListener('loadedmetadata', onMeta, { once: true });
     }
   }
 
@@ -496,7 +624,10 @@ export function App() {
   }
 
   function handleApplyEntry(entry: LibraryEntry) {
-    setDoc(() => ({ composition: libraryEntryToModular(entry, prefs.locale), reference: null }));
+    setDoc(() => ({
+      composition: libraryEntryToModular(entry, prefs.locale, state?.musician),
+      reference: null,
+    }));
     showNotice(t('library.appliedTemplate', { title: pickLocalized(entry.title, prefs.locale) }), true);
   }
 
@@ -616,10 +747,20 @@ export function App() {
       showNotice(blocked);
       return;
     }
+    const targetComp = from?.composition || composition;
+    if (
+      creationModeOf(targetComp) === 'instrumental' &&
+      !(targetComp.score || '').trim() &&
+      targetComp.instrumentalStrategy === 'vocal-score-transfer' &&
+      !(targetComp.draftLyrics || '').trim()
+    ) {
+      showNotice(t('timeline.draftLyricsRequired'));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      const { title, payload } = await buildGenerateRequest(from?.composition || composition, {
+      const { title, payload } = await buildGenerateRequest(targetComp, {
         titleFrom: !from && prefs.studioMode === 'simple' ? 'description' : 'name',
         reference: from ? from.reference : activeReference,
         fallbackTitle: t('takes.untitled'),
@@ -717,6 +858,38 @@ export function App() {
       showNotice(t('studio.exportedNotice', { path: res.exported_path }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleEvaluateQa(track: TrackRecord) {
+    if (evaluatingQaRef.current.has(track.id)) return;
+    evaluatingQaRef.current.add(track.id);
+    setEvaluatingQaIds(new Set(evaluatingQaRef.current));
+    setError(null);
+    try {
+      const res = await window.aceStudio.call<{ id: string; qa: TrackQaScore | null; track?: TrackRecord }>(
+        'track.evaluateQa',
+        { id: track.id },
+      );
+      const nextQa = res?.qa ?? res?.track?.qa ?? null;
+      const stillExists = Boolean(stateRef.current?.tracks.some(tr => tr.id === track.id));
+      setState(prev => {
+        if (!prev || !prev.tracks.some(tr => tr.id === track.id)) return prev;
+        return {
+          ...prev,
+          tracks: prev.tracks.map(tr =>
+            tr.id === track.id ? { ...tr, qa: nextQa ?? tr.qa } : tr,
+          ),
+        };
+      });
+      if (stillExists && nextQa) {
+        showNotice(t('qa.evaluatedNotice', { score: nextQa.total_score.toFixed(1), grade: nextQa.grade }));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      evaluatingQaRef.current.delete(track.id);
+      setEvaluatingQaIds(new Set(evaluatingQaRef.current));
     }
   }
 
@@ -1093,6 +1266,8 @@ export function App() {
     exportVideo: track => setExportVideoTarget(track),
     useAsReference: track => void handleAnalyzeReferenceAudio(track.audio_path),
     viewScore: track => updateScoreOpen(track),
+    evaluateQa: track => void handleEvaluateQa(track),
+    evaluatingQaIds,
   };
 
   const takesPanel = (
@@ -1102,6 +1277,10 @@ export function App() {
       composition={composition}
       currentPlayable={currentPlayable}
       playing={playing}
+      currentTime={currentTime}
+      playerDuration={duration}
+      loop={loop}
+      onToggleLoop={handleToggleLoop}
       locale={prefs.locale}
       t={t}
       actions={trackActions}
@@ -1419,6 +1598,10 @@ export function App() {
             composition={composition}
             currentPlayable={currentPlayable}
             playing={playing}
+            currentTime={currentTime}
+            playerDuration={duration}
+            loop={loop}
+            onToggleLoop={handleToggleLoop}
             locale={prefs.locale}
             t={t}
             actions={trackActions}
@@ -1438,6 +1621,10 @@ export function App() {
             t={t}
             currentPlayable={currentPlayable}
             playing={playing}
+            currentTime={currentTime}
+            playerDuration={duration}
+            loop={loop}
+            onToggleLoop={handleToggleLoop}
             onPlayEntry={handlePlayLibraryEntry}
             onUseTemplate={entry => {
               handleApplyEntry(entry);
@@ -1529,6 +1716,7 @@ export function App() {
         locale={prefs.locale}
         onOpenExternal={url => window.aceStudio.openExternal(url)}
         track={state.tracks.find(tr => currentPlayable?.id === `track:${tr.id}`)}
+        libraryEntry={state.library.entries.find(e => currentPlayable?.id === `lib:${e.id}`)}
         getTime={() => audioRef.current?.currentTime || 0}
         current={currentPlayable}
         playing={playing}
@@ -1544,21 +1732,19 @@ export function App() {
         }}
         onPrev={() => handleStepQueue(-1)}
         onNext={() => handleStepQueue(1)}
-        onSwapAB={currentPlayable?.partnerId ? handleSwapAB : undefined}
-        onSeek={sec => {
-          if (audioRef.current) audioRef.current.currentTime = sec;
-        }}
+        onSwapAB={liveAB ? handleSwapAB : undefined}
+        abLabel={liveAB?.label}
+        onSeek={handleDockSeek}
         onVolume={v => {
           setVolume(v);
           if (audioRef.current) audioRef.current.volume = v;
         }}
-        onToggleLoop={() => {
-          setLoop(l => {
-            const next = !l;
-            if (audioRef.current) audioRef.current.loop = next;
-            return next;
-          });
-        }}
+        onToggleLoop={handleToggleLoop}
+        onEvaluateQa={track => void handleEvaluateQa(track)}
+        evaluatingQa={Boolean(
+          currentPlayable?.id.startsWith('track:') &&
+            evaluatingQaIds.has(currentPlayable.id.slice('track:'.length)),
+        )}
       />
 
       {/* Global Track Retake / Section Edit / Rerender Dialog */}

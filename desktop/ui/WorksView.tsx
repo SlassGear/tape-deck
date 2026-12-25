@@ -21,6 +21,10 @@ export interface WorksViewProps {
   composition: ModularComposition;
   currentPlayable: PlayableItem | null;
   playing: boolean;
+  currentTime?: number;
+  playerDuration?: number;
+  loop?: boolean;
+  onToggleLoop?: () => void;
   locale: Locale;
   t: Translate;
   actions: TrackActions;
@@ -52,6 +56,10 @@ export function WorksView({
   composition,
   currentPlayable,
   playing,
+  currentTime = 0,
+  playerDuration = 0,
+  loop = false,
+  onToggleLoop,
   locale,
   t,
   actions,
@@ -381,6 +389,11 @@ export function WorksView({
               composition={composition}
               currentPlayable={currentPlayable}
               playing={playing}
+              currentTime={currentTime}
+              playerDuration={playerDuration}
+              loop={loop}
+              onToggleLoop={onToggleLoop}
+              allTracks={tracks}
               locale={locale}
               t={t}
               actions={actions}

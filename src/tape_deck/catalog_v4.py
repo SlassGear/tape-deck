@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .catalog_v72 import GAME_EARWORM_LOOP_BLUEPRINT, apply_v72_catalog_upgrades
 from .catalog_world_folk import apply_world_folk_catalog_upgrades
 
 INSTRUMENT_FAMILIES: list[dict[str, Any]] = [
@@ -124,6 +125,7 @@ STRUCTURE_BLUEPRINTS: list[dict[str, Any]] = [
             {"tag": "Outro", "cue": "clean turnaround cadence ready for seamless loop", "lyrics": ""},
         ],
     },
+    GAME_EARWORM_LOOP_BLUEPRINT,
     {
         "id": "modern-pop-full",
         "mode": "vocal",
@@ -1248,6 +1250,13 @@ def apply_v4_catalog_upgrades(
         presets=presets,
         preset_by_id=preset_by_id,
         ensemble_by_id=ensemble_by_id,
+    )
+
+    # Append V7.2 High-Energy Guofeng Battle, Earworm Game Loops & Symphonic Boss Presets (55–60)
+    apply_v72_catalog_upgrades(
+        palettes=palettes,
+        presets=presets,
+        preset_by_id=preset_by_id,
     )
 
 

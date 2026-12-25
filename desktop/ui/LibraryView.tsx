@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowLeftRight,
   AudioLines,
   Check,
+  ChevronDown,
   Cloud,
   CloudDownload,
   Copy,
@@ -12,10 +14,12 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Repeat,
   Sparkles,
 } from 'lucide-react';
 import { Badge, Button, Card, SegmentedTabs, cn } from './components/ui';
 import { pickLocalized } from './i18n';
+import { QaScoreBadge, TrackTimelineView } from './player/TrackTimelineView';
 import type { AppState, LibraryEntry, Locale, PlayableItem } from './types';
 
 interface LibraryViewProps {
@@ -24,6 +28,10 @@ interface LibraryViewProps {
   t: (key: string, values?: Record<string, string | number>) => string;
   currentPlayable: PlayableItem | null;
   playing: boolean;
+  currentTime?: number;
+  playerDuration?: number;
+  loop?: boolean;
+  onToggleLoop?: () => void;
   onPlayEntry: (entry: LibraryEntry, seekSeconds?: number) => void;
   onUseTemplate: (entry: LibraryEntry) => void;
   onUseAsStyleRef?: (entry: LibraryEntry) => void;
@@ -37,15 +45,20 @@ export function LibraryView({
   t,
   currentPlayable,
   playing,
+  currentTime = 0,
+  playerDuration = 0,
+  loop = false,
+  onToggleLoop,
   onPlayEntry,
   onUseTemplate,
   onUseAsStyleRef,
   onRefreshLibrary,
   onCopyNotice,
 }: LibraryViewProps) {
-  const [viewMode, setViewMode] = useState<'compare' | 'sfx' | 'all'>('compare');
+  const [viewMode, setViewMode] = useState<'compare' | 'v72' | 'sfx' | 'all'>('compare');
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedTimelines, setExpandedTimelines] = useState<Record<string, boolean>>({});
 
   const entries = state.library.entries;
 
@@ -111,6 +124,23 @@ export function LibraryView({
     [entries, selectedGenre]
   );
 
+  const v72Entries = useMemo(
+    () =>
+      entries.filter(
+        e =>
+          Boolean(
+            e.form_method ||
+              e.loop_mode ||
+              e.default_loop ||
+              e.score_abc ||
+              (e.stage_markers && e.stage_markers.length > 0) ||
+              e.qa ||
+              e.tags?.some(tag => /v7\.?2|loop|form|transfer/i.test(tag)),
+          ),
+      ),
+    [entries],
+  );
+
   const sfxEntries = useMemo(
     () =>
       entries.filter(
@@ -166,6 +196,12 @@ export function LibraryView({
       entry.elapsed_seconds && dur
         ? `${(dur / entry.elapsed_seconds).toFixed(2)}x`
         : null;
+    const hasTimelineData = Boolean(
+      entry.score_abc ||
+        (entry.stage_markers && entry.stage_markers.length > 0) ||
+        entry.qa,
+    );
+    const timelineExpanded = Boolean(expandedTimelines[entry.id]);
 
     return (
       <Card
@@ -183,6 +219,13 @@ export function LibraryView({
             <Badge variant="outline" className={cn('font-semibold', badgeAccentClass)}>
               {badgeLabel}
             </Badge>
+            {entry.qa && <QaScoreBadge qa={entry.qa} />}
+            {(entry.loop_mode || entry.default_loop) && (
+              <Badge variant="secondary" className="font-mono text-[10px]">
+                <Repeat className="h-3 w-3" />
+                <span>{t('library.badgeLoop')}</span>
+              </Badge>
+            )}
             {entry.audio && (
               <Badge variant={entry.audio_ready ? 'success' : 'secondary'}>
                 {entry.audio_ready ? (
@@ -205,7 +248,7 @@ export function LibraryView({
                 variant="outline"
                 size="xs"
                 data-testid={`btn-swap-${entry.id}`}
-                onClick={() => onPlayEntry(partner, -1)}
+                onClick={() => onPlayEntry(partner, isSelected ? -1 : 0)}
                 className="h-7 px-2 text-[11px]"
               >
                 <ArrowLeftRight className="h-3 w-3" />
@@ -285,6 +328,59 @@ export function LibraryView({
             </Badge>
           )}
         </div>
+
+        {/* Expandable Timeline & QA Details */}
+        {hasTimelineData && (
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              data-testid={`btn-lib-timeline-${entry.id}`}
+              aria-expanded={timelineExpanded}
+              onClick={() =>
+                setExpandedTimelines(prev => ({ ...prev, [entry.id]: !prev[entry.id] }))
+              }
+              className="w-full justify-between"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>{t('library.timelineQaBtn')}</span>
+              </span>
+              <ChevronDown
+                className={cn(
+                  'h-3.5 w-3.5 text-muted-foreground transition-transform',
+                  !timelineExpanded && '-rotate-90',
+                )}
+              />
+            </Button>
+            {timelineExpanded && (
+              <TrackTimelineView
+                title={pickLocalized(entry.title, locale)}
+                audioPath={entry.audio_local_path}
+                duration={isSelected && playerDuration > 0 ? playerDuration : dur || 30}
+                currentTime={isSelected ? currentTime : 0}
+                isCurrent={isSelected}
+                playing={isThisPlaying}
+                loop={loop}
+                onTogglePlay={() => onPlayEntry(entry)}
+                onSeek={sec => onPlayEntry(entry, sec)}
+                onToggleLoop={onToggleLoop}
+                onSwapAB={
+                  partner && partner.audio
+                    ? () => onPlayEntry(partner, isSelected ? -1 : 0)
+                    : undefined
+                }
+                scoreAbc={entry.score_abc}
+                stageMarkers={entry.stage_markers}
+                qa={entry.qa}
+                transferStats={entry.transfer_stats}
+                locale={locale}
+                t={t}
+              />
+            )}
+          </div>
+        )}
 
         {/* Collapsible AI Plan */}
         {entry.plan?.caption && (
@@ -379,6 +475,17 @@ export function LibraryView({
                 value: 'compare',
                 label: t('library.viewCompare'),
                 testId: 'btn-view-compare',
+              },
+              {
+                value: 'v72',
+                label: t('library.viewV72'),
+                testId: 'btn-view-v72',
+                badge:
+                  v72Entries.length > 0 ? (
+                    <Badge variant="secondary" className="px-1.5 py-0 font-mono text-[11px]">
+                      {v72Entries.length}
+                    </Badge>
+                  ) : undefined,
               },
               {
                 value: 'sfx',
@@ -496,6 +603,13 @@ export function LibraryView({
               </div>
             </section>
           )}
+        </div>
+      ) : viewMode === 'v72' ? (
+        <div
+          className="grid grid-cols-1 gap-4 md:grid-cols-2"
+          data-testid="library-v72-grid"
+        >
+          {v72Entries.map(e => renderEntryCard(e))}
         </div>
       ) : viewMode === 'sfx' ? (
         <div

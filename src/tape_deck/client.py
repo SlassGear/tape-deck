@@ -1395,6 +1395,249 @@ class AceMusicManager:
         elapsed = time.monotonic() - t0
         return resolved_output, collected_events, elapsed
 
+    def compose_score_only(
+        self,
+        caption: str,
+        lyrics: str = "",
+        duration: float | None = None,
+        bpm: int | None = None,
+        keyscale: str | None = None,
+        timesignature: int | str | None = None,
+        language: str | None = None,
+        seed: int | None = None,
+        sampling: dict[str, Any] | None = None,
+        plan_caption: str | None = None,
+        plan_caption_prompt: bool = False,
+        auto_start: bool = True,
+        timeout: float = 180.0,
+        progress_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        """Run Plan + ABC Score ONLY via POST /api/sessions with abc=True, music=False (~4s on GPU)."""
+        clean_caption = str(caption or "").strip()
+        if not clean_caption:
+            raise AceMusicError("caption must be a non-empty string for compose_score_only.")
+
+        self.ensure_ready(auto_start=auto_start)
+
+        payload: dict[str, Any] = {
+            "caption": clean_caption,
+            "abc": True,
+            "music": False,
+        }
+        if lyrics:
+            payload["lyrics"] = lyrics
+        if duration is not None:
+            payload["duration"] = duration
+        if bpm is not None:
+            payload["bpm"] = bpm
+        if keyscale:
+            payload["keyscale"] = keyscale
+        if timesignature is not None:
+            payload["timesignature"] = timesignature
+        if seed is not None and seed >= 0:
+            payload["seed"] = seed
+        if language:
+            payload["language"] = language
+        if plan_caption:
+            payload["plan_caption"] = plan_caption
+            if plan_caption_prompt:
+                payload["plan_caption_prompt"] = True
+        if sampling:
+            payload["sampling"] = sampling
+
+        t0 = time.monotonic()
+        created = self._http_json("POST", "/api/sessions", payload, timeout=30.0)
+        session_id = str(created.get("id") or created.get("session_id") or "").strip()
+        if not session_id:
+            raise AceMusicError(f"Score-only session creation response missing id: {created}")
+        initial_seed = (created.get("options") or {}).get("seed", seed)
+
+        if progress_cb:
+            progress_cb({"stage": "created", "session_id": session_id, "seed": initial_seed})
+
+        quoted_id = urllib.parse.quote(session_id, safe="")
+        deadline = time.monotonic() + float(timeout)
+        seen_seq = 0
+        status = str(created.get("status") or "running")
+        enoent_retries = 0
+        queued_notified = False
+        reported_stage: tuple[str, int] | None = None
+        collected_events: list[dict[str, Any]] = []
+
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                try:
+                    self._http_json("POST", f"/api/sessions/{quoted_id}/stop", {}, timeout=10.0)
+                except Exception:
+                    pass
+                raise AceMusicError("Score-only composition cancelled by user")
+
+            if time.monotonic() > deadline:
+                try:
+                    self._http_json("POST", f"/api/sessions/{quoted_id}/stop", {}, timeout=10.0)
+                except Exception:
+                    pass
+                raise AceMusicError(
+                    f"Timed out waiting for score-only session {session_id} after {timeout:.0f}s"
+                )
+
+            try:
+                page = self._http_json(
+                    "GET",
+                    f"/api/sessions/{quoted_id}/events?since={seen_seq}&progress=1",
+                    timeout=30.0,
+                )
+            except AceMusicError as exc:
+                msg_low = str(exc).lower()
+                is_transient_missing = (
+                    "os error 2" in msg_low
+                    or "no such file or directory" in msg_low
+                    or "cannot find the file" in msg_low
+                    or (seen_seq == 0 and "http 404" in msg_low)
+                )
+                if is_transient_missing:
+                    daemon_holding = False
+                    try:
+                        info = self._http_json("GET", "/api/info", timeout=5.0)
+                        queued_ids = [
+                            (q.get("id") if isinstance(q, dict) else str(q))
+                            for q in (info.get("queued") or [])
+                        ]
+                        running_ids = [
+                            (r.get("id") if isinstance(r, dict) else str(r))
+                            for r in (info.get("running") or [])
+                        ]
+                        if session_id in queued_ids or session_id in running_ids or bool(info.get("busy")):
+                            daemon_holding = True
+                    except Exception:
+                        pass
+
+                    if daemon_holding:
+                        if not queued_notified:
+                            queued_notified = True
+                            if progress_cb:
+                                progress_cb({"stage": "queued", "session_id": session_id})
+                        time.sleep(0.3)
+                        continue
+
+                    if enoent_retries < 120:
+                        enoent_retries += 1
+                        time.sleep(0.2)
+                        continue
+                raise
+
+            enoent_retries = 0
+            events = page.get("events", [])
+            if progress_cb:
+                for ev in events:
+                    stage = (
+                        ENGINE_STAGES.get(str(ev.get("stage")))
+                        if ev.get("event") == "lm_progress"
+                        else None
+                    )
+                    bars = 0
+                    if ev.get("event") in ("abc", "abc_final") and ev.get("text"):
+                        stage, bars = "score", _count_bars(str(ev["text"]))
+                    if stage and (stage, bars) != reported_stage:
+                        if bars or reported_stage is None or reported_stage[0] != stage:
+                            progress_cb(
+                                {"stage": stage, "bars": bars} if stage == "score" else {"stage": stage}
+                            )
+                            reported_stage = (stage, bars)
+
+            for ev in events:
+                collected_events.append(ev)
+                seen_seq = max(seen_seq, int(ev.get("seq", seen_seq)))
+                etype = ev.get("event")
+                if etype == "metadata" and isinstance(ev.get("metadata"), dict):
+                    if progress_cb:
+                        progress_cb({"stage": "plan", "plan": ev["metadata"]})
+                elif etype == "error":
+                    raise AceMusicError(
+                        f"Score-only composition failed for session {session_id}: "
+                        f"{ev.get('message', 'unknown error')}"
+                    )
+
+            status = str(page.get("status", status))
+            if status == "complete":
+                if len(events) >= 256:
+                    continue
+                break
+            if status in ("failed", "stopped", "paused", "cancelled", "canceled"):
+                raise AceMusicError(
+                    f"Score-only session {session_id} ended with unexpected status '{status}'."
+                )
+            time.sleep(0.25)
+
+        plan, score_abc, _actual_seed, _actual_duration = self._extract_session_artifacts(
+            collected_events,
+            initial_seed=initial_seed,
+        )
+
+        if not (score_abc and score_abc.strip()):
+            try:
+                score_resp = self._http_json("POST", f"/api/sessions/{quoted_id}/score", {}, timeout=15.0)
+                if isinstance(score_resp, dict):
+                    cand = (
+                        score_resp.get("abc")
+                        or score_resp.get("score_abc")
+                        or score_resp.get("score")
+                        or score_resp.get("text")
+                    )
+                    if isinstance(cand, str) and cand.strip():
+                        score_abc = cand
+            except (AceMusicError, ValueError, OSError):
+                pass
+
+        if not (score_abc and score_abc.strip()):
+            try:
+                vis_resp = self._http_json("GET", f"/api/sessions/{quoted_id}/visuals", timeout=15.0)
+                if isinstance(vis_resp, dict):
+                    cand = (
+                        vis_resp.get("score_abc")
+                        or vis_resp.get("abc")
+                        or vis_resp.get("score")
+                        or vis_resp.get("text")
+                    )
+                    if isinstance(cand, str) and cand.strip():
+                        score_abc = cand
+            except (AceMusicError, ValueError, OSError):
+                pass
+
+        if not (score_abc and score_abc.strip()) or not plan:
+            try:
+                sess_resp = self._http_json("GET", f"/api/sessions/{quoted_id}", timeout=15.0)
+                if isinstance(sess_resp, dict):
+                    if not (score_abc and score_abc.strip()):
+                        cand = (
+                            sess_resp.get("score_abc")
+                            or sess_resp.get("abc")
+                            or sess_resp.get("score")
+                        )
+                        if isinstance(cand, str) and cand.strip():
+                            score_abc = cand
+                    if not plan:
+                        if isinstance(sess_resp.get("plan"), dict):
+                            plan = sess_resp["plan"]
+                        elif isinstance(sess_resp.get("metadata"), dict):
+                            plan = sess_resp["metadata"]
+            except (AceMusicError, ValueError, OSError):
+                pass
+
+        if not (score_abc and score_abc.strip()):
+            raise AceMusicError(
+                f"Score-only composition for session {session_id} produced no ABC score."
+            )
+
+        elapsed = time.monotonic() - t0
+        return {
+            "session_id": session_id,
+            "plan": plan,
+            "score_abc": score_abc,
+            "elapsed_seconds": round(elapsed, 2),
+        }
+
     def generate(
         self,
         caption: str,

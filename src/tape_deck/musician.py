@@ -18,6 +18,10 @@ from .catalog_v4 import (
     analyze_structure_duration_fit,
     apply_v4_catalog_upgrades,
 )
+from .catalog_v72 import (
+    DRAFT_LYRICS_TEMPLATE_BY_ID,
+    DRAFT_LYRICS_TEMPLATES,
+)
 
 MUSICIAN_CATEGORIES: list[dict[str, Any]] = [
     {
@@ -1688,7 +1692,7 @@ def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any
         if overrides.get(simple_key) is not None:
             recipe[simple_key] = overrides[simple_key]
 
-    for bool_key in ("instrumental", "abc", "lock_plan_caption"):
+    for bool_key in ("instrumental", "abc", "lock_plan_caption", "loop_mode"):
         if overrides.get(bool_key) is not None:
             recipe[bool_key] = bool(overrides[bool_key])
 
@@ -1714,6 +1718,30 @@ def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any
         recipe["sections"] = list(overrides["sections"])
 
     return recipe
+
+
+def _append_loop_mode_phrasing(
+    prompt_en: str,
+    prompt_zh: str,
+    compiled_lyrics: str,
+    *,
+    lock_plan: bool = False,
+) -> tuple[str, str]:
+    """Append EN/zh-CN seamless loop phrasing within the 4096-char engine prompt budget."""
+    loop_en_phrase = "seamless loopable game BGM without fade-out"
+    loop_zh_phrase = "无缝衔接游戏循环结构，结尾不淡出"
+    total_budget = 4060 - len(compiled_lyrics)
+    max_active_len = min(2000, total_budget) if lock_plan else total_budget
+    low_en = prompt_en.lower()
+    if not ("seamless loop" in low_en and ("fade-out" in low_en or "fade out" in low_en)):
+        cand_en = f"{prompt_en.rstrip('. ')}. {loop_en_phrase}." if prompt_en else f"{loop_en_phrase}."
+        if len(cand_en) <= max_active_len and (len(cand_en) + len(compiled_lyrics)) <= 4060:
+            prompt_en = cand_en
+    if "无缝" not in prompt_zh or "不淡出" not in prompt_zh:
+        cand_zh = f"{prompt_zh.rstrip('。； ')}；{loop_zh_phrase}。" if prompt_zh else f"{loop_zh_phrase}。"
+        if len(cand_zh) <= max_active_len and (len(cand_zh) + len(compiled_lyrics)) <= 4060:
+            prompt_zh = cand_zh
+    return prompt_en, prompt_zh
 
 
 def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") -> dict[str, Any]:
@@ -1847,6 +1875,13 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
             sec_blocks.append(header)
     compiled_lyrics = "\n\n".join(sec_blocks)
 
+    loop_mode = bool(recipe.get("loop_mode", False))
+    lock_plan = bool(is_sfx or recipe.get("lock_plan_caption"))
+    if loop_mode and not is_sfx:
+        prompt_en, prompt_zh = _append_loop_mode_phrasing(
+            prompt_en, prompt_zh, compiled_lyrics, lock_plan=lock_plan
+        )
+
     active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
     bpm = int(recipe["bpm"]) if recipe.get("bpm") not in (None, "") else None
     keyscale = str(recipe.get("keyscale") or "").strip() or None
@@ -1871,13 +1906,16 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
         "language": None if (instrumental or is_sfx) else language,
         "abc": False if is_sfx else bool(recipe.get("abc", False)),
     }
-    if is_sfx or recipe.get("lock_plan_caption"):
+    if lock_plan:
         engine_options["plan_caption"] = active_caption
         engine_options["plan_caption_prompt"] = True
 
     # High-level musical creativity / loop-vs-variety / guidance / ABC cover controls
     music_temp = recipe.get("music_temperature")
     loop_pen = recipe.get("loop_penalty")
+    if loop_mode and not is_sfx:
+        if loop_pen in (None, "") or abs(float(loop_pen) - 1.2) < 1e-6:
+            loop_pen = 1.05
     if music_temp not in (None, "") or loop_pen not in (None, ""):
         mt = max(0.05, min(2.0, float(music_temp if music_temp not in (None, "") else 1.0)))
         lp = max(1.0, min(2.0, float(loop_pen if loop_pen not in (None, "") else 1.2)))
@@ -1979,6 +2017,10 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
     is_sfx = cmode == "sfx"
     dur_p = preset.get("duration")
     dur_val = round(float(dur_p), 2) if (dur_p not in (None, "") and float(dur_p) < 15.0) else (int(round(float(dur_p))) if dur_p not in (None, "") else 60)
+    draft_tpl_id = str(preset.get("draft_lyrics_template_id") or "")
+    draft_lyrics = str(preset.get("draft_lyrics") or "")
+    if not draft_lyrics and draft_tpl_id and draft_tpl_id in DRAFT_LYRICS_TEMPLATE_BY_ID:
+        draft_lyrics = str(DRAFT_LYRICS_TEMPLATE_BY_ID[draft_tpl_id].get("lyrics") or "")
     return {
         "name": str((preset.get("name") or {}).get("zh-CN") or preset.get("id") or "Custom Track"),
         "basePresetId": preset.get("id"),
@@ -2001,7 +2043,12 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
         "abc": False if is_sfx else bool(preset.get("abc", False)),
         "lockPlanCaption": True if is_sfx else bool(preset.get("lock_plan_caption", False)),
         "musicTemperature": float(preset.get("music_temperature") or 1.0),
-        "loopPenalty": float(preset.get("loop_penalty") or 1.2),
+        "loopPenalty": float(preset.get("loop_penalty") or (1.05 if preset.get("loop_mode") else 1.2)),
+        "loopMode": bool(preset.get("loop_mode", False)),
+        "instrumentalStrategy": str(preset.get("form_method") or "organic-arc"),
+        "draftLyricsTemplateId": draft_tpl_id,
+        "draftLyrics": draft_lyrics,
+        "keepVocalReference": bool(preset.get("keep_vocal_reference", False)),
         "cfgScale": float(preset.get("cfg_scale") or 1.0),
         "sampler": str(preset.get("sampler") or "midpoint"),
         "steps": int(preset.get("steps") or 16),
@@ -2040,6 +2087,9 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
 
     music_temp = comp.get("musicTemperature")
     loop_pen = comp.get("loopPenalty")
+    loop_mode = bool(
+        comp.get("loopMode") if comp.get("loopMode") is not None else comp.get("loop_mode", False)
+    )
     cfg_scale = comp.get("cfgScale")
     lock_plan = bool(comp.get("lockPlanCaption", False))
     abc = bool(comp.get("abc", False))
@@ -2315,6 +2365,14 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
         warnings = compiled["warnings"]
 
+    if loop_mode and not is_sfx:
+        if loop_pen in (None, "") or abs(float(loop_pen) - 1.2) < 1e-6:
+            loop_pen = 1.05
+        prompt_en, prompt_zh = _append_loop_mode_phrasing(
+            prompt_en, prompt_zh, compiled_lyrics, lock_plan=lock_plan
+        )
+        active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
+
     engine_options: dict[str, Any] = {
         "caption": active_caption,
         "lyrics": compiled_lyrics,
@@ -2424,6 +2482,7 @@ def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any
         "ensembles": ENSEMBLE_KITS,
         "families": INSTRUMENT_FAMILIES,
         "blueprints": STRUCTURE_BLUEPRINTS,
+        "draft_lyrics_templates": DRAFT_LYRICS_TEMPLATES,
         "starter_combos": STARTER_COMBOS,
         "macros": VARIATION_MACROS,
         "palettes": MUSICIAN_PALETTES,

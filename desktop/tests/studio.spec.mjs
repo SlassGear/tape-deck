@@ -1356,3 +1356,342 @@ test('v0.4.1 WorksView encodeUpload, Settings addon cards, and Inspector OGG + H
     });
   });
 });
+
+test('V7.2 Native TrackTimelineView, QA Scorecard, Dual-Method Form UX, Library V7.2 & 4-Theme Contrast', async () => {
+  await withApp('v72-timeline-qa-form', async ({ page, app }) => {
+    await recordGenerate(app());
+
+    // 1. Dual-Method Form UX in Pro Studio + loopPenalty memory + empty draftLyrics guard + loopMode clear
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('instrumental-strategy-tabs')).toBeVisible();
+    await expect(page.getByTestId('strategy-tab-organic')).toHaveAttribute('aria-selected', 'true');
+
+    // Load preset 55 (loop_penalty: 1.25) so we can verify toggling Loop Mode OFF restores 1.25 (not 1.2)
+    await page.getByTestId('btn-load-preset-55-guofeng-battle-epic').click();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
+
+    const loopToggle = page.getByTestId('btn-toggle-loop-mode');
+    await expect(loopToggle).toHaveAttribute('aria-pressed', 'false');
+    await loopToggle.click();
+    await expect(loopToggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.05');
+
+    // Verify btn-toggle-loop-mode (ON) meets WCAG AA (>= 4.5:1) across Light, Dark, SlassGear
+    for (const theme of ['light', 'dark', 'slassgear']) {
+      await pickTheme(page, theme);
+      await page.waitForTimeout(200);
+      const { fg, bg } = await loopToggle.evaluate(el => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parse = str => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = str;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const comp = (f, b) => [
+          Math.round(f[0] * f[3] + b[0] * (1 - f[3])),
+          Math.round(f[1] * f[3] + b[1] * (1 - f[3])),
+          Math.round(f[2] * f[3] + b[2] * (1 - f[3])),
+        ];
+        const layers = [];
+        for (let cur = el; cur; cur = cur.parentElement) {
+          const c = parse(getComputedStyle(cur).backgroundColor);
+          if (c[3] > 0) layers.unshift(c);
+          if (c[3] >= 0.999) break;
+        }
+        let rgb = [255, 255, 255];
+        for (const l of layers) rgb = comp(l, rgb);
+        return { fg: parse(getComputedStyle(el).color).slice(0, 3), bg: rgb };
+      });
+      const ratio = contrast(fg, bg);
+      expect(ratio, `${theme}:btn-toggle-loop-mode ON contrast ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+    }
+    await pickTheme(page, 'dark');
+
+    // Toggle Loop Mode OFF -> loopPenalty must restore to 1.25!
+    await loopToggle.click();
+    await expect(loopToggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
+
+    // Toggle Loop Mode ON again, then switch to Method 2 -> loopMode must be cleared & penalty restored!
+    await loopToggle.click();
+    await expect(loopToggle).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('strategy-tab-transfer').click();
+    await expect(page.getByTestId('strategy-tab-transfer')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
+
+    // Empty draftLyrics guard: inline warning visible, Generate blocked (no RPC sent, focuses textarea)
+    const draftPanel = page.getByTestId('draft-lyrics-panel');
+    await expect(draftPanel).toBeVisible();
+    await expect(page.getByTestId('draft-lyrics-empty-warning')).toBeVisible();
+    await expect(page.getByTestId('btn-generate')).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('input-prompt').fill('国风战鼓六段式写谱转纯器乐测试');
+    await page.getByTestId('btn-generate').click({ force: true });
+    await expect(page.getByTestId('input-draft-lyrics')).toBeFocused();
+    expect(await lastGenerate(app())).toBeNull();
+
+    // Quick-fill 1-click button populates the first template and hides empty warning
+    await page.getByTestId('btn-quick-fill-draft-lyrics').click();
+    await expect(page.getByTestId('draft-lyrics-empty-warning')).toBeHidden();
+    const draftInput = page.getByTestId('input-draft-lyrics');
+    await expect(draftInput).not.toHaveValue('');
+    await expect(page.getByTestId('btn-draft-tpl-guofeng-battle-6')).toHaveAttribute('aria-pressed', 'true');
+
+    // Edit draft lyrics -> active template chip clears automatically
+    const filledLyrics = await draftInput.inputValue();
+    const editedLyrics = `${filledLyrics}\n[Outro]\n夜风归寂静`;
+    await draftInput.fill(editedLyrics);
+    await expect(page.getByTestId('btn-draft-tpl-guofeng-battle-6')).toHaveAttribute('aria-pressed', 'false');
+
+    const keepVocalCheck = page.getByTestId('check-keep-vocal-ref');
+    await keepVocalCheck.check();
+    await expect(keepVocalCheck).toBeChecked();
+
+    // Generate track and verify RPC payload carries dual-method parameters WITHOUT leaked loop_mode
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('btn-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('active-generation-card')).toBeHidden({ timeout: 25_000 });
+
+    const sentTransfer = await lastGenerate(app());
+    expect(sentTransfer).toMatchObject({
+      instrumental_strategy: 'vocal-score-transfer',
+      keep_vocal_reference: true,
+    });
+    expect(sentTransfer.loop_mode).toBeUndefined();
+    expect(sentTransfer.draft_lyrics).toContain('夜风归寂静');
+
+    // 2. Native TrackTimelineView & QA Scorecard in TakesPanel + Active/Playing Contrast Audit
+    const firstCard = page.getByTestId('track-card-0');
+    await expect(firstCard.getByTestId('track-qa-badge')).toBeVisible({ timeout: 10_000 });
+
+    await page.getByTestId('btn-details-track-0').click();
+    const timeline = firstCard.getByTestId('track-timeline-view');
+    await expect(timeline).toBeVisible();
+    await expect(timeline.getByTestId('timeline-lane-actual')).toBeVisible();
+    await expect(timeline.getByTestId('timeline-lane-stages')).toBeVisible();
+    await expect(timeline.getByTestId('timeline-btn-ab')).toBeVisible();
+
+    const qaCard = timeline.getByTestId('track-qa-card');
+    await expect(qaCard).toBeVisible();
+    await expect(qaCard.getByTestId('qa-breakdown-bar')).toHaveCount(4);
+
+    // Trigger manual track.evaluateQa RPC
+    await qaCard.getByTestId('btn-evaluate-qa').click();
+    await expect(page.getByTestId('banner-notice')).toContainText('QA', { timeout: 10_000 });
+
+    // Click section segment to seek playback (activates active TakeRow + active Lane A & Lane B)
+    await timeline.getByTestId('track-actual-section-1').click();
+    await expect
+      .poll(() => page.locator('audio').first().evaluate(el => el.currentTime), { timeout: 10_000 })
+      .toBeGreaterThan(1);
+
+    // Audit WCAG AA contrast on ACTIVE TakeRow QaScoreBadge + ACTIVE Lane A & Lane B across 3 themes!
+    for (const theme of ['light', 'dark', 'slassgear']) {
+      await pickTheme(page, theme);
+      await page.waitForTimeout(220);
+      const activeAudit = await firstCard.evaluate(card => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parseColor = str => {
+          if (!str || !CSS.supports('color', str)) return null;
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = str;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const composite = (fg, bg) => [
+          Math.round(fg[0] * fg[3] + bg[0] * (1 - fg[3])),
+          Math.round(fg[1] * fg[3] + bg[1] * (1 - fg[3])),
+          Math.round(fg[2] * fg[3] + bg[2] * (1 - fg[3])),
+        ];
+        const effectiveBg = el => {
+          const layers = [];
+          for (let cur = el; cur; cur = cur.parentElement) {
+            const bg = parseColor(getComputedStyle(cur).backgroundColor);
+            if (bg && bg[3] > 0) layers.unshift(bg);
+            if (bg && bg[3] >= 0.999) break;
+          }
+          let rgb = [255, 255, 255];
+          for (const layer of layers) rgb = composite(layer, rgb);
+          return rgb;
+        };
+        const measure = (name, el) => {
+          if (!el) return null;
+          const bg = effectiveBg(el);
+          const fg = parseColor(getComputedStyle(el).color);
+          if (!fg) return null;
+          return { name, fg: composite(fg, bg), bg };
+        };
+        const laneA = card.querySelector('[data-testid="timeline-lane-actual"] button[aria-current="true"]');
+        const laneB = card.querySelector('[data-testid="timeline-lane-stages"] button[aria-current="true"]');
+        const results = [
+          measure('active-row-qa-badge', card.querySelector('[data-testid="track-qa-badge"]')),
+        ];
+        if (laneA) {
+          const spans = laneA.querySelectorAll('span');
+          spans.forEach((sp, idx) => {
+            if (sp.textContent?.trim() && sp.children.length === 0) {
+              results.push(measure(`active-lane-a-text-${idx}`, sp));
+            }
+          });
+        }
+        if (laneB) {
+          const spans = laneB.querySelectorAll('span');
+          spans.forEach((sp, idx) => {
+            if (sp.textContent?.trim() && sp.children.length === 0) {
+              results.push(measure(`active-lane-b-text-${idx}`, sp));
+            }
+          });
+        }
+        return results.filter(Boolean);
+      });
+      expect(activeAudit.length, `${theme} active elements measured`).toBeGreaterThanOrEqual(4);
+      for (const item of activeAudit) {
+        const ratio = contrast(item.fg, item.bg);
+        expect(ratio, `${theme}:${item.name} contrast ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    await pickTheme(page, 'dark');
+
+    const timelineLoopBtn = timeline.getByTestId('timeline-btn-loop');
+    const loopBefore = await timelineLoopBtn.getAttribute('aria-pressed');
+    await timelineLoopBtn.click();
+    await expect(timelineLoopBtn).toHaveAttribute('aria-pressed', loopBefore === 'true' ? 'false' : 'true');
+
+    // 3. Open PlayerDock expandable Now-Playing Multi-Lane Timeline Tray + A/B swap + deleted partner cleanup
+    const dockTimelineBtn = page.getByTestId('btn-dock-timeline');
+    await expect(dockTimelineBtn).toBeEnabled();
+    await dockTimelineBtn.click();
+    await expect(dockTimelineBtn).toHaveAttribute('aria-expanded', 'true');
+    const dockTray = page.getByTestId('dock-timeline-tray');
+    await expect(dockTray).toBeVisible();
+    await expect(dockTray.getByTestId('track-timeline-view')).toBeVisible();
+    await expect(dockTray.getByTestId('track-qa-card')).toBeVisible();
+
+    // Compact viewport 1024x700: dock-timeline-tray must not overlap player-dock or overflow horizontally
+    await app().evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(1024, 700);
+    });
+    await page.waitForTimeout(150);
+    const trayBox = await dockTray.boundingBox();
+    const dockBox = await page.getByTestId('player-dock').boundingBox();
+    expect(trayBox).toBeTruthy();
+    expect(dockBox).toBeTruthy();
+    expect(trayBox.y + trayBox.height).toBeLessThanOrEqual(dockBox.y + 1);
+    expect(trayBox.width).toBeLessThanOrEqual(1025);
+    expect(dockBox.y + dockBox.height).toBeLessThanOrEqual(702);
+    // Restore standard viewport
+    await app().evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(1360, 860);
+    });
+    await page.waitForTimeout(150);
+
+    // A/B swap in PlayerDock -> swaps to vocal partner, then deleting partner hides A/B button cleanly!
+    const dockAbBtn = page.getByTestId('btn-dock-swap-ab');
+    await expect(dockAbBtn).toBeVisible();
+    await expect(dockTray.getByTestId('timeline-btn-ab')).toBeVisible();
+    const titleBeforeSwap = await page.getByTestId('player-title').innerText();
+    await dockAbBtn.click();
+    await expect(page.getByTestId('player-title')).not.toHaveText(titleBeforeSwap, { timeout: 10_000 });
+
+    // Close dock tray before deleting the partner track via track menu, then reopen to verify A/B hidden
+    await dockTimelineBtn.click();
+    await expect(dockTray).toBeHidden();
+    const moreBtn0 = page.getByTestId('btn-more-track-0');
+    await moreBtn0.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    await moreBtn0.click();
+    await page.getByTestId('btn-delete-track-0').click();
+    await page.getByTestId('btn-confirm-delete').click();
+    await expect(dockAbBtn).toBeHidden({ timeout: 10_000 });
+    await dockTimelineBtn.click();
+    await expect(dockTray.getByTestId('timeline-btn-ab')).toBeHidden();
+    await dockTimelineBtn.click();
+    await expect(dockTray).toBeHidden();
+
+    // 4. Offline Library V7.2 Featured Tracks + Inline TrackTimelineView + "Use Template" preserves Method 2
+    await page.getByTestId('nav-library').click();
+    await page.getByTestId('btn-view-v72').click();
+    const v72Grid = page.getByTestId('library-v72-grid');
+    await expect(v72Grid).toBeVisible();
+
+    const anthemCard = page.getByTestId('library-card-56-guofeng-battle-anthem');
+    await expect(anthemCard).toBeVisible();
+    await expect(anthemCard.getByTestId('track-qa-badge')).toBeVisible();
+    await expect(page.getByTestId('library-card-57-guofeng-changan-loop')).toBeVisible();
+
+    await page.getByTestId('btn-lib-timeline-56-guofeng-battle-anthem').click();
+    const libTimeline = anthemCard.getByTestId('track-timeline-view');
+    await expect(libTimeline).toBeVisible();
+    await expect(libTimeline.getByTestId('timeline-lane-actual')).toBeVisible();
+    await expect(libTimeline.getByTestId('timeline-lane-actual')).toContainText('Dm');
+    await expect(libTimeline.getByTestId('timeline-lane-stages')).toBeVisible();
+    await expect(libTimeline.getByTestId('track-qa-card')).toBeVisible();
+    await expect(libTimeline.getByTestId('qa-breakdown-bar')).toHaveCount(4);
+
+    // Multi-theme WCAG AA contrast check on Library TrackTimelineView & QA Scorecard across Light, Dark, SlassGear
+    for (const theme of ['light', 'dark', 'slassgear']) {
+      await pickTheme(page, theme);
+      await page.waitForTimeout(220);
+      const audit = await libTimeline.evaluate(root => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parseColor = str => {
+          if (!str || !CSS.supports('color', str)) return null;
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = str;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const composite = (fg, bg) => {
+          const a = fg[3];
+          return [
+            Math.round(fg[0] * a + bg[0] * (1 - a)),
+            Math.round(fg[1] * a + bg[1] * (1 - a)),
+            Math.round(fg[2] * a + bg[2] * (1 - a)),
+          ];
+        };
+        const effectiveBg = el => {
+          const layers = [];
+          for (let cur = el; cur; cur = cur.parentElement) {
+            const bg = parseColor(getComputedStyle(cur).backgroundColor);
+            if (bg && bg[3] > 0) layers.unshift(bg);
+            if (bg && bg[3] >= 0.999) break;
+          }
+          let rgb = [255, 255, 255];
+          for (const layer of layers) rgb = composite(layer, rgb);
+          return rgb;
+        };
+        const targets = [
+          ['qa-card', root.querySelector('[data-testid="track-qa-card"]')],
+          ['qa-badge', root.querySelector('[data-testid="track-qa-badge"]')],
+          ['lane-actual-btn', root.querySelector('[data-testid="timeline-actual-section-0"]')],
+          ['lane-stage-btn', root.querySelector('[data-testid="timeline-stage-section-0"]')],
+        ];
+        return targets
+          .filter(([, el]) => Boolean(el))
+          .map(([name, el]) => {
+            const fg = parseColor(getComputedStyle(el).color);
+            const bg = effectiveBg(el);
+            return { name, fg: fg ? fg.slice(0, 3) : null, bg };
+          });
+      });
+      for (const item of audit) {
+        expect(item.fg, `${theme}:${item.name}`).not.toBeNull();
+        const ratio = contrast(item.fg, item.bg);
+        expect(ratio, `${theme}:${item.name} contrast ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+
+    // Loading 56-guofeng-battle-anthem via Library "Use Template" preserves Method 2 + draftLyrics
+    await page.getByTestId('btn-use-template-56-guofeng-battle-anthem').click();
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('strategy-tab-transfer')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('draft-lyrics-panel')).toBeVisible();
+    await expect(page.getByTestId('input-draft-lyrics')).not.toHaveValue('');
+    await expect(page.getByTestId('btn-draft-tpl-guofeng-battle-6')).toHaveAttribute('aria-pressed', 'true');
+  });
+});

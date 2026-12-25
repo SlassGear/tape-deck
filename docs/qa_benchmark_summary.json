@@ -1,9 +1,9 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-25T23:35:00+08:00",
+  "updated_at": "2026-12-25T23:55:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB) + audio.cpp HTDemucs-6s",
-  "overall_score": 97.62,
+  "overall_score": 97.71,
   "overall_passed": true,
   "tiers": {
     "tier1_static_audit": {
@@ -11,15 +11,22 @@
       "passed": true,
       "categories": 7,
       "ensembles": 10,
+      "instruments": 127,
       "modes_and_scales": 17,
       "nonstandard_ethnic_scales": 9,
-      "presets": 54,
+      "structure_blueprints": 9,
+      "draft_lyrics_templates": 4,
+      "presets": 60,
+      "music_presets": 54,
+      "sfx_presets": 6,
+      "audio_showcases": 37,
+      "catalog_entries": 43,
       "conflicts": 0
     },
     "tier2_control_axes": {
-      "average_score": 96.44,
-      "passed_count": 15,
-      "total_axes": 15,
+      "average_score": 96.51,
+      "passed_count": 16,
+      "total_axes": 16,
       "axes": [
         {"id": 1, "name": "Instrument Control (Piano vs 8-bit vs Guzheng)", "score": 100.0, "passed": true},
         {"id": 2, "name": "Melody & Motif Control (Arpeggio vs Sparse)", "score": 100.0, "passed": true},
@@ -35,16 +42,19 @@
         {"id": 12, "name": "V6.6 Instrumental Multi-Section Control (ABC Motif Skeleton, Segmented Stitch & ABC Prefix Retake)", "score": 94.8, "passed": true},
         {"id": 13, "name": "V7.0 acemusic v0.4.1 Native Section Edit (Replace/Insert/Cut), Rerender, Audio Encode, Hissyfilter & OGG/3-4 Meter Lock", "score": 96.0, "passed": true},
         {"id": 14, "name": "V7.0 HTDemucs 6-Stem Separation & DAW Remix + Lightweight ffmpeg MP4 Export", "score": 97.5, "passed": true},
-        {"id": 15, "name": "V7.1 Organic Stage-Arc Compiler & YuE2-Style Vocal-to-Ins Score Transfer", "score": 96.5, "passed": true}
+        {"id": 15, "name": "V7.1 Organic Stage-Arc Compiler & YuE2-Style Vocal-to-Ins Score Transfer", "score": 96.5, "passed": true},
+        {"id": 16, "name": "V7.2 Fast Score-Only Vocal-to-Ins Transfer, 60 Presets / 37 Showcases & Multi-Lane QA Timeline", "score": 97.6, "passed": true}
       ]
     },
     "tier3_presets_audio": {
-      "average_score": 96.43,
+      "average_score": 96.61,
       "min_score": 92.2,
-      "passed_count": 54,
-      "total_presets": 54,
-      "music_presets": 48,
+      "passed_count": 60,
+      "total_presets": 60,
+      "music_presets": 54,
       "sfx_presets": 6,
+      "audio_showcases": 37,
+      "structure_blueprints": 9,
       "v65_world_folk_presets": [
         {"id": "46-guofeng-wuxia-jianghu", "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 118, "score": 95.5, "grade": "S", "in_scale_energy": 0.7172, "scale_lift_pct": 30.1},
         {"id": "47-guofeng-jiangnan-sizhu", "mode_flavor": "chinese-zhi", "keyscale": "G major", "bpm": 86, "score": 95.9, "grade": "S", "in_scale_energy": 0.595, "scale_lift_pct": 17.8},
@@ -55,7 +65,27 @@
         {"id": "52-nordic-fjord-ballad", "mode_flavor": "nordic-dorian-drone", "keyscale": "A minor", "bpm": 76, "score": 93.5, "grade": "A", "in_scale_energy": 0.5931, "scale_lift_pct": 1.0},
         {"id": "53-celtic-highland-reel", "mode_flavor": "dorian", "keyscale": "D minor", "bpm": 120, "score": 98.6, "grade": "S", "in_scale_energy": 0.6917, "scale_lift_pct": 10.8},
         {"id": "54-silk-road-hijaz-caravan", "mode_flavor": "maqam-hijaz", "keyscale": "D minor", "bpm": 102, "score": 96.2, "grade": "S", "in_scale_energy": 0.5222, "scale_lift_pct": -6.1}
-      ]
+      ],
+      "v72_presets": [
+        {"id": "55-guofeng-battle-epic", "form_method": "organic-arc", "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 138, "duration_s": 94.94, "score": 98.7, "grade": "S", "scale_chroma_energy": 0.7445},
+        {"id": "56-guofeng-battle-anthem", "form_method": "vocal-score-transfer", "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 136, "duration_s": 99.96, "score": 99.7, "grade": "S", "scale_chroma_energy": 0.6637, "moved_notes": 127, "chords_kept": 58},
+        {"id": "57-guofeng-changan-loop", "form_method": "organic-arc", "loop_mode": true, "mode_flavor": "chinese-zhi", "keyscale": "G major", "bpm": 124, "duration_s": 49.82, "score": 96.5, "grade": "S", "scale_chroma_energy": 0.5826},
+        {"id": "58-guofeng-wuxia-action-loop", "form_method": "organic-arc", "loop_mode": true, "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 128, "duration_s": 49.87, "score": 96.9, "grade": "S", "scale_chroma_energy": 0.5548},
+        {"id": "59-guofeng-boss-demon-loop", "form_method": "organic-arc", "loop_mode": true, "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 144, "duration_s": 54.79, "score": 99.7, "grade": "S", "scale_chroma_energy": 0.6495},
+        {"id": "60-symphonic-rock-boss-loop", "form_method": "organic-arc", "loop_mode": true, "mode_flavor": "phrygian", "keyscale": "E minor", "bpm": 150, "duration_s": 55.03, "score": 97.3, "grade": "S", "scale_chroma_energy": 0.6618}
+      ],
+      "v72_featured_showcases_320kbps": {
+        "count": 10,
+        "average_score": 97.49,
+        "min_score": 93.8,
+        "max_score": 99.7,
+        "additional_6stage_showcases": [
+          {"id": "61-citypop-6stage-organic", "form_method": "organic-arc", "duration_s": 105.0, "score": 95.3, "grade": "S"},
+          {"id": "62-8bit-adventure-6stage", "form_method": "organic-arc", "duration_s": 89.06, "score": 99.7, "grade": "S"},
+          {"id": "63-wuxia-6stage-vocal2ins", "form_method": "vocal-score-transfer", "duration_s": 104.04, "score": 97.3, "grade": "S", "moved_notes": 139, "chords_kept": 50},
+          {"id": "64-synthwave-6stage-vocal2ins", "form_method": "vocal-score-transfer", "duration_s": 104.95, "score": 93.8, "grade": "A", "moved_notes": 136, "chords_kept": 52}
+        ]
+      }
     },
     "rule8_reverse_cpu_gate": {
       "onnx_panns_mir": {
@@ -140,9 +170,52 @@
       "instrumental_qa_grade": "S"
     }
   },
+  "v72_score_only_and_qa_verification": {
+    "engine_version": "0.4.1",
+    "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB)",
+    "score_only_elapsed_s": 11.45,
+    "score_abc_chars": 1402,
+    "bpm": 136,
+    "keyscale": "D minor",
+    "target_duration_s": 90,
+    "transfer_ms": 4.12,
+    "transfer_stats": {
+      "moved": 169,
+      "trimmed": 0,
+      "dropped": 0,
+      "chords_kept": 50,
+      "sections": ["intro", "verse", "chorus", "verse", "chorus", "outro"],
+      "post_has_vocal": false
+    },
+    "instrumental_render_elapsed_s": 44.15,
+    "total_pipeline_s": 55.6,
+    "duration_s": 89.04,
+    "qa_elapsed_ms": 825.7,
+    "qa": {
+      "total_score": 99.0,
+      "grade": "S",
+      "passed": true,
+      "breakdown": {
+        "plan_adherence": 30.0,
+        "audio_fidelity": 25.0,
+        "semantic_alignment": 24.0,
+        "acoustic_profile": 20.0
+      },
+      "metrics": {
+        "rms_dbfs": -18.84,
+        "crest_db": 16.22,
+        "clipped_ratio": 0.0,
+        "stereo_width": 0.3699,
+        "onset_density_hz": 3.48,
+        "spectral_centroid_hz": 1250.8,
+        "scale_chroma_energy": 0.6377
+      },
+      "issues": []
+    }
+  },
   "desktop_capabilities": {
     "counted_in_overall": false,
-    "average": 92.3,
+    "average": 92.7,
     "items": [
       {"name": "recipe_restore", "score": 92.0, "passed": true},
       {"name": "reverse_keep_switches", "score": 90.0, "passed": true},
@@ -151,7 +224,8 @@
       {"name": "quick_create_styles_and_queue", "score": 91.0, "passed": true},
       {"name": "honest_instrumental_abc_skeleton_and_score_retake", "score": 93.0, "passed": true},
       {"name": "v041_section_edit_rerender_stems_and_mp4_export", "score": 94.0, "passed": true},
-      {"name": "v71_organic_stage_arc_and_vocal_to_ins", "score": 95.0, "passed": true}
+      {"name": "v71_organic_stage_arc_and_vocal_to_ins", "score": 95.0, "passed": true},
+      {"name": "v72_dual_form_timeline_and_qa_scorecard", "score": 96.0, "passed": true}
     ]
   }
 }

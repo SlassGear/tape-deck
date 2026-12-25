@@ -109,6 +109,8 @@
   --selected-border: #7f8da5;
   --tertiary-foreground: #8b98ad;
   --raised: #2a303b;
+  --warning: #f59e0b;
+  --warning-foreground: #fcd34d;
 }
 
 @theme inline {

@@ -77,6 +77,20 @@ export async function buildGenerateRequest(
       reference: opts.reference ? referenceDigest(opts.reference) : undefined,
     },
   };
+  const isTransfer =
+    mode === 'instrumental' && (comp.instrumentalStrategy || 'organic-arc') === 'vocal-score-transfer';
+  if (mode === 'instrumental') {
+    const strategy = comp.instrumentalStrategy || 'organic-arc';
+    payload.instrumental_strategy = strategy;
+    if (strategy === 'vocal-score-transfer') {
+      const draft = (comp.draftLyrics || '').trim();
+      if (draft) payload.draft_lyrics = draft;
+      payload.keep_vocal_reference = Boolean(comp.keepVocalReference);
+    }
+  }
+  if (!isSfx && !isTransfer && comp.loopMode) {
+    payload.loop_mode = true;
+  }
   if ((isSfx || comp.lockPlanCaption) && prompt) {
     payload.plan_caption = prompt;
     payload.plan_caption_prompt = true;

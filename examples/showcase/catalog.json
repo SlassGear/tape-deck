@@ -1693,7 +1693,1380 @@
         "path": "/assets/music/4d872b1c68cc46fabe7435f111358e9d82252e6e4d8e47ded150e1cf271ad582.mp3",
         "filename": "45_retro-groove-funk.mp3"
       }
+    },
+    {
+      "id": "55-guofeng-battle-epic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 17,
+      "genre_key": "guofeng-battle",
+      "genre": {
+        "zh-CN": "国风高燃战斗",
+        "en": "Guofeng Battle Epic"
+      },
+      "title": {
+        "zh-CN": "疾风破阵 · 国风高速战斗史诗（方法①）",
+        "en": "Gale-Force Charge · Guofeng Battle Epic (Organic Arc)"
+      },
+      "summary": {
+        "zh-CN": "138 BPM 燃向国风战斗史诗，方法① 自然 6 阶段配器走向：古筝急扫起势、琵琶轮指、竹笛二胡破空唢呐与重战鼓。",
+        "en": "138 BPM high-octane Chinese guofeng battle epic (Method 1 Organic Arc) with rapid pipa, dizi, erhu, suona, and war drums."
+      },
+      "accent": "#ef4444",
+      "variant": "v72-featured",
+      "tags": [
+        "Guofeng",
+        "Battle",
+        "Organic Arc",
+        "138 BPM",
+        "Suona"
+      ],
+      "prompt": "Heroic dynamic traditional Chinese wuxia martial arts folk ensemble instrumental. tailored specifically for: Blistering high-octane Chinese wuxia boss battle soundtrack, furious combat energy, fierce rapid pipa tremolo strumming, soaring heroic dizi bamboo flute and suona lead, aggressive epic orchestral strings ostinato, thundering Chinese war drums, taiko and bronze battle gongs. in Chinese Shang pentatonic mode (1-2-4-5-b7, open fourth-and-fifth heroic martial wuxia tonality). built around a lyrical pentatonic call-and-response phrasing. led by Chinese pipa rapid tremolo lead, bamboo dizi flute, layered with lyrical erhu strings, plucked guzheng melody, anchored by resonant low Chinese gehu & ruan bass, with thunderous Chinese tanggu war drums & bronze gong, textured with subtle wind-chime ripples. heroic, fierce, spirited, chivalrous, and dramatic mood. fierce pipa pickup and soaring dizi intro launching into driving tanggu battle groove, tense stripped-back guzheng standoff bridge, and heroic full-ensemble climax. evoking misty bamboo-forest sword duel at an ancient mountain pass. production featuring lush studio plate reverb, wide cinematic stereo panorama, natural uncompressed concert dynamic range. instrumental. Organic arrangement progression: opens with plucked Chinese guzheng zither, thundering Chinese war drums, tense sharp blade-draw opening with bronze gong hit, develops with percussive Chinese pipa lute, thundering Chinese war drums, furious galloping cavalry rhythm, and peaks with expressive Chinese bamboo flute (dizi), soaring Chinese erhu fiddle, cinematic taiko drums, explosive heroic frontline clash.",
+      "lyrics": "[Intro - 古筝急扫, 低沉战鼓, 铜锣 — 刀光起势·冷冽压迫]\n\n[Verse 1 - 琵琶高速轮指, 紧促中国战鼓 — 铁骑逼近·高速行军]\n\n[Chorus 1 - 高亢竹笛, 激昂二胡, 太鼓 & 大钹 — 正面交锋·主旋律爆发]\n\n[Bridge - 冷冽古筝/尺八, 战鼓滚奏蓄力 — 绝境对峙·急促爬升]\n\n[Final Chorus - 破空唢呐/竹笛, 史诗弦乐, 双倍速琵琶战鼓 — 破阵决战·巅峰全奏]\n\n[Outro - 重击大鼓, 铜锣收刀 — 一击定音·余震收尾]",
+      "instrumental": true,
+      "duration": 95,
+      "bpm": 138,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 8801,
+      "elapsed_seconds": 61.89,
+      "duration_seconds": 94.94,
+      "plan": {
+        "caption": "An explosive fusion of traditional Chinese folk music with symphonic power metal. The track opens with an energetic and virtuosic dizi (Chinese bamboo flute) melody soaring over rapid-fire guzheng arpeggios and powerful taiko-style drums. This builds into a full-force rock arrangement featuring driving distorted electric guitar riffs, a solid bassline, and cinematic orchestral strings that swell to create an epic atmosphere. The structure alternates between these high-energy sections where the flute and guitars trade melodic phrases, and more dramatic passages dominated by lush string arrangements and intricate instrumental interplay, culminating in a grand, climactic finish before ending abruptly on a final percussive hit.",
+        "bpm": 138,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 95,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "11612770d57ea6e2a825b9de6a900bcaf250ff30387f043bf6d67d375f59f9c9",
+        "size": 3798720,
+        "format": "mp3",
+        "path": "/assets/music/11612770d57ea6e2a825b9de6a900bcaf250ff30387f043bf6d67d375f59f9c9.mp3",
+        "filename": "55_guofeng-battle-epic.mp3"
+      },
+      "preset_id": "55-guofeng-battle-epic",
+      "form_method": "organic-arc",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "instruments": [
+            "古筝急扫",
+            "低沉战鼓",
+            "铜锣"
+          ],
+          "note": "刀光起势·冷冽压迫",
+          "start_s": 0.0,
+          "end_s": 10.44
+        },
+        {
+          "tag": "Verse 1",
+          "instruments": [
+            "琵琶高速轮指",
+            "紧促中国战鼓"
+          ],
+          "note": "铁骑逼近·高速行军",
+          "start_s": 10.44,
+          "end_s": 28.48
+        },
+        {
+          "tag": "Chorus 1",
+          "instruments": [
+            "高亢竹笛",
+            "激昂二胡",
+            "太鼓 & 大钹"
+          ],
+          "note": "正面交锋·主旋律爆发",
+          "start_s": 28.48,
+          "end_s": 49.36
+        },
+        {
+          "tag": "Bridge",
+          "instruments": [
+            "冷冽古筝/尺八",
+            "战鼓滚奏蓄力"
+          ],
+          "note": "绝境对峙·急促爬升",
+          "start_s": 49.36,
+          "end_s": 64.55
+        },
+        {
+          "tag": "Final Chorus",
+          "instruments": [
+            "破空唢呐/竹笛",
+            "史诗弦乐",
+            "双倍速琵琶战鼓"
+          ],
+          "note": "破阵决战·巅峰全奏",
+          "start_s": 64.55,
+          "end_s": 86.38
+        },
+        {
+          "tag": "Outro",
+          "instruments": [
+            "重击大鼓",
+            "铜锣收刀"
+          ],
+          "note": "一击定音·余震收尾",
+          "start_s": 86.38,
+          "end_s": 94.92
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=138\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% intro\nV: Vocal\nz24z4\"Dm\"z4|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nz24z4d'c'c'a|d4d4c4d4A2c2A2G2A2c2A2G2|d4d4c4d4f2g2f2d2c4A4|d4d4c4d4A2c2A2G2A2c2A2G2|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nF2G2F2D2F2G2F2D2C4D4C8|d4d4c4d4A2c2A2G2A2c2A2G2|d4d4c4d4f2g2f2d2c4A4|d4d4c4d4A2c2A2G2A2c2A2G2|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nF2G2F2D2F2G2F2D2C4D4C8|D32-|D32|\n% verse\nV: Vocal\n\"Dm\"z32|\"C\"z16\"Dm\"z16|\"Bb\"z16\"C\"z16|\"F\"z16\"Am\"z16|\nV: Ins\nd'8a4c'4d'4a4d'4f'4|e'4d'4c'4d'4a16|f8d4f4g4f4g4c'4|a32|\nV: Vocal\n\"Dm\"z32|\"C\"z16\"Dm\"z16|\"Bb\"z16\"C\"z16|\"Dm\"z32|\nV: Ins\nd'8a4c'4d'4a4d'4f'4|e'4d'4c'4d'4a16|f8d4f4g4f4e4c4|d32|\n% interlude\nV: Vocal\n\"Dm\"z32|\"C\"z16\"Dm\"z16|\"Bb\"z16\"C\"z16|\"F\"z16\"A\"z16|\nV: Ins\nd8a4c'4d'4a4d'4f'4|e'4d'4c'4d'4a16|f8d4f4g4f4g4c'4|a32|\nV: Vocal\n\"Dm\"z32|\"C\"z16\"Dm\"z16|\"Bb\"z16\"C\"z16|\"Dm\"z32|\nV: Ins\nd8a4c'4d'4a4d'4f'4|e'4d'4c'4d'4a16|f8d4f4g4f4e4c4|d32|\nV: Vocal\n\"Bb\"z32|\"C\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd'16z4e'2d'2c'8|a16g8f8|g8a2z16z6|Z|\nV: Vocal\n\"Bb\"z32|\"C\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd'16z4e'2d'2c'8|a16g8f8|d32-|d32|\nV: Vocal\n\"Bb\"z32|\"C\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd'16z4e'2d'2c'8|a16g8f8|g8a24-|a24z8|\nV: Vocal\n\"Bb\"z32|\"C\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd'16z4e'2d'2c'8|a16g8f8|d32-|d32|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Bb\"z16\"C\"z16|\"F\"z16\"A\"z16|\nV: Ins\nd8a4c'4d'4a4d'4f'4|e'4d'4c'4d'4a16|f8d4f4g4f4g4c'4|a32|\nV: Vocal\n\"Dm\"z32|\"C\"z16\"Dm\"z16|\"Bb\"z16\"C\"z16|\"Dm\"z32|\nV: Ins\nd8a4c'4d'4a4d'4f'4|e'4d'4c'4d'4a16|f8d4f4g4f4e4c4|d32|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd'8a4c'4d'4a4d'4f'4|e'2f'2e'2d'2c'4d'4a16|d'8a4c'4d'4a4d'4f'4|e'2f'2e'2d'2c'4d'4a16|\nV: Vocal\n\"Dm\"z32|\nV: Ins\nZ|",
+      "qa": {
+        "total_score": 98.7,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 23.7,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.39,
+          "crest_db": 15.93,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.1562,
+          "onset_density_hz": 3.93,
+          "spectral_centroid_hz": 2267.8,
+          "scale_chroma_energy": 0.7445
+        },
+        "issues": []
+      }
+    },
+    {
+      "id": "56-guofeng-battle-anthem",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 18,
+      "genre_key": "guofeng-battle",
+      "genre": {
+        "zh-CN": "国风双副歌战曲",
+        "en": "Guofeng Battle Anthem"
+      },
+      "title": {
+        "zh-CN": "破阵长歌 · 双副歌国风战曲（方法② 转谱器乐）",
+        "en": "Battlefield Anthem · Guofeng Battle (Score Transfer)"
+      },
+      "summary": {
+        "zh-CN": "136 BPM 完整 6 段双副歌国风战曲，方法② 战词写谱 → Vocal→Ins 转纯器乐演绎，竹笛、唢呐、二胡、琵琶与战鼓全开。",
+        "en": "136 BPM 6-stage dual-chorus guofeng battle anthem created via Method 2 Vocal-to-Instrumental Score Transfer."
+      },
+      "accent": "#dc2626",
+      "variant": "v72-featured",
+      "tags": [
+        "Guofeng",
+        "Score Transfer",
+        "Dual Chorus",
+        "136 BPM",
+        "Battle"
+      ],
+      "prompt": "Blistering epic Chinese guofeng battle boss-fight instrumental in Chinese Shang pentatonic mode (D minor), purely instrumental with no vocals, intense furious combat energy, fast 136 BPM. Organic arrangement progression: opens with sharp guzheng sweep, deep Chinese war drums and bronze gong strike, develops with furious rapid percussive pipa tremolo strumming and galloping battle percussion, peaks in the main choruses with soaring high-pitched bamboo flute (dizi), aggressive Chinese erhu and piercing suona horn over heavy taiko drums and spiccato strings, transitions through a tense dramatic half-time bridge with rapid drum-roll build-up, surges into an explosive all-out full-ensemble final battle climax, and finishes with a sharp decisive war-drum and gong strike.",
+      "lyrics": "[Intro - 古筝急扫, 低沉战鼓, 铜锣 — 刀光起势·冷冽压迫]\n\n[Verse 1 - 琵琶高速轮指, 紧促中国战鼓 — 铁骑逼近·高速行军]\n\n[Chorus 1 - 高亢竹笛, 激昂二胡, 太鼓 & 大钹 — 正面交锋·主旋律爆发]\n\n[Bridge - 冷冽古筝/尺八, 战鼓滚奏蓄力 — 绝境对峙·急促爬升]\n\n[Final Chorus - 破空唢呐/竹笛, 史诗弦乐, 双倍速琵琶战鼓 — 破阵决战·巅峰全奏]\n\n[Outro - 重击大鼓, 铜锣收刀 — 一击定音·余震收尾]",
+      "instrumental": true,
+      "duration": 100,
+      "bpm": 136,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 8803,
+      "elapsed_seconds": 49.58,
+      "duration_seconds": 99.96,
+      "plan": {
+        "caption": "An intensely cinematic orchestral piece that fuses traditional Chinese instrumentation with modern epic trailer music production. The track opens with dramatic hits and rapid guzheng arpeggios before launching into an urgent theme driven by powerful taiko drums and sweeping string sections. A piercing suona carries the main melody over the dense arrangement. The mid-section introduces aggressive male vocal shouts and growls used percussively alongside virtuosic guzheng runs and soaring erhu-like melodic lines, creating a battle-battle atmosphere. The composition is highly dynamic, constantly building tension through fast-paced passages and grand crescendos, culminating in massive climactic moments punctuated by forceful vocal declarations.",
+        "bpm": 136,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 99.92,
+        "language": "zxx"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "e1376bf33c307fdd7e717fea3e641f54c92821f525f50bb34c6b7a18b31bda0d",
+        "size": 3999360,
+        "format": "mp3",
+        "path": "/assets/music/e1376bf33c307fdd7e717fea3e641f54c92821f525f50bb34c6b7a18b31bda0d.mp3",
+        "filename": "56_guofeng-battle-anthem.mp3"
+      },
+      "preset_id": "56-guofeng-battle-anthem",
+      "form_method": "vocal-score-transfer",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "instruments": [
+            "古筝急扫",
+            "低沉战鼓",
+            "铜锣"
+          ],
+          "note": "刀光起势·冷冽压迫",
+          "start_s": 0.0,
+          "end_s": 10.99
+        },
+        {
+          "tag": "Verse 1",
+          "instruments": [
+            "琵琶高速轮指",
+            "紧促中国战鼓"
+          ],
+          "note": "铁骑逼近·高速行军",
+          "start_s": 10.99,
+          "end_s": 29.98
+        },
+        {
+          "tag": "Chorus 1",
+          "instruments": [
+            "高亢竹笛",
+            "激昂二胡",
+            "太鼓 & 大钹"
+          ],
+          "note": "正面交锋·主旋律爆发",
+          "start_s": 29.98,
+          "end_s": 51.96
+        },
+        {
+          "tag": "Bridge",
+          "instruments": [
+            "冷冽古筝/尺八",
+            "战鼓滚奏蓄力"
+          ],
+          "note": "绝境对峙·急促爬升",
+          "start_s": 51.96,
+          "end_s": 67.95
+        },
+        {
+          "tag": "Final Chorus",
+          "instruments": [
+            "破空唢呐/竹笛",
+            "史诗弦乐",
+            "双倍速琵琶战鼓"
+          ],
+          "note": "破阵决战·巅峰全奏",
+          "start_s": 67.95,
+          "end_s": 90.93
+        },
+        {
+          "tag": "Outro",
+          "instruments": [
+            "重击大鼓",
+            "铜锣收刀"
+          ],
+          "note": "一击定音·余震收尾",
+          "start_s": 90.93,
+          "end_s": 99.92
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=136\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% intro\nV: Vocal\nz12\"Dm\"z4|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nZ|d'16-|d'8f'4e'4|d'16-|\nV: Vocal\n\"Dm\"z16|\"Bb\"z16|\"C\"z16|\"Dm\"z16|\nV: Ins\nd'8a4c'4|d'12f'4|g'8e'4c'4|d'16-|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Bb\"z16|\nV: Ins\nd'16|d4a2g2a2g2f2e2|d2z2a2g2a2g2f2e2|d2z2a2g2a2g2f2e2|\nV: Vocal\n\"C\"z16|\"Dm\"z16|\"Dm\"z16|\"Bb\"z16|\nV: Ins\nc3d3f2g4z4|d4a2g2a2g2f2e2|d4a2g2a2g2f2e2|d4a2g2a2g2f2e2|\nV: Vocal\n\"C\"z16|\nV: Ins\nc3d3f2g4z4|\n% verse\nV: Vocal\n\"Dm\"z16|\"C\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nd6c2d4A4|c4c2d2A4z4|F6D2F4G4|A4A2c2A4z4|\nV: Vocal\n\"Dm\"z16|\"C\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nd6c2d4f4|g4g2a2d4z4|f6d2f4g4|a4c'4d'8|\n% chorus\nV: Vocal\n\"Dm\"z16|\"C\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nd6c2d4a4|g4g2f2g4z4|f6d2f4a4|g2e2e2d2c4z4|\nV: Vocal\n\"Dm\"z16|\"C\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nd6c2d4a4|g4g2f2g4z4|f6d2f4a4|g8e8|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\nV: Ins\nf2e2d12-|d12z4|\n% verse\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nD2D2D4D2D2D4|D2D2D2C2D2D2D4|D2D2D4D2D2D4|D2D2D2C2D2C2D4|\n% chorus\nV: Vocal\n\"Dm\"z16|\"C\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nd6c2d4a4|g4g2f2g4z4|f6d2f4a4|g2e2e2d2c4z4|\nV: Vocal\n\"Dm\"z16|\"C\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nd6c2d4a4|g4g2f2g4z4|f6d2f4a4|g8e8|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\nV: Ins\nf2e2d12-|d12z4|\n% outro\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nd3za2g2a2g2f2e2|d3za2g2a2g2f2e2|d3za2g2a2g2f2e2|c3d3f2g4z4|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Bb\"z16|\"C\"z16|\nV: Ins\nd3za2g2a2g2f2e2|d3za2g2a2g2f2e2|d3za2g2a2g2f2e2|c3d3f2g4z4|\nV: Vocal\n\"C\"z16|\nV: Ins\nZ|",
+      "qa": {
+        "total_score": 99.7,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 24.7,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -19.08,
+          "crest_db": 16.32,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.3839,
+          "onset_density_hz": 3.43,
+          "spectral_centroid_hz": 1653.6,
+          "scale_chroma_energy": 0.6637
+        },
+        "issues": []
+      },
+      "transfer_stats": {
+        "moved": 127,
+        "chords_kept": 58,
+        "post_has_vocal": false
+      }
+    },
+    {
+      "id": "57-guofeng-changan-loop",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 19,
+      "genre_key": "game-loop-guofeng",
+      "genre": {
+        "zh-CN": "国风游戏循环 BGM",
+        "en": "Guofeng Game Loop"
+      },
+      "title": {
+        "zh-CN": "烟火长安街 · 欢快洗脑国风游戏循环",
+        "en": "Changan Lantern Market · Guofeng Game Loop"
+      },
+      "summary": {
+        "zh-CN": "124 BPM 欢快洗脑国风游戏城镇/跑酷循环，G major 徵调式，loop_penalty=1.05 无缝衔接，竹笛琵琶古筝配木鱼小堂鼓。",
+        "en": "124 BPM catchy Chinese guofeng town & adventure game BGM loop in G major Zhi mode with seamless loop energy."
+      },
+      "accent": "#10b981",
+      "variant": "v72-featured",
+      "tags": [
+        "Game Loop",
+        "Guofeng",
+        "Earworm",
+        "124 BPM",
+        "Town BGM"
+      ],
+      "prompt": "Graceful traditional Chinese Jiangnan silk-and-bamboo (Sizhu) regional folk chamber ensemble. tailored specifically for: Super catchy earworm Chinese guofeng video game BGM loop, upbeat playful festive town & adventure stage music, memorable bouncy syncopated pentatonic hook melody repeated with crisp variations, bright lively dizi bamboo flute lead, snappy rhythmic pipa and ruan lute plucks, sparkling guzheng arpeggios, tight crisp Chinese woodblock, clapper, and bouncy small tanggu drum groove, clean seamless game-loop energy, no fade out. in Chinese Zhi pentatonic mode (1-2-4-5-6, bright lively pastoral Jiangnan silk-and-bamboo scale). built around a lyrical pentatonic call-and-response phrasing. led by bamboo dizi flute, lyrical erhu strings, layered with bright hammered Chinese yangqin dulcimer, plucked guzheng melody, anchored by resonant low Chinese gehu & ruan bass, with light traditional Chinese woodblock & chime, textured with subtle wind-chime ripples. graceful, lively, warm, poetic, and sunlit waterside charm mood. delicate yangqin opening into interlocking dizi and erhu heterophony, tranquil solo guzheng interlude, and lively ornamented ensemble finale. evoking misty Jiangnan bamboo courtyard in morning rain by a tranquil canal teahouse. production featuring close-miked intimate wooden room bloom, lush studio plate reverb, natural uncompressed concert dynamic range. instrumental. Organic arrangement progression: develops with expressive Chinese bamboo flute (dizi), percussive Chinese pipa lute, immediate catchy 4-bar earworm pentatonic hook, builds further with plucked Chinese guzheng zither, Chinese woodblock and small tanggu drum, hook repeats brighter with snappy bouncy groove, and expands with playful Chinese erhu fiddle, percussive Chinese pipa lute, playful call-and-response turnaround lift.",
+      "lyrics": "[Hook A1 - 清亮竹笛, 弹跳琵琶 — 开门见山 4 小节洗脑五声 Hook]\n\n[Hook A2 - 古筝琶音, 木鱼 & 小堂鼓 — 鼓点与木鱼切入，洗脑动机加倍欢快]\n\n[Turnaround B - 灵动二胡, 琵琶切分 — 轻巧问答过门，防听觉疲劳]\n\n[Loop Return - 竹笛全奏, 堂鼓木鱼 — 高能回归主 Hook，自然衔接循环]",
+      "instrumental": true,
+      "duration": 50,
+      "bpm": 124,
+      "keyscale": "G major",
+      "timesignature": 4,
+      "seed": 9101,
+      "elapsed_seconds": 32.25,
+      "duration_seconds": 49.82,
+      "plan": {
+        "caption": "An upbeat and lively instrumental piece rooted in traditional Chinese music. The arrangement is led by the bright, plucked tones of a guzheng playing intricate melodies and arpeggios with prominent pitch bends and glissandos. It's supported by rhythmic strumming from another stringed instrument and punctuated by percussive woodblock hits that establish an energetic groove. A dizi bamboo flute weaves in and out with soaring melodic lines and flourishes, adding to the joyful atmosphere. The track builds through various sections, showcasing virtuosic interplay between the instruments before concluding on a strong final chord followed by silence.",
+        "bpm": 124,
+        "keyscale": "G major",
+        "timesignature": "4",
+        "duration": 50,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "8c19d1bd9d8ee60ffaa7afda8037090045eaca909724748c3b061cdce05b9c01",
+        "size": 1993920,
+        "format": "mp3",
+        "path": "/assets/music/8c19d1bd9d8ee60ffaa7afda8037090045eaca909724748c3b061cdce05b9c01.mp3",
+        "filename": "57_guofeng-changan-loop.mp3"
+      },
+      "preset_id": "57-guofeng-changan-loop",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "Hook A1",
+          "instruments": [
+            "清亮竹笛",
+            "弹跳琵琶"
+          ],
+          "note": "开门见山 4 小节洗脑五声 Hook",
+          "start_s": 0.0,
+          "end_s": 12.95
+        },
+        {
+          "tag": "Hook A2",
+          "instruments": [
+            "古筝琶音",
+            "木鱼 & 小堂鼓"
+          ],
+          "note": "鼓点与木鱼切入，洗脑动机加倍欢快",
+          "start_s": 12.95,
+          "end_s": 25.9
+        },
+        {
+          "tag": "Turnaround B",
+          "instruments": [
+            "灵动二胡",
+            "琵琶切分"
+          ],
+          "note": "轻巧问答过门，防听觉疲劳",
+          "start_s": 25.9,
+          "end_s": 36.85
+        },
+        {
+          "tag": "Loop Return",
+          "instruments": [
+            "竹笛全奏",
+            "堂鼓木鱼"
+          ],
+          "note": "高能回归主 Hook，自然衔接循环",
+          "start_s": 36.85,
+          "end_s": 49.8
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=124\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:G\n% intro\nV: Vocal\nz24z4\"G\"z4|\"G\"z32|\"G\"z32|\"G\"z32|\nV: Ins\nz24z4e'2d'b|g6a2b4d'4b4d'4b4a4|g6a2b4d'4b8z8|g6a2b4d'4e'4g'2g'2e'4d'4|\nV: Vocal\n\"G\"z16\"D\"z16|\"G\"z32|\"G\"z32|\"G\"z32|\nV: Ins\nb2d'2e'2d'2b2a2g2b2a4d4e4a4|g8z16z4e2e2|g4g4z4g4g4g4e4d4|g4g4z4g4g8z8|\nV: Vocal\n\"G\"z32|\"D\"z32|\nV: Ins\nb4b4z4d'4b4d'4b4g4|a4a2b2a2g2e2d2B2A2G2E2D8|\n% interlude\nV: Vocal\n\"G\"z32|\"G\"z32|\"G\"z32|\"G\"z16\"D\"z16|\nV: Ins\ng6a2b4d'4b4d'4b4a4|g6a2b4d'4b8z8|g6a2b4d'4e'4g'4e'4d'4|b2d'2e'2d'2b2a2g2b2a8z8|\nV: Vocal\n\"G\"z32|\"G\"z32|\"G\"z32|\"G\"z32|\nV: Ins\nG6A2B4d4B4d4B4A4|G6A2B4d4B8z8|G6A2B4d4e4g4e4d4|B2d2e2d2B2A2G2E2G8z8|\nV: Vocal\n\"G\"z32|\"G\"z32|\"G\"z32|\"G\"z16\"D\"z16|\nV: Ins\ng6a2b4d'4b4d'4b4a4|g6a2b4d'4b8z8|g6a2b4d'4e'4g'4e'4d'4|b2d'2e'2d'2b2a2g2b2a8z8|\nV: Vocal\n\"G\"z32|\"G\"z32|\"G\"z32|\"G\"z32|\nV: Ins\nG6A2B4d4B4d4B4A4|G6A2B4d4B8z8|G6A2B4d4e4g4e4d4|B2d2e2d2B2A2G2E2G8z8|\nV: Vocal\n\"G\"z32|\nV: Ins\nZ|",
+      "qa": {
+        "total_score": 96.5,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 21.5,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.45,
+          "crest_db": 17.56,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.1993,
+          "onset_density_hz": 3.55,
+          "spectral_centroid_hz": 1855.6,
+          "scale_chroma_energy": 0.5826
+        },
+        "issues": []
+      }
+    },
+    {
+      "id": "58-guofeng-wuxia-action-loop",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 20,
+      "genre_key": "game-loop-guofeng",
+      "genre": {
+        "zh-CN": "武侠动作游戏循环",
+        "en": "Wuxia Action Loop"
+      },
+      "title": {
+        "zh-CN": "侠客闯关 · 动作武侠洗脑循环",
+        "en": "Wuxia Action Stage · Earworm Game Loop"
+      },
+      "summary": {
+        "zh-CN": "128 BPM 动作武侠/肉鸽关卡洗脑循环，D minor 商调式，上头 16 分琵琶固定音型叠高辨识度竹笛二胡主钩。",
+        "en": "128 BPM addictive Chinese wuxia action-stage game BGM loop with driving 16th-note pipa riff and heroic dizi/erhu hook."
+      },
+      "accent": "#f59e0b",
+      "variant": "v72-featured",
+      "tags": [
+        "Game Loop",
+        "Wuxia",
+        "Action RPG",
+        "128 BPM",
+        "Roguelike"
+      ],
+      "prompt": "Heroic dynamic traditional Chinese wuxia martial arts folk ensemble instrumental. tailored specifically for: Addictive earworm Chinese wuxia action game stage BGM loop, crisp driving roguelike dungeon & martial arts platformer groove, hypnotic fast 16th-note percussive pipa ostinato riff, ultra-catchy repeating heroic dizi bamboo flute and erhu pentatonic hook, tight punchy Chinese battle snare and bouncy low drum beat, dry punchy modern game soundtrack mix, steady high energy loop. in Chinese Shang pentatonic mode (1-2-4-5-b7, open fourth-and-fifth heroic martial wuxia tonality). built around a lyrical pentatonic call-and-response phrasing. led by Chinese pipa rapid tremolo lead, bamboo dizi flute, layered with lyrical erhu strings, plucked guzheng melody, anchored by resonant low Chinese gehu & ruan bass, with thunderous Chinese tanggu war drums & bronze gong, textured with subtle wind-chime ripples. heroic, fierce, spirited, chivalrous, and dramatic mood. fierce pipa pickup and soaring dizi intro launching into driving tanggu battle groove, tense stripped-back guzheng standoff bridge, and heroic full-ensemble climax. evoking misty bamboo-forest sword duel at an ancient mountain pass. production featuring lush studio plate reverb, wide cinematic stereo panorama, natural uncompressed concert dynamic range. instrumental. Organic arrangement progression: develops with percussive Chinese pipa lute, tight Chinese battle drums, hypnotic driving pipa riff with punchy drum groove, peaks with expressive Chinese bamboo flute (dizi), percussive Chinese pipa lute, ultra-catchy heroic bamboo flute melody enters over riff, and develops with soaring Chinese erhu fiddle, plucked Chinese guzheng zither, sharp melodic counter-hook raising tension.",
+      "lyrics": "[Riff A1 - 琵琶16分音型, 紧凑小战鼓 — 上头琵琶固定音型 + 弹性鼓点起手]\n\n[Hook A2 - 洗脑竹笛主旋律, 琵琶切分 — 高辨识度武侠竹笛 Hook 切入]\n\n[Contrast B - 疾走二胡, 古筝急琶音 — 爽快二胡反差段，拉高推进张力]\n\n[Loop Return - 竹笛+二胡齐奏, 强律动鼓组 — 全奏回归洗脑主旋律，无缝衔接循环]",
+      "instrumental": true,
+      "duration": 50,
+      "bpm": 128,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 9102,
+      "elapsed_seconds": 29.49,
+      "duration_seconds": 49.87,
+      "plan": {
+        "caption": "An epic and cinematic Chinese instrumental piece driven by a virtuosic Dizi (Chinese bamboo flute) that soars with expressive trills and rapid melodic runs. The track opens with powerful, resonant percussion hits before launching into an energetic, driving rhythm carried by traditional drums and shakers. The arrangement features intricate interplay between the fast-paced flute melody and plucked string arpeggios from what sounds like a Guzheng or Pipa. A dramatic mid-section builds tension through accelerating rhythms and synth risers, culminating in another powerful restatement of the main theme before resolving on a final, sustained chord.",
+        "bpm": 128,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 50,
+        "language": "zxx"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "9327cfe7145a4151cd9ba15fc507b5a96d9daf720cd6acdcb46d1696fe3a4014",
+        "size": 1995840,
+        "format": "mp3",
+        "path": "/assets/music/9327cfe7145a4151cd9ba15fc507b5a96d9daf720cd6acdcb46d1696fe3a4014.mp3",
+        "filename": "58_guofeng-wuxia-action-loop.mp3"
+      },
+      "preset_id": "58-guofeng-wuxia-action-loop",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "Riff A1",
+          "instruments": [
+            "琵琶16分音型",
+            "紧凑小战鼓"
+          ],
+          "note": "上头琵琶固定音型 + 弹性鼓点起手",
+          "start_s": 0.0,
+          "end_s": 11.96
+        },
+        {
+          "tag": "Hook A2",
+          "instruments": [
+            "洗脑竹笛主旋律",
+            "琵琶切分"
+          ],
+          "note": "高辨识度武侠竹笛 Hook 切入",
+          "start_s": 11.96,
+          "end_s": 25.92
+        },
+        {
+          "tag": "Contrast B",
+          "instruments": [
+            "疾走二胡",
+            "古筝急琶音"
+          ],
+          "note": "爽快二胡反差段，拉高推进张力",
+          "start_s": 25.92,
+          "end_s": 36.88
+        },
+        {
+          "tag": "Loop Return",
+          "instruments": [
+            "竹笛+二胡齐奏",
+            "强律动鼓组"
+          ],
+          "note": "全奏回归洗脑主旋律，无缝衔接循环",
+          "start_s": 36.88,
+          "end_s": 49.84
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=128\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% intro\nV: Vocal\nZ|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nZ|d2z4A2z8|d2z4d2z8|d2d2z2d2d2z6|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd2d2z2d2d2z6|d'2d'2a'4g'4f'4|g'4f'4e'4c'4|d'4a'4g'4f'4|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\ng'4f'4e'4c'4|d'2d'2a'4g'4f'4|g'4f'4e'4c'4|d'2d'2a'4g'4f'4|\nV: Vocal\n\"Dm\"z16|\nV: Ins\ng'4f'4e'4c'4|\n% interlude\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd2d2d2f2e2c2d2A2|d2d2d2f2e2c2d2A2|d2d2d2f2e2c2d2A2|d2d2d2f2e2c2d4|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd'16-|d'8z4c'4|a16-|a16|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd'2d'2a'4g'4f'4|g'4f'4e'4c'4|d'2d'2a'4g'4f'4|g'4f'4e'4c'4|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd'16|Z|",
+      "qa": {
+        "total_score": 96.9,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 21.9,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -19.17,
+          "crest_db": 16.2,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.2144,
+          "onset_density_hz": 3.21,
+          "spectral_centroid_hz": 1515.5,
+          "scale_chroma_energy": 0.5548
+        },
+        "issues": []
+      }
+    },
+    {
+      "id": "59-guofeng-boss-demon-loop",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 21,
+      "genre_key": "game-boss-loop",
+      "genre": {
+        "zh-CN": "国风 Boss 战循环",
+        "en": "Guofeng Boss Loop"
+      },
+      "title": {
+        "zh-CN": "魔尊降临 · 国风高燃 Boss 战循环",
+        "en": "Demon Lord Boss · Guofeng Battle Loop"
+      },
+      "summary": {
+        "zh-CN": "144 BPM 零废话直入决战的国风史诗 Boss 战循环，破空唢呐、高亢竹笛、狂暴琵琶、黑暗短弓弦乐与重战鼓无缝衔接。",
+        "en": "144 BPM relentless Chinese wuxia final boss battle loop featuring piercing suona, soaring dizi, rapid pipa, spiccato strings, and war drums."
+      },
+      "accent": "#dc2626",
+      "variant": "v72-featured",
+      "tags": [
+        "Boss Loop",
+        "Guofeng",
+        "Suona",
+        "144 BPM",
+        "Epic"
+      ],
+      "prompt": "Heroic dynamic traditional Chinese wuxia martial arts folk ensemble instrumental. tailored specifically for: Relentless high-octane Chinese wuxia final boss battle BGM loop, fierce adrenaline-pumping combat energy, blistering fast 16th-note percussive pipa tremolo ostinato, piercing heroic suona horn and soaring high bamboo flute duel, aggressive frantic erhu runs, dark driving spiccato orchestral strings, thundering Chinese war drums, heavy taiko and bronze battle gongs, memorable repeating boss-fight hook, seamless high-intensity game loop, no slow intro, no fade out. in Chinese Shang pentatonic mode (1-2-4-5-b7, open fourth-and-fifth heroic martial wuxia tonality). built around a lyrical pentatonic call-and-response phrasing. led by Chinese pipa rapid tremolo lead, bamboo dizi flute, layered with lyrical erhu strings, plucked guzheng melody, anchored by resonant low Chinese gehu & ruan bass, with thunderous Chinese tanggu war drums & bronze gong, textured with subtle wind-chime ripples. heroic, fierce, spirited, chivalrous, and dramatic mood. fierce pipa pickup and soaring dizi intro launching into driving tanggu battle groove, tense stripped-back guzheng standoff bridge, and heroic full-ensemble climax. evoking misty bamboo-forest sword duel at an ancient mountain pass. production featuring lush studio plate reverb, wide cinematic stereo panorama, natural uncompressed concert dynamic range. instrumental. Organic arrangement progression: develops with percussive Chinese pipa lute, thundering Chinese war drums, immediate blistering boss-fight riff and heavy war drum slam, peaks with piercing Chinese suona horn, expressive Chinese bamboo flute (dizi), unforgettable aggressive pentatonic boss theme with fierce strings, and transitions through soaring Chinese erhu fiddle, spiccato string ostinato, tense rapid rhythmic shift and frantic drum fill escalation.",
+      "lyrics": "[Phase 1 强攻 - 琵琶16分狂扫, 重战鼓 & 太鼓 — 零废话直入 Boss 压迫感 Riff]\n\n[Boss 主旋律 - 破空唢呐, 高亢竹笛, 急促弦乐 — 极强辨识度五声 Boss 战洗脑主题]\n\n[狂暴变招 - 狂暴二胡, 战鼓滚奏 — 紧张切分与高速滚鼓拉满压迫]\n\n[巅峰循环回扣 - 唢呐+竹笛+琵琶全奏, 太鼓铜锣 — 火力全开无淡出，紧扣开头循环]",
+      "instrumental": true,
+      "duration": 55,
+      "bpm": 144,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 9301,
+      "elapsed_seconds": 36.57,
+      "duration_seconds": 54.79,
+      "plan": {
+        "caption": "An epic, cinematic orchestral piece that fuses traditional Chinese instrumentation with modern symphonic power. The track opens with an evocative guzheng melody before erupting into a high-energy arrangement driven by powerful taiko-style drums, sweeping string sections, and heroic brass fanfares. A virtuosic dizi flute carries soaring melodic lines throughout, trading phrases with the intricate guzheng arpeggios. The composition is dynamic, featuring intense crescendos, percussive builds, brief lyrical interludes from flute and piano, and dramatic transitions marked by massive orchestral hits and timpani rolls, creating a soundscape fit for a grand adventure film or video game battle scene.",
+        "bpm": 144,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 55,
+        "language": "zxx"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "52a1edc7043d5105c076816c1a3ff16b018600ccb1234e2be0051f9e49832fa3",
+        "size": 2192640,
+        "format": "mp3",
+        "path": "/assets/music/52a1edc7043d5105c076816c1a3ff16b018600ccb1234e2be0051f9e49832fa3.mp3",
+        "filename": "59_guofeng-boss-demon-loop.mp3"
+      },
+      "preset_id": "59-guofeng-boss-demon-loop",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "Phase 1 强攻",
+          "instruments": [
+            "琵琶16分狂扫",
+            "重战鼓 & 太鼓"
+          ],
+          "note": "零废话直入 Boss 压迫感 Riff",
+          "start_s": 0.0,
+          "end_s": 13.14
+        },
+        {
+          "tag": "Boss 主旋律",
+          "instruments": [
+            "破空唢呐",
+            "高亢竹笛",
+            "急促弦乐"
+          ],
+          "note": "极强辨识度五声 Boss 战洗脑主题",
+          "start_s": 13.14,
+          "end_s": 28.48
+        },
+        {
+          "tag": "狂暴变招",
+          "instruments": [
+            "狂暴二胡",
+            "战鼓滚奏"
+          ],
+          "note": "紧张切分与高速滚鼓拉满压迫",
+          "start_s": 28.48,
+          "end_s": 40.52
+        },
+        {
+          "tag": "巅峰循环回扣",
+          "instruments": [
+            "唢呐+竹笛+琵琶全奏",
+            "太鼓铜锣"
+          ],
+          "note": "火力全开无淡出，紧扣开头循环",
+          "start_s": 40.52,
+          "end_s": 54.76
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=144\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% intro\nV: Vocal\nz12\"Dm\"z4|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nZ|d'2zd'd'2c'2d'3f'd'2c'2|a3c'a2g2a2c'2agf2|d2ddd2c2d2f2g2a2|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Bb\"z16|\nV: Ins\nc'2d'c'a2g2a4z4|d'3d'd'zc'zd'3f'd'zc'z|d'3f'd'zc'za4c'2d'2|f12g2a2|\nV: Vocal\n\"C\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\ng8e8|d16-|d16|Z|\nV: Vocal\n\"Dm\"z16|\nV: Ins\nz12z2ac'|\n% interlude\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd'2d'd'd'2c'2d'2f'2d'2c'2|a2c'2a2g2a4z4|d'zd'd'd'2c'2d'2f'2d'2c'2|a2c'2a2g2a4z4|\nV: Vocal\n\"Bb\"z16|\"C\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd'2d'd'd'zc'zd'3f'd'zc'z|d'3f'd'zc'za4c'4|d'16-|d'16|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd2zdd2c2d2f2d2c2|d2zdd2c2d2f2g2a2|d2zdd2c2d2f2d2c2|d2f2g2a2c'2a2c'2e'2|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd'4d'4d'4d'4|d'd'zd'd'zd'zd'4z4|d'2d'd'd'2c'2d'2f'2d'2c'2|a2c'd'a2g2a4z4|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd'2d'd'd'2c'2d'2f'2d'2c'2|a2c'd'a2g2a4z4|Z2|",
+      "qa": {
+        "total_score": 99.7,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 24.7,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.92,
+          "crest_db": 17.17,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.3532,
+          "onset_density_hz": 3.98,
+          "spectral_centroid_hz": 2142.1,
+          "scale_chroma_energy": 0.6495
+        },
+        "issues": []
+      }
+    },
+    {
+      "id": "60-symphonic-rock-boss-loop",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 22,
+      "genre_key": "game-boss-loop",
+      "genre": {
+        "zh-CN": "交响摇滚 Boss 循环",
+        "en": "Symphonic Rock Boss Loop"
+      },
+      "title": {
+        "zh-CN": "终焉试炼 · 交响摇滚管风琴 Boss 战循环",
+        "en": "Final Trial · Symphonic Rock & Organ Boss Loop"
+      },
+      "summary": {
+        "zh-CN": "150 BPM JRPG 宿命感交响摇滚 Boss 战循环，E minor 弗里吉亚调式，失真电吉他、哥特管风琴、急促弦乐与史诗铜管。",
+        "en": "150 BPM blistering JRPG symphonic-rock final boss loop in E Phrygian minor with distorted guitar, gothic pipe organ, and brass."
+      },
+      "accent": "#6366f1",
+      "variant": "v72-featured",
+      "tags": [
+        "Boss Loop",
+        "Symphonic Rock",
+        "Gothic Organ",
+        "150 BPM",
+        "JRPG"
+      ],
+      "prompt": "Grand epic cinematic symphony orchestra film score. tailored specifically for: Blistering JRPG and action-game final boss battle BGM loop in dramatic E Phrygian minor, purely instrumental with no vocals, fierce distorted electric guitar riff, ferocious fast spiccato strings ostinato, blazing gothic pipe organ and heroic brass stabs, pounding double-kick rock drums and orchestral timpani, ultra-catchy urgent repeating boss motif, tight seamless high-energy loop, no fade out. in expressive Aeolian natural minor tonality. built around a heroic ascending fifth fanfare motif. led by heroic French horn fanfare, sweeping high violins, layered with sweeping legato string ensemble, anchored by deep orchestral contrabass & tuba, with booming orchestral timpani & taiko, textured with subtle cinematic sub-boom risers. epic, noble, heroic, and awe-inspiring mood. starts noble and brooding, swells dramatically into heroic full-orchestra climax. evoking vast grand concert hall widescreen cinema soundstage. production featuring cavernous cathedral hall reverb, wide cinematic stereo panorama, natural uncompressed concert dynamic range. instrumental. Organic arrangement progression: opens with spiccato string ostinato, aggressive distorted electric guitar, immediate urgent E Phrygian boss riff with double-kick drums, develops with dramatic gothic pipe organ, heroic orchestral brass section, soaring unforgettable dramatic boss theme, and transitions through shredding electric guitar solo, orchestral timpani and heavy rock drums, frantic high-speed guitar and violin duel escalation.",
+      "lyrics": "[交锋起手 - 失真电吉他 Riff, 短弓急弦乐, 双踩重鼓 — 弗里吉亚凶险感起手，瞬间拉高肾上腺素]\n\n[史诗主旋律 - 哥特管风琴, 史诗铜管齐鸣 — 经典 JRPG 宿命感 Boss 战记忆点]\n\n[极速对飙 - 电吉他 Solo, 定音鼓重击 — 高速炫技段落与节奏加速推进]\n\n[巅峰循环回扣 - 交响铜管+电吉他全奏, 双踩轰鸣 — 最高燃状态直接衔接循环起点]",
+      "instrumental": true,
+      "duration": 55,
+      "bpm": 150,
+      "keyscale": "E minor",
+      "timesignature": 4,
+      "seed": 9302,
+      "elapsed_seconds": 36.3,
+      "duration_seconds": 55.03,
+      "plan": {
+        "caption": "An explosive instrumental track blending neoclassical power metal with high-energy Japanese video game music aesthetics. The piece opens with dramatic orchestral stabs before launching into a full-throttle assault led by a virtuosic shred guitar performance filled with rapid-fire arpeggios and technical runs. A powerful drum kit drives the rhythm forward relentlessly alongside chugging distorted guitars and epic symphonic string layers that add cinematic depth. The structure is dynamic, featuring intense verses packed with blistering solos, soaring melodic sections carried by violins or synth leads, brief thematic breakdowns for tension-building, and an abrupt shift to a contemplative piano-led outro where the initial intensity fades away.",
+        "bpm": 150,
+        "keyscale": "E minor",
+        "timesignature": "4",
+        "duration": 55,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "6fd4c50db3226938a381cf3b18284882ae4fa9d59f9ea15c74e0d5f0435e81e8",
+        "size": 2202240,
+        "format": "mp3",
+        "path": "/assets/music/6fd4c50db3226938a381cf3b18284882ae4fa9d59f9ea15c74e0d5f0435e81e8.mp3",
+        "filename": "60_symphonic-rock-boss-loop.mp3"
+      },
+      "preset_id": "60-symphonic-rock-boss-loop",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "交锋起手",
+          "instruments": [
+            "失真电吉他 Riff",
+            "短弓急弦乐",
+            "双踩重鼓"
+          ],
+          "note": "弗里吉亚凶险感起手，瞬间拉高肾上腺素",
+          "start_s": 0.0,
+          "end_s": 13.2
+        },
+        {
+          "tag": "史诗主旋律",
+          "instruments": [
+            "哥特管风琴",
+            "史诗铜管齐鸣"
+          ],
+          "note": "经典 JRPG 宿命感 Boss 战记忆点",
+          "start_s": 13.2,
+          "end_s": 28.6
+        },
+        {
+          "tag": "极速对飙",
+          "instruments": [
+            "电吉他 Solo",
+            "定音鼓重击"
+          ],
+          "note": "高速炫技段落与节奏加速推进",
+          "start_s": 28.6,
+          "end_s": 40.7
+        },
+        {
+          "tag": "巅峰循环回扣",
+          "instruments": [
+            "交响铜管+电吉他全奏",
+            "双踩轰鸣"
+          ],
+          "note": "最高燃状态直接衔接循环起点",
+          "start_s": 40.7,
+          "end_s": 55.0
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=150\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Em\n% intro\nV: Vocal\nz24z4\"Em\"z4|\"Em\"z32|\"Em\"z32|\"Em\"z32|\nV: Ins\nZ|e2e2e4z4f2f2f8g2g2g4|z4a2a2a8b4c'4a4b4|e4e4z4f2f2f8g2g2g4|\nV: Vocal\n\"Em\"z32|\"C\"z32|\"D\"z32|\"Em\"z32|\nV: Ins\nz4a2a2a8b4c'4d'4e'4|b16e6b6e'4|f'6d'6a4g6f6d4|e12e4z8e8|\nV: Vocal\n\"Em\"z32|\"Em\"z32|\"Em\"z32|\"Em\"z32|\nV: Ins\ne12e4z8e8|e12e12e8|e4z8e4z8e4z4|B2B,2B,2F2B,2B,2G2B,2B,2A2B,2B,2F2B,2G2B,2|\nV: Vocal\n\"Em\"z32|\"C\"z32|\"C\"z32|\"Am\"z32|\nV: Ins\nE2B,2B,2F2B,2B,2G2B,2B,2A2B,2B,2F2B,2G2B,2|E4C2F4C2G4C2A4C2F4G4|E4C2F4C2G4C2A4C2F4G4|c6B6c6d6c4B4|\nV: Vocal\n\"Am\"z32|\"Bsus4\"z32|\"B\"z32|\nV: Ins\nc6B6c6d6c4e4|e12e12e8|^d32|\n% verse\nV: Vocal\n\"Em\"z32|\"Em\"z32|\"C\"z32|\"C\"z32|\nV: Ins\ne6f6g6a6f4g4|e6f6g6a6b4c'4|b12e12b8|a12d'12c'8|\nV: Vocal\n\"G\"z32|\"G\"z32|\"D\"z32|\"D\"z32|\nV: Ins\nb24z4d4|c'12b12g8|a32|A,2A,2D2F2A2d2f2a2d'2a2f2d2A2F2D2A,2|\n% interlude\nV: Vocal\n\"Em\"z32|\"Em\"z32|\"C\"z32|\"C\"z32|\nV: Ins\nB,6f6g6a6f4g4|e6f6g6a6b4c'4|b12e12b8|a12d'12c'8|\nV: Vocal\n\"G\"z32|\"G\"z32|\"D\"z32|\"D\"z32|\nV: Ins\nb16-b4d4g4d4|c'6b6g4d6c6B4|A32|D,2D,2F,2A,2D2F2A2d2f2a2d'2f'2a'2f'2d'2a2|\nV: Vocal\n\"Em\"z32|Z|\nV: Ins\ne6e6e4e8z8|Z|",
+      "qa": {
+        "total_score": 97.3,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 22.3,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -19.4,
+          "crest_db": 15.57,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.316,
+          "onset_density_hz": 5.23,
+          "spectral_centroid_hz": 2846.6,
+          "scale_chroma_energy": 0.6618
+        },
+        "issues": []
+      }
+    },
+    {
+      "id": "61-citypop-6stage-organic",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 23,
+      "genre_key": "citypop-urban",
+      "genre": {
+        "zh-CN": "CityPop 6 段曲式",
+        "en": "CityPop 6-Stage"
+      },
+      "title": {
+        "zh-CN": "80s 东京夏夜 CityPop · 6 阶段自然走向",
+        "en": "80s Tokyo Summer CityPop · 6-Stage Organic Arc"
+      },
+      "summary": {
+        "zh-CN": "112 BPM 黄金年代 CityPop 完整 6 段编曲，DX7 电钢、Slap 贝斯、复古铜管与午夜中音萨克斯桥段独奏。",
+        "en": "112 BPM full 6-stage Japanese CityPop showcasing Method 1 Organic Arc with DX7 keys, slap bass, brass, and alto sax bridge."
+      },
+      "accent": "#f59e0b",
+      "variant": "v72-featured",
+      "tags": [
+        "CityPop",
+        "Organic Arc",
+        "6-Stage",
+        "112 BPM",
+        "Sax Solo"
+      ],
+      "prompt": "Golden-era 1980s Japanese CityPop urban pop-funk instrumental. in bright Ionian major tonality. built around a catchy syncopated melodic hook riff. led by sparkling 1980s Yamaha DX7 FM electric piano, bright synth-pop brass stab hook, expressive soaring alto saxophone solo, layered with clean chorus-drenched city-pop rhythm guitar, lush glossy 1980s studio strings, anchored by bouncy syncopated slap electric bass, with crisp tight 1980s studio pop-funk drums, textured with bright crisp handclaps & tambourine accents, crystalline micro-arpeggio starlight. sparkling, breezy, romantic, nostalgic, and glossy urban summer joy mood. airy DX7 intro and restrained sparse verse building through lush strings pre-chorus into triumphant brass chorus, drums-drop-out alto saxophone solo jazz-modulation bridge, and full sparkling finale with handclaps. evoking 1980s Tokyo Bay sunset expressway and sparkling summer coastal skyline. production featuring polished radio-ready pop mastering, lush studio plate reverb, warm analog tape saturation. instrumental. Organic arrangement progression: opens with vintage Yamaha DX7 electric piano and shimmering nocturnal Tokyo city intro, develops with funky slap electric bass, clean chorus electric guitar, tight sunlit groove, peaks with punchy retro brass section, lush 80s analog string synth, joyful soaring hook, transitions through expressive soaring alto saxophone solo and romantic midnight solo breakdown, and resolves with vintage Yamaha DX7 electric piano and smooth sunset fade-out.",
+      "lyrics": "[Intro - DX7 复古电钢 — 东京夏夜晶莹开场]\n\n[Verse 1 - Slap 电贝斯, 清音合唱吉他, 80s 鼓组 — 明快都市律动]\n\n[Chorus 1 - 复古铜管组, 80s 模拟弦乐 — 欢快上扬副歌]\n\n[Bridge - 中音萨克斯 Solo, DX7 铺底 — 午夜浪漫萨克斯独奏]\n\n[Final Chorus - 复古铜管组, 拍手 & 铃鼓, 萨克斯副旋律 — 全编制高潮狂欢]\n\n[Outro - DX7 复古电钢 — 黄昏平滑淡出]",
+      "instrumental": true,
+      "duration": 105,
+      "bpm": 112,
+      "keyscale": "F major",
+      "timesignature": 4,
+      "seed": 7201,
+      "elapsed_seconds": 61.31,
+      "duration_seconds": 105.0,
+      "plan": {
+        "caption": "An explosive jazz-funk instrumental driven by a tight, syncopated rhythm section featuring punchy drums and an active slap bass line. Bright piano chords and funky synth brass stabs provide harmonic support for a virtuosic alto saxophone that takes center stage with extended, high-energy solos full of rapid runs and expressive melodic lines. The track maintains a celebratory and groovy feel throughout its main sections before transitioning into a more contemplative breakdown led by atmospheric keyboard pads and arpeggios. A dramatic drum fill builds tension back towards the finale, which concludes abruptly on a final chord followed by a surprising tape-stop sound effect.",
+        "bpm": 112,
+        "keyscale": "F major",
+        "timesignature": "4",
+        "duration": 105,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "02326f5e79bc90f9a0d50b239737e5462b5e6de026eb1b372afc11e1cb95fb0f",
+        "size": 4200960,
+        "format": "mp3",
+        "path": "/assets/music/02326f5e79bc90f9a0d50b239737e5462b5e6de026eb1b372afc11e1cb95fb0f.mp3",
+        "filename": "61_citypop-6stage-organic.mp3"
+      },
+      "preset_id": "44-citypop-tokyo-sunset",
+      "form_method": "organic-arc",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "instruments": [
+            "DX7 复古电钢"
+          ],
+          "note": "东京夏夜晶莹开场",
+          "start_s": 0.0,
+          "end_s": 12.6
+        },
+        {
+          "tag": "Verse 1",
+          "instruments": [
+            "Slap 电贝斯",
+            "清音合唱吉他",
+            "80s 鼓组"
+          ],
+          "note": "明快都市律动",
+          "start_s": 12.6,
+          "end_s": 33.59
+        },
+        {
+          "tag": "Chorus 1",
+          "instruments": [
+            "复古铜管组",
+            "80s 模拟弦乐"
+          ],
+          "note": "欢快上扬副歌",
+          "start_s": 33.59,
+          "end_s": 56.68
+        },
+        {
+          "tag": "Bridge",
+          "instruments": [
+            "中音萨克斯 Solo",
+            "DX7 铺底"
+          ],
+          "note": "午夜浪漫萨克斯独奏",
+          "start_s": 56.68,
+          "end_s": 73.47
+        },
+        {
+          "tag": "Final Chorus",
+          "instruments": [
+            "复古铜管组",
+            "拍手 & 铃鼓",
+            "萨克斯副旋律"
+          ],
+          "note": "全编制高潮狂欢",
+          "start_s": 73.47,
+          "end_s": 94.46
+        },
+        {
+          "tag": "Outro",
+          "instruments": [
+            "DX7 复古电钢"
+          ],
+          "note": "黄昏平滑淡出",
+          "start_s": 94.46,
+          "end_s": 104.96
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=112\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:F\n% intro\nV: Vocal\nZ|\"Gm7\"z16|\"C7sus4\"z8\"C7\"z8|\"Am7\"z16|\nV: Ins\nz8z2cdfgab|c'2z2a2z2f3d3c2-|c6z4cdfgab|c'2z2g2z2e3c3_e2-|\nV: Vocal\n\"D7\"z16|\"Gm7\"z16|\"C7sus4\"z8\"C7\"z8|\"Am7\"z16|\nV: Ins\n_e6d4cdfgab|c'4a2z2f3d3c2-|c6z2e2f2g2e2-|e12-e2_e2-|\nV: Vocal\n\"D7\"z16|\nV: Ins\n_e6d8z2|\n% verse\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Am7\"z16|\"D7sus4\"z4\"D7\"z12|\nV: Ins\nA3A3A2A3A3A2-|A2A2A2B2A4G4|G3G3G2G3G3G2-|G2G2G2^F4G2A4|\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Fmaj7\"z16|\"D7sus4\"z4\"D7\"z12|\nV: Ins\nA3A3A2A3A3A2-|A2A2A2B2A4G4|E3E3E2E3E3G2-|G2G2G2^F4G2Acde|\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Am7\"z16|\"D7sus4\"z4\"D7\"z12|\nV: Ins\nf16|z8z2e3f3|e6c8z2|z8z2A3Bc2|\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Fmaj7\"z16|\"Fmaj7\"z16|\nV: Ins\nc3B3A2F8|z8F3G3A2|E16|z8z2A2c2d2|\n% pre-chorus\nV: Vocal\n\"A#m7\"z16|\"Eb7\"z16|\"Abmaj7\"z16|\"Dbmaj7\"z16|\nV: Ins\nf3f3f2f3_e3^c2|c3B8z3Bc|_e3e3e2e3^c3=c2|B3^G8z4z|\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Fmaj7\"z16|\"Dm7\"z16|\nV: Ins\nA3B3c2F8|z4A2B2c3d3A2-|A12-A2z2|z2d2zd3d2cdfgab|\n% chorus\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Am7\"z16|\"D7sus4\"z8\"D7\"z8|\nV: Ins\nc'2z2a2z2f3d3c2-|c6z4cdfgab|c'2z2g2z2e3c3_e2-|_e6d4cdfgab|\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Fmaj7\"z16|\"Fmaj7\"z16|\nV: Ins\nc'4a4f3d3c2-|c6z2e2f2g2e2-|e12-e2z2|z2cdfg2a2b2a2f3|\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Am7\"z16|\"D7sus4\"z8\"D7\"z8|\nV: Ins\nc'4a4f3d3c2-|c6z4cdfgab|c'4g4e3c3_e2-|_e6d4cdfgab|\nV: Vocal\n\"Gm7\"z16|\"C7sus4\"z16|\"Fmaj7\"z16|\"Fmaj7\"z16|\nV: Ins\nc'4a4f3d3c2-|c6z2e2f2g2e2-|e12-e2z2|Z|\nV: Vocal\nZ|\nV: Ins\nZ|",
+      "qa": {
+        "total_score": 95.3,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 20.3,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.51,
+          "crest_db": 18.2,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.1341,
+          "onset_density_hz": 2.16,
+          "spectral_centroid_hz": 2714.9,
+          "scale_chroma_energy": 0.5185
+        },
+        "issues": []
+      }
+    },
+    {
+      "id": "62-8bit-adventure-6stage",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 24,
+      "genre_key": "8bit-bgm",
+      "genre": {
+        "zh-CN": "8-bit 6 段冒险曲式",
+        "en": "8-bit 6-Stage Adventure"
+      },
+      "title": {
+        "zh-CN": "8-bit 高燃像素冒险 · 6 阶段自然走向",
+        "en": "8-bit Pixel Adventure · 6-Stage Organic Arc"
+      },
+      "summary": {
+        "zh-CN": "136 BPM 经典红白机 8-bit 6 阶段冒险曲式，双声部方波主旋律、三角波贝斯与高速 16 分音符紧张桥段。",
+        "en": "136 BPM high-energy 6-stage NES 8-bit adventure BGM built via Method 1 Organic Arc with dual square leads and 16th-note bridge."
+      },
+      "accent": "#22c55e",
+      "variant": "v72-featured",
+      "tags": [
+        "8-bit",
+        "Chiptune",
+        "Organic Arc",
+        "6-Stage",
+        "136 BPM"
+      ],
+      "prompt": "Virtuoso 8-bit NES chiptune video game adventure theme. in bright Ionian major tonality. built around a rapid staccato 16th-note baroque arpeggio motif. led by dual NES square-wave lead, layered with fast pulse-wave chiptune arpeggios, anchored by bouncy triangle-wave bassline, with crisp noise-channel 8-bit drums, textured with sparkling high chiptune chimes. playful, heroic, and adventurous mood. immediate catchy hook with energetic countermelody drive. evoking sunlit retro pixel platformer stage. production featuring authentic dry console chip acoustics, crisp punchy modern transient snap. instrumental. Organic arrangement progression: opens with crisp 8-bit NES pulse wave lead and heroic fanfare arpeggio opening, develops with bouncy 8-bit triangle wave bass, punchy NES noise channel drums, adventurous brisk stride, peaks with dual chiptune square wave harmony and soaring catchy main theme, and transitions through rapid chiptune 16th-note arpeggios and dramatic tension breakdown before comeback.",
+      "lyrics": "[Intro - NES 方波主奏 — 英雄号角琶音开场]\n\n[Verse 1 - 三角波贝斯, 芯片噪声鼓组 — 轻快像素行进]\n\n[Chorus 1 - 双声部方波和声 — 高燃洗脑主旋律]\n\n[Bridge - 16分芯片琶音 — 紧张悬念过门蓄力]\n\n[Final Chorus - 方波全奏, 噪声鼓推进 — 终极双倍能量爆发]\n\n[Outro - 芯片钟琴琶音 — 胜利凯旋终止]",
+      "instrumental": true,
+      "duration": 90,
+      "bpm": 136,
+      "keyscale": "C major",
+      "timesignature": 4,
+      "seed": 7202,
+      "elapsed_seconds": 56.6,
+      "duration_seconds": 89.06,
+      "plan": {
+        "caption": "An explosive and high-energy chiptune track driven by rapid-fire synthesized arpeggios reminiscent of classic 8-bit video game soundtracks. The arrangement is dense with layers of square wave leads playing catchy melodies over fast-moving synth basslines and crisp digital drum machine percussion. The structure features multiple dynamic sections including melodic verses, intense build-ups that drop into brief breakdowns, and climactic passages filled with intricate counter-melodies and quick chord changes. A notable moment includes an expressive lead synth solo mimicking an electric guitar or violin before transitioning back to pure electronic chaos, finally concluding on a sustained atmospheric pad followed by a system shutdown sound effect.",
+        "bpm": 136,
+        "keyscale": "C major",
+        "timesignature": "4",
+        "duration": 90,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "9320fdb09337bec4929b20a9a13041617a925e1db9042fa6d8403ceb0756f750",
+        "size": 3563520,
+        "format": "mp3",
+        "path": "/assets/music/9320fdb09337bec4929b20a9a13041617a925e1db9042fa6d8403ceb0756f750.mp3",
+        "filename": "62_8bit-adventure-6stage.mp3"
+      },
+      "preset_id": "01-8bit-virtuoso",
+      "form_method": "organic-arc",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "instruments": [
+            "NES 方波主奏"
+          ],
+          "note": "英雄号角琶音开场",
+          "start_s": 0.0,
+          "end_s": 10.68
+        },
+        {
+          "tag": "Verse 1",
+          "instruments": [
+            "三角波贝斯",
+            "芯片噪声鼓组"
+          ],
+          "note": "轻快像素行进",
+          "start_s": 10.68,
+          "end_s": 28.49
+        },
+        {
+          "tag": "Chorus 1",
+          "instruments": [
+            "双声部方波和声"
+          ],
+          "note": "高燃洗脑主旋律",
+          "start_s": 28.49,
+          "end_s": 48.08
+        },
+        {
+          "tag": "Bridge",
+          "instruments": [
+            "16分芯片琶音"
+          ],
+          "note": "紧张悬念过门蓄力",
+          "start_s": 48.08,
+          "end_s": 62.33
+        },
+        {
+          "tag": "Final Chorus",
+          "instruments": [
+            "方波全奏",
+            "噪声鼓推进"
+          ],
+          "note": "终极双倍能量爆发",
+          "start_s": 62.33,
+          "end_s": 80.14
+        },
+        {
+          "tag": "Outro",
+          "instruments": [
+            "芯片钟琴琶音"
+          ],
+          "note": "胜利凯旋终止",
+          "start_s": 80.14,
+          "end_s": 89.04
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=136\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:C\n% intro\nV: Vocal\nz24z4\"C\"z4|\"C\"z32|\"C\"z32|\"C\"z32|\nV: Ins\nz24z4gbd'g'|c2G,2C2F2G,2C2E2G,2C2D2G,2C2F2G,2E2D2|E2G,2C2F2G,2C2E2G,2_B,2D2F,2B,2A,4F4|E6C6G16z4|\nV: Vocal\n\"C\"z32|\"C\"z32|\"C\"z32|\"C\"z32|\nV: Ins\n_B6A6F4B6A6F4|c'2g2c'2c'2g2c'2_b2g2c'2a2g2c'2f2g2a2f2|g2e2c2G2E2C2F2E2C2G,2F,2E,2C,8|c4z8_B4z4A4z4G4|\nV: Vocal\n\"C\"z32|\"C\"z32|\"C\"z32|\"C\"z32|\nV: Ins\nz4C,4c'4C,4_b2a2f2c2B2A2F2C2|G6C6F8E4D4E4-|E4C,4G,2C2E2G2_B,2D2F2B2A,2C2F2A2|c'4z8_b4z4a4z4g4|\nV: Vocal\n\"C\"z32|\"Eb\"z8\"F\"z16\"C\"z8|\"C\"z32|\nV: Ins\nz4C4c'4C,4_b2a2f2c2B2A2F2C2|G6_B6A8F8G4-|G4G,2C2E2G2c2e2g2c'2e'2g'2c''8|\n% verse\nV: Vocal\n\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\nV: Ins\ne6c6G4d6_B6F4|A4_B4A4G8C4F4E4-|E4C4G,4C4D4_B,4F,4C4-|C4A,4F,4E,12z8|\nV: Vocal\n\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\"Eb\"z24\"F\"z8|\"F\"z32|\nV: Ins\ne6c6G4d6_B6F4|A4_B4c4G8C4F4G4-|G16-G4A4_B4A4-|A4F8C12z8|\n% interlude\nV: Vocal\n\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\nV: Ins\nC2E2G2c2e2g2c'2e'2d'2_b2f2d2B2F2D2B,2|A,2C2F2A2c2f2a2c'2_b2g2e2c2G2E2C4|C,4C,4E4G4F4_B,4D4C4-|C4A,4F,4E,16z4|\nV: Vocal\n\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\"Eb\"z32|\"F\"z32|\nV: Ins\nc'2e2c2G2E2G2c2e2d'2f2d2_B2F2B2d2f2|a2f2c2A2F2A2c2f2g2e2c2G2E8|_B,4G,4B,4^D4G4B4d4g4|a4f4c4A4F4C4A,8|\nV: Vocal\n\"C\"z32|\"C\"z32|\"C\"z32|\"C\"z32|\nV: Ins\nC4C2C2C2C2_B,2C2C2C2C2C2B,2C2C2C2|_B,2C2C2C2B,2C2C2C2B,2C2B,2G,2F,4E,4|C,4C,4z4_B,4z4A,4z4G,4-|G,8_B,8A,8F,8|\nV: Vocal\n\"C\"z32|\"C\"z32|\"C\"z32|\"C\"z32|\nV: Ins\nE,12C16-C4-|C24-C4z4|c2c2c2c2c2c2_B2B2B2B2A2A2A2A2G2G2|G4c4c4c4c8z8|\nV: Vocal\n\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\nV: Ins\ne6c6G4d6_B6F4|A4_B4A4G8C4F4E4-|E4C4G,4C4D4_B,4F,4C4-|C4A,4F,4E,12z8|\nV: Vocal\n\"C\"z16\"Bb\"z16|\"F\"z8\"C\"z24|\"Eb\"z32|\"F\"z32|\nV: Ins\ne6c6G4d6_B6F4|A4_B4c4G8C4F4G4-|G16-G4A4_B4c4-|c24-c4z4|\nV: Vocal\n\"C\"z32|\"C\"z32|\"C\"z32|\"C\"z16z16|\nV: Ins\nc2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2|_B2c2c2B2c2c2B2c2B8z8|G32|Z|",
+      "qa": {
+        "total_score": 99.7,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 24.7,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.37,
+          "crest_db": 15.64,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.0609,
+          "onset_density_hz": 6.3,
+          "spectral_centroid_hz": 2725.8,
+          "scale_chroma_energy": 0.6173
+        },
+        "issues": []
+      }
+    },
+    {
+      "id": "63-wuxia-6stage-vocal2ins",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 25,
+      "genre_key": "guofeng-wuxia",
+      "genre": {
+        "zh-CN": "国风武侠转谱 6 段",
+        "en": "Guofeng Wuxia Score Transfer"
+      },
+      "title": {
+        "zh-CN": "现代国风武侠江湖 · 6 段双副歌（方法② 转谱）",
+        "en": "Modern Guofeng Wuxia · 6-Stage (Score Transfer)"
+      },
+      "summary": {
+        "zh-CN": "114 BPM 完整双副歌 + 柔情古筝二胡桥段，方法② 6 段中文词写谱后 Vocal→Ins 一键转为竹笛二胡古筝战鼓纯器乐。",
+        "en": "114 BPM full dual-chorus Chinese wuxia instrumental created via Method 2 Vocal-to-Instrumental Score Transfer."
+      },
+      "accent": "#dc2626",
+      "variant": "v72-featured",
+      "tags": [
+        "Guofeng",
+        "Wuxia",
+        "Score Transfer",
+        "6-Stage",
+        "114 BPM"
+      ],
+      "prompt": "Heroic Chinese guofeng wuxia instrumental ensemble in Chinese Shang pentatonic mode (D minor), purely instrumental with no vocals. Organic arrangement progression: opens softly with solo Chinese bamboo flute (dizi) over misty guzheng, develops with crisp percussive pipa lute and steady war drums, peaks in the main choruses with soaring Chinese erhu fiddle, dizi lead and thundering taiko drums, transitions through an intimate emotional guzheng and solo erhu bridge, surges to a triumphant full-ensemble final climax, and resolves with gentle lingering guzheng notes.",
+      "lyrics": "[Intro - 竹笛独奏, 古筝点缀 — 山岚迷雾轻柔引入]\n\n[Verse 1 - 琵琶轮指, 竹笛, 轻战鼓 — 青峰行舟稳健铺陈]\n\n[Chorus 1 - 高亢二胡, 竹笛主奏, 重太鼓/战鼓 — 快意江湖首次爆发]\n\n[Verse 2 / Bridge - 古筝独奏, 深情二胡 — 柔情回顾/情绪沉淀]\n\n[Final Chorus - 二胡+竹笛+琵琶, 全套战鼓 — 剑气如虹终极高潮]\n\n[Outro - 古筝余韵 — 慢渐弱悠远收束]",
+      "instrumental": true,
+      "duration": 104,
+      "bpm": 114,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 7204,
+      "elapsed_seconds": 50.84,
+      "duration_seconds": 104.04,
+      "plan": {
+        "caption": "An epic cinematic piece rooted in traditional Chinese music opens with an expressive guzheng playing intricate arpeggios and glissandos over atmospheric pads. A highly emotive erhu enters with a soaring, poignant melody full of vibrato and slides. The arrangement gradually builds with subtle percussion before erupting into a powerful, driving section led by heavy taiko-style drums and rapid-fire guzheng runs. The intensity peaks with a virtuosic, high-energy interplay between the erhu's passionate wails and fast-paced melodic phrases from the guzheng. After a brief return to the initial serene theme, the track launches into its final climactic section, layering all elements for maximum dramatic effect before concluding on a lingering, resonant guzheng chord that fades out.",
+        "bpm": 114,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 104.84,
+        "language": "zxx"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "7a00e54238b10d4f5d7c85c20ff0a336fb3b96b7d6dbf89d5f4492a7b3b2e846",
+        "size": 4162560,
+        "format": "mp3",
+        "path": "/assets/music/7a00e54238b10d4f5d7c85c20ff0a336fb3b96b7d6dbf89d5f4492a7b3b2e846.mp3",
+        "filename": "63_wuxia-6stage-vocal2ins.mp3"
+      },
+      "preset_id": "46-guofeng-wuxia-jianghu",
+      "form_method": "vocal-score-transfer",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "instruments": [
+            "竹笛独奏",
+            "古筝点缀"
+          ],
+          "note": "山岚迷雾轻柔引入",
+          "start_s": 0.0,
+          "end_s": 14.56
+        },
+        {
+          "tag": "Verse 1",
+          "instruments": [
+            "琵琶轮指",
+            "竹笛",
+            "轻战鼓"
+          ],
+          "note": "青峰行舟稳健铺陈",
+          "start_s": 14.56,
+          "end_s": 33.28
+        },
+        {
+          "tag": "Chorus 1",
+          "instruments": [
+            "高亢二胡",
+            "竹笛主奏",
+            "重太鼓/战鼓"
+          ],
+          "note": "快意江湖首次爆发",
+          "start_s": 33.28,
+          "end_s": 54.08
+        },
+        {
+          "tag": "Verse 2 / Bridge",
+          "instruments": [
+            "古筝独奏",
+            "深情二胡"
+          ],
+          "note": "柔情回顾/情绪沉淀",
+          "start_s": 54.08,
+          "end_s": 72.8
+        },
+        {
+          "tag": "Final Chorus",
+          "instruments": [
+            "二胡+竹笛+琵琶",
+            "全套战鼓"
+          ],
+          "note": "剑气如虹终极高潮",
+          "start_s": 72.8,
+          "end_s": 93.6
+        },
+        {
+          "tag": "Outro",
+          "instruments": [
+            "古筝余韵"
+          ],
+          "note": "慢渐弱悠远收束",
+          "start_s": 93.6,
+          "end_s": 104.0
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=114\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% intro\nV: Vocal\nZ|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nZ|z16a'8c''8|d''24c''4a'4|g'16z8a'4c''4|\nV: Vocal\n\"Bb\"z32|\"Bb\"z32|\"Gm\"z32|\"Am\"z32|\nV: Ins\nf'8z16c'4d'4|f'24d'4f'4|g'24a'4c''4|a'8g'8f'8e'8|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd'32-|d'32|\n% verse\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"C\"z32|\"Dm\"z32|\nV: Ins\nd12a4a8d8|g8f8d8z8|c12d4e4d4c8|d8A8A8z8|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"C\"z32|\"Dm\"z32|\nV: Ins\nd12a4a8d8|g8f4g4a4a2z10|c12d4e4d4c8|d4d2z2d8d16|\nV: Vocal\n\"Dm\"z32|\nV: Ins\nZ|\n% chorus\nV: Vocal\n\"Dm\"z32|\"Bb\"z32|\"C\"z32|\"Dm\"z32|\nV: Ins\nd8d'8d'8a8|c'4a4g4f4g4a12|g4a4g4f4g8c8|d24z8|\nV: Vocal\n\"Dm\"z32|\"Bb\"z32|\"C\"z32|\"Dm\"z32|\nV: Ins\nd8d'8d'8a8|c'4a4g4f4g4a12|g4a4g4f4g8c8|d32-|\nV: Vocal\n\"Dm\"z32|\nV: Ins\nd16z16|\n% verse\nV: Vocal\n\"Dm\"z32|\"Bb\"z32|\"C\"z32|\"Dm\"z32|\nV: Ins\nd12a4a8d8|g8f4g4a4a2z10|c12d4e4d4c8|d8A8A8z8|\nV: Vocal\n\"Dm\"z32|\"Bb\"z32|\"C\"z32|\"Dm\"z32|\nV: Ins\nd12a4a8d8|g8f4g4a4a2z10|c12d4e4d4c8|d4d4d8d16-|\nV: Vocal\n\"Dm\"z32|\nV: Ins\nd32|\n% chorus\nV: Vocal\n\"Dm\"z32|\"Bb\"z32|\"C\"z32|\"Dm\"z32|\nV: Ins\nd8d'8d'8a8|c'4a4g4f4g4a12|g4a4g4f4g8c8|d24z8|\nV: Vocal\n\"Dm\"z32|\"Bb\"z32|\"C\"z32|\"Dm\"z32|\nV: Ins\nd8d'8d'8a8|c'4a4g4f4g4a12|g4a4g4f4g8c8|d32-|\nV: Vocal\n\"Dm\"z32|\nV: Ins\nd32|\n% outro\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nZ|z24d'4c'4|d'32-|d'32|\nV: Vocal\n\"Dm\"z32|\nV: Ins\nZ|",
+      "qa": {
+        "total_score": 97.3,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 22.3,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.22,
+          "crest_db": 15.87,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.1943,
+          "onset_density_hz": 2.19,
+          "spectral_centroid_hz": 1542.0,
+          "scale_chroma_energy": 0.5413
+        },
+        "issues": []
+      },
+      "transfer_stats": {
+        "moved": 139,
+        "trimmed": 0,
+        "dropped": 0,
+        "chords_kept": 50,
+        "post_has_vocal": false
+      }
+    },
+    {
+      "id": "64-synthwave-6stage-vocal2ins",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 26,
+      "genre_key": "synthwave-outrun",
+      "genre": {
+        "zh-CN": "Synthwave 转谱 6 段",
+        "en": "Synthwave Score Transfer"
+      },
+      "title": {
+        "zh-CN": "80s 霓虹公路 Synthwave · 6 段双副歌（方法② 转谱）",
+        "en": "80s Neon Highway Synthwave · 6-Stage (Score Transfer)"
+      },
+      "summary": {
+        "zh-CN": "116 BPM 80s Outrun 合成器波，方法② 6 段英文 Synthpop 写谱后 Vocal→Ins 转为模拟合成器主奏与电吉他桥段纯器乐。",
+        "en": "116 BPM 80s Outrun synthwave with dual-chorus hook and guitar bridge created via Method 2 Vocal-to-Instrumental Score Transfer."
+      },
+      "accent": "#ec4899",
+      "variant": "v72-featured",
+      "tags": [
+        "Synthwave",
+        "Outrun",
+        "Score Transfer",
+        "6-Stage",
+        "116 BPM"
+      ],
+      "prompt": "80s Outrun neon highway synthwave, purely instrumental with no vocals. Organic arrangement progression: opens with shimmering analog synth pads and pulsing 16th-note arpeggio, develops with punchy gated-reverb LinnDrum beat and driving Moog bassline, peaks in the choruses with soaring bright analog synth lead and retro brass synth stabs, transitions through a dreamy atmospheric bridge with expressive clean electric guitar solo, surges into an explosive wide-stereo final chorus climax, and resolves with warm tape-delayed synth fade-out.",
+      "lyrics": "[Intro - 模拟合成器铺底, 16分琶音 — 霓虹午夜公路开场]\n\n[Verse 1 - 门限混响鼓组, Moog 脉冲贝斯 — 高速巡航律动]\n\n[Chorus 1 - 明亮合成器主奏, 复古铜管合成器 — 抓耳流行副歌主旋律]\n\n[Bridge - 清音/主奏电吉他 Solo, 氛围铺底 — 星空梦幻桥段反差]\n\n[Final Chorus - 全编制宽声场合成器, 电吉他叠加 — 宽声场终极副歌高潮]\n\n[Outro - 磁带延迟合成器 — 温暖复古淡出]",
+      "instrumental": true,
+      "duration": 105,
+      "bpm": 116,
+      "keyscale": "A minor",
+      "timesignature": 4,
+      "seed": 7206,
+      "elapsed_seconds": 49.15,
+      "duration_seconds": 104.95,
+      "plan": {
+        "caption": "An explosive instrumental track blending synthwave aesthetics with heavy metal shred guitar. The song launches with shimmering arpeggiated synths before erupting into a driving rhythm powered by punchy electronic drums featuring prominent gated reverb on the snare. A powerful lead synthesizer carries soaring melodies over a tight bassline. This is contrasted by an aggressive electric guitar that delivers blistering solos filled with rapid-fire runs, dive bombs using whammy bar effects, and intricate tapping sections reminiscent of neoclassical metal or video game boss music. The arrangement features dynamic shifts between intense solo sections and melodic synth-led passages, culminating in an epic finale where all elements converge before fading out to a final atmospheric synth chord.",
+        "bpm": 116,
+        "keyscale": "A minor",
+        "timesignature": "4",
+        "duration": 104.92,
+        "language": "unknown"
+      },
+      "author": "SG-03 Tape Deck",
+      "license": "FSL-1.1-MIT / ACE Music Community License",
+      "audio": {
+        "sha256": "27692423f29b5424faed1c3a1f4bb591f742f5301d34010f1ace3a4580679974",
+        "size": 4199040,
+        "format": "mp3",
+        "path": "/assets/music/27692423f29b5424faed1c3a1f4bb591f742f5301d34010f1ace3a4580679974.mp3",
+        "filename": "64_synthwave-6stage-vocal2ins.mp3"
+      },
+      "preset_id": "43-synthwave-outrun-highway",
+      "form_method": "vocal-score-transfer",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "instruments": [
+            "模拟合成器铺底",
+            "16分琶音"
+          ],
+          "note": "霓虹午夜公路开场",
+          "start_s": 0.0,
+          "end_s": 16.79
+        },
+        {
+          "tag": "Verse 1",
+          "instruments": [
+            "门限混响鼓组",
+            "Moog 脉冲贝斯"
+          ],
+          "note": "高速巡航律动",
+          "start_s": 16.79,
+          "end_s": 35.67
+        },
+        {
+          "tag": "Chorus 1",
+          "instruments": [
+            "明亮合成器主奏",
+            "复古铜管合成器"
+          ],
+          "note": "抓耳流行副歌主旋律",
+          "start_s": 35.67,
+          "end_s": 58.76
+        },
+        {
+          "tag": "Bridge",
+          "instruments": [
+            "清音/主奏电吉他 Solo",
+            "氛围铺底"
+          ],
+          "note": "星空梦幻桥段反差",
+          "start_s": 58.76,
+          "end_s": 77.64
+        },
+        {
+          "tag": "Final Chorus",
+          "instruments": [
+            "全编制宽声场合成器",
+            "电吉他叠加"
+          ],
+          "note": "宽声场终极副歌高潮",
+          "start_s": 77.64,
+          "end_s": 96.53
+        },
+        {
+          "tag": "Outro",
+          "instruments": [
+            "磁带延迟合成器"
+          ],
+          "note": "温暖复古淡出",
+          "start_s": 96.53,
+          "end_s": 104.92
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=116\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Am\n% intro\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"Fmaj7\"z8\"G6\"z8|\nV: Ins\neABcAABcEABcEABc|EABcEABcEABcEABc|EABcEABcEABcEABc|EABcEABcEABcEABc|\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"G\"z16|\nV: Ins\ne6b4g4d2-|d2e12z2|e6b4g4d2-|d2e4B4c4A2-|\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"G\"z16|\nV: Ins\nA6b4g4d2-|d2e8B4c2-|c8-c2d2e2d2-|d12-d2z2|\n% verse\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"G\"z16|\nV: Ins\nz4e2e2e2d2d2d2|d4e4B2B2c4|z4e2e2e2d4d2-|d2e4B4B4c2-|\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"G\"z16|\nV: Ins\nc2z2e2e2e2d4d2-|d2d2d2e2B2B2c4|z4c2c2c2d4e2-|e2f4g4g4a2-|\n% chorus\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"G\"z16|\nV: Ins\na4z2g4c4d2-|d2d4c2d4e4|d6c6A2d2-|d2z4g4B4B2-|\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"G\"z16|\nV: Ins\nB2c4g4c4B2-|B2c4g6z2e2-|e2e2e2e2e2d2d2d2-|d2d2c2f4e6|\nV: Vocal\n\"Dm7\"z16|\"G\"z16|\"Am\"z16|\"Am\"z16|\nV: Ins\nz4e2e2e2d4d2-|d2d4c2e4B4|cBA8z6|z6A2A2A2A2A2|\n% bridge\nV: Vocal\n\"Fmaj7\"z16|\"G\"z16|\"Am\"z16|\"Am\"z8\"G6\"z8|\nV: Ins\nA4d2e2e2d2d2c2|d3e3e6z4|z4d2e2e2d2d2c2|g3c3B2-B2c4z2|\nV: Vocal\n\"Fmaj7\"z16|\"G\"z16|\"Dm7\"z16|\"G\"z16|\nV: Ins\nz4d2e2e2d2d2c2|d3e3e6z4|e4f4e4f2g2-|g2g4g4g4a2|\nV: Vocal\n\"Am\"z16|\"Am\"z16|\nV: Ins\naz11a2a2|a2a2a2a2a2a2a4|\n% chorus\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"G\"z16|\nV: Ins\ne6b4g4d2-|d2e4B4c6|e6b4g4d2-|d2e4B4c4A2|\nV: Vocal\n\"Am\"z16|\"Am\"z16|\"Fmaj7\"z16|\"G\"z16|\nV: Ins\ne6b4g4d2-|d2e4B4c4A2-|A8-A2d2e2d2-|d12-d2z2|\nV: Vocal\nZ|\nV: Ins\nA16|",
+      "qa": {
+        "total_score": 93.8,
+        "grade": "A",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 18.8,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.14,
+          "crest_db": 14.32,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.1828,
+          "onset_density_hz": 2.36,
+          "spectral_centroid_hz": 2131.6,
+          "scale_chroma_energy": 0.5662
+        },
+        "issues": []
+      },
+      "transfer_stats": {
+        "moved": 136,
+        "trimmed": 0,
+        "dropped": 0,
+        "chords_kept": 52,
+        "post_has_vocal": false
+      }
     }
   ],
-  "revision": 2
+  "revision": 3
 }

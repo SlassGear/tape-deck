@@ -217,6 +217,11 @@ export function MusicianView({
   }, [job?.id]);
 
   const mode = creationModeOf(composition);
+  const needsDraftLyrics =
+    mode === 'instrumental' &&
+    !(composition.score || '').trim() &&
+    composition.instrumentalStrategy === 'vocal-score-transfer' &&
+    !(composition.draftLyrics || '').trim();
   const baseline = useMemo(
     () => settingsBaseline(composition, catalog, locale),
     [composition.basePresetId, mode, catalog, locale],
@@ -536,6 +541,7 @@ export function MusicianView({
               drag={drag}
               onRemoveStage={dropStage}
               arrangementArc={compiled?.arrangement_arc?.active}
+              draftLyricsTemplates={catalog?.draft_lyrics_templates}
               onOpenScore={onOpenScore}
               onClearLockedScore={handleClearLockedScore}
             />
@@ -602,12 +608,23 @@ export function MusicianView({
         warnings={warnings}
         submitting={submitting}
         queueing={Boolean(job)}
-        blocked={hasContent(composition) ? blocked : t('quick.generateEmpty')}
+        blocked={
+          hasContent(composition)
+            ? needsDraftLyrics
+              ? t('timeline.draftLyricsRequired')
+              : blocked
+            : t('quick.generateEmpty')
+        }
         onFocusField={focusField}
         onGenerate={() => {
           if (!hasContent(composition)) {
             focusField('freePrompt');
             onNotice(t('quick.generateEmpty'));
+          } else if (needsDraftLyrics) {
+            const el = document.querySelector<HTMLTextAreaElement>('[data-testid="input-draft-lyrics"]');
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el?.focus();
+            onNotice(t('timeline.draftLyricsRequired'));
           } else onGenerate();
         }}
       />

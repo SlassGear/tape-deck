@@ -75,6 +75,10 @@ export function createEmptyComposition(): ModularComposition {
     takeCount: 2,
     takeStrategy: 'safe-vs-creative',
     sfxPost: { trimSilence: true, fadeEdges: true, normalize: true },
+    instrumentalStrategy: 'organic-arc',
+    draftLyrics: '',
+    keepVocalReference: false,
+    loopMode: false,
   };
 }
 
@@ -211,7 +215,7 @@ export function presetToModular(
     abc: isSfx ? false : Boolean(preset.abc),
     lockPlanCaption: isSfx ? true : Boolean(preset.lock_plan_caption),
     musicTemperature: preset.music_temperature ?? 1.0,
-    loopPenalty: preset.loop_penalty ?? 1.2,
+    loopPenalty: preset.loop_penalty ?? (preset.loop_mode ? 1.05 : 1.2),
     cfgScale: preset.cfg_scale ?? 1.0,
     sampler: 'midpoint',
     steps: 16,
@@ -222,6 +226,18 @@ export function presetToModular(
     takeCount: isSfx ? 4 : 2,
     takeStrategy: isSfx ? 'twin-seeds' : 'safe-vs-creative',
     sfxPost: { trimSilence: true, fadeEdges: true, normalize: true },
+    instrumentalStrategy: isSfx
+      ? 'organic-arc'
+      : preset.form_method || preset.instrumental_strategy || 'organic-arc',
+    draftLyrics:
+      isSfx
+        ? ''
+        : preset.draft_lyrics ||
+          (preset.draft_lyrics_template_id
+            ? catalog?.draft_lyrics_templates?.find(tpl => tpl.id === preset.draft_lyrics_template_id)?.lyrics || ''
+            : ''),
+    keepVocalReference: isSfx ? false : Boolean(preset.keep_vocal_reference),
+    loopMode: isSfx ? false : Boolean(preset.loop_mode),
   };
 }
 
@@ -246,6 +262,7 @@ export function applyBlueprintToComposition(
       lyrics: prev?.lyrics?.trim() ? prev.lyrics : tpl.lyrics,
     };
   });
+  const isLoopBlueprint = blueprint.id === 'game-earworm-loop';
   return {
     ...current,
     creationMode: isSfx ? 'sfx' : current.creationMode === 'sfx' ? blueprint.mode : current.creationMode || blueprint.mode,
@@ -258,6 +275,13 @@ export function applyBlueprintToComposition(
     takeCount: isSfx ? 4 : current.takeCount,
     bpm: isSfx ? null : current.bpm,
     keyscale: isSfx ? '' : current.keyscale,
+    loopMode: isSfx ? false : isLoopBlueprint,
+    loopPenalty: isLoopBlueprint
+      ? 1.05
+      : current.loopPenalty === 1.05
+        ? 1.2
+        : current.loopPenalty,
+    instrumentalStrategy: isLoopBlueprint ? 'organic-arc' : current.instrumentalStrategy,
   };
 }
 
@@ -428,7 +452,11 @@ export function parseLyricsIntoStages(rawLyrics: string): ModularStage[] {
   return stages.length > 0 ? stages : createEmptyComposition().stages;
 }
 
-export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): ModularComposition {
+export function libraryEntryToModular(
+  entry: LibraryEntry,
+  locale: Locale,
+  catalog?: MusicianCatalog,
+): ModularComposition {
   const base = createEmptyComposition();
   const isSfx =
     entry.genre_key === 'sfx-cinema-film' ||
@@ -436,10 +464,38 @@ export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): Modu
     entry.variant === 'sfx' ||
     (entry.duration != null && entry.duration <= 10);
   const isZh = /[\u4e00-\u9fff]/.test(entry.lyrics || '');
+  const presetId = entry.preset_id || entry.id;
+  const matchingPreset = catalog?.presets?.find(p => p.id === presetId);
+  const rawStrategy =
+    entry.form_method || matchingPreset?.form_method || matchingPreset?.instrumental_strategy;
+  const instrumentalStrategy: 'organic-arc' | 'vocal-score-transfer' =
+    !isSfx && rawStrategy === 'vocal-score-transfer' ? 'vocal-score-transfer' : 'organic-arc';
+  const loopMode =
+    isSfx || instrumentalStrategy === 'vocal-score-transfer'
+      ? false
+      : Boolean(entry.loop_mode || entry.default_loop || matchingPreset?.loop_mode);
+  const loopPenalty =
+    entry.loop_penalty ?? matchingPreset?.loop_penalty ?? (loopMode ? 1.05 : base.loopPenalty);
+  const draftTemplateId = entry.draft_lyrics_template_id || matchingPreset?.draft_lyrics_template_id;
+  const draftLyrics = isSfx
+    ? ''
+    : entry.draft_lyrics ||
+      matchingPreset?.draft_lyrics ||
+      (draftTemplateId
+        ? catalog?.draft_lyrics_templates?.find(tpl => tpl.id === draftTemplateId)?.lyrics || ''
+        : '');
+  const abc = isSfx
+    ? false
+    : Boolean(
+        entry.abc ||
+          matchingPreset?.abc ||
+          instrumentalStrategy === 'vocal-score-transfer' ||
+          (entry.score_abc && entry.score_abc.trim()),
+      );
   return {
     ...base,
     name: pickLocalized(entry.title, locale),
-    basePresetId: entry.id,
+    basePresetId: presetId,
     creationMode: isSfx ? 'sfx' : entry.instrumental ? 'instrumental' : 'vocal',
     accent: entry.accent || '#38bdf8',
     freePrompt: entry.prompt,
@@ -450,8 +506,13 @@ export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): Modu
     duration: entry.duration || (isSfx ? 3 : 75),
     instrumental: isSfx ? true : entry.instrumental,
     language: isSfx || entry.instrumental ? '' : isZh ? 'zh' : 'en',
-    abc: isSfx ? false : false,
+    abc,
     lockPlanCaption: isSfx,
+    loopMode,
+    loopPenalty,
+    instrumentalStrategy,
+    draftLyrics,
+    keepVocalReference: isSfx ? false : Boolean(matchingPreset?.keep_vocal_reference),
     format: isSfx ? 'wav' : 'mp3',
     takeCount: isSfx ? 4 : 2,
     stages: isSfx
@@ -501,6 +562,10 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
     format: safeFormat,
     takeCount: isSfx ? 4 : 2,
     takeStrategy: isSfx ? 'twin-seeds' : 'safe-vs-creative',
+    instrumentalStrategy:
+      !isSfx && track.form_method === 'vocal-score-transfer' ? 'vocal-score-transfer' : 'organic-arc',
+    loopMode: isSfx ? false : Boolean(track.loop_mode),
+    loopPenalty: !isSfx && track.loop_mode ? 1.05 : base.loopPenalty,
     stages: isSfx
       ? [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: '', lyrics: '' }]
       : track.lyrics?.trim()

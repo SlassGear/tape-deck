@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileMusic, Info, Plus, Trash2, X } from 'lucide-react';
-import { Badge, Button, Menu, cn } from '../components/ui';
+import { AlertTriangle, FileMusic, Info, Plus, Repeat, Sparkles, Trash2, X } from 'lucide-react';
+import { Badge, Button, Menu, SegmentedTabs, cn } from '../components/ui';
+import { pickLocalized } from '../i18n';
 import { BLOCK_KIND_COLORS } from '../modularUtils';
-import type { Locale, ModularComposition, ModularStage, MusicBlock } from '../types';
+import type { DraftLyricsTemplate, Locale, ModularComposition, ModularStage, MusicBlock } from '../types';
 import {
   addBlock,
   canPlace,
@@ -46,9 +47,49 @@ export interface TimelineProps {
   drag: StudioDrag;
   onRemoveStage: (id: string) => void;
   arrangementArc?: string;
+  draftLyricsTemplates?: DraftLyricsTemplate[];
   onOpenScore?: () => void;
   onClearLockedScore?: () => void;
 }
+
+const FALLBACK_DRAFT_LYRICS_TEMPLATES: DraftLyricsTemplate[] = [
+  {
+    id: 'guofeng-battle-6',
+    name: { 'zh-CN': '国风高燃战斗 6 段 · 中文', en: 'Guofeng Epic Battle (6-Stage · ZH)' },
+    summary: { 'zh-CN': '前奏 → 主歌1 → 副歌1 → 桥段 → 最终副歌 → 尾奏', en: 'Intro → Verse 1 → Chorus 1 → Bridge → Final Chorus → Outro' },
+    language: 'zh',
+    recommended_duration: 100,
+    lyrics:
+      '[Intro]\n\n[Verse 1]\n黑云压城铁马破霜来\n残阳如血孤旗迎风开\n长枪直指千军列阵前\n一声战鼓震落九重天\n\n[Chorus 1]\n破阵长风万里卷尘沙\n烈火焚天踏碎旧山河\n此去横刀纵马不回头\n誓以孤锋斩尽千重魔\n\n[Bridge]\n刀光未冷杀气凝霜雪\n鼓声急骤天地暗无光\n蓄势一击风云皆变色\n\n[Final Chorus]\n破阵长风万里卷尘沙\n烈火焚天踏碎旧山河\n此去横刀纵马不回头\n誓以孤锋斩尽千重魔\n\n[Outro]',
+  },
+  {
+    id: 'guofeng-wuxia-6',
+    name: { 'zh-CN': '国风武侠江湖 6 段 · 中文', en: 'Guofeng Wuxia Jianghu (6-Stage · ZH)' },
+    summary: { 'zh-CN': '引子 → 主歌 → 副歌 → 间奏转折 → 高潮收束', en: 'Intro → Verse → Chorus → Bridge → Final Chorus → Outro' },
+    language: 'zh',
+    recommended_duration: 105,
+    lyrics:
+      '[Intro]\n\n[Verse 1]\n青衫仗剑独行古道边\n竹林风起落叶映寒天\n一壶烈酒敬过旧山川\n少年意气从未负流年\n\n[Chorus 1]\n笑傲江湖纵马踏云烟\n长剑如虹照破万里关\n纵使风雨漫天路难行\n一腔孤勇不改少年心\n\n[Bridge]\n月落霜桥谁在听萧声\n故人远去星河仍长明\n回首尘烟轻叹再启程\n\n[Final Chorus]\n笑傲江湖纵马踏云烟\n长剑如虹照破万里关\n纵使风雨漫天路难行\n一腔孤勇不改少年心\n\n[Outro]',
+  },
+  {
+    id: 'synthpop-modern-6',
+    name: { 'zh-CN': '现代流行 / Synthwave 6 段 · English', en: 'Modern Synthpop / Outrun (6-Stage · EN)' },
+    summary: { 'zh-CN': '铺陈 → 推进 → 副歌 → 转调桥段 → 宏大终章', en: 'Intro → Verse 1 → Chorus 1 → Bridge → Final Chorus → Outro' },
+    language: 'en',
+    recommended_duration: 105,
+    lyrics:
+      '[Intro]\n\n[Verse 1]\nNeon reflections burning on the midnight lane\nHeadlights cutting through the silver coastal rain\nRadio waves are pulling us beyond the dark\nEvery distant skyline lighting up a spark\n\n[Chorus 1]\nDrive into the horizon till the shadows break\nChasing every golden memory we make\nFeel the electric heartbeat rising in the night\nWe are racing forward in the neon light\n\n[Bridge]\nHold the quiet moment as the city glows\nRiding on the signal where the ocean flows\nTurn the fire higher till the morning comes\n\n[Final Chorus]\nDrive into the horizon till the shadows break\nChasing every golden memory we make\nFeel the electric heartbeat rising in the night\nWe are racing forward in the neon light\n\n[Outro]',
+  },
+  {
+    id: 'epic-adventure-6',
+    name: { 'zh-CN': '史诗冒险 / 幻想 6 段 · English', en: 'Epic Adventure & Fantasy (6-Stage · EN)' },
+    summary: { 'zh-CN': '疾走主歌 → 爆发副歌 → 过门桥段 → 最终高潮', en: 'Intro → Verse 1 → Chorus 1 → Bridge → Final Chorus → Outro' },
+    language: 'en',
+    recommended_duration: 100,
+    lyrics:
+      '[Intro]\n\n[Verse 1]\nBeyond the sunlit valley lies an open sky\nAncient banners calling where the eagles fly\nFootsteps on the mountain crossing every tide\nCourage burning steady as our stars align\n\n[Chorus 1]\nRise above the tempest into endless dawn\nCarry every promise till the night is gone\nSound the golden trumpet over land and sea\nThis is where our legend finally breaks free\n\n[Bridge]\nEven in the silence when the clouds grow tall\nHear the distant echo answering the call\nEvery flame awakens ready for the climb\n\n[Final Chorus]\nRise above the tempest into endless dawn\nCarry every promise till the night is gone\nSound the golden trumpet over land and sea\nThis is where our legend finally breaks free\n\n[Outro]',
+  },
+];
 
 /** Drop target under the pointer. */
 type Over = { type: 'lane'; lane: string; index: number; copy: boolean } | { type: 'gap'; index: number; copy: boolean } | { type: 'trash' };
@@ -66,13 +107,20 @@ export function Timeline({
   drag,
   onRemoveStage,
   arrangementArc,
+  draftLyricsTemplates,
   onOpenScore,
   onClearLockedScore,
 }: TimelineProps): React.ReactElement {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [over, setOver] = useState<Over | null>(null);
+  /** Remember pre-loop loopPenalty so toggling Loop Mode OFF restores preset values (e.g. 1.25). */
+  const preLoopPenaltyRef = useRef<number | null>(null);
   /** Moving something mounts it elsewhere; the keyboard focus goes along. */
   const focusNext = useRef<string | null>(null);
+
+  useEffect(() => {
+    preLoopPenaltyRef.current = null;
+  }, [composition.basePresetId]);
 
   const { item } = drag;
   const dragged = item?.kind === 'block' ? findBlock(composition, item.uid) : null;
@@ -265,6 +313,17 @@ export function Timeline({
   const isInstrumental = mode === 'instrumental';
   const hasLockedScore = Boolean((composition.score || '').trim());
   const isHintOnly = isInstrumental && !hasLockedScore;
+  const strategy = composition.instrumentalStrategy || 'organic-arc';
+  const templates =
+    draftLyricsTemplates && draftLyricsTemplates.length > 0
+      ? draftLyricsTemplates
+      : FALLBACK_DRAFT_LYRICS_TEMPLATES;
+  const activeDraftTemplateId = useMemo(() => {
+    const trimmed = (composition.draftLyrics || '').trim();
+    if (!trimmed) return '';
+    return templates.find(tpl => tpl.lyrics.trim() === trimmed)?.id || '';
+  }, [composition.draftLyrics, templates]);
+  const draftLyricsEmpty = !(composition.draftLyrics || '').trim();
   const showStageTiming = vocal && !hasLockedScore;
   const lockedSections = useMemo(
     () => (hasLockedScore ? parseAbcSections(composition.score, composition.duration) : []),
@@ -356,22 +415,234 @@ export function Timeline({
         {isHintOnly && (
           <div
             data-testid="timeline-mode-banner"
-            data-mode="instrumental-hints"
-            className="mb-2 space-y-2 rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+            data-mode={strategy === 'vocal-score-transfer' ? 'vocal-score-transfer' : 'instrumental-hints'}
+            className="mb-2 space-y-2.5 rounded-lg border border-border bg-muted/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
           >
-            <div className="flex min-w-0 items-start gap-2">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground/80" />
-              <span>{t('pro.sectionsAreHints')}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SegmentedTabs<'organic-arc' | 'vocal-score-transfer'>
+                testId="instrumental-strategy-tabs"
+                value={strategy}
+                onValueChange={next =>
+                  setComposition(prev => {
+                    if (next === 'vocal-score-transfer') {
+                      const restoredPenalty =
+                        prev.loopMode && prev.loopPenalty === 1.05
+                          ? (preLoopPenaltyRef.current ?? 1.2)
+                          : prev.loopPenalty;
+                      if (prev.loopMode) preLoopPenaltyRef.current = null;
+                      return {
+                        ...prev,
+                        instrumentalStrategy: next,
+                        loopMode: false,
+                        loopPenalty: restoredPenalty,
+                      };
+                    }
+                    return {
+                      ...prev,
+                      instrumentalStrategy: next,
+                    };
+                  })
+                }
+                items={[
+                  {
+                    value: 'organic-arc',
+                    label: t('timeline.strategyOrganic'),
+                    testId: 'strategy-tab-organic',
+                  },
+                  {
+                    value: 'vocal-score-transfer',
+                    label: t('timeline.strategyTransfer'),
+                    testId: 'strategy-tab-transfer',
+                  },
+                ]}
+              />
+
+              {strategy === 'organic-arc' && (
+                <button
+                  type="button"
+                  data-testid="btn-toggle-loop-mode"
+                  aria-pressed={Boolean(composition.loopMode)}
+                  onClick={() =>
+                    setComposition(prev => {
+                      const nextLoop = !prev.loopMode;
+                      if (nextLoop) {
+                        preLoopPenaltyRef.current = prev.loopPenalty;
+                        return {
+                          ...prev,
+                          loopMode: true,
+                          loopPenalty: 1.05,
+                        };
+                      }
+                      const restoredPenalty =
+                        prev.loopPenalty === 1.05
+                          ? (preLoopPenaltyRef.current ?? 1.2)
+                          : prev.loopPenalty;
+                      preLoopPenaltyRef.current = null;
+                      return {
+                        ...prev,
+                        loopMode: false,
+                        loopPenalty: restoredPenalty,
+                      };
+                    })
+                  }
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    composition.loopMode
+                      ? 'border-action/40 bg-card dark:bg-action/10 text-action-text'
+                      : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  <Repeat className="h-3.5 w-3.5" />
+                  <span>{t('timeline.loopModeToggle')}</span>
+                </button>
+              )}
             </div>
-            {arrangementArc?.trim() && (
+
+            {strategy === 'organic-arc' ? (
+              <>
+                <div className="flex min-w-0 items-start gap-2">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground/80" />
+                  <span>{t('pro.sectionsAreHints')}</span>
+                </div>
+                {arrangementArc?.trim() && (
+                  <div
+                    data-testid="timeline-arrangement-arc"
+                    className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md border border-selected-border/60 bg-selected/40 px-2.5 py-1.5 text-xs text-foreground"
+                  >
+                    <span className="shrink-0 font-semibold text-selected-foreground">
+                      {t('pro.arrangementArcLabel')}
+                    </span>
+                    <span className="min-w-0 break-words leading-relaxed">{arrangementArc.trim()}</span>
+                  </div>
+                )}
+              </>
+            ) : (
               <div
-                data-testid="timeline-arrangement-arc"
-                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md border border-selected-border/60 bg-selected/40 px-2.5 py-1.5 text-xs text-foreground"
+                data-testid="draft-lyrics-panel"
+                className="space-y-2 rounded-md border border-border bg-card p-2.5 text-foreground"
               >
-                <span className="shrink-0 font-semibold text-selected-foreground">
-                  {t('pro.arrangementArcLabel')}
-                </span>
-                <span className="min-w-0 break-words leading-relaxed">{arrangementArc.trim()}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                    <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>{t('timeline.draftLyricsTitle')}</span>
+                  </div>
+                  <select
+                    data-testid="select-draft-lyrics-template"
+                    aria-label={t('timeline.draftLyricsTemplateLabel')}
+                    value={activeDraftTemplateId}
+                    onChange={e => {
+                      const id = e.target.value;
+                      const tpl = templates.find(item => item.id === id);
+                      if (tpl) {
+                        setComposition(prev => ({
+                          ...prev,
+                          draftLyrics: tpl.lyrics,
+                        }));
+                      }
+                    }}
+                    className="h-7 max-w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <option value="">{t('timeline.draftLyricsPickTemplate')}</option>
+                    {templates.map(tpl => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {pickLocalized(tpl.name, locale)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  {t('timeline.draftLyricsDesc')}
+                </p>
+
+                {draftLyricsEmpty && (
+                  <div
+                    role="alert"
+                    data-testid="draft-lyrics-empty-warning"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning-foreground"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <span>{t('timeline.draftLyricsRequired')}</span>
+                    </span>
+                    {templates[0] && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        data-testid="btn-quick-fill-draft-lyrics"
+                        onClick={() =>
+                          setComposition(prev => ({
+                            ...prev,
+                            draftLyrics: templates[0].lyrics,
+                          }))
+                        }
+                      >
+                        <span>{t('timeline.draftLyricsQuickFill')}</span>
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {templates.map(tpl => {
+                    const active = activeDraftTemplateId === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        data-testid={`btn-draft-tpl-${tpl.id}`}
+                        aria-pressed={active}
+                        onClick={() => {
+                          setComposition(prev => ({
+                            ...prev,
+                            draftLyrics: tpl.lyrics,
+                          }));
+                        }}
+                        title={pickLocalized(tpl.summary, locale)}
+                        className={cn(
+                          'rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          active
+                            ? 'border-selected-border bg-selected font-medium text-selected-foreground'
+                            : 'border-border bg-muted/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+                        )}
+                      >
+                        {pickLocalized(tpl.name, locale)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <textarea
+                  data-testid="input-draft-lyrics"
+                  aria-label={t('timeline.draftLyricsTitle')}
+                  rows={5}
+                  value={composition.draftLyrics || ''}
+                  onChange={e =>
+                    setComposition(prev => ({
+                      ...prev,
+                      draftLyrics: e.target.value,
+                    }))
+                  }
+                  placeholder={t('timeline.draftLyricsPlaceholder')}
+                  className="w-full resize-y rounded-md border border-input bg-background p-2 font-mono text-xs leading-relaxed text-foreground outline-none focus:ring-2 focus:ring-ring"
+                />
+
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    data-testid="check-keep-vocal-ref"
+                    checked={Boolean(composition.keepVocalReference)}
+                    onChange={e =>
+                      setComposition(prev => ({
+                        ...prev,
+                        keepVocalReference: e.target.checked,
+                      }))
+                    }
+                    className="h-3.5 w-3.5 accent-foreground"
+                  />
+                  <span>{t('timeline.keepVocalRefLabel')}</span>
+                </label>
               </div>
             )}
           </div>

@@ -101,6 +101,42 @@ export interface KnowledgePayload {
   sources: KnowledgeSource[];
 }
 
+export interface TrackQaScore {
+  total_score: number;
+  grade: 'S' | 'A' | 'B' | 'C';
+  passed: boolean;
+  kind: 'music' | 'sfx';
+  breakdown: Record<string, number>;
+  metrics: Record<string, number | null>;
+  issues: string[];
+}
+
+export interface StageMarker {
+  tag: string;
+  instruments: string[];
+  note?: string;
+  start_s: number;
+  end_s: number;
+}
+
+export interface DraftLyricsTemplate {
+  id: string;
+  name: LocalizedText;
+  summary: LocalizedText;
+  language: 'zh' | 'en';
+  recommended_duration: number;
+  lyrics: string;
+}
+
+export interface TransferStats {
+  moved: number;
+  trimmed?: number;
+  dropped?: number;
+  chords_kept: number;
+  sections?: string[];
+  post_has_vocal?: boolean;
+}
+
 export interface PlanMetadata {
   bpm?: number | string;
   keyscale?: string;
@@ -145,6 +181,12 @@ export interface TrackRecord {
   score_path?: string | null;
   has_recipe?: boolean;
   favorite?: boolean;
+  qa?: TrackQaScore | null;
+  form_method?: 'organic-arc' | 'vocal-score-transfer' | string | null;
+  transfer_stats?: TransferStats | null;
+  loop_mode?: boolean;
+  source_vocal_track_id?: string | null;
+  stage_markers?: StageMarker[];
   created_at: string;
 }
 
@@ -183,6 +225,18 @@ export interface LibraryEntry {
   };
   audio_local_path?: string | null;
   audio_ready: boolean;
+  preset_id?: string | null;
+  qa?: TrackQaScore | null;
+  form_method?: 'organic-arc' | 'vocal-score-transfer' | string | null;
+  draft_lyrics_template_id?: string | null;
+  draft_lyrics?: string | null;
+  transfer_stats?: TransferStats | null;
+  loop_mode?: boolean;
+  default_loop?: boolean;
+  loop_penalty?: number | null;
+  abc?: boolean;
+  score_abc?: string | null;
+  stage_markers?: StageMarker[];
 }
 
 export interface LibraryState {
@@ -708,6 +762,12 @@ export interface MusicianPreset {
   sample_audio_path?: string | null;
   qa_score?: number | null;
   qa_grade?: string | null;
+  loop_mode?: boolean;
+  form_method?: 'organic-arc' | 'vocal-score-transfer';
+  instrumental_strategy?: 'organic-arc' | 'vocal-score-transfer';
+  draft_lyrics_template_id?: string | null;
+  draft_lyrics?: string | null;
+  keep_vocal_reference?: boolean;
 }
 
 export interface MusicianCatalog {
@@ -727,6 +787,7 @@ export interface MusicianCatalog {
   starter_combos?: StarterCombo[];
   macros?: MusicianVariationMacro[];
   custom_presets?: CustomModularPreset[];
+  draft_lyrics_templates?: DraftLyricsTemplate[];
   palettes: {
     instruments: {
       lead: MusicianPaletteOption[];
@@ -816,6 +877,14 @@ export interface ModularComposition {
   sfxPost?: SfxPostOptions;
   /** Language of the compiled prompt sent to the model. */
   promptLang?: 'en' | 'zh-CN';
+  /** Dual-method instrumental form strategy. */
+  instrumentalStrategy?: 'organic-arc' | 'vocal-score-transfer';
+  /** 6-section draft lyrics used when instrumentalStrategy === 'vocal-score-transfer'. */
+  draftLyrics?: string;
+  /** Also render the vocal reference track alongside transferred instrumental. */
+  keepVocalReference?: boolean;
+  /** Seamless game-BGM / earworm loop mode. */
+  loopMode?: boolean;
 }
 
 export interface CustomModularPreset {
@@ -903,6 +972,7 @@ export interface PlayableItem {
   audioPath: string;
   accent?: string;
   partnerId?: string;
+  defaultLoop?: boolean;
 }
 
 declare global {

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   ArrowLeftRight,
   Music2,
   Pause,
@@ -11,10 +12,12 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { Spectrum } from './player/Spectrum';
+import { TrackTimelineView } from './player/TrackTimelineView';
 import { useAudioAnalysis } from './player/useAudioAnalysis';
 import { useSections } from './player/useSections';
 import { Waveform } from './player/Waveform';
-import type { Locale, PlayableItem, TrackRecord } from './types';
+import { normalizeComposition } from './studio/compositionOps';
+import type { LibraryEntry, Locale, ModularStage, PlayableItem, TrackRecipe, TrackRecord } from './types';
 
 interface PlayerDockProps {
   t: (key: string, values?: Record<string, string | number>) => string;
@@ -22,6 +25,8 @@ interface PlayerDockProps {
   current: PlayableItem | null;
   /** The own track being played, if it is one. */
   track?: TrackRecord;
+  /** The showcase library entry being played, if it is one. */
+  libraryEntry?: LibraryEntry;
   /** The exact position; `currentTime` only changes a few times a second. */
   getTime: () => number;
   playing: boolean;
@@ -33,9 +38,12 @@ interface PlayerDockProps {
   onPrev: () => void;
   onNext: () => void;
   onSwapAB?: () => void;
-  onSeek: (sec: number) => void;
+  abLabel?: string;
+  onSeek: (sec: number, autoplay?: boolean) => void;
   onVolume: (v: number) => void;
   onToggleLoop: () => void;
+  onEvaluateQa?: (track: TrackRecord) => void;
+  evaluatingQa?: boolean;
   onOpenExternal: (url: string) => void;
 }
 
@@ -51,6 +59,7 @@ export function PlayerDock({
   locale,
   current,
   track,
+  libraryEntry,
   getTime,
   playing,
   currentTime,
@@ -61,19 +70,80 @@ export function PlayerDock({
   onPrev,
   onNext,
   onSwapAB,
+  abLabel,
   onSeek,
   onVolume,
   onToggleLoop,
+  onEvaluateQa,
+  evaluatingQa = false,
   onOpenExternal,
 }: PlayerDockProps) {
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [recipeStages, setRecipeStages] = useState<{ id: string; stages: ModularStage[] } | null>(null);
   const analysis = useAudioAnalysis(current?.audioPath);
   const sections = useSections(track, duration, locale);
   const section = [...sections].reverse().find(s => s.at <= currentTime + 0.05);
+
+  useEffect(() => {
+    if (!timelineOpen || !track?.has_recipe) return;
+    if (recipeStages?.id === track.id) return;
+    let alive = true;
+    window.aceStudio
+      .call<{ recipe: TrackRecipe | null }>('track.recipe', { id: track.id })
+      .then(res => {
+        if (alive && res.recipe) {
+          setRecipeStages({ id: track.id, stages: normalizeComposition(res.recipe.composition).stages });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [timelineOpen, track?.id, track?.has_recipe, recipeStages?.id]);
+
+  const activeStages = track && recipeStages?.id === track.id ? recipeStages.stages : null;
+  const trayDuration =
+    duration > 0
+      ? duration
+      : track?.duration_seconds ?? track?.duration ?? libraryEntry?.duration_seconds ?? libraryEntry?.duration ?? 30;
+
   return (
-    <footer
-      data-testid="player-dock"
-      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border bg-card/95 px-5 py-2 text-foreground backdrop-blur md:flex-nowrap"
-    >
+    <div className="shrink-0">
+      {timelineOpen && current && (
+        <div
+          data-testid="dock-timeline-tray"
+          className="max-h-[45vh] overflow-y-auto border-t border-border bg-card/98 px-5 py-2.5 text-foreground backdrop-blur"
+        >
+          <TrackTimelineView
+            compact
+            title={current.title}
+            audioPath={current.audioPath}
+            duration={trayDuration}
+            currentTime={currentTime}
+            isCurrent={true}
+            playing={playing}
+            loop={loop}
+            onTogglePlay={onTogglePlay}
+            onSeek={sec => onSeek(sec, true)}
+            onToggleLoop={onToggleLoop}
+            abLabel={abLabel}
+            onSwapAB={onSwapAB}
+            scoreAbc={track?.score_abc ?? libraryEntry?.score_abc}
+            stages={activeStages}
+            stageMarkers={track?.stage_markers ?? libraryEntry?.stage_markers}
+            qa={track?.qa ?? libraryEntry?.qa}
+            onEvaluateQa={track && onEvaluateQa ? () => onEvaluateQa(track) : undefined}
+            evaluatingQa={evaluatingQa}
+            transferStats={track?.transfer_stats ?? libraryEntry?.transfer_stats}
+            locale={locale}
+            t={t}
+          />
+        </div>
+      )}
+      <footer
+        data-testid="player-dock"
+        className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border bg-card/95 px-5 py-2 text-foreground backdrop-blur md:flex-nowrap"
+      >
       {/* Track info + Active Medallion */}
       <div className="flex w-40 min-w-0 flex-1 shrink-0 items-center gap-3 md:flex-none lg:w-52 xl:w-64">
         <div
@@ -143,16 +213,16 @@ export function PlayerDock({
           <SkipForward className="h-4 w-4" />
         </button>
 
-        {current?.partnerId && onSwapAB && (
+        {current && onSwapAB && (
           <button
             type="button"
             data-testid="btn-dock-swap-ab"
             onClick={onSwapAB}
-            className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
-            title={t('player.swapAB')}
+            className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title={abLabel || t('player.swapAB')}
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
-            <span>{t('player.swapAB')}</span>
+            <span>{abLabel || t('player.swapAB')}</span>
           </button>
         )}
       </div>
@@ -181,14 +251,34 @@ export function PlayerDock({
         <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{fmtTime(duration)}</span>
       </div>
 
-      {/* Loop & Volume */}
+      {/* Timeline Tray, Loop & Volume */}
       <div className="flex items-center gap-2">
         <button
           type="button"
+          data-testid="btn-dock-timeline"
+          disabled={!current}
+          aria-expanded={Boolean(timelineOpen && current)}
+          aria-label={t('player.timelineTray')}
+          title={t('player.timelineTray')}
+          onClick={() => setTimelineOpen(open => !open)}
+          className={`rounded-md p-1.5 transition-colors disabled:pointer-events-none disabled:opacity-35 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            timelineOpen && current
+              ? 'bg-selected text-selected-foreground ring-1 ring-selected-border'
+              : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+          }`}
+        >
+          <Activity className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
+          data-testid="btn-dock-loop"
+          aria-pressed={loop}
+          aria-label={t('player.loop')}
           onClick={onToggleLoop}
-          className={`rounded-md p-1.5 transition-colors cursor-pointer ${
+          className={`rounded-md p-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             loop
-              ? 'bg-secondary text-foreground ring-1 ring-border'
+              ? 'bg-card dark:bg-action/10 text-action-text ring-1 ring-action/40'
               : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
           }`}
           title={t('player.loop')}
@@ -226,6 +316,7 @@ export function PlayerDock({
       >
         ACE Music
       </button>
-    </footer>
+      </footer>
+    </div>
   );
 }

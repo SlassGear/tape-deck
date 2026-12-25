@@ -1,13 +1,13 @@
 ---
 name: tape-deck
-description: Compose, customize, and QA-verify local AI music with SG-03 Tape Deck (Powered by ACE-Music-V1-Flash, acemusic v0.4.1) using 54 structured Musician Mode & Film SFX presets. Use when asked to generate BGM, songs, game audio, lo-fi, orchestral, pop/rock, jazz/folk, guofeng, world/Nordic folk, ambient, or Film SFX tracks, edit instrumentation/BPM/key/mode/emotion/atmosphere/mixing, reverse-engineer reference audio style, perform section replace/insert/cut or rerender variations, separate HTDemucs stems, export lightweight MP4 videos, or run music quality checks.
+description: Compose, customize, and QA-verify local AI music with SG-03 Tape Deck (Powered by ACE-Music-V1-Flash, acemusic v0.4.1) using 60 structured Musician Mode & Film SFX presets (54 music + 6 SFX), 9 song-form blueprints, 4 built-in 6-section draft lyrics templates, and 37 offline verified audio showcases. Use when asked to generate BGM, game loops, songs, lo-fi, orchestral, pop/rock, jazz/folk, guofeng battle, world/Nordic folk, ambient, or Film SFX tracks, run fast Score-Only Vocal->Ins transfer, edit instrumentation/BPM/key/mode/emotion/atmosphere/mixing, reverse-engineer reference audio style, perform section replace/insert/cut or rerender variations, separate HTDemucs stems, export lightweight MP4 videos, or run real-time 100-point music quality checks.
 ---
 
 # SG-03 Tape Deck — Musician Mode & Audio Skill
 
 > Powered by **ACE-Music-V1-Flash** · SlassGear Series (`SG-03`)
 
-Use `./tape-deck` (or the installed `tape-deck`) to select from 54 studio presets (48 music + 6 Film SFX), customize musical parameters (5 instrument roles, BPM, key/mode across 17 standard & ethnic scales, meter, duration, emotion, atmosphere, post-production mixing, sections/lyrics), compile bilingual (`en` / `zh-CN`) prompts, generate 48 kHz stereo audio locally, edit sections/stems/MP4s, and verify quality via the 100-point QA evaluator.
+Use `./tape-deck` (or the installed `tape-deck`) to select from **60 studio presets** (54 music + 6 Film SFX), customize musical parameters (5 instrument roles across 125+ instruments/SFX, BPM, key/mode across 17 standard & ethnic scales, meter, duration, emotion, atmosphere, post-production mixing, 9 structure blueprints including `game-earworm-loop`, 4 built-in 6-section `DRAFT_LYRICS_TEMPLATES`, sections/lyrics), compile bilingual (`en` / `zh-CN`) prompts, generate 48 kHz stereo audio locally (via Organic Stage-Arc, Game Loop mode, or fast Score-Only `Vocal → Ins` transfer), edit sections/stems/MP4s, and verify quality via the real-time 100-point 4-dimension QA evaluator (`track.evaluateQa`).
 
 ## Quick Reference
 
@@ -26,14 +26,15 @@ Run:
 ```
 Done when `service status` reports `"running": true` and `info.readiness == "ready"`. If stopped, start it with `./tape-deck service start`.
 
-### Step 2 — Pick a Base Preset (from 54 Presets)
+### Step 2 — Pick a Base Preset (from 60 Presets)
 
 List presets or filter by category (`game-retro`, `lofi-chill`, `orchestral-cinema`, `pop-rock-vocal`, `jazz-folk-acoustic`, `world-electronic-ambient`, `sfx-cinema-film`):
 ```bash
 ./tape-deck musician presets --category game-retro --json
 ./tape-deck musician show 01-8bit-virtuoso --json
+./tape-deck musician show 56-guofeng-battle-anthem --json
 ```
-Done when you have chosen the closest preset ID from [references/presets.md](references/presets.md).
+Done when you have chosen the closest preset ID from [references/presets.md](references/presets.md) (including V7.2 presets `55`–`60` for high-energy Guofeng battle & seamless Game Earworm Loops).
 
 ### Step 3 — Customize & Preview Bilingual Compilation
 
@@ -63,19 +64,38 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 - **Verified 3-layer structural contract (`acemusic/lm/contract.py`)**:
   - Instrumental bracket-only tags (`[Intro - Solo Guzheng]`) collapse to `[Instrumental]` in the LM and pass only to the DiT (`dit_language == "zxx"`) as **timbre/texture hints** — they do **not** control LM macro section count.
   - **Never** put `...` or filler characters under instrumental tags (breaks `dit_language() == "zxx"` and risks hallucinated vocals).
-  - **True musical control levers (V7.1 organic-first)**: (a) **Natural stage-arc progression in `caption`** (customize per-stage instruments/cues in Musician Mode so they compile into organic progression prose the LM reads naturally without rigid cuts), (b) **Model-composed score + YuE2-style `Vocal → Ins` transfer** (`./tape-deck score to-instrumental song.abc -o ins.abc`) to turn any model-composed vocal melody into pure instrumental while keeping chords, (c) **v0.4.1 native Section Replace / Insert / Cut** to refine specific timestamps, and (d) optional experimental ABC draft skeleton (`--skeleton`) only when strict bar/chord locking is required (see `docs/knowledge/08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md`).
+  - **True musical control levers (V7.2 Dual Instrumental Form Architecture)**:
+    - **Method ① (`organic-arc`, default) + Game Loop Mode (`--loop-mode`, `loop_penalty=1.05`)**: Customize per-stage instruments/cues in Musician Mode so they compile into organic progression prose (`arrangement_arc`) the LM reads naturally without rigid cuts; add `--loop-mode` (or blueprint `game-earworm-loop`) for seamless game BGM loops.
+    - **Method ② (`--form-transfer`, Fast Score-Only 6-Section Guaranteed)**: Calls `acemusic v0.4.1` native Score-Only (`music=False, abc=True`, ~`11.45s` on RTX 4070 SUPER) using one of 4 built-in 6-section `DRAFT_LYRICS_TEMPLATES` (or custom `--draft-lyrics-file <path>`) → deterministic `transfer_vocal_to_ins()` (`4.12 ms`) → single pure-instrumental render. Pass `--keep-vocal-ref` to also render and keep Step 1 vocal audio for same-timestamp A/B comparison.
+    - **Standalone score transfer & local editing**: Use `./tape-deck score to-instrumental song.abc -o ins.abc` on any existing vocal ABC score, use v0.4.1 native Section Replace / Insert / Cut to refine timestamps, and reserve experimental ABC draft skeleton (`--skeleton`) only for strict bar/chord locking (see `docs/knowledge/08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md`).
 
 ### Step 4 — Generate Audio, Film SFX, Style Reverse, or Retake
 
 ```bash
-# Music generation (organic phrasing by default; add --skeleton only for experimental chord/meter draft locking)
+# Music generation — Method 1 (Organic Stage-Arc, default)
 ./tape-deck musician gen \
   --preset 46-guofeng-wuxia-jianghu \
   --lock-plan \
   -o outputs/tracks/wuxia.mp3 \
   --json
 
-# Turn a model-composed vocal ABC score into a pure instrumental score (Vocal -> Ins, keeps chords)
+# Method 1 + Game Loop Mode (loop_penalty=1.05, seamless no-fade loop)
+./tape-deck musician gen \
+  --preset 59-guofeng-boss-demon-loop \
+  --loop-mode \
+  -o outputs/tracks/boss_loop.mp3 \
+  --json
+
+# Method 2 — Fast Score-Only 6-Section Vocal->Ins Transfer (optional --draft-lyrics-file & --keep-vocal-ref)
+./tape-deck musician gen \
+  --preset 56-guofeng-battle-anthem \
+  --form-transfer \
+  --draft-lyrics-file my_6stage_lyrics.txt \
+  --keep-vocal-ref \
+  -o outputs/tracks/battle_anthem_ins.mp3 \
+  --json
+
+# Turn an existing vocal ABC score into a pure instrumental score (Vocal -> Ins, keeps chords)
 ./tape-deck score to-instrumental outputs/tracks/vocal_song.abc -o outputs/tracks/ins_song.abc --json
 
 # Film & Cinema SFX (1.0s-10.0s with automatic silence trim & -1 dBFS normalize)
@@ -107,13 +127,14 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 ```
 Done when the JSON output returns `output_path` (existing file > 10 KB) and `plan` shows the requested `bpm`, `keyscale`, and `timesignature`.
 
-### Step 5 — Run Acoustic & Static QA Gates
+### Step 5 — Run Acoustic, Per-Track & Static QA Gates
 
-Run zero-GPU static QA or objective 100-point acoustic QA:
+Run zero-GPU static QA (Rules 1–5 + Rule 9 across 60 presets / 54 music presets / 37 verified audio showcases / 4 `DRAFT_LYRICS_TEMPLATES`), CPU ONNX reverse gate (Rule 8), or objective 100-point 4-dimension acoustic QA (Rules 6 & 10):
 ```bash
 ./tape-deck qa check-static --json
 ./tape-deck qa check-sections --json
 ./tape-deck qa check-reverse --require-onnx --json
-./tape-deck musician qa --presets 01-8bit-virtuoso,08-lofi-tokyo-rain --no-ablations --skip-existing --json
+./tape-deck musician qa --presets 01-8bit-virtuoso,08-lofi-tokyo-rain,56-guofeng-battle-anthem --no-ablations --skip-existing --json
 ```
+- In the Desktop app, `evaluate_track_record_qa()` runs automatically on CPU (`< 1s`) after `generate`, `retake`, `replace`, `rerender`, and `saveMix`, and can be invoked on demand via the **`track.evaluateQa`** RPC (`{ id }`) to populate the 4-dimension scorecard (`Plan Adherence / Audio Fidelity / Semantic Alignment / Acoustic Profile`, grades `S >= 95`, `A >= 90`, `B >= 85`, `C < 85`, plus actionable `issues[]`).
 Done when `qa check-static` scores `100/100` and every target track scores `total_score >= 90.0` (`passed: true`).

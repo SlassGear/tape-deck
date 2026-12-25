@@ -13,6 +13,7 @@ export interface SegmentedTabsProps<T extends string> {
   value: T;
   onValueChange: (v: T) => void;
   className?: string;
+  testId?: string;
 }
 
 export function SegmentedTabs<T extends string>({
@@ -20,10 +21,12 @@ export function SegmentedTabs<T extends string>({
   value,
   onValueChange,
   className,
+  testId,
 }: SegmentedTabsProps<T>): React.ReactElement {
   return (
     <div
       role="tablist"
+      data-testid={testId}
       className={cn(
         'inline-flex items-center gap-0.5 rounded-lg border border-border/70 bg-muted p-1 text-muted-foreground',
         className,

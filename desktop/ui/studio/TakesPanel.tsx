@@ -15,6 +15,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Repeat,
   Scissors,
   Search,
   SlidersHorizontal,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import { PixelSeedLock, TapeDeckLoading } from '../components/brand';
 import { Badge, Button, Menu, cn, type MenuItem } from '../components/ui';
+import { QaScoreBadge, TrackTimelineView } from '../player/TrackTimelineView';
 import type {
   JobRecord,
   Locale,
@@ -31,8 +33,7 @@ import type {
   TrackRecipe,
   TrackRecord,
 } from '../types';
-import { sectionLabel } from './musicianModel';
-import { compositionSummary, formatClock, parseAbcSections, recipeChanges } from './recipeInfo';
+import { compositionSummary, formatClock, recipeChanges } from './recipeInfo';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -53,6 +54,8 @@ export interface TrackActions {
   exportVideo?: (track: TrackRecord) => void;
   useAsReference: (track: TrackRecord) => void;
   viewScore: (track: TrackRecord) => void;
+  evaluateQa?: (track: TrackRecord) => void;
+  evaluatingQaIds?: ReadonlySet<string>;
 }
 
 export interface TakesPanelProps {
@@ -62,6 +65,10 @@ export interface TakesPanelProps {
   composition: ModularComposition;
   currentPlayable: PlayableItem | null;
   playing: boolean;
+  currentTime?: number;
+  playerDuration?: number;
+  loop?: boolean;
+  onToggleLoop?: () => void;
   locale: Locale;
   t: Translate;
   actions: TrackActions;
@@ -192,6 +199,10 @@ export function TakesPanel({
   composition,
   currentPlayable,
   playing,
+  currentTime = 0,
+  playerDuration = 0,
+  loop = false,
+  onToggleLoop,
   locale,
   t,
   actions,
@@ -269,6 +280,11 @@ export function TakesPanel({
             composition={composition}
             currentPlayable={currentPlayable}
             playing={playing}
+            currentTime={currentTime}
+            playerDuration={playerDuration}
+            loop={loop}
+            onToggleLoop={onToggleLoop}
+            allTracks={tracks}
             locale={locale}
             t={t}
             actions={actions}
@@ -289,6 +305,11 @@ export interface GroupProps {
   composition: ModularComposition;
   currentPlayable: PlayableItem | null;
   playing: boolean;
+  currentTime?: number;
+  playerDuration?: number;
+  loop?: boolean;
+  onToggleLoop?: () => void;
+  allTracks?: TrackRecord[];
   locale: Locale;
   t: Translate;
   actions: TrackActions;
@@ -344,6 +365,11 @@ function TakeRow({
   composition,
   currentPlayable,
   playing,
+  currentTime = 0,
+  playerDuration = 0,
+  loop = false,
+  onToggleLoop,
+  allTracks,
   locale,
   t,
   actions,
@@ -539,6 +565,15 @@ function TakeRow({
                   </Badge>
                 )}
                 <span className="truncate text-xs font-medium" title={track.title}>{heading}</span>
+                {track.qa && <QaScoreBadge qa={track.qa} />}
+                {track.loop_mode && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border bg-secondary px-1 py-0.5 text-[10px] text-secondary-foreground"
+                    title={t('timeline.loopModeBadge')}
+                  >
+                    <Repeat className="h-2.5 w-2.5" />
+                  </span>
+                )}
                 <ChevronDown className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', !open && '-rotate-90')} />
               </span>
               <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground">
@@ -592,7 +627,23 @@ function TakeRow({
           </>
         )}
       </div>
-      {open && mode === 'view' && <TakeDetails track={track} composition={composition} locale={locale} t={t} actions={actions} />}
+      {open && mode === 'view' && (
+        <TakeDetails
+          track={track}
+          composition={composition}
+          currentPlayable={currentPlayable}
+          isCurrent={isCurrent}
+          playing={isPlaying}
+          currentTime={isCurrent ? currentTime : 0}
+          playerDuration={playerDuration}
+          loop={loop}
+          onToggleLoop={onToggleLoop}
+          allTracks={allTracks}
+          locale={locale}
+          t={t}
+          actions={actions}
+        />
+      )}
     </div>
   );
 }
@@ -600,12 +651,28 @@ function TakeRow({
 function TakeDetails({
   track,
   composition,
+  currentPlayable,
+  isCurrent,
+  playing,
+  currentTime,
+  playerDuration,
+  loop,
+  onToggleLoop,
+  allTracks,
   locale,
   t,
   actions,
 }: {
   track: TrackRecord;
   composition: ModularComposition;
+  currentPlayable: PlayableItem | null;
+  isCurrent: boolean;
+  playing: boolean;
+  currentTime: number;
+  playerDuration: number;
+  loop: boolean;
+  onToggleLoop?: () => void;
+  allTracks?: TrackRecord[];
   locale: Locale;
   t: Translate;
   actions: TrackActions;
@@ -625,16 +692,67 @@ function TakeDetails({
 
   const text = (track.user_direction || track.prompt || '').trim();
   const changes = recipe && recipe !== 'loading' ? recipeChanges(recipe.composition, composition, locale, t) : [];
-  const actualSections = useMemo(
-    () => (track.score_abc ? parseAbcSections(track.score_abc, track.duration_seconds ?? track.duration) : []),
-    [track.score_abc, track.duration_seconds, track.duration],
-  );
   const planCaption = (track.plan?.caption || '').trim();
   const showPlanCaption = Boolean(planCaption && planCaption.toLowerCase() !== text.toLowerCase());
   const isPlainInstrumentalNoScore = Boolean(track.instrumental && !track.score_abc && !isSfxTrack(track));
 
+  const abPartner = useMemo(() => {
+    if (!allTracks || allTracks.length < 2) return null;
+    if (track.source_vocal_track_id) {
+      const vocal = allTracks.find(tr => tr.id === track.source_vocal_track_id);
+      if (vocal) return { track: vocal, label: t('timeline.swapToVocal') };
+    }
+    const inst = allTracks.find(tr => tr.source_vocal_track_id === track.id);
+    if (inst) return { track: inst, label: t('timeline.swapToInstrumental') };
+    if (track.batch_id) {
+      const twin = allTracks.find(tr => tr.batch_id === track.batch_id && tr.id !== track.id);
+      if (twin) return { track: twin, label: t('player.swapAB') };
+    }
+    return null;
+  }, [allTracks, track.id, track.source_vocal_track_id, track.batch_id, t]);
+
+  const timelineDuration =
+    isCurrent && playerDuration > 0 ? playerDuration : (track.duration_seconds ?? track.duration ?? 30);
+
   return (
     <div data-testid="track-details" className="mt-2 space-y-2 rounded-lg bg-muted/50 p-2.5 text-[11px]">
+      <TrackTimelineView
+        title={track.title}
+        audioPath={track.audio_path}
+        duration={timelineDuration}
+        currentTime={currentTime}
+        isCurrent={isCurrent}
+        playing={playing}
+        loop={loop}
+        onTogglePlay={() => actions.play(track)}
+        onSeek={sec => (actions.seekTrack ? actions.seekTrack(track, sec) : actions.play(track))}
+        onToggleLoop={onToggleLoop}
+        abLabel={abPartner?.label}
+        onSwapAB={
+          abPartner
+            ? () => {
+                const partnerIsCurrent = currentPlayable?.id === `track:${abPartner.track.id}`;
+                if (partnerIsCurrent || isCurrent) {
+                  actions.play(abPartner.track, true);
+                } else if (actions.seekTrack) {
+                  actions.seekTrack(abPartner.track, 0);
+                } else {
+                  actions.play(abPartner.track, false);
+                }
+              }
+            : undefined
+        }
+        scoreAbc={track.score_abc}
+        stages={recipe && recipe !== 'loading' ? recipe.composition.stages : null}
+        stageMarkers={track.stage_markers}
+        qa={track.qa}
+        onEvaluateQa={actions.evaluateQa ? () => actions.evaluateQa!(track) : undefined}
+        evaluatingQa={Boolean(actions.evaluatingQaIds?.has(track.id))}
+        transferStats={track.transfer_stats}
+        locale={locale}
+        t={t}
+        legacySectionTestIds
+      />
       {text && <p className="line-clamp-3 text-foreground">{text}</p>}
       {recipe === 'loading' && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
       {recipe && recipe !== 'loading' && (
@@ -645,32 +763,6 @@ function TakeDetails({
       <p className="font-mono text-muted-foreground">
         {[track.format?.toUpperCase(), track.keyscale, track.seed != null ? `seed ${track.seed}` : null].filter(Boolean).join(' · ')}
       </p>
-      {actualSections.length > 0 && (
-        <div data-testid="track-actual-sections" className="space-y-1">
-          <p className="font-medium text-foreground">{t('takes.actualSections')}</p>
-          <div className="flex flex-wrap gap-1">
-            {actualSections.map((sec, idx) => {
-              const label = sectionLabel(sec.name, locale);
-              const clock = formatClock(sec.atSeconds);
-              return (
-                <button
-                  key={`${sec.name}-${idx}`}
-                  type="button"
-                  data-testid={`track-actual-section-${idx}`}
-                  title={t('takes.actualSectionSeekHint', { name: label, time: clock })}
-                  onClick={() => (actions.seekTrack ? actions.seekTrack(track, sec.atSeconds) : actions.play(track))}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] text-foreground transition-colors hover:border-foreground/40 hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="font-medium">{label}</span>
-                  {sec.bars > 0 && (
-                    <span className="font-mono text-muted-foreground">· {t('timeline.bars', { count: sec.bars })}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
       {isPlainInstrumentalNoScore && (
         <p data-testid="track-no-score-hint" className="text-muted-foreground">
           {t('takes.noScoreSectionsHint')}

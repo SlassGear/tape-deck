@@ -277,8 +277,8 @@ class WorkerAndCliTests(unittest.TestCase):
 class MusicianModeTests(unittest.TestCase):
     def test_36_presets_structure_and_bilingual_compilation(self) -> None:
         self.assertEqual(len(MUSICIAN_CATEGORIES), 7)
-        self.assertEqual(len(MUSICIAN_PRESETS), 54)
-        self.assertEqual(len(PRESET_BY_ID), 54)
+        self.assertEqual(len(MUSICIAN_PRESETS), 60)
+        self.assertEqual(len(PRESET_BY_ID), 60)
 
         counts: dict[str, int] = {}
         for p in MUSICIAN_PRESETS:
@@ -338,8 +338,8 @@ class MusicianModeTests(unittest.TestCase):
                 fixture_mode=True,
             )
             st = worker.handle("state", {})
-            self.assertEqual(st["musician"]["count"], 54)
-            self.assertEqual(len(st["musician"]["blueprints"]), 8)
+            self.assertEqual(st["musician"]["count"], 60)
+            self.assertEqual(len(st["musician"]["blueprints"]), 9)
             self.assertEqual(len(st["musician"]["families"]), 7)
             self.assertEqual(len(st["musician"]["starter_combos"]), 7)
             res = worker.handle(
@@ -372,7 +372,7 @@ class MusicianModeTests(unittest.TestCase):
         audit = audit_music_options_catalog()
         self.assertTrue(audit["passed"], f"Catalog audit failed: {audit['errors']} | {audit['warnings']}")
         self.assertEqual(audit["ensemble_count"], 10)
-        self.assertEqual(audit["preset_count"], 54)
+        self.assertEqual(audit["preset_count"], 60)
         self.assertGreaterEqual(audit["instrument_option_count"], 100)
         self.assertGreaterEqual(audit["score"], 95.0)
 
@@ -825,7 +825,7 @@ class MusicianModeTests(unittest.TestCase):
         self.assertEqual(mismatch["status"], "too_long_for_structure")
         self.assertTrue(mismatch["structure_enforced"])
         self.assertEqual(mismatch["suggested_blueprint_id"], "modern-pop-full")
-        self.assertEqual(len(STRUCTURE_BLUEPRINTS), 8)
+        self.assertEqual(len(STRUCTURE_BLUEPRINTS), 9)
 
         # 3. Film SFX preset compilation forces abc=False & lock_plan_caption=True
         sfx_p = PRESET_BY_ID["37-sfx-cinema-boom-braam"]

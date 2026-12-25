@@ -116,10 +116,10 @@ class AbcSkeletonGeneratorTests(unittest.TestCase):
         self.assertEqual(bar_cursor - 1, res["total_bars"])
         self.assertEqual(res["sections"][-1]["end_seconds"], res["estimated_seconds"])
 
-    def test_all_54_presets_non_sfx_generate_valid_skeletons(self) -> None:
+    def test_all_60_presets_non_sfx_generate_valid_skeletons(self) -> None:
         catalog = get_musician_catalog()
         presets = catalog["presets"]
-        self.assertEqual(len(presets), 54)
+        self.assertEqual(len(presets), 60)
 
         checked = 0
         for preset in presets:
@@ -169,7 +169,7 @@ class AbcSkeletonGeneratorTests(unittest.TestCase):
             # Passes abcRoll.ts token grammar
             _assert_abcroll_compatible(self, abc)
 
-        self.assertGreaterEqual(checked, 48)
+        self.assertGreaterEqual(checked, 54)
 
     def test_all_17_catalog_modes_and_aliases_across_all_time_signatures(self) -> None:
         catalog = get_musician_catalog()

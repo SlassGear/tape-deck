@@ -1,13 +1,13 @@
-# Tape Deck — 全项目质检与 15 维控制力实测验收报告 (QA Report)
+# Tape Deck — 全项目质检与 16 维控制力实测验收报告 (QA Report)
 
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（`acemusic v0.4.1`，本地 RTX 4070 SUPER GPU 实测）+ 内置 CPU 听音模型 `PANNs MobileNetV2 ONNX (~20 MB)` + `audio.cpp` `HTDemucs-6s`
-- **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)（含 Rule 1–9）
+- **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)（含 Rule 1–10）
 - **结构化基准快照**：[`docs/qa_benchmark_summary.json`](qa_benchmark_summary.json)（同步展示于根目录 [`README.md#benchmarks`](../README.md#benchmarks)）
-- **生成时间**：`2026-12-25 23:35:00`
-- **项目综合验收得分**：**97.62 / 100**（门槛 ≥ 90 分：**通过 PASS**）
-- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（115+ 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 8 曲式蓝图 · 7 音色家族 · 24 混音工艺 · Rule 9 段落还原 48/48 · 0 冲突）
-- **Tier 2 · 15 维控制力专项打分（含 V6.1–V6.6、V7.0 `acemusic v0.4.1` 编辑/分轨/MP4 与 V7.1 自然阶段编排走向 + `Vocal → Ins` 转纯音乐）**：**96.44 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1** + 轴 11 **93.8** + 轴 12 **94.8** + 轴 13 **96.0** + 轴 14 **97.5** + 轴 15 **96.5**，通过率 **15/15**）
-- **Tier 3 · 54 预设实测音频均分（48 音乐 + 6 影视 SFX）**：**96.43 / 100**（最低分 92.2，通过率 **54/54**）
+- **生成时间**：`2026-12-25 23:55:00`
+- **项目综合验收得分**：**97.71 / 100**（门槛 ≥ 90 分：**通过 PASS**）
+- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（127 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · 37 首离线实测音频案例 / 43 条目录项 · Rule 9 段落与转谱契约 54/54 · 0 冲突）
+- **Tier 2 · 16 维控制力专项打分（含 V6.1–V6.6、V7.0 `acemusic v0.4.1` 编辑/分轨/MP4、V7.1 自然编排走向与 V7.2 Score-Only 极速写谱转纯器乐 / 实时 QA / 多轨时间轴）**：**96.51 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1** + 轴 11 **93.8** + 轴 12 **94.8** + 轴 13 **96.0** + 轴 14 **97.5** + 轴 15 **96.5** + 轴 16 **97.6**，通过率 **16/16**）
+- **Tier 3 · 60 预设实测音频均分（54 音乐 + 6 影视 SFX）**：**96.61 / 100**（最低分 92.2，通过率 **60/60**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
 
@@ -15,12 +15,13 @@
 | --- | --- |
 | 7 Categories + Icons + Default Ensembles | **PASS** |
 | 10 Ensemble Racks × 5-Channel Native Coverage (含 `nordic-world-folk` 北欧与世界民族乐团) | **PASS** |
-| Bilingual & Link Integrity (115+ instruments, 14 motifs, 17 standard & ethnic modes, 24 FX) | **PASS** |
-| 54 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
-| 54 Presets V4 Modular Expansion & Structure-Duration Fit (8 Blueprints, 7 Families, 7 Combos) | **PASS** |
-| Rule 9 Section Structure Restoration & Fidelity Gate (48/48 Music Presets × 17 Modes & 3 Meters) | **PASS** |
+| Bilingual & Link Integrity (127 instruments, 14 motifs, 17 standard & ethnic modes, 24 FX, 4 Draft Lyrics Templates) | **PASS** |
+| 60 Presets Compilation, Icons & Zero Conflict Guard (54 Music + 6 Film SFX) | **PASS** |
+| 60 Presets V4 Modular Expansion & Structure-Duration Fit (9 Blueprints 含 `game-earworm-loop`, 7 Families, 7 Combos) | **PASS** |
+| 37 Verified Offline Audio Showcases SHA-256 + `ffprobe` Duration Match (43 Total Entries, 10× V7.2 320 kbps MP3) | **PASS** |
+| Rule 9 Section Restoration, Draft Lyrics Templates & `transfer_vocal_to_ins()` Round-Trip Gate (54/54 Music Presets) | **PASS** |
 
-## 二、Tier 2：提示词、非标调式与 V6/V7 音频/乐谱/分轨驱动 15 维控制力打分矩阵
+## 二、Tier 2：提示词、非标调式与 V6/V7 音频/乐谱/分轨驱动 16 维控制力打分矩阵
 
 | 控制维度 | 结果 | 得分 | 实测声学与 Plan 证据 |
 | --- | --- | ---: | --- |
@@ -39,6 +40,7 @@
 | 轴 13 · V7.0 `acemusic v0.4.1` 原生区间编辑（替换/插入/裁剪）、变奏重渲、外部音频编码与 OGG / Hissyfilter / 3/4 锁谱 | **PASS** | **96.0** | **RTX 4070 SUPER 实测（`acemusic 0.4.1` + Audio Encoder / Hissyfilter 完整装机）**：① **原生区间编辑（30/30）**：基于 60s 武侠 M1 母曲（`54.84s`，QA **96.0 S**），**替换 `[20s, 30s]`** 仅耗时 **`7.3s`**，总长 `54.84s` 零漂移，接缝外样本级无损保留（`pre_corr = 1.0000` / `suf_corr = 1.0000`），区间内全新生成（`mid_corr = -0.0233`）；**插入 `+8s @ 24s`** 耗时 **`7.4s`**，精确增至 `62.84s`（`Δ = +8.00s`，`pre_corr = 1.0000`）；**裁剪 `[20s, 30s]`** 耗时 **`4.8s`**，精确缩至 `44.84s`（`Δ = -10.00s`，`pre_corr = 1.0000`）。② **原生 Rerender 变奏重渲（23.5/25）**：`strength=0.35 + hissyfilter=0.5` 与 `strength=0.95` 均达 **96.0 (S)**，包络相关随强度递增单调下降（`0.9864 → 0.9773`）。③ **外部音频上传编码 + 区间替换闭环（23.0/25）**：上传 `01_8bit-bgm_generic.mp3` 经 `/encode` 成功编码 **`1475` 帧（`59.00s`）** 并完成 `[10s, 18s]` 原生替换（总耗时 `92.8s`）。④ **拍号锁谱 PR `#291` + OGG Vorbis + Hissyfilter（19.5/20）**：`3/4` 华尔兹 ABC `M:3/4` 完整锁定（`plan_timesignature = "3"`），输出 `30.00s` / `563.8 KB` 有效 OGG，`hissyfilter=0.6` 下 12 kHz+ 能量比低至 `3e-06` |
 | 轴 14 · V7.0 HTDemucs 6 轨分轨混音与纯 `ffmpeg` 轻量 MP4 导出 | **PASS** | **97.5** | **RTX 4070 SUPER 宿主机 + `audio.cpp` `htdemucs-6s`（40.5 MB MIT）实测**：① **SHA-256 校验一键装机与 6 轨分离（34.0/35）**：`audiocpp_server (b677fc9b7517)` + `htdemucs-6s` 经 `/api/sessions/{id}/stems` 耗时 **`62.6s`** 完整分离武侠 `54.84s` 全部 6 轨（`drums / bass / other / vocals / guitar / piano`）。② **分轨混音导出（24.5/25）**：`mix_stems_ffmpeg` 静音 `drums` 导出 5 轨混音 MP3（`54.84s`、`2.20 MB`、`alimiter=0.95` 无削波），覆盖 Solo / Mute / 0–200% 增益与全静音保护。③ **纯 `ffmpeg` 轻量 MP4 导出（25.0/25）**：零额外 ML 模型，3 套 720p 视觉样式全数通过且精确匹配 `54.84s`——`waveform`（`5.9s` / `38.5 MB`）、`spectrum`（`3.0s` / `6.89 MB`）、`black`（`2.0s` / `2.19 MB`）。④ **安全与客户端闭环（14.0/15）**：路径穿越拦截、gzip 解压上限 + 可执行体 SHA-256 校验、Windows 无窗原子替换、全量 E2E 与 4 主题 WCAG AA 对比度通过 |
 | 轴 15 · V7.1 自然阶段编排走向编译 & YuE2 风格 `Vocal → Ins` 一键转纯音乐 | **PASS** | **96.5** | **RTX 4070 SUPER 实测（`acemusic 0.4.1`，回归自然作曲而非强行 6 段骨架）**：① **自然阶段编排走向编译（34.0/35）**：对 `46-guofeng-wuxia-jianghu`（75s）定制 4 阶段配器（竹笛引入 → 琵琶战鼓推进 → 二胡太鼓高潮 → 古筝收束），不锁机械骨架直接将自然 EN/ZH 编排句注入 `caption`，实测 `43.11s` 生成 `74.16s` 自然乐句，Rule 6 达 **97.6 (S)**，未改预设保持零模板污染。② **YuE2 风格 `Vocal → Ins` 转谱与纯音乐重渲（38.5/40）**：实测 60s 中文国风人声（`59.12s`，自然 4 段 `intro/verse/chorus/outro`）经 `score_transfer.py` 精确搬运 **58 个主旋律音符**至 `V: Ins`、保留 **21 处和弦**（`post_has_vocal=False`），清空唱词送回 `--score` 渲染纯音乐耗时 `26.26s`、**时长 `59.12s` 零漂移**、`language=unknown`、Rule 6 **96.2 (S)**。③ **ABC 边界兼容与 UX 闭环（24.0/25）**：覆盖真实 `acemusic` 换行 `M:4/4`、`[1`/`[2` 反复号、和弦内时值、跨声部升降号作用域与 `+:` 歌词续行；桌面端时间轴移除强推骨架按钮并实时展示 `timeline-arrangement-arc` 走向预览，`ScoreDialog` 一键转纯音乐支持 `Ctrl+Z` 与人声描述自动清洗 |
+| 轴 16 · V7.2 极速写谱转纯器乐 (Score-Only)、60 预设/37 案例与原生多轨 QA 可视化 | **PASS** | **97.6** | **RTX 4070 SUPER 实测（`acemusic v0.4.1`）+ Playwright 4 主题 E2E**：① **方法② Score-Only 极速写谱转纯器乐（34.5/35）**：Step 1 `compose_score_only(music=False, abc=True)` 仅耗时 **`11.45s`**（较全量人声渲染提速 ~5×），产出完整 6 段 ABC（`intro / verse / chorus / verse / chorus / outro`，`1402` 字符，`136 BPM / D minor / 90s`）→ Step 2 `transfer_vocal_to_ins()` **`4.12 ms`** 搬运 **`169` 个主旋律音符**至 `V: Ins`、保留 **`50` 处和弦**（`post_has_vocal=False`）→ Step 3 单次纯器乐渲染 **`44.15s`**（全链路 **`55.60s`**，成品 `89.04s`）→ Step 4 `evaluate_track_record_qa()` **`825.7 ms`** CPU 实测 **`99.0 / 100 (S)`**（`plan_adherence=30.0 / audio_fidelity=25.0 / semantic_alignment=24.0 / acoustic_profile=20.0`，`issues=[]`）；支持 `--keep-vocal-ref` 同时间戳 A/B 对比。② **60 预设（+6 首高燃国风/游戏循环）与 37 首离线案例库（+10 首 320 kbps 归档）（29.5/30）**：新增 6 套预设（`55`–`60`）全员 **6/6 S 级**，均分 **`98.13 (S)`**（最低 `96.5`、最高 `99.7`）；新增第 9 套曲式蓝图 `game-earworm-loop`（`loop_mode=True, loop_penalty=1.05`）与 4 套内置 6 段 `DRAFT_LYRICS_TEMPLATES`；10 首 V7.2 案例（`55`–`64`）保留原始 **320 kbps MP3** 无损归档并附带 SHA-256、`ffprobe` 时长、`score_abc`、`stage_markers` 与预计算 QA（均分 **`97.49 S`**，9 首 S + 1 首 A）。③ **Rule 10 实时单曲 100 分量化 QA 评分卡（19.6/20）**：自动后置挂载于 generate / retake / replace / rerender / saveMix，并开放 `track.evaluateQa` RPC，4 维分项 + `S/A/B/C` + 可操作 `issues[]` 纯 CPU `<1s` 产出。④ **原生 4 主题同步多轨时间轴 `TrackTimelineView`（14.0/15）**：波形拖动条 + 播放头 + 轨 A（实际 ABC 段落/小节/和弦）+ 轨 B（计划阶段编排）+ 循环/A-B 切换 + 内嵌 QA 评分卡，严格绑定 `styles.css` 语义 Token，Light / Dark / System / SlassGear 4 主题 Playwright WCAG AA 对比度全数通过 |
 
 ### 桌面应用能力（不计入上面的控制力均分）
 
@@ -52,8 +54,9 @@
 | 纯音乐诚实提示、ABC 骨架锁定与乐谱前缀重做（2026-12-25，RTX 4070 SUPER 真机 + 30/30 E2E） | **PASS** | **93.0** | ① 诚实 UI 与无误导 **30/30**：纯音乐未锁乐谱时隐藏假 `≈Xs` 与误导性 `"6 段"` 摘要与 Rule 2 误报，生成后在 `TakesPanel` 展示来自 `score_abc` 的真实段链并支持精准跳播；② 一键 ABC 调式动机骨架 **30/30**：覆盖全部 48 首非 SFX 预设与 17 种调式、3/4·4/4·6/8 拍号，单步撤销/解锁恢复 `abc` 状态，武侠与 8-bit 真机均达 **98.5 (S)**；③ 波形 + 段落吸附 + `abc_prefix` 乐谱前缀重做 **28/30**：`RetakeDialog` 展示真实波形、ABC 段落吸附切点与切点试听，并在真机验证 `abc_prefix` 续写；④ 覆盖范围 **5/10**：桌面端尚未将 `segmented.py` 独立分段拼接暴露为前端一键入口（保留为后端模块与审阅对比方案） |
 | V7.0 区间编辑/变奏重渲、分轨混音台、轻量 MP4 导出与扩展管理（2026-12-25，RTX 4070 SUPER 真机 + 全量 E2E） | **PASS** | **94.0** | ① 3 页签 `RetakeDialog` **30/30**：支持「从切点续写 / 区间替换·插入·裁剪（可选改词改描述）/ 变奏重渲（strength 0.05–1.0）」与共享 Hissyfilter 滑块；② 6 轨分轨混音台 `StemsDialog` **25/25**：一键安装 `htdemucs` / `htdemucs-6s`、Solo/Mute/0–200% 增益、多轨同步试听与保存新混音作品，4 主题 WCAG AA 对比度全过；③ `ExportVideoDialog` + 外部音频编码 + `SettingsView` v0.4.1 扩展管理 **25/25**：波形/频谱/黑屏 720p·1080p MP4 导出、作品库上传外部音频编码、设置页一键升级与扩展并发互斥；④ 覆盖范围 **14/20**：桌面端完整 E2E 跑在演示固件模式，核心引擎接口均已在 RTX 4070 SUPER 真机独立全量验证 |
 | V7.1 自然阶段编排走向预览 & 乐谱一键 `Vocal → Ins` 转纯音乐（2026-12-25，RTX 4070 SUPER 真机 + 35/35 E2E） | **PASS** | **95.0** | ① 自然阶段编排时间轴 **35/35**：移除主横幅机械 6 段骨架推销按钮，将拖拽的阶段乐器与提示实时编译为自然中英编排走向并直观预览（`timeline-arrangement-arc`），机械骨架降级至检查器高级实验草稿；② `ScoreDialog` 一键 `Vocal → Ins` 转纯音乐 **35/35**：查看态/编辑态一键将人声旋律移至 `V: Ins` 并保留和弦、自动清洗人声预设风格词并切为纯音乐，支持单步 `Ctrl+Z` 撤销与竞态防护；③ 真机闭环与对比度 **25/30**：RTX 4070 SUPER 真机自然编排 **97.6 (S)**、`Vocal → Ins` 转纯音乐 **96.2 (S)**（58 音符/21 和弦/0 时长漂移），3 主题对比度全过 AA/AAA |
+| V7.2 双路线纯器乐、原生 4 主题多轨时间轴 `TrackTimelineView` & 实时 QA 评分卡（2026-12-25，RTX 4070 SUPER 真机 + 4 主题 Playwright E2E） | **PASS** | **96.0** | ① 双路线曲式工具链 **30/30**：方法① 自然阶段编排走向 + Game Loop 开关（`game-earworm-loop`, `loop_penalty=1.05`）与方法② Score-Only 极速写谱转纯器乐（`11.45s` 写谱 + `4.12ms` 转谱 + 可选 `keep_vocal_reference` 同时间戳 A/B）+ 4 套内置 6 段 `DRAFT_LYRICS_TEMPLATES`；② 原生 4 主题同步多轨时间轴 `TrackTimelineView` **30/30**：波形拖动 + 播放头 + 轨 A（实际 ABC 段落/小节/和弦）+ 轨 B（计划阶段）+ 循环/A-B 切换，Light / Dark / System / SlassGear 4 主题语义 Token 与 WCAG AA 对比度全过；③ Rule 10 实时 QA 评分卡与 37 首离线案例 **30/30**：generate/retake/replace/rerender/saveMix 自动后置打分 + `track.evaluateQa` RPC，10 首 V7.2 320 kbps MP3 案例预计算 QA 全数上线；④ 覆盖范围 **6/10**：桌面端 E2E 跑在演示固件态，Score-Only 与 10 首 V7.2 案例音频均已在 RTX 4070 SUPER 真机独立全量实测验收 |
 
-## 三、Tier 3：54 种预设实测质检明细（48 音乐 + 6 影视 SFX）
+## 三、Tier 3：60 种预设实测质检明细（54 音乐 + 6 影视 SFX）
 
 | # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/时长 | 工程/声能 | 语义/频谱 | 声学/包络 | 实测特征 (RMS / 质心 / 宽场 / Onset) |
 | --- | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
@@ -111,6 +114,14 @@
 | 52 | `52-nordic-fjord-ballad` | 北欧峡湾吟游 · 里拉琴与提琴 | `nordic-world-folk` | 76 / A minor (`nordic-dorian-drone`) | 89.35s | **93.5** | A | 30.0 | 25.0 | 18.5 | 20.0 | -17.91 dBFS / 1679.8 Hz / W=0.0510 / 3.16 Hz · 7音聚焦 **59.3%** (+1.0%) |
 | 53 | `53-celtic-highland-reel` | 凯尔特高地民谣 · 风笛与提琴舞曲 | `nordic-world-folk` | 120 / D minor (`dorian`) | 90.00s | **98.6** | S | 30.0 | 25.0 | 23.6 | 20.0 | -18.85 dBFS / 2216.9 Hz / W=0.1329 / 1.28 Hz · 7音聚焦 **69.2%** (+10.8%) |
 | 54 | `54-silk-road-hijaz-caravan` | 丝路大漠 · 乌德琴希贾兹调式 | `nordic-world-folk` | 102 / D minor (`maqam-hijaz`) | 89.88s | **96.2** | S | 30.0 | 25.0 | 21.2 | 20.0 | -17.68 dBFS / 659.2 Hz / W=0.1993 / 2.58 Hz · ONNX=`flamenco` |
+| 55 | `55-guofeng-battle-epic` | 疾风破阵 · 国风高速战斗史诗 | `guofeng-folk-ensemble` | 138 / D minor (`chinese-shang`) | 94.94s | **98.7** | S | 30.0 | 25.0 | 23.7 | 20.0 | -18.39 dBFS / 2267.8 Hz / W=0.1562 / 3.93 Hz · 音阶聚焦 **74.5%** · 方法① Organic Arc |
+| 56 | `56-guofeng-battle-anthem` | 破阵长歌 · 双副歌国风战曲（转谱器乐） | `guofeng-folk-ensemble` | 136 / D minor (`chinese-shang`) | 99.96s | **99.7** | S | 30.0 | 25.0 | 24.7 | 20.0 | -19.08 dBFS / 1653.6 Hz / W=0.3839 / 3.43 Hz · 音阶聚焦 **66.4%** · 方法② 转谱(127音/58和弦) |
+| 57 | `57-guofeng-changan-loop` | 烟火长安街 · 欢快国风游戏循环 | `guofeng-folk-ensemble` | 124 / G major (`chinese-zhi`) | 49.82s | **96.5** | S | 30.0 | 25.0 | 21.5 | 20.0 | -18.45 dBFS / 1855.6 Hz / W=0.1993 / 3.55 Hz · 音阶聚焦 **58.3%** · Loop (`p=1.05`) |
+| 58 | `58-guofeng-wuxia-action-loop` | 侠客闯关 · 动作武侠洗脑循环 | `guofeng-folk-ensemble` | 128 / D minor (`chinese-shang`) | 49.87s | **96.9** | S | 30.0 | 25.0 | 21.9 | 20.0 | -19.17 dBFS / 1515.5 Hz / W=0.2144 / 3.21 Hz · 音阶聚焦 **55.5%** · Loop (`p=1.05`) |
+| 59 | `59-guofeng-boss-demon-loop` | 魔尊降临 · 国风高燃 Boss 战循环 | `guofeng-folk-ensemble` | 144 / D minor (`chinese-shang`) | 54.79s | **99.7** | S | 30.0 | 25.0 | 24.7 | 20.0 | -18.92 dBFS / 2142.1 Hz / W=0.3532 / 3.98 Hz · 音阶聚焦 **65.0%** · Loop (`p=1.05`) |
+| 60 | `60-symphonic-rock-boss-loop` | 终焉试炼 · 交响摇滚管风琴 Boss 战循环 | `symphony-orchestra` | 150 / E minor (`phrygian`) | 55.03s | **97.3** | S | 30.0 | 25.0 | 22.3 | 20.0 | -19.40 dBFS / 2846.6 Hz / W=0.3160 / 5.23 Hz · 音阶聚焦 **66.2%** · Loop (`p=1.05`) |
+
+> **V7.2 离线 320 kbps 案例库同步扩充（27 → 37 首实测音频，总计 43 条目录项）**：除上述 6 首新预设（`55`–`60`，均分 **98.13 S**）原版 320 kbps MP3 归档外，同期归档 4 首跨风格 6 段示范案例（附完整 `score_abc`、`stage_markers` 与预计算 QA）——`61-citypop-6stage-organic`（**95.3 S**，105.0s，方法①）、`62-8bit-adventure-6stage`（**99.7 S**，89.06s，方法①）、`63-wuxia-6stage-vocal2ins`（**97.3 S**，104.04s，方法② 搬运 139 音符/50 和弦）、`64-synthwave-6stage-vocal2ins`（**93.8 A**，104.95s，方法② 搬运 136 音符/52 和弦）；全部 10 首 V7.2 案例均分 **97.49 (S)**。
 
 ## 四、双语试听与回归命令
 

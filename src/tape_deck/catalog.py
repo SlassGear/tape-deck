@@ -77,7 +77,7 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Invalid entry kind for {eid}: {kind!r}")
 
     variant = row.get("variant", "custom")
-    if variant not in ("generic", "ambient", "custom", "vocal", "sfx"):
+    if variant not in ("generic", "ambient", "custom", "vocal", "sfx", "featured", "v72-featured", "loop"):
         raise ValueError(f"Invalid variant for {eid}: {variant!r}")
 
     genre_key = str(row.get("genre_key", "other")).strip() or "other"
@@ -148,6 +148,60 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
             "path": expected_remote,
             "filename": str(audio.get("filename") or f"{eid}.{ext}"),
         }
+
+    # Preserve optional V7.2 rich showcase metadata (score_abc, stage_markers, qa, form_method, etc.)
+    score_abc = row.get("score_abc")
+    if isinstance(score_abc, str) and score_abc.strip():
+        cleaned["score_abc"] = score_abc[:64000]
+
+    stage_markers = row.get("stage_markers")
+    if isinstance(stage_markers, list):
+        norm_markers: list[dict[str, Any]] = []
+        for m in stage_markers[:32]:
+            if not isinstance(m, dict):
+                continue
+            tag = str(m.get("tag") or "").strip()[:80]
+            if not tag:
+                continue
+            raw_inst = m.get("instruments")
+            marker: dict[str, Any] = {
+                "tag": tag,
+                "instruments": [str(x)[:80] for x in raw_inst[:12]] if isinstance(raw_inst, list) else [],
+                "note": str(m.get("note") or "")[:240],
+            }
+            if m.get("start_s") is not None:
+                try:
+                    marker["start_s"] = round(float(m["start_s"]), 2)
+                except (TypeError, ValueError):
+                    pass
+            if m.get("end_s") is not None:
+                try:
+                    marker["end_s"] = round(float(m["end_s"]), 2)
+                except (TypeError, ValueError):
+                    pass
+            norm_markers.append(marker)
+        if norm_markers:
+            cleaned["stage_markers"] = norm_markers
+
+    qa_obj = row.get("qa")
+    if isinstance(qa_obj, dict) and qa_obj:
+        cleaned["qa"] = qa_obj
+
+    form_method = row.get("form_method")
+    if isinstance(form_method, str) and form_method.strip():
+        cleaned["form_method"] = form_method.strip()[:40]
+
+    if row.get("default_loop") is not None:
+        cleaned["default_loop"] = bool(row["default_loop"])
+
+    preset_id = row.get("preset_id")
+    if isinstance(preset_id, str) and preset_id.strip():
+        cleaned["preset_id"] = preset_id.strip()[:80]
+
+    transfer_stats = row.get("transfer_stats")
+    if isinstance(transfer_stats, dict) and transfer_stats:
+        cleaned["transfer_stats"] = transfer_stats
+
     return cleaned
 
 

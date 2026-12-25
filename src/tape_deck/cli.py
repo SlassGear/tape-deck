@@ -25,11 +25,17 @@ from .musician import (
     get_musician_catalog,
 )
 from .presets import PRESET_BY_KEY, STYLE_PRESETS, build_showcase_manifest
-from .qa import run_musician_qa_suite
+from .qa import evaluate_track_record_qa, run_musician_qa_suite
 from .qa_gate import check_single_case, lint_prompt_and_recipe, resolve_qa_root, run_static_hard_gate
 from .qa_reverse import format_reverse_qa_summary, run_reverse_qa_benchmark
 from .review import build_review_page, serve_review
-from .score_transfer import transfer_vocal_to_ins
+from .score_transfer import (
+    build_instrumental_render_prompt,
+    build_vocal_draft_prompt,
+    has_vocal_melody,
+    infer_draft_language,
+    transfer_vocal_to_ins,
+)
 
 
 def _slugify(text: str, max_len: int = 42) -> str:
@@ -37,6 +43,135 @@ def _slugify(text: str, max_len: int = 42) -> str:
     if not slug:
         slug = "track"
     return slug[:max_len].strip("-") or "track"
+
+
+_FALLBACK_DRAFT_LYRICS_EN = """[intro]
+
+[verse]
+Soft golden shadows drift across the floor
+A quiet pulse awakens at the door
+We trace a line through evening's gentle haze
+And find a simple melody that stays
+
+[chorus]
+Rise up and carry every silver note
+Across the open sky where rhythms float
+Hold on to every cadence warm and bright
+Until the melody fills up the night
+
+[bridge]
+Turn down the lights and breathe into the space
+A different color stepping into place
+Suspend the chord before we fall back home
+
+[chorus]
+Rise up and carry every silver note
+Across the open sky where rhythms float
+Hold on to every cadence warm and bright
+Until the melody fills up the night
+
+[outro]
+Soft echoes linger as the final cadence fades
+"""
+
+_FALLBACK_DRAFT_LYRICS_ZH = """[intro]
+
+[verse]
+微风拂过长街的灯火
+轻声唤醒沉睡的轮廓
+一步步走过安静的夜色
+把心底的旋律轻轻诉说
+
+[chorus]
+让这一段主题在夜空回荡
+穿过山海也照亮远方
+每一个转折都清晰明亮
+把最美的光影留在心上
+
+[bridge]
+放慢呼吸走进新的和声
+换一种色彩听见远处回声
+在停顿之后再次扬起帆
+
+[chorus]
+让这一段主题在夜空回荡
+穿过山海也照亮远方
+每一个转折都清晰明亮
+把最美的光影留在心上
+
+[outro]
+余音缓缓落回安静的夜色
+"""
+
+
+def _pick_draft_lyrics_template(recipe: dict[str, Any], prompt_lang: str = "en") -> str:
+    """Pick the best matching built-in 6-section draft lyrics template via lazy import with clean fallback."""
+    templates: Any = None
+    for mod_name in ("catalog_v72", "musician"):
+        try:
+            mod = __import__(f"tape_deck.{mod_name}", fromlist=["DRAFT_LYRICS_TEMPLATES"])
+            cand = getattr(mod, "DRAFT_LYRICS_TEMPLATES", None)
+            if cand:
+                templates = cand
+                break
+        except Exception:
+            continue
+
+    category = str(recipe.get("category") or "").lower()
+    recipe_id = str(recipe.get("id") or "").lower()
+    want_zh = prompt_lang == "zh-CN" or "guofeng" in category or "guofeng" in recipe_id
+
+    if templates:
+        entries: list[dict[str, Any]] = []
+        if isinstance(templates, dict):
+            for k, v in templates.items():
+                if isinstance(v, str) and v.strip():
+                    entries.append({"id": str(k), "lyrics": v})
+                elif isinstance(v, dict):
+                    entries.append({"id": str(k), **v})
+        elif isinstance(templates, list):
+            entries = [e for e in templates if isinstance(e, dict)]
+
+        def _extract_lyrics(entry: dict[str, Any]) -> str:
+            if want_zh:
+                for key in ("lyrics_zh", "zh", "lyrics", "text"):
+                    val = entry.get(key)
+                    if isinstance(val, str) and val.strip():
+                        return val.strip()
+            for key in ("lyrics_en", "en", "lyrics", "text"):
+                val = entry.get(key)
+                if isinstance(val, str) and val.strip():
+                    return val.strip()
+            if isinstance(entry.get("lyrics"), dict):
+                lmap = entry["lyrics"]
+                pick = lmap.get("zh-CN" if want_zh else "en") or next(iter(lmap.values()), "")
+                if isinstance(pick, str) and pick.strip():
+                    return pick.strip()
+            return ""
+
+        best_score = -1
+        best_text = ""
+        for entry in entries:
+            txt = _extract_lyrics(entry)
+            if not txt:
+                continue
+            score = 0
+            eid = str(entry.get("id") or "").lower()
+            cats = [str(c).lower() for c in (entry.get("categories") or [])]
+            if entry.get("category"):
+                cats.append(str(entry["category"]).lower())
+            if category and (category in cats or category in eid):
+                score += 4
+            elangs = str(entry.get("language") or entry.get("lang") or "").lower()
+            if (want_zh and elangs.startswith("zh")) or (not want_zh and elangs.startswith("en")):
+                score += 2
+            if score > best_score:
+                best_score = score
+                best_text = txt
+        if best_text:
+            return best_text
+
+    return _FALLBACK_DRAFT_LYRICS_ZH if want_zh else _FALLBACK_DRAFT_LYRICS_EN
 
 
 def _cmd_deploy(mgr: AceMusicManager, args: argparse.Namespace) -> int:
@@ -400,7 +535,11 @@ def _build_musician_overrides(args: argparse.Namespace) -> dict[str, Any]:
     if getattr(args, "cfg", None) is not None:
         ov["cfg_scale"] = args.cfg
     if getattr(args, "score_file", None):
-        ov["score"] = Path(args.score_file).read_text(encoding="utf-8")
+        sp = Path(args.score_file).expanduser().resolve()
+        try:
+            ov["score"] = sp.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise AceMusicError(f"Failed to read score file {sp}: {exc}") from exc
     if getattr(args, "transpose", None) is not None:
         ov["score_semitones"] = args.transpose
     if getattr(args, "octave", None) is not None:
@@ -515,7 +654,17 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         base = PRESET_BY_ID.get(args.preset) if args.preset else MUSICIAN_PRESETS[0]
         if not base:
             raise AceMusicError(f"Unknown musician preset '{args.preset}'")
-        recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
+        form_transfer = bool(getattr(args, "form_transfer", False))
+        if form_transfer and (getattr(args, "skeleton", False) or getattr(args, "score_file", None)):
+            raise AceMusicError(
+                "--form-transfer cannot be combined with --skeleton or --score-file "
+                "(both supply an ABC score; choose one)."
+            )
+        overrides = _build_musician_overrides(args)
+        loop_mode = bool(getattr(args, "loop_mode", False))
+        if loop_mode:
+            overrides["loop_mode"] = True
+        recipe = apply_recipe_overrides(base, overrides)
         if getattr(args, "skeleton", False) and not recipe.get("score"):
             from .abc_skeleton import generate_abc_skeleton
             from .musician import preset_to_modular
@@ -528,6 +677,51 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if args.lyrics:
             opts["lyrics"] = args.lyrics
             opts["language"] = args.language or recipe.get("language") or ("zh" if args.lang == "zh-CN" else "en")
+        if loop_mode:
+            lyrics_len = len(str(opts.get("lyrics") or ""))
+            total_budget = 4060 - lyrics_len
+            lock_plan = bool(opts.get("plan_caption_prompt", False))
+            max_cap_len = min(2000, total_budget) if lock_plan else total_budget
+            is_zh = args.lang == "zh-CN"
+            loop_phrase = "无缝衔接游戏循环结构，结尾不淡出" if is_zh else "seamless loopable game BGM without fade-out"
+            base_cap = str(opts.get("caption") or "").strip()
+            already_loop = (
+                ("无缝" in base_cap and "不淡出" in base_cap)
+                if is_zh
+                else ("seamless loop" in base_cap.lower() and ("fade-out" in base_cap.lower() or "fade out" in base_cap.lower()))
+            )
+            if not already_loop:
+                sep = "；" if is_zh else ". "
+                end = "。" if is_zh else "."
+                cand = f"{base_cap.rstrip('。；. ')}{sep}{loop_phrase}{end}" if base_cap else f"{loop_phrase}{end}"
+                if len(cand) <= max_cap_len and (len(cand) + lyrics_len) <= 4060:
+                    opts["caption"] = cand
+                    if opts.get("plan_caption"):
+                        opts["plan_caption"] = cand
+            samp = dict(opts.get("sampling") or {})
+            msamp = dict(samp.get("music") or {})
+            cur_pen = msamp.get("penalty")
+            if cur_pen in (None, "") or abs(float(cur_pen) - 1.2) < 1e-6:
+                msamp["penalty"] = 1.05
+            samp["music"] = msamp
+            opts["sampling"] = samp
+
+        keep_vocal_ref = bool(getattr(args, "keep_vocal_ref", False))
+        draft_lyrics_text = ""
+        if form_transfer:
+            draft_file = getattr(args, "draft_lyrics_file", None)
+            if draft_file:
+                dp = Path(draft_file).expanduser().resolve()
+                if not dp.is_file():
+                    raise AceMusicError(f"Draft lyrics file not found: {dp}")
+                try:
+                    draft_lyrics_text = dp.read_text(encoding="utf-8").strip()
+                except (OSError, UnicodeDecodeError) as exc:
+                    raise AceMusicError(f"Failed to read draft lyrics file {dp}: {exc}") from exc
+                if not draft_lyrics_text:
+                    raise AceMusicError(f"Draft lyrics file is empty: {dp}")
+            else:
+                draft_lyrics_text = _pick_draft_lyrics_template(recipe, prompt_lang=args.lang)
 
         fmt = args.format
         if args.output:
@@ -566,24 +760,106 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 else output_path.with_name(f"{output_path.stem}_take{chr(65 + idx)}{output_path.suffix}")
             )
             _validate_cli_hissyfilter(args.hissyfilter)
+
+            take_caption = opts["caption"]
+            take_lyrics = opts["lyrics"]
+            take_language = opts["language"]
+            take_abc = opts["abc"]
+            take_score = opts.get("score")
+            transfer_stats: dict[str, Any] | None = None
+            vocal_ref_path: str | None = None
+
+            if form_transfer and not take_score:
+                draft_lang = infer_draft_language(draft_lyrics_text, args.language)
+                vocal_caption = build_vocal_draft_prompt(take_caption, draft_lang)
+                if keep_vocal_ref:
+                    vref_out = take_path.with_name(f"{take_path.stem}_vocal_ref{take_path.suffix}")
+                    if not args.quiet:
+                        print(f"[musician take {chr(65 + idx)}] Step 1/3 rendering vocal reference -> {vref_out.name} ...", file=sys.stderr, flush=True)
+                    v_res = mgr.generate(
+                        caption=vocal_caption,
+                        output_path=vref_out,
+                        lyrics=draft_lyrics_text,
+                        duration=opts["duration"],
+                        bpm=opts["bpm"],
+                        keyscale=opts["keyscale"],
+                        timesignature=opts["timesignature"],
+                        seed=take_seed,
+                        language=draft_lang,
+                        abc=True,
+                        sampler=args.sampler or opts.get("sampler"),
+                        steps=args.steps or opts.get("steps"),
+                        sampling=take_sampling or None,
+                        cfg_scale=opts.get("cfg_scale"),
+                        hissyfilter=args.hissyfilter,
+                        audio_format=fmt or "mp3",
+                        auto_start=not args.no_autostart,
+                        save_metadata=True,
+                    )
+                    draft_abc = v_res.score_abc
+                    if not (draft_abc and draft_abc.strip()):
+                        raise AceMusicError("Vocal reference render did not produce an ABC score for --form-transfer.")
+                    vocal_ref_path = str(v_res.output_path)
+                else:
+                    if not args.quiet:
+                        print(f"[musician take {chr(65 + idx)}] Step 1/3 composing score-only vocal draft ...", file=sys.stderr, flush=True)
+                    score_only_res = mgr.compose_score_only(
+                        caption=vocal_caption,
+                        lyrics=draft_lyrics_text,
+                        duration=opts["duration"],
+                        bpm=opts["bpm"],
+                        keyscale=opts["keyscale"],
+                        timesignature=opts["timesignature"],
+                        language=draft_lang,
+                        seed=take_seed,
+                        sampling=take_sampling or None,
+                        auto_start=not args.no_autostart,
+                    )
+                    draft_abc = score_only_res["score_abc"]
+
+                transfer_res = transfer_vocal_to_ins(draft_abc, overlap="vocal")
+                transferred_abc = transfer_res["abc"]
+                transfer_stats = {
+                    "moved": int(transfer_res["moved"]),
+                    "trimmed": int(transfer_res["trimmed"]),
+                    "dropped": int(transfer_res["dropped"]),
+                    "chords_kept": int(transfer_res["chords_kept"]),
+                    "sections": list(transfer_res["sections"]),
+                    "post_has_vocal": bool(has_vocal_melody(transferred_abc)),
+                }
+                if not args.quiet:
+                    print(
+                        f"[musician take {chr(65 + idx)}] Step 2/3 transferred {transfer_stats['moved']} vocal notes -> V: Ins "
+                        f"({len(transfer_stats['sections'])} sections, chords_kept={transfer_stats['chords_kept']})",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                take_caption = build_instrumental_render_prompt(take_caption)
+                if take_plan_cap:
+                    take_plan_cap = build_instrumental_render_prompt(take_plan_cap)
+                take_score = transferred_abc
+                take_lyrics = ""
+                take_language = None
+                take_abc = True
+
             res = mgr.generate(
-                caption=opts["caption"],
+                caption=take_caption,
                 output_path=take_path,
-                lyrics=opts["lyrics"],
+                lyrics=take_lyrics,
                 duration=opts["duration"],
                 bpm=opts["bpm"],
                 keyscale=opts["keyscale"],
                 timesignature=opts["timesignature"],
                 seed=take_seed,
-                language=opts["language"],
-                abc=opts["abc"],
+                language=take_language,
+                abc=take_abc,
                 plan_caption=take_plan_cap,
                 plan_caption_prompt=take_plan_lock,
                 sampler=args.sampler or opts.get("sampler"),
                 steps=args.steps or opts.get("steps"),
                 sampling=take_sampling or None,
                 cfg_scale=opts.get("cfg_scale"),
-                score=opts.get("score"),
+                score=take_score,
                 score_semitones=opts.get("score_semitones"),
                 score_octaves=opts.get("score_octaves"),
                 hissyfilter=args.hissyfilter,
@@ -592,7 +868,42 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 save_metadata=True,
                 progress_cb=(None if args.quiet else lambda m, _i=idx: print(f"[musician take {chr(65 + _i)}] {m}", file=sys.stderr, flush=True)),
             )
-            all_results.append(res.to_dict())
+            res_dict = res.to_dict()
+            res_dict["loop_mode"] = loop_mode
+            if form_transfer and transfer_stats is not None:
+                res_dict["form_method"] = "vocal-score-transfer"
+                res_dict["transfer_stats"] = transfer_stats
+                if vocal_ref_path:
+                    res_dict["vocal_ref_path"] = vocal_ref_path
+            qa_summary = evaluate_track_record_qa(
+                {
+                    "id": recipe["id"],
+                    "template_id": recipe["id"],
+                    "creation_mode": recipe.get("creation_mode") or "instrumental",
+                    "genre_key": recipe.get("category") or "custom",
+                    "audio_path": str(res.output_path),
+                    "prompt": take_caption,
+                    "bpm": opts["bpm"],
+                    "keyscale": opts["keyscale"],
+                    "timesignature": opts["timesignature"],
+                    "duration": opts["duration"],
+                    "duration_seconds": res.duration_seconds,
+                    "elapsed_seconds": res.elapsed_seconds,
+                    "instrumental": bool(form_transfer or recipe.get("instrumental", True)),
+                    "language": take_language or "",
+                    "plan": res.plan,
+                }
+            )
+            if qa_summary is not None:
+                res_dict["qa"] = qa_summary
+                if not args.quiet and not args.json:
+                    print(
+                        f"[QA] {res.output_path.name}: {qa_summary['total_score']}/100 "
+                        f"({qa_summary['grade']}, {'PASS' if qa_summary['passed'] else 'WARN'})",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+            all_results.append(res_dict)
 
         if args.json:
             payload = {"compiled": compiled, "result": all_results[0], "results": all_results}
@@ -1775,6 +2086,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_mg = mus_sub.add_parser("gen", help="Compile and generate audio from a Musician Mode preset + overrides")
     _add_recipe_flags(p_mg)
     p_mg.add_argument("--lyrics", default="", help="Override lyrics text")
+    p_mg.add_argument(
+        "--form-transfer",
+        action="store_true",
+        help="Method 2 (Vocal->Ins Score Transfer): compose draft vocal ABC score, transfer melody to V: Ins, then render pure instrumental",
+    )
+    p_mg.add_argument(
+        "--draft-lyrics-file",
+        default=None,
+        help="Optional UTF-8 file containing 6-section draft lyrics for --form-transfer (defaults to matching built-in template)",
+    )
+    p_mg.add_argument(
+        "--keep-vocal-ref",
+        action="store_true",
+        help="With --form-transfer, render and save full vocal reference audio in Step 1 instead of score-only",
+    )
+    p_mg.add_argument(
+        "--loop-mode",
+        action="store_true",
+        help="Optimize for seamless BGM looping (sets loop penalty=1.05 and seamless loop cue)",
+    )
     p_mg.add_argument("--takes", type=int, choices=(1, 2, 4), default=1, help="Number of candidate takes to generate (1, 2, or 4)")
     p_mg.add_argument("--take-strategy", choices=("twin-seeds", "safe-vs-creative"), default="twin-seeds", help="Multi-take strategy")
     p_mg.add_argument("--sampler", choices=("midpoint", "euler", "euler16", "euler50", "ab3"), default=None)

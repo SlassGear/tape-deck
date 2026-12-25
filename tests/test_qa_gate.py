@@ -714,6 +714,70 @@ class SingleCaseAndCliTests(unittest.TestCase):
         self.assertEqual(rep_full["onnx_music_coverage"], "13/13")
         self.assertEqual(rep_full["errors"], [])
 
+    def test_v72_catalog_loop_mode_and_showcase_metadata(self) -> None:
+        from tape_deck.catalog import parse_library_index
+        from tape_deck.musician import (
+            BLUEPRINT_BY_ID,
+            DRAFT_LYRICS_TEMPLATES,
+            MUSICIAN_PRESETS,
+            PRESET_BY_ID,
+            compile_modular_composition,
+            get_musician_catalog,
+            preset_to_modular,
+        )
+
+        # 60 presets total (54 music + 6 SFX), 9th blueprint game-earworm-loop, 4 draft lyric templates
+        self.assertEqual(len(MUSICIAN_PRESETS), 60)
+        self.assertIn("game-earworm-loop", BLUEPRINT_BY_ID)
+        self.assertTrue(BLUEPRINT_BY_ID["game-earworm-loop"].get("loop_mode"))
+        self.assertEqual(len(DRAFT_LYRICS_TEMPLATES), 4)
+        cat = get_musician_catalog()
+        self.assertEqual(cat["count"], 60)
+        self.assertEqual(len(cat["draft_lyrics_templates"]), 4)
+
+        # Loop mode preset defaults loop_penalty to 1.05 and appends seamless-loop phrasing
+        loop_preset = PRESET_BY_ID["57-guofeng-changan-loop"]
+        mod_loop = preset_to_modular(loop_preset)
+        self.assertTrue(mod_loop["loopMode"])
+        self.assertEqual(mod_loop["loopPenalty"], 1.05)
+        mod_loop["loopPenalty"] = 1.2
+        compiled_loop = compile_modular_composition(mod_loop, prompt_lang="en")
+        self.assertEqual(compiled_loop["engine_options"]["sampling"]["music"]["penalty"], 1.05)
+        self.assertIn("loop", compiled_loop["prompt_en"].lower())
+        self.assertIn("fade-out", compiled_loop["prompt_en"].lower())
+
+        # Method 2 preset populates draftLyrics from guofeng-battle-6
+        anthem_mod = preset_to_modular(PRESET_BY_ID["56-guofeng-battle-anthem"])
+        self.assertEqual(anthem_mod["instrumentalStrategy"], "vocal-score-transfer")
+        self.assertEqual(anthem_mod["draftLyricsTemplateId"], "guofeng-battle-6")
+        self.assertIn("[Chorus 1", anthem_mod["draftLyrics"])
+
+        # Showcase catalog preserves V7.2 fields (score_abc, stage_markers, qa, form_method, default_loop, preset_id, transfer_stats)
+        raw_cat = json.loads((ROOT / "examples" / "showcase" / "catalog.json").read_text(encoding="utf-8"))
+        entries = parse_library_index(raw_cat)
+        by_id = {e["id"]: e for e in entries}
+        for sid in (
+            "55-guofeng-battle-epic",
+            "56-guofeng-battle-anthem",
+            "57-guofeng-changan-loop",
+            "58-guofeng-wuxia-action-loop",
+            "59-guofeng-boss-demon-loop",
+            "60-symphonic-rock-boss-loop",
+            "61-citypop-6stage-organic",
+            "62-8bit-adventure-6stage",
+            "63-wuxia-6stage-vocal2ins",
+            "64-synthwave-6stage-vocal2ins",
+        ):
+            self.assertIn(sid, by_id)
+            row = by_id[sid]
+            self.assertEqual(row["variant"], "v72-featured")
+            self.assertTrue(row.get("score_abc"))
+            self.assertTrue(row.get("stage_markers"))
+            self.assertTrue(row.get("qa", {}).get("passed"))
+            self.assertIn(row.get("form_method"), ("organic-arc", "vocal-score-transfer"))
+        self.assertTrue(by_id["57-guofeng-changan-loop"]["default_loop"])
+        self.assertIn("moved", by_id["56-guofeng-battle-anthem"]["transfer_stats"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,10 +9,130 @@ export interface AbcSectionSummary {
   name: string;
   bars: number;
   atSeconds: number;
+  endSeconds: number;
+  chords: string[];
+}
+
+const CHORD_SYMBOL_RE =
+  /^[A-G][#b♯♭]?(?:(?:maj|min|dim|aug|sus|add|alt|m|M|[0-9]+|6\/9|[#b♯♭+-][0-9]+|\((?:(?:maj|min|dim|aug|sus|add|alt)?[#b♯♭+-]?[0-9]+|alt)(?:,\s*(?:maj|min|dim|aug|sus|add|alt)?[#b♯♭+-]?[0-9]+)*\))*)(?:\/[A-G][#b♯♭]?)?$/;
+
+function compactChordSequence(raw: string[]): string[] {
+  const deduped: string[] = [];
+  for (const chord of raw) {
+    if (deduped.length === 0 || deduped[deduped.length - 1] !== chord) {
+      deduped.push(chord);
+    }
+  }
+  if (deduped.length >= 4 && deduped.length % 2 === 0) {
+    const half = deduped.length / 2;
+    const repeated = deduped.slice(0, half).every((c, i) => c === deduped[half + i]);
+    if (repeated) return deduped.slice(0, Math.min(half, 8));
+  }
+  return deduped.slice(0, 8);
 }
 
 /**
- * Parse `% section` comments from an ABC score into actual sections with bar counts and start times.
+ * Extract sequential chord symbols ("Dm", "Bb", "G7sus4", "C6/9", "Bm7(b5)", ...) grouped by column-0
+ * `% section` comments in the ABC body, matching `readAbc`'s exact `K:` (uppercase) and `%` boundaries.
+ * Tracks `V:` voices per section so multi-voice scores never duplicate chords, preferring `Vocal` if present.
+ */
+function extractSectionChords(abcText: string): string[][] {
+  const groups: Array<Map<string, string[]>> = [];
+  let inBody = false;
+  let currentSection: Map<string, string[]> | null = null;
+  let defaultVoice = '';
+  let currentVoice = '';
+
+  for (const rawLine of abcText.split('\n')) {
+    const text = rawLine.replace(/\r$/, '');
+    if (/^%%/.test(text) || !text.trim()) continue;
+    if (text.startsWith('%')) {
+      if (inBody) {
+        const name = text.slice(1).trim();
+        if (name.length > 0) {
+          currentSection = new Map<string, string[]>();
+          groups.push(currentSection);
+        }
+      }
+      continue;
+    }
+    const field = /^([A-Za-z]):\s*(.*)$/.exec(text);
+    if (field) {
+      const letter = field[1];
+      const val = field[2].replace(/%.*$/, '').trim();
+      if (letter === 'K') {
+        inBody = true;
+      } else if (letter === 'V') {
+        const vid = val.split(/\s+/)[0] || '1';
+        if (!inBody && !defaultVoice) defaultVoice = vid;
+        if (inBody) currentVoice = vid;
+      }
+      continue;
+    }
+    if (!inBody || !currentSection) continue;
+
+    let activeVoice = currentVoice || defaultVoice || '1';
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i];
+      if (ch === '%') break; // Comment outside double quotes
+      if (ch === '"') {
+        const end = text.indexOf('"', i + 1);
+        if (end < 0) break;
+        const sym = text.slice(i + 1, end).trim();
+        if (sym && sym.length <= 20 && !/^[\^_<>@]/.test(sym)) {
+          if (CHORD_SYMBOL_RE.test(sym) || /^N\.?C\.?$/i.test(sym)) {
+            let bucket = currentSection.get(activeVoice);
+            if (!bucket) {
+              bucket = [];
+              currentSection.set(activeVoice, bucket);
+            }
+            bucket.push(sym);
+          }
+        }
+        i = end + 1;
+        continue;
+      }
+      if (ch === '[') {
+        const inline = /^\[([A-Za-z]):([^\]]*)\]/.exec(text.slice(i));
+        if (inline) {
+          if (inline[1] === 'V') {
+            const vid = inline[2].trim().split(/\s+/)[0];
+            if (vid) {
+              activeVoice = vid;
+              currentVoice = vid;
+            }
+          }
+          i += inline[0].length;
+          continue;
+        }
+      }
+      i += 1;
+    }
+  }
+
+  return groups.map(voiceMap => {
+    let chosen: string[] | undefined;
+    for (const [vid, chords] of voiceMap.entries()) {
+      if (chords.length > 0 && vid.toLowerCase() === 'vocal') {
+        chosen = chords;
+        break;
+      }
+    }
+    if (!chosen) {
+      for (const chords of voiceMap.values()) {
+        if (chords.length > 0) {
+          chosen = chords;
+          break;
+        }
+      }
+    }
+    return compactChordSequence(chosen || []);
+  });
+}
+
+/**
+ * Parse `% section` comments from an ABC score into actual sections with bar counts, start/end times, and chord progressions.
  * Falls back to proportional timing when nominal tempo duration exceeds or misses the rendered audio length.
  */
 export function parseAbcSections(abc: string | null | undefined, durationSeconds?: number | null): AbcSectionSummary[] {
@@ -21,6 +141,7 @@ export function parseAbcSections(abc: string | null | undefined, durationSeconds
   const score = readAbc(text);
   const named = score.sections.filter(s => s.name.trim().length > 0);
   if (named.length === 0) return [];
+  const chordsBySection = extractSectionChords(text);
   const primary = [...score.voices].sort((a, b) => b.len - a.len)[0];
   const totalTicks = primary?.len || 0;
   const bars = primary?.bars || [];
@@ -33,17 +154,31 @@ export function parseAbcSections(abc: string | null | undefined, durationSeconds
     totalPlayed > 0 &&
     (!score.tempo || (nominalTotal > 0 && (nominalTotal > durationSeconds * 1.15 || nominalTotal < durationSeconds * 0.6)));
 
+  const timeFor = (playedTicks: number): number => {
+    const raw = useProportional
+      ? (playedTicks / totalPlayed) * durationSeconds!
+      : ((playedTicks / WHOLE) * 240) / tempo;
+    return Number.isFinite(raw) && raw >= 0 ? raw : 0;
+  };
+
   return named.map((sec, i) => {
     const nextAt = i + 1 < named.length ? named[i + 1].at : totalTicks;
     const barCount = bars.filter(b => b.len > 0 && b.at >= sec.at && b.at < nextAt).length;
     const played = playedAt(score, sec.at);
-    const atSeconds = useProportional
-      ? (played / totalPlayed) * durationSeconds!
-      : ((played / WHOLE) * 240) / tempo;
+    const endPlayed = i + 1 < named.length ? playedAt(score, nextAt) : totalPlayed;
+    const atSeconds = timeFor(played);
+    let endSeconds = timeFor(endPlayed);
+    if (i === named.length - 1 && hasDur) {
+      endSeconds = Math.max(atSeconds, durationSeconds!);
+    } else if (endSeconds < atSeconds) {
+      endSeconds = atSeconds;
+    }
     return {
       name: sec.name.trim(),
       bars: barCount,
-      atSeconds: Number.isFinite(atSeconds) && atSeconds >= 0 ? atSeconds : 0,
+      atSeconds,
+      endSeconds,
+      chords: chordsBySection[i] || [],
     };
   });
 }
