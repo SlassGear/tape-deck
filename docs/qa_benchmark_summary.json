@@ -1,6 +1,6 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-25T20:30:00+08:00",
+  "updated_at": "2026-12-25T23:35:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB) + audio.cpp HTDemucs-6s",
   "overall_score": 97.62,
@@ -18,8 +18,8 @@
     },
     "tier2_control_axes": {
       "average_score": 96.44,
-      "passed_count": 14,
-      "total_axes": 14,
+      "passed_count": 15,
+      "total_axes": 15,
       "axes": [
         {"id": 1, "name": "Instrument Control (Piano vs 8-bit vs Guzheng)", "score": 100.0, "passed": true},
         {"id": 2, "name": "Melody & Motif Control (Arpeggio vs Sparse)", "score": 100.0, "passed": true},
@@ -34,7 +34,8 @@
         {"id": 11, "name": "V6.5 Non-Standard Ethnic Scales & World/Nordic Folk Control", "score": 93.8, "passed": true},
         {"id": 12, "name": "V6.6 Instrumental Multi-Section Control (ABC Motif Skeleton, Segmented Stitch & ABC Prefix Retake)", "score": 94.8, "passed": true},
         {"id": 13, "name": "V7.0 acemusic v0.4.1 Native Section Edit (Replace/Insert/Cut), Rerender, Audio Encode, Hissyfilter & OGG/3-4 Meter Lock", "score": 96.0, "passed": true},
-        {"id": 14, "name": "V7.0 HTDemucs 6-Stem Separation & DAW Remix + Lightweight ffmpeg MP4 Export", "score": 97.5, "passed": true}
+        {"id": 14, "name": "V7.0 HTDemucs 6-Stem Separation & DAW Remix + Lightweight ffmpeg MP4 Export", "score": 97.5, "passed": true},
+        {"id": 15, "name": "V7.1 Organic Stage-Arc Compiler & YuE2-Style Vocal-to-Ins Score Transfer", "score": 96.5, "passed": true}
       ]
     },
     "tier3_presets_audio": {
@@ -113,9 +114,35 @@
       "black": {"elapsed_s": 2.0, "duration_s": 54.84, "size_bytes": 2191868}
     }
   },
+  "v71_organic_stage_arc_and_vocal_to_ins": {
+    "engine_version": "0.4.1",
+    "expA_organic_stage_arc": {
+      "preset": "46-guofeng-wuxia-jianghu",
+      "custom_stages": 4,
+      "forced_abc_skeleton": false,
+      "elapsed_s": 43.11,
+      "duration_s": 74.16,
+      "qa_score": 97.6,
+      "qa_grade": "S"
+    },
+    "expB_vocal_to_ins": {
+      "source_duration_s": 59.12,
+      "source_elapsed_s": 29.79,
+      "moved_notes": 58,
+      "trimmed_notes": 0,
+      "dropped_notes": 0,
+      "chords_kept": 21,
+      "sections": ["intro", "verse", "chorus", "outro"],
+      "post_has_vocal_melody": false,
+      "instrumental_elapsed_s": 26.26,
+      "instrumental_duration_s": 59.12,
+      "instrumental_qa_score": 96.2,
+      "instrumental_qa_grade": "S"
+    }
+  },
   "desktop_capabilities": {
     "counted_in_overall": false,
-    "average": 91.9,
+    "average": 92.3,
     "items": [
       {"name": "recipe_restore", "score": 92.0, "passed": true},
       {"name": "reverse_keep_switches", "score": 90.0, "passed": true},
@@ -123,7 +150,8 @@
       {"name": "score_continue_and_edit", "score": 92.0, "passed": true},
       {"name": "quick_create_styles_and_queue", "score": 91.0, "passed": true},
       {"name": "honest_instrumental_abc_skeleton_and_score_retake", "score": 93.0, "passed": true},
-      {"name": "v041_section_edit_rerender_stems_and_mp4_export", "score": 94.0, "passed": true}
+      {"name": "v041_section_edit_rerender_stems_and_mp4_export", "score": 94.0, "passed": true},
+      {"name": "v71_organic_stage_arc_and_vocal_to_ins", "score": 95.0, "passed": true}
     ]
   }
 }

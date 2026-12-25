@@ -1385,56 +1385,172 @@ _BLUEPRINT_DEFAULT_CUES: frozenset[str] = frozenset(
 )
 
 
+_STAGE_ROLE_PHRASES: dict[str, tuple[tuple[str, str], ...]] = {
+    "intro": (
+        ("opens with {desc}", "开场以{desc}引入"),
+        ("begins further with {desc}", "序段继而铺陈{desc}"),
+    ),
+    "transition": (
+        ("transitions through {desc}", "中段过渡至{desc}"),
+        ("shifts into {desc}", "转折切入{desc}"),
+    ),
+    "peak": (
+        ("peaks with {desc}", "高潮加入{desc}推高张力"),
+        ("surges again with {desc}", "再度推升加入{desc}"),
+    ),
+    "resolve": (
+        ("resolves with {desc}", "尾声以{desc}收束"),
+        ("fades gently with {desc}", "最终以{desc}柔和淡出"),
+    ),
+    "develop": (
+        ("develops with {desc}", "随后以{desc}展开推进"),
+        ("builds further with {desc}", "进一步叠加{desc}"),
+        ("expands with {desc}", "继续延展{desc}"),
+    ),
+}
+
+
+def _classify_stage_arc_role(tag: str, index: int) -> str:
+    """Map a musical stage tag + position to its organic narrative role."""
+    low = re.sub(r"[_/]+", " ", str(tag or "").strip().lower())
+    # Check Pre-Chorus / Pre-Drop before Chorus / Drop so they are treated as development, not peak.
+    if any(
+        tok in low
+        for tok in ("pre-chorus", "pre chorus", "prechorus", "预副歌", "pre-drop", "pre drop", "predrop")
+    ):
+        return "develop"
+    if any(tok in low for tok in ("intro", "opening", "prelude", "overture", "prologue", "前奏", "开场", "序曲")):
+        return "intro"
+    if any(
+        tok in low
+        for tok in ("bridge", "solo", "breakdown", "interlude", "cadenza", "turnaround", "间奏", "桥段", "独奏", "过渡")
+    ):
+        return "transition"
+    if any(
+        tok in low
+        for tok in ("climax", "chorus", "hook", "drop", "finale", "reprise", "peak", "refrain", "副歌", "高潮", "终曲")
+    ):
+        return "peak"
+    if any(tok in low for tok in ("outro", "coda", "ending", "fade", "epilogue", "tail", "尾声", "结尾", "收尾")):
+        return "resolve"
+    if index == 0 and any(tok in low for tok in ("start", "begin", "open", "初段")):
+        return "intro"
+    return "develop"
+
+
+def _join_en_summary_parts(parts: list[str]) -> str:
+    clean = [p.strip() for p in parts if p and p.strip()]
+    if not clean:
+        return ""
+    if len(clean) == 1:
+        return clean[0]
+    if (
+        len(clean) == 2
+        and " and " not in clean[0].lower()
+        and " and " not in clean[1].lower()
+        and "&" not in clean[0]
+        and "&" not in clean[1]
+        and "," not in clean[0]
+        and "," not in clean[1]
+    ):
+        return f"{clean[0]} and {clean[1]}"
+    return ", ".join(clean)
+
+
+def _format_organic_stage_arc(entries: list[tuple[str, str, str]]) -> tuple[str, str]:
+    """Render structured (tag, summary_en, summary_zh) tuples into natural EN/ZH arrangement prose."""
+    if not entries:
+        return "", ""
+
+    clauses_en: list[str] = []
+    clauses_zh: list[str] = []
+    prev_variant_key: tuple[str, int] | None = None
+
+    for idx, (tag, desc_en, desc_zh) in enumerate(entries):
+        role = _classify_stage_arc_role(tag, idx)
+        variants = _STAGE_ROLE_PHRASES[role]
+        variant_idx = 0
+        if prev_variant_key is not None and prev_variant_key[0] == role:
+            variant_idx = (prev_variant_key[1] + 1) % len(variants)
+        prev_variant_key = (role, variant_idx)
+        tpl_en, tpl_zh = variants[variant_idx]
+        if idx == 0 and role == "develop" and variant_idx == 0:
+            tpl_zh = "以{desc}展开推进"
+        clauses_en.append(tpl_en.format(desc=desc_en))
+        clauses_zh.append(tpl_zh.format(desc=desc_zh))
+
+    if len(clauses_en) == 1:
+        body_en = clauses_en[0]
+    elif len(clauses_en) == 2:
+        body_en = f"{clauses_en[0]} and {clauses_en[1]}"
+    else:
+        body_en = f"{', '.join(clauses_en[:-1])}, and {clauses_en[-1]}"
+
+    arc_en = f"Organic arrangement progression: {body_en}."
+    arc_zh = f"自然编排走向：{'，'.join(clauses_zh)}。"
+    return arc_en, arc_zh
+
+
 def _append_stage_summaries_within_budget(
     base_prompt_en: str,
     base_prompt_zh: str,
     compiled_lyrics: str,
-    candidate_entries: list[str],
+    candidate_entries: list[tuple[str, str, str]],
     *,
     prompt_lang: str,
     lock_plan: bool,
-    freestyle: bool,
     max_stage_summary_chars: int = 480,
-) -> tuple[str, str]:
-    """Append non-contradictory stage summaries while strictly honoring ACE-Music char budgets."""
+) -> tuple[str, str, str, str, int]:
+    """Append natural, non-contradictory stage progression prose while strictly honoring ACE-Music char budgets."""
     if not candidate_entries:
-        return base_prompt_en, base_prompt_zh
+        return base_prompt_en, base_prompt_zh, "", "", 0
 
     total_budget = 4060 - len(compiled_lyrics)
     max_active_len = min(2000, total_budget) if lock_plan else total_budget
 
-    accepted: list[str] = []
-    accepted_chars = 0
+    accepted: list[tuple[str, str, str]] = []
 
-    def _compose(entries: list[str]) -> tuple[str, str]:
-        if freestyle:
-            note_en = f"Dynamic stage progression ({'; '.join(entries)})."
-            note_zh = f"分段器乐演进：{'；'.join(entries)}。"
-            out_en = f"{base_prompt_en.rstrip('. ')}. {note_en}" if base_prompt_en else note_en
-            out_zh = f"{base_prompt_zh.rstrip('。； ')}。{note_zh}" if base_prompt_zh else note_zh
-            return out_en, out_zh
-        out_en = f"{base_prompt_en} Dynamic stage progression ({'; '.join(entries)})."
-        out_zh = f"{base_prompt_zh} 分段器乐演进：{'；'.join(entries)}。"
-        return out_en, out_zh
+    def _compose(entries: list[tuple[str, str, str]]) -> tuple[str, str, str, str]:
+        arc_en, arc_zh = _format_organic_stage_arc(entries)
+        if base_prompt_en:
+            trimmed_en = base_prompt_en.rstrip()
+            if trimmed_en.endswith(("!", "?")):
+                out_en = f"{trimmed_en} {arc_en}"
+            else:
+                out_en = f"{trimmed_en.rstrip('. ')}. {arc_en}"
+        else:
+            out_en = arc_en
+        if base_prompt_zh:
+            trimmed_zh = base_prompt_zh.rstrip()
+            if trimmed_zh.endswith(("！", "？", "!", "?")):
+                out_zh = f"{trimmed_zh}{arc_zh}"
+            else:
+                out_zh = f"{trimmed_zh.rstrip('。； ')}。{arc_zh}"
+        else:
+            out_zh = arc_zh
+        return out_en, out_zh, arc_en, arc_zh
 
-    for entry in candidate_entries:
-        existing_for_check = f"{base_prompt_en} {' '.join(accepted)}" if accepted else base_prompt_en
-        if _introduces_prompt_contradiction(existing_for_check, entry):
+    for tag, summary_en, summary_zh in candidate_entries:
+        existing_en = f"{base_prompt_en} {' '.join(e[1] for e in accepted)}" if accepted else base_prompt_en
+        if _introduces_prompt_contradiction(existing_en, summary_en):
             continue
-        projected_chars = accepted_chars + (2 if accepted else 0) + len(entry)
-        if projected_chars > max_stage_summary_chars:
+        existing_zh = f"{base_prompt_zh} {' '.join(e[2] for e in accepted)}" if accepted else base_prompt_zh
+        if summary_zh != summary_en and _introduces_prompt_contradiction(existing_zh, summary_zh):
             continue
-        trial = accepted + [entry]
-        trial_en, trial_zh = _compose(trial)
+
+        trial = accepted + [(tag, summary_en, summary_zh)]
+        trial_en, trial_zh, trial_arc_en, trial_arc_zh = _compose(trial)
+        if len(trial_arc_en) > max_stage_summary_chars or len(trial_arc_zh) > max_stage_summary_chars:
+            continue
         trial_active = trial_zh if prompt_lang == "zh-CN" else trial_en
         if len(trial_active) > max_active_len or (len(trial_active) + len(compiled_lyrics)) > 4060:
             continue
         accepted = trial
-        accepted_chars = projected_chars
 
     if not accepted:
-        return base_prompt_en, base_prompt_zh
-    return _compose(accepted)
+        return base_prompt_en, base_prompt_zh, "", "", 0
+    out_en, out_zh, arc_en, arc_zh = _compose(accepted)
+    return out_en, out_zh, arc_en, arc_zh, len(accepted)
 
 
 def _to_zh_term(term: str) -> str:
@@ -1999,7 +2115,7 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
             base_default_cues.add(c_norm)
 
     sections_compiled: list[dict[str, str]] = []
-    candidate_stage_entries: list[str] = []
+    candidate_stage_entries: list[tuple[str, str, str]] = []
     _MAX_CUSTOM_CUE_CHARS = 120
     seen_stage_entries: set[str] = set()
 
@@ -2009,6 +2125,7 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         tag = _sanitize_bracket_text(str(stg.get("tag") or "")) or "Section"
         local_blocks = [b for b in (stg.get("blocks") or []) if isinstance(b, dict) and b.get("enabled", True)]
         local_vals: list[str] = []
+        local_vals_zh: list[str] = []
         for lb in local_blocks:
             k = str(lb.get("kind") or "")
             v = str(lb.get("value") or "").strip()
@@ -2016,13 +2133,23 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
                 continue
             if k == "mode" and v.lower() in _MODE_BY_ID:
                 resolved_val = _MODE_BY_ID[v.lower()]["en"]
+                resolved_zh = _MODE_BY_ID[v.lower()]["zh-CN"]
             elif k == "ensemble" and v in ENSEMBLE_BY_ID:
                 resolved_val = ENSEMBLE_BY_ID[v]["name"]["en"]
+                resolved_zh = ENSEMBLE_BY_ID[v]["name"]["zh-CN"]
             else:
                 resolved_val = v
+                zh_mapped = _to_zh_term(v)
+                if zh_mapped == v:
+                    cand_zh = _sanitize_bracket_text(str(lb.get("labelZh") or ""))
+                    resolved_zh = cand_zh or zh_mapped
+                else:
+                    resolved_zh = zh_mapped
             safe_val = _sanitize_bracket_text(resolved_val)
+            safe_zh = _sanitize_bracket_text(resolved_zh) or _to_zh_term(safe_val)
             if safe_val:
                 local_vals.append(safe_val)
+                local_vals_zh.append(safe_zh)
         custom_cue = _sanitize_bracket_text(str(stg.get("customCue") or ""))
         cue_parts = local_vals + ([custom_cue] if custom_cue else [])
         merged_cue = ", ".join(cue_parts)
@@ -2032,13 +2159,15 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
             "lyrics": str(stg.get("lyrics") or ""),
         })
 
-        summary_parts: list[str] = []
+        summary_parts_en: list[str] = []
+        summary_parts_zh: list[str] = []
         seen_local: set[str] = set()
-        for lv in local_vals[:3]:
-            low = lv.lower()
+        for lv_en, lv_zh in zip(local_vals[:3], local_vals_zh[:3]):
+            low = lv_en.lower()
             if low not in seen_local:
                 seen_local.add(low)
-                summary_parts.append(lv)
+                summary_parts_en.append(lv_en)
+                summary_parts_zh.append(lv_zh)
         if custom_cue:
             cue_norm = custom_cue
             cue_low = cue_norm.lower()
@@ -2049,13 +2178,15 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
                     clipped = cue_norm[:_MAX_CUSTOM_CUE_CHARS].rsplit(" ", 1)[0].rstrip(" ,;.")
                     cue_norm = clipped or cue_norm[:_MAX_CUSTOM_CUE_CHARS].rstrip(" ,;.")
                 if cue_norm:
-                    summary_parts.append(cue_norm)
-        if summary_parts:
-            entry = f"{tag}: {', '.join(summary_parts)}"
-            entry_key = entry.lower()
+                    summary_parts_en.append(cue_norm)
+                    summary_parts_zh.append(_to_zh_term(cue_norm))
+        if summary_parts_en:
+            summary_en = _join_en_summary_parts(summary_parts_en)
+            summary_zh = "、".join(summary_parts_zh)
+            entry_key = f"{tag.lower()}|{summary_en.lower()}"
             if entry_key not in seen_stage_entries:
                 seen_stage_entries.add(entry_key)
-                candidate_stage_entries.append(entry)
+                candidate_stage_entries.append((tag, summary_en, summary_zh))
 
     # Pure freestyle mode (no global modular blocks & no preset style chassis)
     has_modular_content = bool(
@@ -2092,6 +2223,10 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     seed = int(seed_raw) if seed_raw not in (None, "") else None
     language = None if is_sfx else (str(comp.get("language") or "").strip() or None)
 
+    arc_sentence_en = ""
+    arc_sentence_zh = ""
+    accepted_stage_count = 0
+
     if not has_modular_content:
         sec_blocks = []
         for sec in sections_compiled:
@@ -2105,14 +2240,15 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         prompt_en = free_prompt
         prompt_zh = free_prompt
         if candidate_stage_entries and not is_sfx:
-            prompt_en, prompt_zh = _append_stage_summaries_within_budget(
-                prompt_en,
-                prompt_zh,
-                compiled_lyrics,
-                candidate_stage_entries,
-                prompt_lang=prompt_lang,
-                lock_plan=lock_plan,
-                freestyle=True,
+            prompt_en, prompt_zh, arc_sentence_en, arc_sentence_zh, accepted_stage_count = (
+                _append_stage_summaries_within_budget(
+                    prompt_en,
+                    prompt_zh,
+                    compiled_lyrics,
+                    candidate_stage_entries,
+                    prompt_lang=prompt_lang,
+                    lock_plan=lock_plan,
+                )
             )
         active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
         warnings: list[dict[str, str]] = []
@@ -2166,14 +2302,15 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         prompt_en = compiled["prompt_en"]
         prompt_zh = compiled["prompt_zh"]
         if candidate_stage_entries and not is_sfx:
-            prompt_en, prompt_zh = _append_stage_summaries_within_budget(
-                prompt_en,
-                prompt_zh,
-                compiled_lyrics,
-                candidate_stage_entries,
-                prompt_lang=prompt_lang,
-                lock_plan=lock_plan,
-                freestyle=False,
+            prompt_en, prompt_zh, arc_sentence_en, arc_sentence_zh, accepted_stage_count = (
+                _append_stage_summaries_within_budget(
+                    prompt_en,
+                    prompt_zh,
+                    compiled_lyrics,
+                    candidate_stage_entries,
+                    prompt_lang=prompt_lang,
+                    lock_plan=lock_plan,
+                )
             )
         active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
         warnings = compiled["warnings"]
@@ -2212,6 +2349,12 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
             engine_options["score_octaves"] = int(comp["scoreOctaves"])
 
     structure_health = analyze_structure_duration_fit(comp)
+    arrangement_arc: dict[str, Any] = {
+        "en": arc_sentence_en,
+        "zh-CN": arc_sentence_zh,
+        "active": arc_sentence_zh if prompt_lang == "zh-CN" else arc_sentence_en,
+        "stage_count": accepted_stage_count,
+    }
     return {
         "prompt_en": prompt_en,
         "prompt_zh": prompt_zh,
@@ -2220,6 +2363,7 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         "compiled_lyrics": "" if is_sfx else compiled_lyrics,
         "warnings": warnings,
         "structure_health": structure_health,
+        "arrangement_arc": arrangement_arc,
         "engine_options": engine_options,
     }
 

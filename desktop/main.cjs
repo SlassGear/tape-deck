@@ -25,6 +25,7 @@ const ALLOWED_OPS = new Set([
   'musician.generateAbcSkeleton',
   'musician.savePreset',
   'musician.deletePreset',
+  'score.toInstrumental',
   'style.reverse',
   'style.buildVariation',
   'style.capabilities',

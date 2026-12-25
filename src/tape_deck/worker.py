@@ -44,6 +44,7 @@ from .musician import (
     compile_musician_recipe,
     get_musician_catalog,
 )
+from .score_transfer import transfer_vocal_to_ins
 from .sfx import process_sfx_audio
 from .style_reverse import (
     DEFAULT_REVERSE_ENABLED,
@@ -1333,6 +1334,16 @@ class StudioWorker:
             if not isinstance(comp, dict):
                 raise AceMusicError("musician.generateAbcSkeleton requires a composition object")
             return generate_abc_skeleton(comp)
+
+        if method == "score.toInstrumental":
+            abc_text = params.get("abc")
+            if not isinstance(abc_text, str) or not abc_text.strip():
+                raise AceMusicError("score.toInstrumental requires a non-empty abc string")
+            overlap = str(params.get("overlap") or "vocal").strip() or "vocal"
+            try:
+                return transfer_vocal_to_ins(abc_text, overlap=overlap)
+            except ValueError as exc:
+                raise AceMusicError(str(exc)) from exc
 
         if method == "musician.savePreset":
             name = str(params.get("name") or "").strip()[:80]

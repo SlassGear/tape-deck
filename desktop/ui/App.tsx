@@ -36,6 +36,7 @@ import {
   applyPresetStyle,
   quickStyle,
   applyScore,
+  convertCompositionToInstrumental,
   creationModeOf,
   normalizeComposition,
   withTakeSeed,
@@ -53,6 +54,7 @@ import type {
   PlayableItem,
   Preferences,
   ReverseVariationMode,
+  ScoreToInstrumentalResult,
   StudioMode,
   StyleReverseAnalyzeOptions,
   StyleReverseResult,
@@ -99,14 +101,28 @@ export function App() {
   const [tab, setTab] = useState<TabKey>('studio');
   /** The score of a finished track, or the one in the editor. */
   const [scoreOpen, setScoreOpen] = useState<TrackRecord | 'draft' | null>(null);
+  const [convertingInstrumental, setConvertingInstrumental] = useState(false);
+  const convertingRef = useRef(false);
+  const scoreSessionRef = useRef(0);
   const [exporting, setExporting] = useState(false);
   const { composition, reference: activeReference, setComposition, setDoc, undo, redo, canUndo, canRedo } =
     useCompositionHistory(tab === 'studio' && !scoreOpen);
+  const draftScoreRef = useRef(composition.score);
+  draftScoreRef.current = composition.score;
   const [notice, setNotice] = useState<{ text: string; undo: boolean } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   /** Undo in the score window stops at the score it was opened with. */
   const scoreAtOpen = useRef('');
+  const compAtOpen = useRef<ModularComposition | null>(null);
+  const [scoreMutatedInSession, setScoreMutatedInSession] = useState(false);
   const [scoreUndone, setScoreUndone] = useState(0);
+
+  const updateScoreOpen = useCallback((next: TrackRecord | 'draft' | null) => {
+    scoreSessionRef.current += 1;
+    setScoreMutatedInSession(false);
+    if (next !== 'draft') compAtOpen.current = null;
+    setScoreOpen(next);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -523,7 +539,7 @@ export function App() {
       // The score came back already transposed: doing it again would move it twice.
       const composition = { ...applyScore(recipe.composition, track.score_abc, prefs.locale), scoreSemitones: 0, scoreOctaves: 0 };
       setDoc(() => ({ composition, reference: recipe.reference || null }));
-      setScoreOpen(null);
+      updateScoreOpen(null);
       setShowScore(true);
       openStudio('pro');
       showNotice(t('takes.restoredWithScore', { title: track.title }), true);
@@ -532,10 +548,59 @@ export function App() {
     }
   }
 
+  /** Move vocal melody notes into V: Ins, keep chords on Vocal, clear lyrics, and switch to Instrumental. */
+  async function handleToInstrumental(target: TrackRecord | 'draft') {
+    if (convertingRef.current) return;
+    const sourceAbc = target === 'draft' ? draftScoreRef.current : target.score_abc || '';
+    if (!sourceAbc.trim()) return;
+    const session = scoreSessionRef.current;
+    convertingRef.current = true;
+    setConvertingInstrumental(true);
+    setError(null);
+    try {
+      const res = await window.aceStudio.call<ScoreToInstrumentalResult>('score.toInstrumental', {
+        abc: sourceAbc,
+      });
+      if (scoreSessionRef.current !== session) return;
+      const nextAbc = res?.abc || sourceAbc;
+      if (target === 'draft') {
+        if (draftScoreRef.current !== sourceAbc) return;
+        setScoreUndone(0);
+        setScoreMutatedInSession(true);
+        setComposition(
+          prev => (prev.score === sourceAbc ? convertCompositionToInstrumental(prev, nextAbc, false) : prev),
+          { merge: false },
+        );
+      } else {
+        const { recipe } = await readTrackRecipe(target);
+        if (scoreSessionRef.current !== session) return;
+        const nextComp = convertCompositionToInstrumental(recipe.composition, nextAbc, true);
+        setDoc(() => ({ composition: nextComp, reference: recipe.reference || null }), { merge: false });
+        updateScoreOpen(null);
+        setShowScore(true);
+        openStudio('pro');
+      }
+      showNotice(
+        res?.already_instrumental
+          ? t('score.alreadyInstrumental')
+          : t('score.toInstrumentalSuccess', { moved: res?.moved ?? 0, chords: res?.chords_kept ?? 0 }),
+        true,
+      );
+    } catch (err) {
+      if (scoreSessionRef.current !== session) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(t('score.toInstrumentalFailed', { error: msg }));
+    } finally {
+      convertingRef.current = false;
+      setConvertingInstrumental(false);
+    }
+  }
+
   function openDraftScore() {
     scoreAtOpen.current = composition.score;
+    compAtOpen.current = composition;
     setScoreUndone(0);
-    setScoreOpen('draft');
+    updateScoreOpen('draft');
   }
 
   /** Go to the studio, in the mode last used unless one is named. */
@@ -1027,7 +1092,7 @@ export function App() {
     openStems: track => setStemsTarget(track),
     exportVideo: track => setExportVideoTarget(track),
     useAsReference: track => void handleAnalyzeReferenceAudio(track.audio_path),
-    viewScore: setScoreOpen,
+    viewScore: track => updateScoreOpen(track),
   };
 
   const takesPanel = (
@@ -1551,8 +1616,10 @@ export function App() {
           volume={volume}
           mainPlaying={playing}
           onPauseMain={pauseMain}
-          onClose={() => setScoreOpen(null)}
+          onClose={() => updateScoreOpen(null)}
           onNotice={showNotice}
+          onToInstrumental={() => void handleToInstrumental(scoreOpen)}
+          convertingInstrumental={convertingInstrumental}
           {...(scoreOpen === 'draft'
             ? {
                 onChange: (score: string) => {
@@ -1560,7 +1627,9 @@ export function App() {
                   setComposition(prev => ({ ...prev, score }));
                 },
                 onUndo:
-                  canUndo && composition.score !== scoreAtOpen.current
+                  canUndo &&
+                  (composition.score !== scoreAtOpen.current ||
+                    (scoreMutatedInSession && composition !== compAtOpen.current))
                     ? () => {
                         undo();
                         setScoreUndone(n => n + 1);

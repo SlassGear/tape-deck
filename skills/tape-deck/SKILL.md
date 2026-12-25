@@ -63,20 +63,20 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 - **Verified 3-layer structural contract (`acemusic/lm/contract.py`)**:
   - Instrumental bracket-only tags (`[Intro - Solo Guzheng]`) collapse to `[Instrumental]` in the LM and pass only to the DiT (`dit_language == "zxx"`) as **timbre/texture hints** — they do **not** control LM macro section count.
   - **Never** put `...` or filler characters under instrumental tags (breaks `dit_language() == "zxx"` and risks hallucinated vocals).
-  - **True structural control levers**: (a) **Vocal mode** with real sung lyrics, (b) **`caption` dynamic arc + `--lock-plan` (`plan_caption`)**, and (c) **mode-aware ABC motif skeleton lock** (`./tape-deck musician gen --preset <id> --skeleton --lock-plan` or `./tape-deck musician skeleton --preset <id>`, bypassing LM Stage 2; see `docs/knowledge/08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md`).
+  - **True musical control levers (V7.1 organic-first)**: (a) **Natural stage-arc progression in `caption`** (customize per-stage instruments/cues in Musician Mode so they compile into organic progression prose the LM reads naturally without rigid cuts), (b) **Model-composed score + YuE2-style `Vocal → Ins` transfer** (`./tape-deck score to-instrumental song.abc -o ins.abc`) to turn any model-composed vocal melody into pure instrumental while keeping chords, (c) **v0.4.1 native Section Replace / Insert / Cut** to refine specific timestamps, and (d) optional experimental ABC draft skeleton (`--skeleton`) only when strict bar/chord locking is required (see `docs/knowledge/08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md`).
 
 ### Step 4 — Generate Audio, Film SFX, Style Reverse, or Retake
 
 ```bash
-# Music generation (add --skeleton to lock exact multi-section instrumental form via ABC motif skeleton)
+# Music generation (organic phrasing by default; add --skeleton only for experimental chord/meter draft locking)
 ./tape-deck musician gen \
   --preset 46-guofeng-wuxia-jianghu \
-  --skeleton --lock-plan \
-  -o outputs/tracks/wuxia_locked.mp3 \
+  --lock-plan \
+  -o outputs/tracks/wuxia.mp3 \
   --json
 
-# Inspect or save the standalone ABC motif skeleton
-./tape-deck musician skeleton --preset 46-guofeng-wuxia-jianghu -o outputs/tracks/wuxia_skeleton.abc
+# Turn a model-composed vocal ABC score into a pure instrumental score (Vocal -> Ins, keeps chords)
+./tape-deck score to-instrumental outputs/tracks/vocal_song.abc -o outputs/tracks/ins_song.abc --json
 
 # Film & Cinema SFX (1.0s-10.0s with automatic silence trim & -1 dBFS normalize)
 ./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav --json

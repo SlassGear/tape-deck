@@ -535,9 +535,8 @@ export function MusicianView({
               }}
               drag={drag}
               onRemoveStage={dropStage}
+              arrangementArc={compiled?.arrangement_arc?.active}
               onOpenScore={onOpenScore}
-              onGenerateSkeleton={() => void handleGenerateSkeleton()}
-              generatingSkeleton={generatingSkeleton}
               onClearLockedScore={handleClearLockedScore}
             />
             <div ref={takesRef}>{takes}</div>

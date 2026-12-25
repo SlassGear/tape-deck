@@ -544,13 +544,18 @@ test('Honest instrumental UI, actual ABC sections in TakesPanel, and section sna
     await expect(summary).toContainText('先写乐谱');
     await expect(summary).not.toContainText('段');
 
-    // 2. Musician instrumental mode: honest banner, no fake ≈Xs durations, honest scope & compiled note
+    // 2. Musician instrumental mode: positive stage arrangement guide (no skeleton push), live arrangement arc, no fake ≈Xs durations
     await page.getByTestId('mode-switch-pro').click();
-    await expect(page.getByTestId('timeline-mode-banner')).toContainText('纯音乐走向提示（非硬分段）');
+    await expect(page.getByTestId('timeline-mode-banner')).toContainText('阶段编排引导');
+    await expect(page.getByTestId('btn-generate-abc-skeleton')).toHaveCount(0);
     await expect(page.getByTestId('stage-row')).not.toContainText(/≈\d+s/);
 
     await page.getByTestId('stage-header-0').click();
     await expect(page.getByTestId('inspector-scope')).toContainText('写入整曲走向提示');
+    await page.getByTestId('input-stage-cue').fill('bamboo flute solo opening');
+    await expect(page.getByTestId('timeline-arrangement-arc')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('timeline-arrangement-arc')).toContainText('已融入编排走向');
+    await expect(page.getByTestId('timeline-arrangement-arc')).toContainText('bamboo flute solo opening');
 
     // Switching to Vocal mode restores enforced section semantics (only-affects scope + ≈Xs estimates)
     await page.getByTestId('select-song').click();
@@ -704,7 +709,7 @@ test('sliceAbcPrefixBeforeSection slices exact barline-ending prefixes before ea
   expect(playedLength(repeatedScore)).toBe(WHOLE * 4);
 });
 
-test('ABC score skeleton locks Timeline, unlocks with undo, surfaces RPC errors, and works from Inspector', async () => {
+test('Timeline shows organic stage-arc guide without skeleton button; Inspector experimental draft locks/unlocks with undo and surfaces RPC errors', async () => {
   await withApp('abc-skeleton', async ({ page, app }) => {
     // Inject a one-shot failure switch for musician.generateAbcSkeleton
     await app().evaluate(({ ipcMain }) => {
@@ -720,25 +725,46 @@ test('ABC score skeleton locks Timeline, unlocks with undo, surfaces RPC errors,
       });
     });
 
-    // 1. RPC failure surfaces role="alert" banner and re-enables the button cleanly
+    // 1. Timeline banner shows positive stage-arrangement guide and does NOT render btn-generate-abc-skeleton
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('timeline-mode-banner')).toBeVisible();
-    const skeletonBtn = page.getByTestId('btn-generate-abc-skeleton');
+    await expect(page.getByTestId('timeline-mode-banner')).toContainText('阶段编排引导');
+    await expect(page.getByTestId('btn-generate-abc-skeleton')).toHaveCount(0);
+    await expect(page.getByTestId('timeline-arrangement-arc')).toBeHidden();
+
+    // Customizing a stage cue reveals the live arrangement arc preview bar
+    await page.getByTestId('stage-header-0').click();
+    await page.getByTestId('input-stage-cue').fill('warm pipa solo intro');
+    await expect(page.getByTestId('timeline-arrangement-arc')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('timeline-arrangement-arc')).toContainText('已融入编排走向');
+    await expect(page.getByTestId('timeline-arrangement-arc')).toContainText('warm pipa solo intro');
+
+    // 2. Inspector Advanced Settings → Score exposes experimental draft button + honest hint
+    await page.getByTestId('select-song').click();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    const skeletonBtn = page.getByTestId('btn-inspector-generate-skeleton');
+    await expect(skeletonBtn).toBeVisible();
+    await expect(skeletonBtn).toContainText('草稿谱（实验）');
+    await expect(page.getByTestId('inspector-skeleton-hint')).toContainText('实验草稿');
+
+    // RPC failure surfaces role="alert" banner and re-enables the button cleanly
     await skeletonBtn.click();
     await expect(page.getByRole('alert')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('alert')).toContainText('mock skeleton rpc failure');
     await expect(skeletonBtn).toBeEnabled();
     await expect(page.getByTestId('timeline-score-locked-badge')).toBeHidden();
 
-    // 2. Subsequent click succeeds and locks Timeline
+    // 3. Subsequent click succeeds and locks Timeline
     await skeletonBtn.click();
 
     await expect(page.getByTestId('timeline-score-locked-badge')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('timeline-locked-sections')).toBeVisible();
     await expect(page.getByTestId('timeline-locked-stage-note')).toBeVisible();
-    await expect(page.getByTestId('banner-notice')).toContainText('可编辑乐谱骨架');
+    await expect(page.getByTestId('banner-notice')).toContainText('草稿谱');
     await expect(page.getByTestId('btn-timeline-open-score')).toBeVisible();
     await expect(page.getByTestId('btn-clear-locked-score')).toBeVisible();
+    await expect(page.getByTestId('input-abc-score')).not.toHaveValue('');
+    await expect(page.getByTestId('btn-open-score')).toBeEnabled();
 
     // Opening score dialog from the locked banner works immediately
     await page.getByTestId('btn-timeline-open-score').click();
@@ -746,24 +772,195 @@ test('ABC score skeleton locks Timeline, unlocks with undo, surfaces RPC errors,
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('score-dialog')).toBeHidden();
 
-    // 3. Unlock score lock -> returns to soft-hint banner, restores auto-enabled abc: false, and Undo restores the locked score
+    // 4. Unlock score lock -> returns to stage-arrangement guide banner, restores auto-enabled abc: false, and Undo restores the locked score
     await page.getByTestId('btn-clear-locked-score').click();
     await expect(page.getByTestId('timeline-mode-banner')).toBeVisible();
     await expect(page.getByTestId('timeline-score-locked-badge')).toBeHidden();
-    await page.getByTestId('select-song').click();
-    await page.getByTestId('advanced-engine-collapsible').click();
     await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
 
     await page.getByTestId('btn-notice-undo').click();
     await expect(page.getByTestId('timeline-score-locked-badge')).toBeVisible();
+  });
+});
 
-    // 4. Clear lock again and generate skeleton from Inspector Advanced Settings
-    await page.getByTestId('btn-clear-locked-score').click();
-    await expect(page.getByTestId('btn-inspector-generate-skeleton')).toBeVisible();
-    await page.getByTestId('btn-inspector-generate-skeleton').click();
-    await expect(page.getByTestId('timeline-score-locked-badge')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('input-abc-score')).not.toHaveValue('');
-    await expect(page.getByTestId('btn-open-score')).toBeEnabled();
+test('ScoreDialog 1-click Vocal → Ins moves vocal melody to Ins, switches to instrumental, hides button, and Ctrl+Z restores', async () => {
+  await withApp('score-to-instrumental', async ({ page }) => {
+    const vocalAbc = [
+      'X:1',
+      'M:4/4',
+      'L:1/8',
+      'Q:1/4=96',
+      'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"',
+      'V: Ins clef=treble name="Ins Melody" snm="Inst."',
+      'K:Am',
+      '% verse',
+      'V: Vocal',
+      '"Am"A2 c2 e4 | "G"G2 B2 d4 |',
+      'w: night rain falls on the street',
+      'V: Ins',
+      'z8 | z8 |',
+    ].join('\n');
+
+    const alreadyInsAbc = readFileSync(new URL('./fixtures/engine-score.abc', import.meta.url), 'utf8');
+    const falsePositiveTrapAbc = [
+      'X:1',
+      'M:4/4',
+      'L:1/8',
+      'V: Vocal',
+      'V: Ins',
+      'K:Am',
+      'V: Vocal',
+      '$ vocal lyric comment with A B C D E F G',
+      '"Am"{g}z8 | !fermata! +p+ z8 |',
+      'w: night rain falls on the street',
+      '+: faded echo continues here',
+      'V: Ins',
+      'A2 c2 e4 | G2 B2 d4 |',
+    ].join('\n');
+    const midVoiceFieldsAbc = [
+      'X:1',
+      'M:4/4',
+      'L:1/8',
+      'Q:1/4=118',
+      'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"',
+      'V: Ins clef=treble name="Ins Melody" snm="Inst."',
+      'K:A',
+      '% verse',
+      'V:Vocal%comment',
+      'M:4/4',
+      'L:1/8',
+      '"50% swing"A2 c2 e4 | "E"B2 d2 f4 |',
+      'w: city lights fade away',
+      'V: Ins',
+      'z8 | z8 |',
+    ].join('\n');
+
+    // 1. Edit mode: already-instrumental score & false-positive traps ($ lyric, +: cont, {g}z8 grace-only) hide btn-score-to-instrumental
+    await page.getByTestId('mode-switch-pro').click();
+    await page.getByTestId('select-song').click();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    for (const nonVocalAbc of [alreadyInsAbc, falsePositiveTrapAbc]) {
+      await page.getByTestId('input-abc-score').fill(nonVocalAbc);
+      await page.getByTestId('btn-open-score').click();
+      await expect(page.getByTestId('score-dialog')).toBeVisible();
+      await expect(page.getByTestId('btn-score-to-instrumental')).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('score-dialog')).toBeHidden();
+    }
+
+    // 2. Edit mode: Vocal preset (20-synthpop-vocal-en) + V:Vocal%comment / M:4/4 / quoted "%" score
+    await page.getByTestId('btn-load-preset-20-synthpop-vocal-en').click();
+    await page.getByTestId('select-song').click();
+    await expect(page.getByTestId('btn-mode-vocal')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#song-vocal')).not.toHaveValue('');
+
+    await page.getByTestId('input-abc-score').fill(midVoiceFieldsAbc);
+    await page.getByTestId('btn-open-score').click();
+    await expect(page.getByTestId('score-dialog')).toBeVisible();
+    await expect(page.getByTestId('btn-score-to-instrumental')).toBeVisible();
+    await page.getByTestId('btn-score-to-instrumental').click();
+    await expect(page.getByTestId('banner-notice')).toContainText('移至器乐轨', { timeout: 10_000 });
+    await expect(page.getByTestId('btn-score-to-instrumental')).toBeHidden();
+    await expect(page.getByTestId('btn-score-undo')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('score-dialog')).toBeHidden();
+    await expect(page.getByTestId('btn-mode-instrumental')).toHaveAttribute('aria-selected', 'true');
+
+    // Compiled prompt & lyrics must have no contradictory vocal tags while preserving instrumental blocks
+    await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/instrumental/i, { timeout: 10_000 });
+    const compiledPromptAfter = await page.getByTestId('musician-compiled-prompt').innerText();
+    expect(compiledPromptAfter).toContain('synth');
+    expect(compiledPromptAfter).not.toMatch(/\b(?:vocals?|singer|sung)\b|人声|女声|男声/i);
+    const compiledLyricsAfter = await page.getByTestId('musician-compiled-lyrics').innerText();
+    expect(compiledLyricsAfter).not.toMatch(/\b(?:vocals?|singer|sung)\b|人声|女声|男声/i);
+
+    // Switching briefly to vocal mode confirms vocalStyle itself was cleared to ''
+    await page.getByTestId('btn-mode-vocal').click();
+    await expect(page.locator('#song-vocal')).toHaveValue('');
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('btn-mode-instrumental')).toHaveAttribute('aria-selected', 'true');
+
+    // 3. Edit mode: Vocal composition with lyrics + vocal ABC score -> convert & Ctrl+Z restores
+    await page.getByTestId('btn-mode-vocal').click();
+    await page.getByTestId('stage-header-0').click();
+    await page.getByTestId('input-lyrics').fill('夜雨落下');
+
+    await page.getByTestId('select-song').click();
+    await page.getByTestId('input-abc-score').fill(vocalAbc);
+    await page.getByTestId('btn-open-score').click();
+    await expect(page.getByTestId('score-dialog')).toBeVisible();
+
+    const toInsBtn = page.getByTestId('btn-score-to-instrumental');
+    await expect(toInsBtn).toBeVisible();
+    await expect(toInsBtn).toContainText('转纯音乐');
+    await toInsBtn.click();
+
+    // Toast confirms moved notes + kept chords + seed caveat
+    await expect(page.getByTestId('banner-notice')).toContainText('移至器乐轨', { timeout: 10_000 });
+    await expect(page.getByTestId('banner-notice')).toContainText('和弦');
+    await expect(page.getByTestId('banner-notice')).toContainText('种子');
+
+    // Button hides automatically once V: Vocal has zero melody notes
+    await expect(toInsBtn).toBeHidden();
+
+    // Resulting ABC preserves chords on Vocal, moves melody to Ins, and leaves zero Vocal melody notes
+    await page.getByTestId('score-view-abc').click();
+    const convertedAbc = await page.getByTestId('score-abc').inputValue();
+    expect(convertedAbc).toContain('"Am"');
+    expect(convertedAbc).toContain('"G"');
+    const bodyAfterKey = convertedAbc.split(/^K:.*$/m).slice(1).join('\n');
+    const vocalLines = [];
+    const insLines = [];
+    let currentVoice = '';
+    for (const line of bodyAfterKey.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (/^V:\s*Vocal\b/i.test(trimmed)) {
+        currentVoice = 'vocal';
+        continue;
+      }
+      if (/^V:\s*Ins\b/i.test(trimmed)) {
+        currentVoice = 'ins';
+        continue;
+      }
+      if (!trimmed || /^[A-Za-z]:|^%/.test(trimmed)) continue;
+      if (currentVoice === 'vocal') vocalLines.push(trimmed.replace(/"[^"]*"/g, ''));
+      if (currentVoice === 'ins') insLines.push(trimmed.replace(/"[^"]*"/g, ''));
+    }
+    expect(vocalLines.join('\n')).not.toMatch(/[A-Ga-g]/);
+    expect(insLines.join('\n')).toMatch(/[A-Ga-g]/);
+
+    // Close ScoreDialog and verify composition switched to Instrumental
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('score-dialog')).toBeHidden();
+    await expect(page.getByTestId('btn-mode-instrumental')).toHaveAttribute('aria-selected', 'true');
+
+    // Ctrl+Z cleanly restores original vocal mode, vocal ABC score, and stage lyrics
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('btn-mode-vocal')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('input-abc-score')).toHaveValue(vocalAbc);
+    await page.getByTestId('stage-header-0').click();
+    await expect(page.getByTestId('input-lyrics')).toHaveValue('夜雨落下');
+
+    // 4. View mode: Track score with V: Vocal melody converts, loads into Musician instrumental mode, and closes dialog
+    await page.getByTestId('mode-switch-simple').click();
+    await page.getByTestId('btn-simple-drop-score').click();
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-toggle-abc').check();
+    await page.getByTestId('simple-prompt-input').fill('主旋律转纯音乐测试曲');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    await page.getByTestId('btn-more-track-0').click();
+    await page.getByTestId('btn-score-track-0').click();
+    await expect(page.getByTestId('score-dialog')).toBeVisible();
+    await expect(page.getByTestId('btn-score-to-instrumental')).toBeVisible();
+    await page.getByTestId('btn-score-to-instrumental').click();
+
+    await expect(page.getByTestId('score-dialog')).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await expect(page.getByTestId('btn-mode-instrumental')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('banner-notice')).toContainText('移至器乐轨');
   });
 });
 

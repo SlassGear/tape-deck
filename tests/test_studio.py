@@ -1244,6 +1244,230 @@ class MusicianModeTests(unittest.TestCase):
             4060,
         )
 
+    def test_v71_natural_organic_stage_arc_compiler(self) -> None:
+        from tape_deck.qa_gate import lint_prompt_and_recipe
+
+        # 1. Unmodified preset emits empty arrangement_arc and keeps boilerplate out of prompt
+        unmod = preset_to_modular(PRESET_BY_ID["34-cyberpunk-synthwave"])
+        c_unmod = compile_modular_composition(unmod, prompt_lang="en")
+        self.assertEqual(
+            c_unmod["arrangement_arc"],
+            {"en": "", "zh-CN": "", "active": "", "stage_count": 0},
+        )
+        self.assertNotIn("Organic arrangement progression", c_unmod["prompt_en"])
+        self.assertNotIn("自然编排走向", c_unmod["prompt_zh"])
+
+        # 2. Multi-role customized stages compile to natural EN/ZH prose with localized local blocks
+        comp_arc = {
+            "creationMode": "instrumental",
+            "instrumental": True,
+            "freePrompt": "Eastern cinematic journey across misty mountain peaks",
+            "globalBlocks": [
+                {
+                    "uid": "g-lead",
+                    "kind": "instrument",
+                    "role": "lead",
+                    "enabled": True,
+                    "value": "plucked guzheng melody",
+                }
+            ],
+            "stages": [
+                {
+                    "id": "s1",
+                    "tag": "Intro",
+                    "enabled": True,
+                    "customCue": "",
+                    "lyrics": "",
+                    "blocks": [
+                        {
+                            "uid": "b1",
+                            "kind": "instrument",
+                            "role": "lead",
+                            "enabled": True,
+                            "value": "bamboo dizi flute",
+                        }
+                    ],
+                },
+                {
+                    "id": "s2",
+                    "tag": "Verse 1",
+                    "enabled": True,
+                    "customCue": "driving pipa pulse",
+                    "lyrics": "",
+                    "blocks": [
+                        {
+                            "uid": "b2",
+                            "kind": "instrument",
+                            "role": "rhythm",
+                            "enabled": True,
+                            "value": "booming orchestral timpani & taiko",
+                        }
+                    ],
+                },
+                {
+                    "id": "s3",
+                    "tag": "Pre-Chorus",
+                    "enabled": True,
+                    "customCue": "rising string ostinato",
+                    "lyrics": "",
+                    "blocks": [],
+                },
+                {
+                    "id": "s4",
+                    "tag": "Bridge",
+                    "enabled": True,
+                    "customCue": "intimate erhu cadenza",
+                    "lyrics": "",
+                    "blocks": [],
+                },
+                {
+                    "id": "s5",
+                    "tag": "Chorus",
+                    "enabled": True,
+                    "customCue": "soaring brass swell",
+                    "lyrics": "",
+                    "blocks": [],
+                },
+                {
+                    "id": "s6",
+                    "tag": "Outro",
+                    "enabled": True,
+                    "customCue": "",
+                    "lyrics": "",
+                    "blocks": [
+                        {
+                            "uid": "b6",
+                            "kind": "instrument",
+                            "role": "lead",
+                            "enabled": True,
+                            "value": "plucked guzheng melody",
+                        }
+                    ],
+                },
+            ],
+            "duration": 90,
+            "bpm": 108,
+            "keyscale": "D minor",
+        }
+        c_en = compile_modular_composition(comp_arc, prompt_lang="en")
+        c_zh = compile_modular_composition(comp_arc, prompt_lang="zh-CN")
+
+        arc = c_en["arrangement_arc"]
+        self.assertEqual(arc["stage_count"], 6)
+        self.assertEqual(arc["active"], arc["en"])
+        self.assertEqual(c_zh["arrangement_arc"]["active"], c_zh["arrangement_arc"]["zh-CN"])
+        self.assertTrue(arc["en"].startswith("Organic arrangement progression: opens with bamboo dizi flute"))
+        # Back-to-back develop roles (Verse 1 -> Pre-Chorus) vary their verb phrasing
+        self.assertIn("develops with booming orchestral timpani & taiko, driving pipa pulse", arc["en"])
+        self.assertIn("builds further with rising string ostinato", arc["en"])
+        self.assertIn("transitions through intimate erhu cadenza", arc["en"])
+        self.assertIn("peaks with soaring brass swell", arc["en"])
+        self.assertIn(", and resolves with plucked guzheng melody.", arc["en"])
+        self.assertNotIn("Dynamic stage progression", c_en["prompt_en"])
+
+        # ZH localization uses _to_zh_term() for local blocks and idiomatic Chinese phrasing
+        self.assertTrue(arc["zh-CN"].startswith("自然编排走向：开场以清亮竹笛引入"))
+        self.assertIn("随后以震撼定音鼓与大鼓、driving pipa pulse展开推进", arc["zh-CN"])
+        self.assertIn("进一步叠加rising string ostinato", arc["zh-CN"])
+        self.assertIn("中段过渡至intimate erhu cadenza", arc["zh-CN"])
+        self.assertIn("高潮加入soaring brass swell推高张力", arc["zh-CN"])
+        self.assertIn("尾声以古筝清脆主奏收束。", arc["zh-CN"])
+
+        # Compiled prompt passes Hard QA Prompt Lint cleanly
+        lr = lint_prompt_and_recipe(
+            c_en["prompt_en"],
+            lyrics=c_en["compiled_lyrics"],
+            duration=90.0,
+            creation_mode="instrumental",
+            bpm=108,
+            keyscale="D minor",
+        )
+        self.assertTrue(lr["passed"], lr)
+
+        # 3. Freestyle path also populates arrangement_arc and respects contradiction guard
+        freestyle_arc = {
+            "creationMode": "instrumental",
+            "instrumental": True,
+            "freePrompt": "Energetic 8-bit chiptune with crisp noise-channel 8-bit drums",
+            "globalBlocks": [],
+            "stages": [
+                {"id": "f1", "tag": "Intro", "enabled": True, "blocks": [], "customCue": "sparkling square wave chime", "lyrics": ""},
+                {"id": "f2", "tag": "Breakdown", "enabled": True, "blocks": [], "customCue": "drumless quiet pause", "lyrics": ""},
+                {"id": "f3", "tag": "Outro", "enabled": True, "blocks": [], "customCue": "playful triumphant cadence", "lyrics": ""},
+            ],
+            "duration": 60,
+        }
+        c_free = compile_modular_composition(freestyle_arc, prompt_lang="en")
+        self.assertEqual(c_free["arrangement_arc"]["stage_count"], 2)
+        self.assertNotIn("drumless", c_free["arrangement_arc"]["en"].lower())
+        self.assertEqual(
+            c_free["arrangement_arc"]["en"],
+            "Organic arrangement progression: opens with sparkling square wave chime and resolves with playful triumphant cadence.",
+        )
+
+        # 4. P1/P2 review fixes: 预副歌/pre-drop role classification, idx==0 ZH develop phrasing without 随后,
+        #    no !. / ?. punctuation doubling, and unused freestyle parameter removed.
+        import inspect
+        from tape_deck.musician import (
+            _append_stage_summaries_within_budget,
+            _classify_stage_arc_role,
+        )
+
+        self.assertNotIn("freestyle", inspect.signature(_append_stage_summaries_within_budget).parameters)
+        for dev_tag in ("预副歌", "Pre-Drop", "pre drop", "PreDrop", "Pre-Chorus"):
+            self.assertEqual(_classify_stage_arc_role(dev_tag, 1), "develop", dev_tag)
+
+        # idx == 0 with role == "develop" uses opening ZH phrasing without "随后"
+        # and base_prompt_en ending in "!" / "?" must NOT get an extra "."
+        for ending_prompt in ("Epic boss battle!", "Ready for the drop?"):
+            comp_dev0 = {
+                "creationMode": "instrumental",
+                "instrumental": True,
+                "freePrompt": ending_prompt,
+                "globalBlocks": [],
+                "stages": [
+                    {
+                        "id": "d1",
+                        "tag": "预副歌",
+                        "enabled": True,
+                        "blocks": [],
+                        "customCue": "pulsing synth arpeggio",
+                        "lyrics": "",
+                    },
+                    {
+                        "id": "d2",
+                        "tag": "Pre-Drop",
+                        "enabled": True,
+                        "blocks": [],
+                        "customCue": "snare riser build",
+                        "lyrics": "",
+                    },
+                    {
+                        "id": "d3",
+                        "tag": "Drop",
+                        "enabled": True,
+                        "blocks": [],
+                        "customCue": "heavy bass slam",
+                        "lyrics": "",
+                    },
+                ],
+                "duration": 60,
+            }
+            c_dev0 = compile_modular_composition(comp_dev0, prompt_lang="en")
+            self.assertNotIn("!.", c_dev0["prompt_en"])
+            self.assertNotIn("?.", c_dev0["prompt_en"])
+            self.assertTrue(
+                c_dev0["prompt_en"].startswith(f"{ending_prompt} Organic arrangement progression:"),
+                c_dev0["prompt_en"],
+            )
+            self.assertTrue(
+                c_dev0["arrangement_arc"]["zh-CN"].startswith("自然编排走向：以pulsing synth arpeggio展开推进"),
+                c_dev0["arrangement_arc"]["zh-CN"],
+            )
+            self.assertNotIn("随后以", c_dev0["arrangement_arc"]["zh-CN"])
+            self.assertIn("builds further with snare riser build", c_dev0["arrangement_arc"]["en"])
+            self.assertIn("peaks with heavy bass slam", c_dev0["arrangement_arc"]["en"])
+
 
 class ServiceLifecycleTests(unittest.TestCase):
     def test_managed_vs_external_service_lifecycle_in_manager_cli_and_worker(self) -> None:

@@ -29,6 +29,7 @@ from .qa import run_musician_qa_suite
 from .qa_gate import check_single_case, lint_prompt_and_recipe, resolve_qa_root, run_static_hard_gate
 from .qa_reverse import format_reverse_qa_summary, run_reverse_qa_benchmark
 from .review import build_review_page, serve_review
+from .score_transfer import transfer_vocal_to_ins
 
 
 def _slugify(text: str, max_len: int = 42) -> str:
@@ -1525,6 +1526,51 @@ def _cmd_stems(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_score(_mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    action = args.score_action
+    if action == "to-instrumental":
+        raw_input = str(args.input_file)
+        if raw_input == "-":
+            abc_text = sys.stdin.read()
+        else:
+            in_path = Path(raw_input).expanduser().resolve()
+            if not in_path.is_file():
+                raise AceMusicError(f"ABC score file not found: {in_path}")
+            try:
+                abc_text = in_path.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise AceMusicError(f"Failed to read ABC score file {in_path}: {exc}") from exc
+
+        try:
+            res = transfer_vocal_to_ins(abc_text, overlap=args.overlap)
+        except ValueError as exc:
+            raise AceMusicError(str(exc)) from exc
+
+        out_path: Path | None = None
+        if args.output:
+            out_path = Path(args.output).expanduser().resolve()
+            try:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(res["abc"], encoding="utf-8")
+            except OSError as exc:
+                raise AceMusicError(f"Failed to write output ABC file {out_path}: {exc}") from exc
+
+        if args.json:
+            payload = dict(res)
+            if out_path is not None:
+                payload["output_path"] = str(out_path)
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        elif out_path is not None:
+            print(
+                f"Saved instrumental ABC: {out_path} "
+                f"(moved={res['moved']}, trimmed={res['trimmed']}, dropped={res['dropped']}, chords_kept={res['chords_kept']})"
+            )
+        else:
+            print(res["abc"], end="" if res["abc"].endswith("\n") else "\n")
+        return 0
+    return 2
+
+
 def _cmd_export_mp4(_mgr: AceMusicManager, args: argparse.Namespace) -> int:
     try:
         from .video_export import export_track_mp4
@@ -1976,6 +2022,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_st.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
     p_st.add_argument("--json", action="store_true", help="Print result as JSON")
 
+    # ABC Score utilities (Vocal -> Ins instrumental score transfer)
+    p_score = sub.add_parser(
+        "score",
+        help="ABC score utilities (YuE2-compatible Vocal -> Ins instrumental transfer)",
+    )
+    score_sub = p_score.add_subparsers(dest="score_action", required=True)
+    p_sti = score_sub.add_parser(
+        "to-instrumental",
+        help="Transfer pitched melody notes from V: Vocal to V: Ins while preserving chord symbols",
+    )
+    p_sti.add_argument("input_file", help="Input .abc score file path (or '-' for stdin)")
+    p_sti.add_argument("-o", "--output", default=None, help="Optional output .abc file path")
+    p_sti.add_argument(
+        "--overlap",
+        choices=("vocal", "error"),
+        default="vocal",
+        help="Overlap resolution mode when V: Vocal overlaps V: Ins notes (default: vocal)",
+    )
+    p_sti.add_argument("--json", action="store_true", help="Print structured transfer result as JSON")
+
     # Export Visualizer MP4
     p_mp4 = sub.add_parser(
         "export-mp4",
@@ -2065,6 +2131,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_encode(mgr, args)
         if args.command == "stems":
             return _cmd_stems(mgr, args)
+        if args.command == "score":
+            return _cmd_score(mgr, args)
         if args.command == "export-mp4":
             return _cmd_export_mp4(mgr, args)
         parser.print_help()

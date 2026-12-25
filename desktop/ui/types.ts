@@ -836,7 +836,24 @@ export interface MusicianCompiledResult {
   compiled_lyrics: string;
   warnings?: MusicianWarning[];
   structure_health?: StructureHealth;
+  arrangement_arc?: {
+    en: string;
+    'zh-CN': string;
+    active: string;
+    stage_count: number;
+  };
   engine_options: Record<string, unknown>;
+}
+
+export interface ScoreToInstrumentalResult {
+  abc: string;
+  moved: number;
+  trimmed: number;
+  dropped: number;
+  chords_kept: number;
+  vocal_notes_before: number;
+  sections: string[];
+  already_instrumental: boolean;
 }
 
 export interface AppState {

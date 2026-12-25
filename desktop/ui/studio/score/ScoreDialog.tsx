@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, Pause, Play, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Copy, Loader2, Music2, Pause, Play, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { Button, SegmentedTabs, Sheet } from '../../components/ui';
 import type { Translate } from '../musicianModel';
 import { isTextField } from '../useCompositionHistory';
@@ -25,6 +25,85 @@ export interface ScoreDialogProps {
   onRedo?: () => void;
   /** Take this score into the editor. */
   onContinue?: () => void;
+  /** Move Vocal melody notes to Ins while keeping chords and switch to Instrumental. */
+  onToInstrumental?: () => void;
+  convertingInstrumental?: boolean;
+}
+
+/** Strip an unquoted `% ...` comment from a music line (matching backend score_transfer.py). */
+function stripInlineComment(line: string): string {
+  let inQuote = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '\\' && inQuote) {
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inQuote = !inQuote;
+    } else if (ch === '%' && !inQuote) {
+      return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
+/** Detect whether an ABC score has pitched melody notes under `V: Vocal`. */
+export function hasVocalMelody(abc: string): boolean {
+  if (!abc) return false;
+  let inBody = false;
+  let inVocal = false;
+  let inLyrics = false;
+  for (const rawLine of abc.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('%')) {
+      if (!line) inLyrics = false;
+      continue;
+    }
+    if (!inBody) {
+      if (/^K:/i.test(line)) inBody = true;
+      continue;
+    }
+    if (/^[wW]:/.test(line)) {
+      inLyrics = line.endsWith('\\');
+      continue;
+    }
+    if (line.startsWith('$')) continue;
+    if (line.startsWith('+:')) {
+      inLyrics = line.endsWith('\\');
+      continue;
+    }
+    if (inLyrics) {
+      inLyrics = line.endsWith('\\');
+      continue;
+    }
+    const voiceMatch = /^V:\s*([^\s%]+)/i.exec(line);
+    if (voiceMatch) {
+      inVocal = voiceMatch[1].toLowerCase() === 'vocal';
+      continue;
+    }
+    if (/^[A-Za-z]:/.test(line)) continue;
+
+    const cleanLine = stripInlineComment(line);
+    const segments = cleanLine.split(/(\[V:[^\]]*\])/i);
+    for (const seg of segments) {
+      const inlineVoice = /^\[V:\s*([^\s\]%]+)/i.exec(seg);
+      if (inlineVoice) {
+        inVocal = inlineVoice[1].toLowerCase() === 'vocal';
+        continue;
+      }
+      if (!inVocal) continue;
+      const stripped = seg
+        .replace(/"(?:\\.|[^"\\])*"/g, '')
+        .replace(/%.*$/, '')
+        .replace(/\[[A-Za-z]:[^\]]*\]/g, '')
+        .replace(/\{[^}]*\}/g, '')
+        .replace(/![^!]*!/g, '')
+        .replace(/\+[^+]*\+/g, '');
+      if (/[A-Ga-g]/.test(stripped)) return true;
+    }
+  }
+  return false;
 }
 
 /** One score in three forms: sheet music, piano roll and the ABC text they come from. */
@@ -41,8 +120,14 @@ export function ScoreDialog({
   onUndo,
   onRedo,
   onContinue,
+  onToInstrumental,
+  convertingInstrumental = false,
 }: ScoreDialogProps): React.ReactElement {
   const [view, setView] = useState<View>('sheet');
+  const showToInstrumental = useMemo(
+    () => Boolean(onToInstrumental) && hasVocalMelody(abc),
+    [onToInstrumental, abc],
+  );
   const pauseMain = useCallback(() => onPauseMain(), [onPauseMain]);
   const player = useScorePlayer(abc, volume, pauseMain);
   useEffect(() => {
@@ -107,6 +192,19 @@ export function ScoreDialog({
               <Copy className="h-3 w-3" />
               <span>{t('score.copy')}</span>
             </Button>
+            {showToInstrumental && (
+              <Button
+                variant="outline"
+                size="xs"
+                data-testid="btn-score-to-instrumental"
+                title={t('score.toInstrumentalHint')}
+                disabled={convertingInstrumental}
+                onClick={onToInstrumental}
+              >
+                {convertingInstrumental ? <Loader2 className="h-3 w-3 animate-spin" /> : <Music2 className="h-3 w-3" />}
+                <span>{t(convertingInstrumental ? 'score.convertingInstrumental' : 'score.toInstrumental')}</span>
+              </Button>
+            )}
             {onContinue && (
               <Button variant="outline" size="xs" data-testid="btn-score-continue" onClick={onContinue}>
                 <SlidersHorizontal className="h-3 w-3" />

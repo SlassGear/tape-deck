@@ -62,7 +62,7 @@
 - **Three ways to make a track**:
   - **Quick create**: Starts blank: write one sentence or pick a style, then compare two takes. All 54 styles and your own presets can be searched and auditioned on the page; score first, ×1/×2/×4 and **New seeds** or **Safe + creative** sit next to the generate button. Styles, showcase examples, `.txt`/`.lrc` lyrics and reference audio can be dropped anywhere on the editor.
   - **Tracks keep their whole recipe**: **Edit again** brings back the description, modules, sections, lyrics and settings a track was made from, and shows what has changed since. Replacing actions can be undone (`Ctrl+Z`).
-  - **Scores you can go on from**: See a track's score as sheet music, a piano roll or ABC, listen to it, change notes, and render it again.
+  - **Scores you can go on from & 1-Click Instrumental Transfer**: See a track's score as sheet music, a piano roll or ABC, listen to it, change notes, or click **Turn instrumental** (YuE2-style `Vocal → Ins` note transfer keeping chords) to render any vocal melody purely instrumentally.
   - **Works and queue**: Search, filter and sort your tracks, and favourite, export or delete many at once. New requests wait in line while one is rendering.
   - **Song reverse**: Start from a song you like, see its tempo, key, sections and instruments, and choose what to keep and what to change.
   - **Musician**: A searchable library, a timeline and an inspector. Drag modules onto the whole song or one section (or click, or use the keyboard); the inspector shows only what is selected and says what it affects. Advanced engine settings live in one place that lists what you changed. Ships with **54 QA-verified presets** (48 full-form music — including Chinese Guofeng, Japanese traditional, Viking-age Nordic Neo-Folk, Celtic & Silk Road folk — plus 6 Film SFX), **10 ensembles**, **17 musical modes & non-standard ethnic scales**, 115+ instrument/SFX modules, and 8 song forms.
@@ -144,7 +144,8 @@ The command is `tape-deck` (or `./tape-deck` from a source checkout).
 ./tape-deck musician presets
 ./tape-deck musician compile --preset 08-lofi-tokyo-rain --bpm 72 --key "D minor" --lang en --json
 ./tape-deck musician skeleton --preset 46-guofeng-wuxia-jianghu -o outputs/tracks/wuxia_skeleton.abc
-./tape-deck musician gen --preset 46-guofeng-wuxia-jianghu --skeleton --lock-plan -o outputs/tracks/wuxia.mp3
+./tape-deck musician gen --preset 46-guofeng-wuxia-jianghu --lock-plan -o outputs/tracks/wuxia.mp3
+./tape-deck score to-instrumental song.abc -o song_instrumental.abc --json
 
 # Fast Film & Cinema SFX (auto silence trim + fade + -1 dBFS normalize)
 ./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav
@@ -206,10 +207,10 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | --- | ---: | ---: | --- |
 | **Overall Composite Score** | **97.62 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
 | **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **54 / 54** | 7 categories · 10 ensembles · 17 modes (9 ethnic/non-standard) · 0 conflicts · **Rule 9 Section Restoration 48/48** (`qa check-static`) |
-| **Tier 2 · 14-Axis Control Ablations** | **96.44 / 100 (S)** | **14 / 14** | Base 6 axes + Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales, V6.6 ABC skeleton, **V7.0 v0.4.1 Section Edit/Rerender/Encode/OGG (`96.0`)** & **V7.0 HTDemucs 6-Stem + MP4 (`97.5`)** |
+| **Tier 2 · 15-Axis Control Ablations** | **96.44 / 100 (S)** | **15 / 15** | Base 6 axes + Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales, V6.6 ABC skeleton, V7.0 Section Edit/Rerender/Encode (`96.0`) & HTDemucs 6-Stem/MP4 (`97.5`), **V7.1 Organic Stage-Arc & Vocal→Ins (`96.5`)** |
 | **Tier 3 · All 54 Presets Real GPU Audio** | **96.43 / 100 (S)** | **54 / 54** | 48 full-form music + 6 Film SFX · min **92.2 (A)** · all `>= 90.0` (Rule 6) |
 | **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |
-| **Desktop Capabilities** (not in the composite) | **91.9 / 100 (A)** | **7 / 7** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing 92 · quick create & queue 91 · ABC skeleton & score retake 93 · **V7.0 Section Edit/Stems/MP4 94** |
+| **Desktop Capabilities** (not in the composite) | **92.3 / 100 (A)** | **8 / 8** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing 92 · quick create & queue 91 · ABC skeleton & score retake 93 · V7.0 Section Edit/Stems/MP4 94 · **V7.1 Organic Stage-Arc & Vocal→Ins 95** |
 
 ### Highlighted Style & Non-Standard Scale Benchmarks (V6.5 · 90s RTX 4070 SUPER)
 
@@ -237,7 +238,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | [docs/knowledge/README.md](docs/knowledge/README.md) | Curated engine guide, music theory, world/ethnic non-standard scales & audio models |
 | [docs/QA_SPEC.md](docs/QA_SPEC.md) | Machine-enforced 8-rule hard QA admission specification (CI enforced) |
 | [docs/QA_METHODOLOGY.md](docs/QA_METHODOLOGY.md) | Multi-axis ablation & objective acoustic scoring methodology |
-| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.62/100** project scorecard across all **54 presets** & **14 control axes** |
+| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.62/100** project scorecard across all **54 presets** & **15 control axes** |
 | [docs/qa_benchmark_summary.json](docs/qa_benchmark_summary.json) | Machine-readable JSON benchmark snapshot synced with `QA_REPORT.md` |
 
 ---
@@ -304,7 +305,7 @@ Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Musi
 
 - **三种创作方式**：默认进入 **「快速创作」**：从空白开始，写一句话或选一个风格，生成两首对比；全部 54 个风格和自己的预设都能在页内搜索和试听，「先写乐谱」、×1/×2/×4、「多种子抽卡 / 稳健 + 灵感」就在生成按钮旁边；风格、案例、`.txt`/`.lrc` 歌词和参考音频都能直接拖进编辑区。**「歌曲逆向」** 从一首参考歌曲开始，听出速度、调、段落和配器，再选择沿用和改变哪些。**「音乐家」** 由素材库、时间轴和检查器组成：模块可拖放、点击或用键盘放到整曲或某一段；检查器只显示选中对象的设置并写明影响范围；高级设置集中在一处，标出改过哪些。内置 54 套实测质检预设、10 套乐团、17 种标准与非标民族调式、115+ 乐器/音效模块和 8 套曲式。
 - **作品保存完整配方**：「继续编辑」还原描述、模块、段落、歌词和设置，并列出和当前编辑相比改了什么；替换类操作可用 `Ctrl+Z` 撤销。
-- **乐谱可续作**：作品的乐谱能以五线谱、钢琴卷帘或 ABC 查看、试听和修改，再重新生成。
+- **乐谱可续作与一键转纯音乐**：作品的乐谱能以五线谱、钢琴卷帘或 ABC 查看、试听和修改，并支持借鉴 YuE2 的 **「转纯音乐（保留主旋律）」**（将 `V: Vocal` 主旋律无损移至 `V: Ins` 并保留和弦、清空唱词重渲纯器乐）。时间轴阶段拖拽乐器与提示会自然合成为中英编排走向句，保留模型自由作曲乐感而不强行锁死机械 6 段。
 - **作品页与队列**：搜索、筛选、排序作品，批量收藏、导出、删除；生成中可以继续提交，排队的任务可单独取消。
 - **音频驱动创作与 V7.0 原生编辑闭环**：拖入 `.mp3`/`.wav`/`.flac` 参考音频即可纯本地离线反推 BPM、24 调式、声学画像与双语提示词（内置 CPU ONNX 乐器识别 + 可选本机 CLI / 多模态 Audio LLM 自由拖拽排序回退）；基于 `acemusic v0.4.1` 支持原生 **从切点续写 / 区间替换·插入·裁剪（可选改词改描述）/ 变奏重渲（Rerender）**、**上传外部音频编码后再编辑**、**Hissyfilter 降噪** 与 **OGG Vorbis** 导出；内置一键 **HTDemucs 4 轨 / 6 轨分轨混音台** 与零额外模型的纯 **`ffmpeg` 波形/频谱/黑屏 MP4 视频导出**；兼容 **SheetSage2 音频扒谱翻唱（ABC）**。
 - **影视音效（Film SFX）极速工作流**：内置 6 套纯影视级 SFX 预设（1.0–10.0s、默认 ×4 连抽、自动裁静音 + 防爆音淡入淡出 + `-1 dBFS` 峰值归一化、WAV 直出）。

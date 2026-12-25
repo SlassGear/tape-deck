@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileMusic, Info, Loader2, Plus, Trash2, Wand2, X } from 'lucide-react';
+import { FileMusic, Info, Plus, Trash2, X } from 'lucide-react';
 import { Badge, Button, Menu, cn } from '../components/ui';
 import { BLOCK_KIND_COLORS } from '../modularUtils';
 import type { Locale, ModularComposition, ModularStage, MusicBlock } from '../types';
@@ -45,9 +45,8 @@ export interface TimelineProps {
   onSelect: (selection: Selection) => void;
   drag: StudioDrag;
   onRemoveStage: (id: string) => void;
+  arrangementArc?: string;
   onOpenScore?: () => void;
-  onGenerateSkeleton?: () => void;
-  generatingSkeleton?: boolean;
   onClearLockedScore?: () => void;
 }
 
@@ -66,9 +65,8 @@ export function Timeline({
   onSelect,
   drag,
   onRemoveStage,
+  arrangementArc,
   onOpenScore,
-  onGenerateSkeleton,
-  generatingSkeleton = false,
   onClearLockedScore,
 }: TimelineProps): React.ReactElement {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -359,24 +357,22 @@ export function Timeline({
           <div
             data-testid="timeline-mode-banner"
             data-mode="instrumental-hints"
-            className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+            className="mb-2 space-y-2 rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
           >
-            <div className="flex min-w-0 flex-1 items-start gap-2">
+            <div className="flex min-w-0 items-start gap-2">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground/80" />
               <span>{t('pro.sectionsAreHints')}</span>
             </div>
-            {onGenerateSkeleton && (
-              <Button
-                variant="outline"
-                size="xs"
-                data-testid="btn-generate-abc-skeleton"
-                disabled={generatingSkeleton}
-                onClick={onGenerateSkeleton}
-                className="shrink-0"
+            {arrangementArc?.trim() && (
+              <div
+                data-testid="timeline-arrangement-arc"
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md border border-selected-border/60 bg-selected/40 px-2.5 py-1.5 text-xs text-foreground"
               >
-                {generatingSkeleton ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
-                <span>{t(generatingSkeleton ? 'timeline.generatingSkeleton' : 'timeline.generateSkeleton')}</span>
-              </Button>
+                <span className="shrink-0 font-semibold text-selected-foreground">
+                  {t('pro.arrangementArcLabel')}
+                </span>
+                <span className="min-w-0 break-words leading-relaxed">{arrangementArc.trim()}</span>
+              </div>
             )}
           </div>
         )}

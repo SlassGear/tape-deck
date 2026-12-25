@@ -919,14 +919,21 @@ export function AdvancedSettings({
                   variant="outline"
                   size="xs"
                   data-testid="btn-inspector-generate-skeleton"
+                  title={t('inspector.skeletonHint')}
                   disabled={generatingSkeleton}
                   onClick={onGenerateSkeleton}
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   {generatingSkeleton ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
-                  <span>{t(generatingSkeleton ? 'timeline.generatingSkeleton' : 'inspector.generateSkeleton')}</span>
+                  <span>{t(generatingSkeleton ? 'timeline.generatingSkeleton' : 'timeline.generateSkeleton')}</span>
                 </Button>
               )}
             </div>
+            {onGenerateSkeleton && !composition.score.trim() && creationModeOf(composition) !== 'sfx' && (
+              <p className={HINT} data-testid="inspector-skeleton-hint">
+                {t('inspector.skeletonHint')}
+              </p>
+            )}
           </div>
         );
       case 'promptLang':

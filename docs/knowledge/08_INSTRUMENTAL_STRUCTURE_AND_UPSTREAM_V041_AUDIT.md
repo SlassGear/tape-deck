@@ -77,3 +77,16 @@
    - **带 `score` 时严格保留拍号/速度/调性**（PR `#291` / Issue `#287`）：实测 `3/4` 华尔兹 ABC `M:3/4` 完整保留（`plan_timesignature = "3"`），与 OGG Vorbis 输出和 `hissyfilter`（`0..1`）联动正常。
    - **变奏重渲（Rerender）与上传外部音频编码（Audio Encoder）**：`strength=0.35 / 0.95` 均达 QA `96.0 (S)`；外部 `59.0s` 8-bit MP3 经 `/encode` 成功编码 `1475` 帧（`59.00s`）并完成 `[10s, 18s]` 原生替换。
    - **HTDemucs 4 轨 / 6 轨分轨混音台（`audio.cpp` `htdemucs-6s`）与纯 `ffmpeg` 轻量 MP4 导出**：`62.6s` 分离 6 轨 WAV 并完成去鼓混音导出；`waveform` / `spectrum` / `black` 720p MP4 导出仅 `2.0–5.9s`、零额外 ML 模型依赖。
+
+---
+
+## 五、V7.1 实听复盘与上游共识（ACE-Music / YuE2 / YuE2-Studio）
+
+经过真实听感对比与对 `ACE-Music/ACE-Music-V1-Flash`（`docs/PROMPTING.md`、Issue `#40` / `#38` / `#302`）、`multimodal-art-projection/YuE`（`skills/yue2-music/instrumental/SKILL.md`、Issue `#172` / `#208` / `#258`）及 `timoncool/YuE2-Studio`（`crates/music-server/src/score/instrumental.rs`）的源码与 Issue 核对，我们进一步收敛了纯音乐创作路线：
+
+1. **放弃“强行 6 段规则 ABC 骨架”作为主力推荐**：
+   - 程序拼出的 6 段动机骨架虽能把段数锁成 `6/6` 且客观分达 `98.5`，但会跳过 LM 最擅长的自然作曲阶段，听感僵硬；且长外置 ABC 容易触发 ACE-Music Issue `#40` 指出的跟谱漂移上限。
+   - 现有 `abc_skeleton.py` 降级为检查器高级设置中的「和弦/节拍草稿谱（实验）」，不再在时间轴主横幅推销。
+2. **新主力路线 =「自然阶段编排走向编译」+「模型自然写谱 / `Vocal → Ins` 转纯音乐」+「v0.4.1 原生局部替换/插入/裁剪」**：
+   - **自然阶段编排走向（`musician.py`）**：用户在时间轴拖入各阶段的乐器、情绪与自定义提示词，编译为 LM 100% 完整读取的自然英文/中文编排演进句（开场引入 → 展开推进 → 高潮叠加 → 尾声收束）并在时间轴横幅实时预览，既能定制各阶段配器发展，又保留模型自由乐感（RTX 4070 SUPER 实测 75s 武侠 `43.11s`，Rule 6 **97.6 S**）。
+   - **`Vocal → Ins` 一键转纯音乐（`src/tape_deck/score_transfer.py` + `ScoreDialog` + `./tape-deck score to-instrumental`）**：先由模型自然写出主旋律与和弦，再把 `V: Vocal` 旋律音符无损移至 `V: Ins`（保留和弦与非重叠间奏、清空唱词与人声描述），送回 `--score` 渲染纯音乐（RTX 4070 SUPER 实测搬运 58 音符 / 保留 21 和弦，渲染 `59.12s` 零漂移，Rule 6 **96.2 S**；并按 YuE2 `#208` 诚实提示若偶发轻哼可换种子重试）。

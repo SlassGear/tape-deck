@@ -108,7 +108,84 @@ export function hasContent(comp: ModularComposition): boolean {
   return Boolean(comp.freePrompt.trim()) || hasStyle(comp);
 }
 
-const VOCAL_STYLE = /\b(?:vocals?|singer|sung)\b|人声|女声|男声/i;
+export const VOCAL_STYLE = /\b(?:vocals?|singer|sung)\b|人声|女声|男声/i;
+
+/**
+ * Strip vocal descriptors from a style string (e.g. "with bright expressive female lead vocal", "女声")
+ * without discarding the underlying genre or instrumental blocks.
+ */
+export function sanitizeStyleForInstrumental(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed || !VOCAL_STYLE.test(trimmed)) return trimmed;
+  const cleaned = trimmed
+    .replace(/\s*,?\s*\b(?:with|featuring|feat\.?)\b[^,.;]*\b(?:vocals?|singer|sung)\b[^,.;]*/gi, '')
+    .replace(
+      /\b(?:(?:bright|clear|tender|warm|soft|expressive|emotional|soaring|powerful|airy|intimate|mandarin|english|chinese|japanese|korean|pop|lead|backing|stacked|female|male)\s+)*(?:vocals?|singer|sung)\b/gi,
+      '',
+    )
+    .replace(/(?:人声(?:浅唱|演唱|主唱)?|女声|男声)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,;，；、-]+|[\s,;，；、-]+$/g, '')
+    .trim();
+  return VOCAL_STYLE.test(cleaned) ? '' : cleaned;
+}
+
+function sanitizeCueForInstrumental(cue: string): string {
+  if (!cue.trim() || !VOCAL_STYLE.test(cue)) return cue;
+  return cue
+    .split(/[,，;；]/)
+    .map(part => part.trim())
+    .filter(part => part && !VOCAL_STYLE.test(part))
+    .join(', ');
+}
+
+function sanitizeBlockForInstrumental(block: MusicBlock): MusicBlock | null {
+  if (block.kind === 'ensemble' || block.kind === 'mode' || block.kind === 'engine') return block;
+  const hasVocalValue = VOCAL_STYLE.test(block.value);
+  const nextValue = hasVocalValue ? sanitizeStyleForInstrumental(block.value) : block.value;
+  if (hasVocalValue && !nextValue) return null;
+  const nextLabelEn = VOCAL_STYLE.test(block.labelEn) ? sanitizeStyleForInstrumental(block.labelEn) : block.labelEn;
+  const nextLabelZh = VOCAL_STYLE.test(block.labelZh) ? sanitizeStyleForInstrumental(block.labelZh) : block.labelZh;
+  if (nextValue === block.value && nextLabelEn === block.labelEn && nextLabelZh === block.labelZh) return block;
+  return { ...block, value: nextValue, labelEn: nextLabelEn, labelZh: nextLabelZh };
+}
+
+/**
+ * Convert a composition to Instrumental after transferring V: Vocal melody into V: Ins.
+ * Preserves instrumental globalBlocks while clearing vocalStyle, lyrics, and vocal style descriptors.
+ */
+export function convertCompositionToInstrumental(
+  comp: ModularComposition,
+  nextAbc: string,
+  resetTranspose: boolean,
+): ModularComposition {
+  const nextGlobalBlocks = comp.globalBlocks
+    .map(sanitizeBlockForInstrumental)
+    .filter((b): b is MusicBlock => b !== null);
+  return {
+    ...comp,
+    creationMode: 'instrumental',
+    instrumental: true,
+    language: '',
+    vocalStyle: '',
+    styleEn: sanitizeStyleForInstrumental(comp.styleEn),
+    styleZh: sanitizeStyleForInstrumental(comp.styleZh),
+    globalBlocks: nextGlobalBlocks,
+    abc: true,
+    score: nextAbc,
+    ...(resetTranspose ? { scoreSemitones: 0, scoreOctaves: 0 } : { scoreOctaves: 0 }),
+    stages: comp.stages.map(s => {
+      const nextCue = sanitizeCueForInstrumental(s.customCue);
+      const nextBlocks = s.blocks
+        .map(sanitizeBlockForInstrumental)
+        .filter((b): b is MusicBlock => b !== null);
+      const blocksChanged =
+        nextBlocks.length !== s.blocks.length || nextBlocks.some((b, i) => b !== s.blocks[i]);
+      if (!s.lyrics && nextCue === s.customCue && !blocksChanged) return s;
+      return { ...s, lyrics: '', customCue: nextCue, blocks: nextBlocks };
+    }),
+  };
+}
 
 export function switchCreationMode(
   comp: ModularComposition,
