@@ -1,7 +1,7 @@
 import React from 'react';
 import { cn } from './cn';
 
-export type ButtonVariant = 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+export type ButtonVariant = 'action' | 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive';
 export type ButtonSize = 'xs' | 'sm' | 'default' | 'lg' | 'icon';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -11,6 +11,8 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  /** Makes or plays music: at most one filled one per area. */
+  action: 'bg-action text-action-foreground shadow-xs hover:bg-action/90',
   default: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
   secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80',
   outline: 'border border-input bg-background text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground',

@@ -18,7 +18,7 @@ export function TapeDeckLockup({
         data-testid="btn-about-sg03"
         onClick={onOpenAbout}
         title={badgeTitle || 'SG-03 Tape Deck'}
-        className="rounded border border-border/80 bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wider text-muted-foreground transition-colors hover:border-[#4ADE80]/50 hover:text-foreground cursor-pointer"
+        className="rounded border border-border/80 bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] font-medium tracking-wider text-muted-foreground transition-colors hover:border-[#4ADE80]/50 hover:text-foreground cursor-pointer"
       >
         [SG-03]
       </button>

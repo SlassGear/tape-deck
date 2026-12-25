@@ -27,7 +27,7 @@
 ### 三个源码级核心秘密（普通用户很少知道）
 
 1. **硬参数优先级 > 文本描述**：你在提示词里写 `"128 BPM, C major"` 只是给 LM 的**软建议**；但通过 API / 音乐家模式传入 `bpm`、`keyscale`、`timesignature`、`duration`、`language` 时，引擎会在 LM 生成 YAML Plan 阶段**强制写入并校验（`stages.py`）**，后续旋律、和声、DiT 全部严格服从！
-2. **纯音乐也能用 `[Section - Arrangement Cue]` 段落标签控编排**：在 `contract.py` 里，纯括号标签在 LM 侧会识别为 `[Instrumental]`（确保绝不乱飙胡言乱语人声），但在 `stages.py` 交给 **DiT** 渲染声学纹理时，会保留原始 `lyrics` 字段并设语言为 `zxx`！因此在纯音乐里写 `[Intro - Solo Guzheng]` → `[Theme A - Flute Enters]` → `[Outro - Reverb Fade]`，能明显强化段落层次与配器进出。
+2. **纯音乐也能用 `[Section - Arrangement Cue]` 段落标签控编排**：在 `contract.py` 里，纯括号标签在 LM 侧会识别为 `[Instrumental]`（确保绝不乱飙胡言乱语人声），但在 `stages.py` 交给 **DiT** 渲染声学纹理时，会保留原始 `lyrics` 字段并设语言为 `zxx`！因此在纯音乐里写 `[Intro - Solo Guzheng]` → `[Theme A - Flute Enters]` → `[Outro - Reverb Fade]`，能影响各处的音色和织体，但段数和每段长短由 LM 自己决定，不会照着标签来。
 3. **`plan_caption` 锁词大法**：默认情况下，LM 会根据你的 Caption 自己改写一段 `plan.caption` 再交给 DiT；如果你已经用音乐家模式精雕细琢了混音与配器细节，开启 **`plan_caption` + `plan_caption_prompt=true`** 可防止 LM 改写稀释你的专业描述。
 
 ---

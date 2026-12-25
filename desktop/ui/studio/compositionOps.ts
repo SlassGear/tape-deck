@@ -147,6 +147,12 @@ export function switchCreationMode(
 }
 
 /** Drop the style and its modules; keep the description, type, length and lyrics. */
+/** Quick create shows these next to the style: they are the user's, whatever style comes or goes. */
+function howToMake(comp: ModularComposition): Partial<ModularComposition> {
+  const { abc, takeCount, takeStrategy, format, score, scoreSemitones, scoreOctaves } = comp;
+  return { abc, takeCount, takeStrategy, format, ...(score.trim() ? { score, scoreSemitones, scoreOctaves } : {}) };
+}
+
 export function clearStyle(comp: ModularComposition): ModularComposition {
   const mode = creationModeOf(comp);
   const fresh = emptyComposition(mode);
@@ -157,6 +163,7 @@ export function clearStyle(comp: ModularComposition): ModularComposition {
     duration: comp.duration,
     language: comp.language,
     vocalStyle: comp.vocalStyle,
+    ...howToMake(comp),
     stages: mode === 'vocal' ? comp.stages.map(s => ({ ...s, blocks: [] })) : fresh.stages,
   };
 }
@@ -172,8 +179,30 @@ export function applyPresetStyle(
   catalog: MusicianCatalog | undefined,
   locale: Locale,
 ): ModularComposition {
+  return withStyle(comp, { ...presetToModular(preset, catalog, locale), seed: '' }, catalog, locale);
+}
+
+/** For Quick create: a style on top of what the user already wrote and picked there. */
+export function quickStyle(
+  comp: ModularComposition,
+  style: ModularComposition,
+  catalog: MusicianCatalog | undefined,
+  locale: Locale,
+): ModularComposition {
+  const next = withStyle(comp, style, catalog, locale);
+  // Sound effects are made another way: nothing of a song goes with them, or the other way round.
+  if (creationModeOf(next) === 'sfx' || creationModeOf(comp) === 'sfx') return next;
+  return { ...next, ...howToMake(comp) };
+}
+
+function withStyle(
+  comp: ModularComposition,
+  style: ModularComposition,
+  catalog: MusicianCatalog | undefined,
+  locale: Locale,
+): ModularComposition {
   const mode = creationModeOf(comp);
-  let next: ModularComposition = { ...presetToModular(preset, catalog, locale), seed: '' };
+  let next = style;
   const sameFamily = (creationModeOf(next) === 'sfx') === (mode === 'sfx');
   if (mode === 'vocal' && sameFamily) {
     next = { ...switchCreationMode(next, 'vocal', locale), language: comp.language || next.language };

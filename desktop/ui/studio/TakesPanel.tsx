@@ -41,6 +41,8 @@ export interface TrackActions {
   exportAudio: (track: TrackRecord) => void;
   /** Load the recipe back into the editor. */
   continueEditing: (track: TrackRecord) => void;
+  /** The recipe and the score that was written for this very track. */
+  continueWithScore: (track: TrackRecord) => void;
   sameSeed: (track: TrackRecord) => void;
   retake: (track: TrackRecord) => void;
   useAsReference: (track: TrackRecord) => void;
@@ -49,28 +51,30 @@ export interface TrackActions {
 
 export interface TakesPanelProps {
   tracks: TrackRecord[];
-  job?: JobRecord;
+  /** Running and waiting ones, first to be made first. */
+  jobs: JobRecord[];
   composition: ModularComposition;
   currentPlayable: PlayableItem | null;
   playing: boolean;
   locale: Locale;
   t: Translate;
   actions: TrackActions;
+  onOpenWorks: () => void;
   className?: string;
 }
 
 const PAGE = 12;
 
-function isSfxTrack(track: TrackRecord): boolean {
+export function isSfxTrack(track: TrackRecord): boolean {
   return track.creation_mode === 'sfx' || (track.genre_key || '').startsWith('sfx');
 }
 
-interface Group {
+export interface Group {
   key: string;
   items: Array<{ track: TrackRecord; index: number }>;
 }
 
-function groupByBatch(tracks: TrackRecord[], match: (tr: TrackRecord) => boolean): Group[] {
+export function groupByBatch(tracks: TrackRecord[], match: (tr: TrackRecord) => boolean): Group[] {
   const groups = new Map<string, Group>();
   tracks.forEach((track, index) => {
     if (!match(track)) return;
@@ -82,44 +86,110 @@ function groupByBatch(tracks: TrackRecord[], match: (tr: TrackRecord) => boolean
   return [...groups.values()];
 }
 
+const cancelJob = (id: string) => void window.aceStudio.call('job.cancel', { job_id: id }).catch(() => {});
+
+/** The stage the engine is in, and only what it reported: no guessed percentage. */
 export function JobProgress({ job, t }: { job: JobRecord; t: Translate }): React.ReactElement {
-  const done = job.progress?.rendered_seconds || 0;
-  const total = job.progress?.target_seconds || 0;
-  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  const p = job.progress;
+  const stage = p?.stage || 'starting';
+  const steps = ['queued', 'planning', ...(p?.writes_score ? ['score'] : []), 'render'];
+  const at = stage === 'starting' ? 0 : steps.indexOf(stage);
+  const done = p?.rendered_seconds || 0;
+  const total = p?.target_seconds || 0;
+  const rendering = stage === 'render' && total > 0 && done > 0;
+  const takes = job.take_count || 1;
+  const detail = rendering
+    ? t('job.rendered', { done: Math.round(done), total: Math.round(total) })
+    : stage === 'score' && p?.bars
+      ? t('job.bars', { count: p.bars })
+      : null;
   return (
-    <div data-testid="active-generation-card" className="rounded-xl border border-[#4ADE80]/45 bg-card p-3">
+    <div data-testid="active-generation-card" className="rounded-xl border border-action/45 bg-card p-3">
       <div className="flex items-center gap-3">
         <TapeDeckLoading size={60} label={job.label} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-semibold">{job.label || t('studio.activeJob')}</span>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => void window.aceStudio.call('job.cancel', { job_id: job.id }).catch(() => {})}
-            >
+            <span className="truncate text-xs font-semibold" title={job.message || undefined}>{job.label || t('studio.activeJob')}</span>
+            <Button variant="ghost" size="xs" onClick={() => cancelJob(job.id)}>
               {t('status.cancel')}
             </Button>
           </div>
-          <p className="truncate text-[11px] text-muted-foreground">{job.message || t('simple.generatingJob')}</p>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-[#4ADE80] transition-all" style={{ width: `${Math.max(4, pct)}%` }} />
-          </div>
+          <ol data-testid="job-stages" data-stage={stage} className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px]">
+            {steps.map((step, i) => (
+              <li
+                key={step}
+                aria-current={i === at ? 'step' : undefined}
+                className={cn(
+                  'flex items-center gap-1.5',
+                  i === at ? 'font-semibold text-action-text' : i < at ? 'text-foreground' : 'text-muted-foreground',
+                )}
+              >
+                {i > 0 && <span className="font-normal text-muted-foreground">→</span>}
+                {t(step === 'queued' && stage === 'starting' ? 'job.stage.starting' : `job.stage.${step}`)}
+              </li>
+            ))}
+          </ol>
+          {(takes > 1 || detail) && (
+            <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+              {[takes > 1 && t('job.take', { n: p?.take || 1, count: takes }), detail].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {rendering && (
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-action transition-all" style={{ width: `${Math.min(100, Math.round((done / total) * 100))}%` }} />
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
+/** What is being made, then what waits for it, in the order it will be made. */
+export function JobList({ jobs, t }: { jobs: JobRecord[]; t: Translate }): React.ReactElement | null {
+  if (!jobs.length) return null;
+  const waiting = jobs.filter(j => j.status === 'queued');
+  return (
+    <div className="space-y-2">
+      {jobs.filter(j => j.status === 'running').map(job => (
+        <JobProgress key={job.id} job={job} t={t} />
+      ))}
+      {waiting.length > 0 && (
+        <div data-testid="job-queue" className="rounded-xl border border-border bg-card px-3 py-2">
+          <p className="text-[11px] font-medium text-muted-foreground">{t('job.waiting', { count: waiting.length })}</p>
+          <ol className="mt-1 divide-y divide-border/70">
+            {waiting.map((job, i) => (
+              <li key={job.id} data-testid={`job-queued-${i}`} className="flex items-center gap-2 py-1 text-xs">
+                <span className="font-mono text-[11px] text-muted-foreground">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate">{job.label || t('studio.activeJob')}</span>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  data-testid={`btn-cancel-queued-${i}`}
+                  aria-label={`${t('status.cancel')} ${job.label}`}
+                  onClick={() => cancelJob(job.id)}
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TakesPanel({
   tracks,
-  job,
+  jobs,
   composition,
   currentPlayable,
   playing,
   locale,
   t,
   actions,
+  onOpenWorks,
   className,
 }: TakesPanelProps): React.ReactElement {
   const [query, setQuery] = useState('');
@@ -140,9 +210,14 @@ export function TakesPanel({
     <section data-testid="takes-panel" aria-label={t('takes.title')} className={cn('space-y-3', className)}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">
-          {t('takes.title')}
+          {t('takes.recent')}
           <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{tracks.length}</span>
         </h2>
+        {tracks.length > 0 && (
+          <Button variant="ghost" size="xs" data-testid="btn-open-works" className="mr-auto" onClick={onOpenWorks}>
+            {t('takes.seeAll')}
+          </Button>
+        )}
         {tracks.length > 2 && (
           <div className="flex min-w-0 items-center gap-1.5">
             <div className="relative min-w-0">
@@ -171,9 +246,9 @@ export function TakesPanel({
         )}
       </div>
 
-      {job && <JobProgress job={job} t={t} />}
+      <JobList jobs={jobs} t={t} />
 
-      {groups.length === 0 && !job && (
+      {groups.length === 0 && !jobs.length && (
         <div data-testid="takes-empty" className="rounded-xl border border-dashed border-border px-4 py-8 text-center">
           <p className="text-xs font-semibold">{t(tracks.length ? 'takes.noMatch' : 'takes.emptyTitle')}</p>
           {!tracks.length && <p className="mt-1 text-xs text-muted-foreground">{t('takes.emptyDesc')}</p>}
@@ -203,7 +278,7 @@ export function TakesPanel({
   );
 }
 
-interface GroupProps {
+export interface GroupProps {
   group: Group;
   composition: ModularComposition;
   currentPlayable: PlayableItem | null;
@@ -211,9 +286,11 @@ interface GroupProps {
   locale: Locale;
   t: Translate;
   actions: TrackActions;
+  /** Rows can be ticked. */
+  selection?: { ids: Set<string>; toggle: (id: string) => void };
 }
 
-function TakeGroup({ group, ...rest }: GroupProps): React.ReactElement {
+export function TakeGroup({ group, ...rest }: GroupProps): React.ReactElement {
   const { currentPlayable, t, actions } = rest;
   const first = group.items[0].track;
   const isBatch = group.items.length > 1;
@@ -264,6 +341,7 @@ function TakeRow({
   locale,
   t,
   actions,
+  selection,
 }: RowProps): React.ReactElement {
   const [mode, setMode] = useState<'view' | 'rename' | 'delete'>('view');
   const [open, setOpen] = useState(false);
@@ -317,6 +395,14 @@ function TakeRow({
     });
   }
   if (track.score_abc) {
+    items.unshift({
+      id: 'continue-score',
+      label: t('takes.continueScore'),
+      hint: t('takes.continueScoreHint'),
+      icon: <SlidersHorizontal className={icon} />,
+      testId: `btn-continue-score-${index}`,
+      onSelect: () => actions.continueWithScore(track),
+    });
     items.push({
       id: 'score',
       label: t('takes.viewScore'),
@@ -353,8 +439,18 @@ function TakeRow({
   );
 
   return (
-    <div data-testid={`track-card-${index}`} className={cn('px-3 py-2', isCurrent && 'bg-[#4ADE80]/8')}>
+    <div data-testid={`track-card-${index}`} className={cn('px-3 py-2', isCurrent && 'bg-action/8')}>
       <div className="flex items-center gap-2.5">
+        {selection && (
+          <input
+            type="checkbox"
+            data-testid={`select-track-${index}`}
+            aria-label={`${t('works.select')} ${track.title}`}
+            checked={selection.ids.has(track.id)}
+            onChange={() => selection.toggle(track.id)}
+            className="h-4 w-4 shrink-0 cursor-pointer accent-foreground"
+          />
+        )}
         <button
           type="button"
           data-testid={`btn-play-track-${index}`}
@@ -362,7 +458,7 @@ function TakeRow({
           aria-label={`${t(isPlaying ? 'takes.pause' : 'takes.play')} ${track.title}`}
           className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            isPlaying ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-primary hover:text-primary-foreground',
+            isPlaying ? 'bg-action text-action-foreground' : 'bg-secondary text-secondary-foreground hover:bg-action hover:text-action-foreground',
           )}
         >
           {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5" />}
@@ -412,7 +508,7 @@ function TakeRow({
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 {inBatch && letter && (
-                  <Badge variant={isCurrent ? 'success' : 'secondary'} className="shrink-0 px-1.5 font-mono text-[10px]">
+                  <Badge variant={isCurrent ? 'action' : 'secondary'} className="shrink-0 px-1.5 font-mono text-[11px]">
                     {letter}
                   </Badge>
                 )}
@@ -470,7 +566,7 @@ function TakeRow({
           </>
         )}
       </div>
-      {open && mode === 'view' && <TakeDetails track={track} composition={composition} locale={locale} t={t} />}
+      {open && mode === 'view' && <TakeDetails track={track} composition={composition} locale={locale} t={t} actions={actions} />}
     </div>
   );
 }
@@ -480,11 +576,13 @@ function TakeDetails({
   composition,
   locale,
   t,
+  actions,
 }: {
   track: TrackRecord;
   composition: ModularComposition;
   locale: Locale;
   t: Translate;
+  actions: TrackActions;
 }): React.ReactElement {
   const [recipe, setRecipe] = useState<TrackRecipe | null | 'loading'>(track.has_recipe ? 'loading' : null);
   useEffect(() => {
@@ -513,6 +611,18 @@ function TakeDetails({
       <p className="font-mono text-muted-foreground">
         {[track.format?.toUpperCase(), track.keyscale, track.seed != null ? `seed ${track.seed}` : null].filter(Boolean).join(' · ')}
       </p>
+      {track.score_abc && (
+        <div className="flex flex-wrap gap-1.5">
+          <Button variant="outline" size="xs" data-testid="btn-details-view-score" onClick={() => actions.viewScore(track)}>
+            <FileMusic className="h-3 w-3" />
+            <span>{t('takes.viewScore')}</span>
+          </Button>
+          <Button variant="outline" size="xs" data-testid="btn-details-continue-score" title={t('takes.continueScoreHint')} onClick={() => actions.continueWithScore(track)}>
+            <SlidersHorizontal className="h-3 w-3" />
+            <span>{t('takes.continueScore')}</span>
+          </Button>
+        </div>
+      )}
       {recipe === null && <p className="text-muted-foreground">{t('takes.noRecipe')}</p>}
       {recipe && recipe !== 'loading' && (
         <div>

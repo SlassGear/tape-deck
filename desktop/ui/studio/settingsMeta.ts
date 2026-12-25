@@ -2,9 +2,9 @@ import { presetToModular } from '../modularUtils';
 import type { Locale, ModularComposition, MusicianCatalog } from '../types';
 import { creationModeOf, emptyComposition } from './compositionOps';
 
-/** The four groups of advanced settings. Every advanced setting lives in exactly one of them. */
+/** The four groups of advanced settings, most used first. Every advanced setting lives in exactly one of them. */
 export type SettingGroup = 'takes' | 'render' | 'score' | 'prompt';
-export const SETTING_GROUPS: SettingGroup[] = ['takes', 'render', 'score', 'prompt'];
+export const SETTING_GROUPS: SettingGroup[] = ['takes', 'score', 'render', 'prompt'];
 
 export type SettingKey =
   | 'takeCount'

@@ -305,7 +305,9 @@ export function Timeline({
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold">{t('pro.sections')}</h3>
           <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
-            {movesStage ? t('pro.drop.gap') : t('pro.estimated')}
+            {movesStage
+              ? t('pro.drop.gap')
+              : t(creationModeOf(composition) === 'instrumental' && !composition.score?.trim() ? 'pro.sectionsAreHints' : 'pro.estimated')}
             <Menu
               label={t('pro.addSection')}
               testId="btn-add-stage"

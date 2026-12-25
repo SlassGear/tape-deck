@@ -220,7 +220,7 @@ export function LibraryView({
               title={t('library.copyPrompt')}
             >
               {copiedId === entry.id ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Check className="h-3.5 w-3.5 text-foreground" />
               ) : (
                 <Copy className="h-3.5 w-3.5" />
               )}
@@ -267,20 +267,20 @@ export function LibraryView({
         {/* Metadata chips */}
         <div className="flex flex-wrap items-center gap-1.5">
           {entry.bpm && (
-            <Badge variant="secondary" className="font-mono text-[10.5px]">
+            <Badge variant="secondary" className="font-mono text-[11px]">
               {entry.bpm} BPM
             </Badge>
           )}
           {entry.keyscale && (
-            <Badge variant="secondary" className="font-mono text-[10.5px]">
+            <Badge variant="secondary" className="font-mono text-[11px]">
               {entry.keyscale}
             </Badge>
           )}
-          <Badge variant="secondary" className="font-mono text-[10.5px]">
+          <Badge variant="secondary" className="font-mono text-[11px]">
             {dur}s
           </Badge>
           {entry.elapsed_seconds != null && (
-            <Badge variant="success" className="font-mono text-[10.5px]">
+            <Badge variant="success" className="font-mono text-[11px]">
               {t('library.genTime')} {entry.elapsed_seconds}s {rtf ? `(${rtf})` : ''}
             </Badge>
           )}
@@ -385,7 +385,7 @@ export function LibraryView({
                 label: t('library.viewSfx'),
                 testId: 'btn-view-sfx',
                 badge: (
-                  <Badge variant="secondary" className="px-1.5 py-0 font-mono text-[10px]">
+                  <Badge variant="secondary" className="px-1.5 py-0 font-mono text-[11px]">
                     {sfxEntries.length}
                   </Badge>
                 ),
@@ -422,7 +422,7 @@ export function LibraryView({
           className={cn(
             'rounded-md border px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
             selectedGenre === 'all'
-              ? 'border-primary bg-primary text-primary-foreground'
+              ? 'border-selected-border bg-selected font-medium text-selected-foreground'
               : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
           )}
         >
@@ -439,7 +439,7 @@ export function LibraryView({
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
                 active
-                  ? 'border-primary bg-primary text-primary-foreground'
+                  ? 'border-selected-border bg-selected font-medium text-selected-foreground'
                   : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
               )}
             >

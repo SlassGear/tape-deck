@@ -269,7 +269,7 @@ export function RetakeDialog({
           </div>
 
           {!isSupported && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+            <div className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>{t('retake.unsupportedHint')}</span>
             </div>
@@ -311,7 +311,7 @@ export function RetakeDialog({
                       backgroundImage:
                         'repeating-linear-gradient(-45deg, rgba(245, 158, 11, 0.16) 0px, rgba(245, 158, 11, 0.16) 6px, rgba(245, 158, 11, 0.05) 6px, rgba(245, 158, 11, 0.05) 12px)',
                     }}
-                    className="flex min-w-0 items-center justify-center border-l-2 border-amber-500 px-2 text-amber-800 dark:text-amber-300 transition-[width] duration-75"
+                    className="flex min-w-0 items-center justify-center border-l-2 border-warning px-2 text-warning-foreground transition-[width] duration-75"
                     title={t('retake.regenSegment', { cut: cutLabel, total: totalLabel })}
                   >
                     <span className="truncate font-mono tabular-nums">
@@ -335,15 +335,15 @@ export function RetakeDialog({
                   onChange={(e) => setAtSeconds(Number(e.target.value))}
                   className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-secondary accent-primary disabled:cursor-not-allowed disabled:opacity-50"
                 />
-                <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
+                <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
                   <span>{formatMmSs(minCut)}</span>
                   <div className="flex items-center gap-3">
                     <span className="inline-flex items-center gap-1">
                       <span className="inline-block h-2 w-2 rounded-xs bg-primary" />
                       {t('retake.keepSegment', { start: '0:00', cut: cutLabel })}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
-                      <span className="inline-block h-2 w-2 rounded-xs border border-amber-500 bg-amber-500/25" />
+                    <span className="inline-flex items-center gap-1 text-warning-foreground">
+                      <span className="inline-block h-2 w-2 rounded-xs border border-warning bg-warning/25" />
                       {t('retake.regenSegment', { cut: cutLabel, total: totalLabel })}
                     </span>
                   </div>
@@ -454,7 +454,7 @@ export function RetakeDialog({
           </Button>
           <Button
             type="submit"
-            variant="default"
+            variant="action"
             size="sm"
             data-testid="btn-confirm-retake"
             disabled={submitting || !isSupported}

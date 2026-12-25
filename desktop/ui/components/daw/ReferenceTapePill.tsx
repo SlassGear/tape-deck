@@ -33,13 +33,13 @@ export function ReferenceTapePill({
       data-lang={lang}
       data-mode={reference.mode}
       className={cn(
-        'inline-flex flex-wrap items-center gap-2 rounded-lg border border-primary/35 bg-primary/8 px-2.5 py-1.5 text-xs text-foreground shadow-2xs',
+        'inline-flex flex-wrap items-center gap-2 rounded-lg border border-border bg-raised px-2.5 py-1.5 text-xs text-foreground shadow-2xs',
         className,
       )}
     >
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <AudioLines className="h-3.5 w-3.5 shrink-0 text-primary" />
-        <span className="font-mono text-[10.5px] font-semibold uppercase tracking-tight text-muted-foreground">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-tight text-muted-foreground">
           {t('reverse.refPillPrefix')}:
         </span>
         <span
@@ -50,7 +50,7 @@ export function ReferenceTapePill({
         </span>
       </span>
 
-      <Badge variant="secondary" className="h-5 gap-1 px-1.5 text-[10px] font-medium">
+      <Badge variant="secondary" className="h-5 gap-1 px-1.5 text-[11px] font-medium">
         <span>{t(`reverse.mode.${reference.mode}`)}</span>
       </Badge>
 
@@ -86,7 +86,7 @@ export function ReferenceTapePill({
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors cursor-pointer',
               isPlaying
-                ? 'bg-primary text-primary-foreground'
+                ? 'bg-action text-action-foreground'
                 : 'text-foreground/80 hover:bg-background hover:text-foreground',
             )}
           >

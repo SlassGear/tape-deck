@@ -19,7 +19,7 @@ import type {
 } from '../types';
 import { INSTRUMENT_ROLES, canPlace, type LaneId, type NewBlockTemplate } from './compositionOps';
 import { SECTION_TYPES, laneName, sectionLabel, type StudioDrag, type Translate } from './musicianModel';
-import { keyLabel } from './recipeInfo';
+import { matchesQuery, presetCategories, presetMatches, presetMeta, presetPlayback } from './presetCatalog';
 
 export type LibraryTab = 'presets' | 'sound' | 'color' | 'form';
 const TABS: LibraryTab[] = ['presets', 'sound', 'color', 'form'];
@@ -90,7 +90,7 @@ function Filters({
           data-testid={`${prefix}-${item.id}`}
           aria-pressed={value === item.id}
           onClick={() => onChange(item.id)}
-          className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground cursor-pointer"
+          className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer"
         >
           {item.label}
         </button>
@@ -129,7 +129,7 @@ export function ModuleLibrary({
   const q = query.trim().toLowerCase();
   /** A search looks everywhere: the user should not have to know which tab has it. */
   const shows = (name: LibraryTab) => Boolean(q) || tab === name;
-  const matches = (...texts: Array<string | undefined>) => !q || texts.join(' ').toLowerCase().includes(q);
+  const matches = (...texts: Array<string | undefined>) => matchesQuery(q, ...texts);
   const both = (text: LocalizedText) => `${text['zh-CN']} ${text.en}`;
 
   const kits = useMemo(
@@ -139,18 +139,6 @@ export function ModuleLibrary({
   const suits = (o: { ensembles?: string[] }) => Boolean(o.ensembles?.some(e => kits.has(e)));
   const suitedFirst = <T extends { ensembles?: string[] }>(items: T[]) =>
     [...items].sort((a, b) => Number(suits(b)) - Number(suits(a)));
-
-  const presetMeta = (p: MusicianPreset) =>
-    p.creation_mode === 'sfx'
-      ? `${t('recipe.mode.sfx')} · ${p.duration}s`
-      : [`${p.bpm} BPM`, keyLabel(p.keyscale, locale, t), !p.instrumental && t('recipe.mode.vocal')].filter(Boolean).join(' · ');
-  const playable = (p: MusicianPreset): PlayableItem => ({
-    id: `musician:${p.id}`,
-    title: pickLocalized(p.name, locale),
-    subtitle: presetMeta(p),
-    audioPath: p.sample_audio_path!,
-    accent: p.accent,
-  });
 
   function moduleRow(tpl: NewBlockTemplate, testId: string, hint?: string) {
     const label = locale === 'zh-CN' ? tpl.labelZh : tpl.labelEn;
@@ -171,7 +159,7 @@ export function ModuleLibrary({
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {hint && <span className="shrink-0 text-[11px] text-muted-foreground">{hint}</span>}
         {added ? (
-          <Check className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <Check className="h-3 w-3 shrink-0 text-foreground" />
         ) : (
           <Plus className="h-3 w-3 shrink-0 text-muted-foreground" />
         )}
@@ -197,9 +185,7 @@ export function ModuleLibrary({
     );
   }
 
-  const presets = catalog.presets.filter(
-    p => (q || category === 'all' || p.category === category) && matches(p.id, both(p.name), both(p.summary), p.keyscale, String(p.bpm)),
-  );
+  const presets = catalog.presets.filter(p => (q || category === 'all' || p.category === category) && presetMatches(p, q));
   const customs = (catalog.custom_presets || []).filter(p => matches(p.name, p.summary));
   const combos = (catalog.starter_combos || []).filter(c => matches(both(c.name), both(c.summary)));
   const kitsShown = (catalog.ensembles || []).filter(e => (q || family === 'all') && matches(e.id, both(e.name)));
@@ -349,7 +335,7 @@ export function ModuleLibrary({
                 onChange={setCategory}
                 items={[
                   { id: 'all', label: t('modules.all') },
-                  ...catalog.categories.map(c => ({ id: c.key, label: pickLocalized(c.name, locale) })),
+                  ...presetCategories(catalog, locale),
                 ]}
               />
             )}
@@ -378,14 +364,14 @@ export function ModuleLibrary({
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{name}</span>
-                        <span className="block truncate text-[11px] text-muted-foreground">{presetMeta(p)}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">{presetMeta(p, locale, t)}</span>
                       </span>
                     </button>
                     {p.sample_audio_path && (
                       <button
                         type="button"
                         aria-label={`${t(isPlaying ? 'takes.pause' : 'takes.play')} ${name}`}
-                        onClick={() => onPlay(playable(p), catalog.presets.filter(x => x.sample_audio_path).map(playable))}
+                        onClick={() => onPlay(...presetPlayback(p, catalog, locale, t))}
                         className="rounded p-1 text-muted-foreground hover:text-foreground cursor-pointer"
                       >
                         {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}

@@ -9,6 +9,8 @@ export interface SheetProps {
   description?: React.ReactNode;
   children: React.ReactNode;
   side?: 'right' | 'left';
+  /** For content that needs the room, such as sheet music. */
+  wide?: boolean;
   className?: string;
 }
 
@@ -19,6 +21,7 @@ export function Sheet({
   description,
   children,
   side = 'right',
+  wide = false,
   className,
 }: SheetProps): React.ReactElement | null {
   useEffect(() => {
@@ -41,7 +44,8 @@ export function Sheet({
       />
       <div
         className={cn(
-          'relative z-10 flex h-full w-full max-w-md sm:max-w-lg flex-col bg-background text-foreground shadow-xl',
+          'relative z-10 flex h-full w-full flex-col bg-background text-foreground shadow-xl',
+          wide ? 'max-w-6xl' : 'max-w-md sm:max-w-lg',
           side === 'right'
             ? 'ml-auto border-l border-border'
             : 'mr-auto border-r border-border',

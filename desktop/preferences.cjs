@@ -8,6 +8,26 @@ const catalogs = {
 };
 const themes = new Set(['system', 'light', 'dark', 'slassgear']);
 const studioModes = new Set(['simple', 'pro']);
+const zoomLevels = [0.9, 1, 1.1, 1.25, 1.5];
+const worksKinds = new Set(['all', 'instrumental', 'vocal', 'sfx']);
+const worksOrders = new Set(['newest', 'oldest', 'title', 'longest']);
+
+/** What each preference may be, and what it is until the user picks something. */
+const FIELDS = {
+  theme: { initial: 'dark', valid: value => themes.has(value) },
+  locale: { initial: undefined, valid: value => Object.hasOwn(catalogs, value) },
+  studioMode: { initial: 'simple', valid: value => studioModes.has(value) },
+  zoom: { initial: 1, valid: value => zoomLevels.includes(value) },
+  works: {
+    initial: { favorites: false, kind: 'all', order: 'newest' },
+    valid: value =>
+      Boolean(value) &&
+      Object.keys(value).length === 3 &&
+      typeof value.favorites === 'boolean' &&
+      worksKinds.has(value.kind) &&
+      worksOrders.has(value.order),
+  },
+};
 
 function systemLocale(locale) {
   return /^zh(?:[-_]|$)/i.test(locale || '') ? 'zh-CN' : 'en';
@@ -43,26 +63,20 @@ function atomicWriteJson(file, payload) {
 function preferences(file, systemLanguage) {
   const { data: stored } = readJsonSafe(file);
 
-  let theme = themes.has(stored.theme) ? stored.theme : 'dark';
-  let locale = Object.hasOwn(catalogs, stored.locale) ? stored.locale : undefined;
-  let studioMode = studioModes.has(stored.studioMode) ? stored.studioMode : 'simple';
+  let current = Object.fromEntries(
+    Object.entries(FIELDS).map(([key, { initial, valid }]) => [key, valid(stored[key]) ? stored[key] : initial]),
+  );
 
-  const get = () => ({ theme, locale: locale ?? systemLocale(systemLanguage), studioMode });
+  const get = () => ({ ...current, locale: current.locale ?? systemLocale(systemLanguage) });
 
   function set(change) {
     const keys = change && typeof change === 'object' ? Object.keys(change) : [];
-    if (
-      keys.length !== 1 ||
-      !['theme', 'locale', 'studioMode'].includes(keys[0]) ||
-      (keys[0] === 'theme' && !themes.has(change.theme)) ||
-      (keys[0] === 'locale' && !Object.hasOwn(catalogs, change.locale)) ||
-      (keys[0] === 'studioMode' && !studioModes.has(change.studioMode))
-    ) {
+    if (keys.length !== 1 || !Object.hasOwn(FIELDS, keys[0]) || !FIELDS[keys[0]].valid(change[keys[0]])) {
       throw new Error('Invalid Tape Deck preference');
     }
-    const next = { theme, locale, studioMode, ...change };
+    const next = { ...current, ...change };
     atomicWriteJson(file, next);
-    ({ theme, locale, studioMode } = next);
+    current = next;
     return get();
   }
 
@@ -73,4 +87,11 @@ function preferences(file, systemLanguage) {
   };
 }
 
-module.exports = { preferences, systemLocale };
+/** The next zoom level up (1) or down (-1), or normal size (0). */
+function stepZoom(zoom, step) {
+  if (step === 0) return 1;
+  const at = zoomLevels.indexOf(zoom) + step;
+  return zoomLevels[Math.max(0, Math.min(zoomLevels.length - 1, at))];
+}
+
+module.exports = { preferences, stepZoom, systemLocale };

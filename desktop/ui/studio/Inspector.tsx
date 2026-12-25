@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, CopyPlus, Eye, EyeOff, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
+import { ChevronDown, Copy, CopyPlus, Eye, EyeOff, FileMusic, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react';
 import { PixelSeedLock } from '../components/brand';
 import { Button, SegmentedTabs, cn } from '../components/ui';
 import { applyBlueprintToComposition } from '../modularUtils';
@@ -66,7 +66,10 @@ export interface InspectorProps {
   request: { field: InspectorField } | null;
   onRemoveStage: (id: string) => void;
   onReplaced: (message: string) => void;
+  onOpenScore: () => void;
   onNotice: (message: string) => void;
+  /** Given in a narrow window, where the inspector lies over the page. */
+  onClose?: () => void;
 }
 
 const INPUT =
@@ -74,7 +77,7 @@ const INPUT =
 const AREA =
   'w-full resize-y rounded-md border border-input bg-background p-2 text-xs leading-relaxed outline-none focus:ring-2 focus:ring-ring disabled:opacity-50';
 const PILL =
-  'rounded-md border border-input px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground cursor-pointer';
+  'rounded-md border border-input px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer';
 const HINT = 'text-[11px] leading-snug text-muted-foreground';
 const SAMPLERS = ['midpoint', 'ab3', 'euler16', 'euler50'];
 const RANGES = {
@@ -147,7 +150,7 @@ function Field({ label, htmlFor, children, hint }: { label: string; htmlFor?: st
 }
 
 export function Inspector(props: InspectorProps): React.ReactElement {
-  const { composition, locale, t, selection, request } = props;
+  const { composition, locale, t, selection, request, onClose } = props;
   const rootRef = useRef<HTMLElement | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
@@ -176,9 +179,23 @@ export function Inspector(props: InspectorProps): React.ReactElement {
       ref={rootRef}
       data-testid="inspector"
       aria-label={t('pro.inspector')}
-      className="flex w-[300px] shrink-0 flex-col border-l border-border bg-card xl:w-80"
+      className={cn(
+        'flex w-[300px] shrink-0 flex-col border-l border-border bg-card xl:w-80',
+        onClose && 'absolute inset-y-0 right-0 z-30 shadow-xl',
+      )}
     >
-      <div className="shrink-0 border-b border-border px-4 py-2.5">
+      <div className="relative shrink-0 border-b border-border px-4 py-2.5">
+        {onClose && (
+          <button
+            type="button"
+            data-testid="btn-close-inspector"
+            aria-label={t('notice.close')}
+            onClick={onClose}
+            className="absolute right-2 top-2 rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
         <h2 className="truncate text-sm font-semibold" data-testid="inspector-title">{title}</h2>
         <p className="text-[11px] text-muted-foreground" data-testid="inspector-scope">
           {lane === 'global' ? t('pro.affectsSong') : t('pro.affectsOnly', { name: where })}
@@ -378,6 +395,7 @@ function SongFields({
   baseline,
   changed,
   onReplaced,
+  onOpenScore,
   onNotice,
   advancedOpen,
   onAdvancedOpen,
@@ -397,7 +415,7 @@ function SongFields({
           data-field="warnings"
           data-testid="warning-list"
           tabIndex={-1}
-          className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 outline-none dark:text-amber-200"
+          className="space-y-1 rounded-lg border border-warning/35 bg-warning/10 p-2.5 text-xs text-warning-foreground outline-none"
         >
           {warnings.map((w, i) => (
             <li key={i} className="flex gap-1.5">
@@ -436,57 +454,7 @@ function SongFields({
         />
       </Field>
 
-      {!sfx && (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t('recipe.bpm')} htmlFor="song-bpm">
-              <NumberInput
-                id="song-bpm"
-                data-field="bpm"
-                data-testid="input-bpm"
-                min={40}
-                max={220}
-                value={composition.bpm}
-                onChange={bpm => edit({ bpm })}
-                placeholder={t('recipe.auto')}
-              />
-            </Field>
-            <Field label={t('recipe.key')} htmlFor="song-key">
-              <select
-                id="song-key"
-                data-field="keyscale"
-                data-testid="select-key"
-                value={composition.keyscale}
-                onChange={e => edit({ keyscale: e.target.value })}
-                className={INPUT}
-              >
-                {KEY_OPTIONS.map(k => (
-                  <option key={k || 'auto'} value={k}>
-                    {keyLabel(k, locale, t)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div className="flex items-center justify-between gap-2" data-field="timesignature" role="group" aria-label={t('recipe.meter')}>
-            <span className="text-xs font-medium">{t('recipe.meter')}</span>
-            <span className="flex gap-1">
-              {[4, 3, 6].map(m => (
-                <button
-                  key={m}
-                  type="button"
-                  data-testid={`btn-meter-${m}`}
-                  aria-pressed={composition.timesignature === m}
-                  onClick={() => edit({ timesignature: m })}
-                  className={PILL}
-                >
-                  {m === 6 ? '6/8' : `${m}/4`}
-                </button>
-              ))}
-            </span>
-          </div>
-        </>
-      )}
+      {!sfx && <SongBasics composition={composition} setComposition={setComposition} locale={locale} t={t} />}
 
       <Field label={t('recipe.duration')} htmlFor="song-duration" hint={composition.duration === null ? t('studio.durationAutoHint') : undefined}>
         <div className="flex flex-wrap gap-1">
@@ -524,7 +492,7 @@ function SongFields({
             data-testid="structure-health-bar"
             data-field={warnings.length ? undefined : 'warnings'}
             tabIndex={-1}
-            className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-200"
+            className="space-y-2 rounded-lg border border-warning/35 bg-warning/10 p-2.5 text-xs text-warning-foreground"
           >
             <p>{health[locale]}</p>
             <div className="flex flex-wrap gap-1.5">
@@ -645,6 +613,7 @@ function SongFields({
           t={t}
           baseline={baseline}
           changed={changed}
+          onOpenScore={onOpenScore}
           onNotice={onNotice}
         />
       )}
@@ -652,7 +621,68 @@ function SongFields({
   );
 }
 
-function AdvancedSettings({
+/** Tempo, key and meter. */
+export function SongBasics({
+  composition,
+  setComposition,
+  locale,
+  t,
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 'locale' | 't'>): React.ReactElement {
+  const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t('recipe.bpm')} htmlFor="song-bpm">
+          <NumberInput
+            id="song-bpm"
+            data-field="bpm"
+            data-testid="input-bpm"
+            min={40}
+            max={220}
+            value={composition.bpm}
+            onChange={bpm => edit({ bpm })}
+            placeholder={t('recipe.auto')}
+          />
+        </Field>
+        <Field label={t('recipe.key')} htmlFor="song-key">
+          <select
+            id="song-key"
+            data-field="keyscale"
+            data-testid="select-key"
+            value={composition.keyscale}
+            onChange={e => edit({ keyscale: e.target.value })}
+            className={INPUT}
+          >
+            {KEY_OPTIONS.map(k => (
+              <option key={k || 'auto'} value={k}>
+                {keyLabel(k, locale, t)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <div className="flex items-center justify-between gap-2" data-field="timesignature" role="group" aria-label={t('recipe.meter')}>
+        <span className="text-xs font-medium">{t('recipe.meter')}</span>
+        <span className="flex gap-1">
+          {[4, 3, 6].map(m => (
+            <button
+              key={m}
+              type="button"
+              data-testid={`btn-meter-${m}`}
+              aria-pressed={composition.timesignature === m}
+              onClick={() => edit({ timesignature: m })}
+              className={PILL}
+            >
+              {m === 6 ? '6/8' : `${m}/4`}
+            </button>
+          ))}
+        </span>
+      </div>
+    </>
+  );
+}
+
+export function AdvancedSettings({
   composition,
   setComposition,
   compiled,
@@ -660,11 +690,15 @@ function AdvancedSettings({
   t,
   baseline,
   changed,
+  hide = [],
+  onOpenScore,
   onNotice,
-}: Pick<
-  InspectorProps,
-  'composition' | 'setComposition' | 'compiled' | 'locale' | 't' | 'baseline' | 'changed' | 'onNotice'
->) {
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 'locale' | 't' | 'baseline' | 'changed' | 'onOpenScore' | 'onNotice'> & {
+  /** Left out where nothing is compiled while editing. */
+  compiled?: MusicianCompiledResult | null;
+  /** Settings the page already shows somewhere else. */
+  hide?: SettingKey[];
+}): React.ReactElement {
   const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
   const reset = (keys: SettingKey[]) => setComposition(prev => resetSettings(prev, baseline, keys));
   const prompt = compiled?.active_prompt || '';
@@ -682,7 +716,7 @@ function AdvancedSettings({
         disabled={disabled}
         value={composition[key]}
         onChange={e => edit({ [key]: Number(e.target.value) })}
-        className="w-full accent-zinc-900 disabled:opacity-40 dark:accent-zinc-100"
+        className="w-full accent-foreground disabled:opacity-40"
       />
     );
   }
@@ -813,15 +847,21 @@ function AdvancedSettings({
         );
       case 'score':
         return (
-          <textarea
-            aria-label={t('setting.score')}
-            data-testid="input-abc-score"
-            rows={4}
-            value={composition.score}
-            onChange={e => edit({ score: e.target.value })}
-            placeholder={t('pro.scorePlaceholder')}
-            className={cn(AREA, 'font-mono')}
-          />
+          <div className="space-y-1.5">
+            <textarea
+              aria-label={t('setting.score')}
+              data-testid="input-abc-score"
+              rows={4}
+              value={composition.score}
+              onChange={e => edit({ score: e.target.value })}
+              placeholder={t('pro.scorePlaceholder')}
+              className={cn(AREA, 'font-mono')}
+            />
+            <Button variant="outline" size="xs" data-testid="btn-open-score" disabled={!composition.score.trim()} onClick={onOpenScore}>
+              <FileMusic className="h-3 w-3" />
+              <span>{t('score.open')}</span>
+            </Button>
+          </div>
         );
       case 'promptLang':
         return (
@@ -875,7 +915,7 @@ function AdvancedSettings({
       )}
 
       {SETTING_GROUPS.map(group => {
-        const reasons = SETTINGS.filter(s => s.group === group && s.key !== 'takeCount').map(s => ({
+        const reasons = SETTINGS.filter(s => s.group === group && s.key !== 'takeCount' && !hide.includes(s.key)).map(s => ({
           key: s.key,
           reason: settingIgnoredReason(composition, s.key),
         }));
@@ -891,6 +931,9 @@ function AdvancedSettings({
                   <span className={cn('inline-flex items-center gap-1 font-medium', reason && 'text-muted-foreground')}>
                     {key === 'seed' && <PixelSeedLock locked={Boolean(composition.seed.trim())} size={11} />}
                     {t(`setting.${key}`)}
+                    {changed.includes(key) && (
+                      <span className="rounded bg-selected px-1 text-[11px] font-normal text-selected-foreground">{t('pro.edited')}</span>
+                    )}
                   </span>
                   {key in RANGES && !reason && <span className="font-mono">{settingValueLabel(composition, key, t)}</span>}
                 </div>
@@ -907,35 +950,37 @@ function AdvancedSettings({
         );
       })}
 
-      <section className="space-y-1.5" data-testid="compiled-preview">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-muted-foreground">{t('pro.sent')}</h3>
-          <Button
-            variant="ghost"
-            size="xs"
-            data-testid="btn-copy-prompt"
-            disabled={!prompt}
-            onClick={() => {
-              navigator.clipboard
-                .writeText(prompt)
-                .then(() => onNotice(t('library.copiedPrompt')))
-                .catch(() => {});
-            }}
+      {compiled !== undefined && (
+        <section className="space-y-1.5" data-testid="compiled-preview">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold text-muted-foreground">{t('pro.sent')}</h3>
+            <Button
+              variant="ghost"
+              size="xs"
+              data-testid="btn-copy-prompt"
+              disabled={!prompt}
+              onClick={() => {
+                navigator.clipboard
+                  .writeText(prompt)
+                  .then(() => onNotice(t('library.copiedPrompt')))
+                  .catch(() => {});
+              }}
+            >
+              <Copy className="h-3 w-3" />
+              <span>{t('musician.copyCompiled')}</span>
+            </Button>
+          </div>
+          <p data-testid="musician-compiled-prompt" className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs leading-relaxed">
+            {prompt || '—'}
+          </p>
+          <pre
+            data-testid="musician-compiled-lyrics"
+            className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-[11px] text-muted-foreground"
           >
-            <Copy className="h-3 w-3" />
-            <span>{t('musician.copyCompiled')}</span>
-          </Button>
-        </div>
-        <p data-testid="musician-compiled-prompt" className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs leading-relaxed">
-          {prompt || '—'}
-        </p>
-        <pre
-          data-testid="musician-compiled-lyrics"
-          className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-[11px] text-muted-foreground"
-        >
-          {compiled?.compiled_lyrics || '—'}
-        </pre>
-      </section>
+            {compiled?.compiled_lyrics || '—'}
+          </pre>
+        </section>
+      )}
     </div>
   );
 }

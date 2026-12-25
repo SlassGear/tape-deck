@@ -67,7 +67,7 @@ function reducer(state: History, action: Action): History {
   return { past: [...state.past, state.present].slice(-LIMIT), present: next, future: [], mergeKey, at: action.at };
 }
 
-function isTextField(target: EventTarget | null): boolean {
+export function isTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable || target instanceof HTMLTextAreaElement) return true;
   return target instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(target.type);

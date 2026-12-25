@@ -10,11 +10,20 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { PlayableItem } from './types';
+import { Spectrum } from './player/Spectrum';
+import { useAudioAnalysis } from './player/useAudioAnalysis';
+import { useSections } from './player/useSections';
+import { Waveform } from './player/Waveform';
+import type { Locale, PlayableItem, TrackRecord } from './types';
 
 interface PlayerDockProps {
   t: (key: string, values?: Record<string, string | number>) => string;
+  locale: Locale;
   current: PlayableItem | null;
+  /** The own track being played, if it is one. */
+  track?: TrackRecord;
+  /** The exact position; `currentTime` only changes a few times a second. */
+  getTime: () => number;
   playing: boolean;
   currentTime: number;
   duration: number;
@@ -30,8 +39,6 @@ interface PlayerDockProps {
   onOpenExternal: (url: string) => void;
 }
 
-const SPECTRUM_WEIGHTS = [0.35, 0.58, 0.82, 0.96, 0.75, 0.92, 0.68, 0.88, 0.72, 0.55, 0.8, 0.62, 0.45, 0.3];
-
 function fmtTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '00:00';
   const m = Math.floor(sec / 60);
@@ -41,7 +48,10 @@ function fmtTime(sec: number): string {
 
 export function PlayerDock({
   t,
+  locale,
   current,
+  track,
+  getTime,
   playing,
   currentTime,
   duration,
@@ -56,32 +66,35 @@ export function PlayerDock({
   onToggleLoop,
   onOpenExternal,
 }: PlayerDockProps) {
+  const analysis = useAudioAnalysis(current?.audioPath);
+  const sections = useSections(track, duration, locale);
+  const section = [...sections].reverse().find(s => s.at <= currentTime + 0.05);
   return (
     <footer
       data-testid="player-dock"
-      className="flex shrink-0 items-center gap-4 border-t border-border bg-card/95 px-5 py-2.5 text-foreground backdrop-blur"
+      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border bg-card/95 px-5 py-2 text-foreground backdrop-blur md:flex-nowrap"
     >
       {/* Track info + Active Medallion */}
-      <div className="flex w-64 min-w-0 shrink-0 items-center gap-3">
+      <div className="flex w-40 min-w-0 flex-1 shrink-0 items-center gap-3 md:flex-none lg:w-52 xl:w-64">
         <div
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
             current
-              ? 'border-primary/20 bg-primary text-primary-foreground shadow-xs'
+              ? 'border-action/30 bg-action/10 text-action-text'
               : 'border-border bg-muted text-muted-foreground'
           }`}
         >
           {playing ? (
             <div className="flex h-4 items-end gap-0.5">
               <span
-                className="eq-bar h-full w-1 rounded-full bg-primary-foreground"
+                className="eq-bar h-full w-1 rounded-full bg-action"
                 style={{ animationDelay: '0ms' }}
               />
               <span
-                className="eq-bar h-full w-1 rounded-full bg-primary-foreground"
+                className="eq-bar h-full w-1 rounded-full bg-action"
                 style={{ animationDelay: '180ms' }}
               />
               <span
-                className="eq-bar h-full w-1 rounded-full bg-primary-foreground"
+                className="eq-bar h-full w-1 rounded-full bg-action"
                 style={{ animationDelay: '340ms' }}
               />
             </div>
@@ -93,7 +106,7 @@ export function PlayerDock({
           <div className="truncate text-xs font-semibold text-foreground" data-testid="player-title">
             {current ? current.title : t('player.idleTitle')}
           </div>
-          <div className="truncate font-mono text-[10.5px] text-muted-foreground">
+          <div className="truncate font-mono text-[11px] text-muted-foreground">
             {current ? current.subtitle : t('player.idleSub')}
           </div>
         </div>
@@ -115,7 +128,7 @@ export function PlayerDock({
           data-testid="btn-dock-play"
           onClick={onTogglePlay}
           disabled={!current}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs transition hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-action text-action-foreground shadow-xs transition hover:bg-action/90 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
           aria-label="Play or Pause"
         >
           {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
@@ -144,43 +157,28 @@ export function PlayerDock({
         )}
       </div>
 
-      {/* Seekbar + Mini Spectrum + Monospace Time Readout */}
-      <div className="flex flex-1 items-center gap-3">
-        <div
-          className="daw-lcd hidden items-end gap-0.5 rounded-md border border-border/60 px-2 py-1.5 sm:flex"
-          aria-hidden="true"
-        >
-          {SPECTRUM_WEIGHTS.map((w, i) => (
-            <span
-              key={i}
-              className={`w-1 rounded-xs transition-all ${playing ? 'daw-vu-bar' : ''}`}
-              style={{
-                height: `${Math.round((playing ? w : 0.16) * 18)}px`,
-                backgroundColor: i > 10 ? '#f59e0b' : '#e4e4e7',
-                opacity: playing ? 0.9 : 0.25,
-                animationDelay: `${(i * 65) % 600}ms`,
-                animationDuration: `${0.75 + (i % 4) * 0.14}s`,
-              }}
-            />
-          ))}
-        </div>
-
-        <span className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-foreground">
-          {fmtTime(currentTime)}
+      {/* Spectrum, time and the shape of the whole piece. In a narrow window it gets its own line. */}
+      <div className="order-last flex min-w-0 basis-full items-center gap-3 md:order-none md:flex-1 md:basis-0">
+        <Spectrum samples={analysis?.samples || null} playing={playing} getTime={getTime} />
+        <span className="flex shrink-0 flex-col items-end leading-tight">
+          <span className="font-mono text-[11px] font-medium tabular-nums text-foreground">{fmtTime(currentTime)}</span>
+          {section && (
+            <span data-testid="player-section-now" className="max-w-24 truncate text-[11px] text-muted-foreground" title={t('player.sectionHint')}>
+              {t('player.sectionNow', { name: section.name })}
+            </span>
+          )}
         </span>
-        <input
-          type="range"
-          min={0}
-          max={duration > 0 ? duration : 30}
-          step={0.1}
-          value={Math.min(currentTime, duration > 0 ? duration : 30)}
+        <Waveform
+          peaks={analysis?.peaks || null}
+          sections={sections}
+          currentTime={currentTime}
+          duration={duration}
           disabled={!current}
-          onChange={e => onSeek(parseFloat(e.target.value))}
-          className="h-1.5 flex-1 cursor-pointer accent-foreground disabled:opacity-40"
+          label={t('player.seek')}
+          sectionTitle={name => t('player.sectionTitle', { name })}
+          onSeek={onSeek}
         />
-        <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-          {fmtTime(duration)}
-        </span>
+        <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{fmtTime(duration)}</span>
       </div>
 
       {/* Loop & Volume */}
@@ -213,7 +211,7 @@ export function PlayerDock({
           step={0.02}
           value={volume}
           onChange={e => onVolume(parseFloat(e.target.value))}
-          className="h-1.5 w-20 cursor-pointer accent-foreground"
+          className="h-1.5 w-14 cursor-pointer accent-foreground lg:w-20"
           aria-label="Volume"
         />
       </div>

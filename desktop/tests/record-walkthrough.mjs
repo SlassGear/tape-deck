@@ -92,12 +92,14 @@ async function main() {
     await page.waitForTimeout(250);
     await hold(page, 14, 60);
     await page.getByTestId('btn-toggle-theme').click();
+    await page.getByTestId('theme-option-light').click();
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(OUT_DIR, '06-live-settings-en-light.png') });
     await hold(page, 18, 60);
 
     // Scene 7: English Dark Showcase Library + Vocal Mode Studio
     await page.getByTestId('btn-toggle-theme').click();
+    await page.getByTestId('theme-option-dark').click();
     await page.getByTestId('nav-library').click();
     await page.waitForTimeout(300);
     await page.getByTestId('btn-view-all').click();

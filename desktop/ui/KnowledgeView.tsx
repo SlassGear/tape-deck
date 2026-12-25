@@ -89,7 +89,7 @@ export function KnowledgeView({
                 {t('knowledge.title')}
               </h1>
               {knowledge?.version && (
-                <Badge variant="outline" className="font-mono text-[10px]">
+                <Badge variant="outline" className="font-mono text-[11px]">
                   {t('knowledge.version', { version: knowledge.version })}
                 </Badge>
               )}
@@ -176,11 +176,11 @@ export function KnowledgeView({
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <Badge variant="default" className="font-mono text-[10px]">
+                          <Badge variant="default" className="font-mono text-[11px]">
                             STEP {item.step}
                           </Badge>
                           {item.audience && (
-                            <Badge variant="outline" className="text-[10px] capitalize">
+                            <Badge variant="outline" className="text-[11px] capitalize">
                               {item.audience}
                             </Badge>
                           )}
@@ -222,7 +222,7 @@ export function KnowledgeView({
                       <CardHeader className="pb-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="font-mono text-[10px]">
+                            <Badge variant="outline" className="font-mono text-[11px]">
                               {story.id}
                             </Badge>
                             <Badge variant={isSimple ? 'success' : 'secondary'}>
@@ -230,7 +230,7 @@ export function KnowledgeView({
                             </Badge>
                           </div>
                           {story.preset_id && (
-                            <span className="font-mono text-[10px] text-muted-foreground">
+                            <span className="font-mono text-[11px] text-muted-foreground">
                               {story.preset_id}
                             </span>
                           )}
@@ -245,7 +245,7 @@ export function KnowledgeView({
                         <ol className="space-y-1.5 text-xs text-muted-foreground">
                           {stepsList.map((stepText, idx) => (
                             <li key={idx} className="flex items-start gap-2">
-                              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-secondary font-mono text-[10px] font-semibold text-secondary-foreground">
+                              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-secondary font-mono text-[11px] font-semibold text-secondary-foreground">
                                 {idx + 1}
                               </span>
                               <span className="leading-relaxed">{stepText}</span>
@@ -345,7 +345,7 @@ export function KnowledgeView({
                           <div className="font-mono text-[11px] font-medium text-foreground">
                             {renderTextOrLocalized(param.default_val, locale)}
                           </div>
-                          <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                          <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                             {renderTextOrLocalized(param.range, locale)}
                           </div>
                         </td>
@@ -399,7 +399,7 @@ export function KnowledgeView({
                           <h4 className="text-xs font-semibold text-foreground">
                             {pickLocalized(mode.name, locale)}
                           </h4>
-                          <Badge variant="outline" className="font-mono text-[10px]">
+                          <Badge variant="outline" className="font-mono text-[11px]">
                             {mode.formula}
                           </Badge>
                         </div>
@@ -410,7 +410,7 @@ export function KnowledgeView({
                           {pickLocalized(mode.genres, locale)}
                         </p>
                       </div>
-                      <div className="rounded-md bg-background/80 px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground">
+                      <div className="rounded-md bg-background/80 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
                         {mode.prompt_tip}
                       </div>
                     </div>
@@ -440,10 +440,10 @@ export function KnowledgeView({
                           {pickLocalized(item.name, locale)}
                         </h4>
                         <div className="flex items-center gap-1.5">
-                          <Badge variant="secondary" className="font-mono text-[10px]">
+                          <Badge variant="secondary" className="font-mono text-[11px]">
                             {item.duration}
                           </Badge>
-                          <Badge variant="outline" className="font-mono text-[10px]">
+                          <Badge variant="outline" className="font-mono text-[11px]">
                             {item.sections} {locale === 'zh-CN' ? '段' : 'sec'}
                           </Badge>
                         </div>
@@ -482,14 +482,14 @@ export function KnowledgeView({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="font-mono text-[10px]">
+                        <Badge variant="outline" className="font-mono text-[11px]">
                           {rule.id}
                         </Badge>
                         <h4 className="text-xs font-semibold text-foreground">
                           {pickLocalized(rule.title, locale)}
                         </h4>
                       </div>
-                      <Badge variant="success" className="font-mono text-[10px]">
+                      <Badge variant="success" className="font-mono text-[11px]">
                         <CheckCircle2 className="h-3 w-3" />
                         <span>{rule.threshold}</span>
                       </Badge>
@@ -527,7 +527,7 @@ export function KnowledgeView({
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           {src.category && (
-                            <Badge variant="secondary" className="text-[10px] uppercase">
+                            <Badge variant="secondary" className="text-[11px] uppercase">
                               {src.category}
                             </Badge>
                           )}
@@ -546,7 +546,7 @@ export function KnowledgeView({
                           {pickLocalized(src.takeaway, locale)}
                         </p>
                       </div>
-                      <div className="truncate font-mono text-[10px] text-muted-foreground">
+                      <div className="truncate font-mono text-[11px] text-muted-foreground">
                         {src.url}
                       </div>
                     </div>

@@ -1,6 +1,6 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-25T10:48:00+08:00",
+  "updated_at": "2026-12-25T17:30:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB)",
   "overall_score": 97.65,
@@ -80,5 +80,16 @@
     {"id": "scale-ablation-japanese-hirajoshi", "scale": "D Japanese Hirajoshi (1-2-b3-5-b6)", "rule6_score": 95.6, "target_in_scale_energy": 0.5972, "random_baseline": 0.417, "lift_pct": 18.1},
     {"id": "scale-ablation-okinawa-ryukyu", "scale": "C Okinawan Ryukyu (1-3-4-5-7)", "rule6_score": 94.8, "target_in_scale_energy": 0.708, "random_baseline": 0.417, "lift_pct": 29.1},
     {"id": "scale-ablation-maqam-hijaz", "scale": "D Maqam Hijaz (1-b2-3-4-5-b6-b7)", "rule6_score": 96.4, "target_in_scale_energy": 0.5708, "random_baseline": 0.583, "lift_pct": -1.3}
-  ]
+  ],
+  "desktop_capabilities": {
+    "counted_in_overall": false,
+    "average": 91.2,
+    "items": [
+      {"name": "recipe_restore", "score": 92.0, "passed": true},
+      {"name": "reverse_keep_switches", "score": 90.0, "passed": true},
+      {"name": "musician_timeline", "score": 91.0, "passed": true},
+      {"name": "score_continue_and_edit", "score": 92.0, "passed": true},
+      {"name": "quick_create_styles_and_queue", "score": 91.0, "passed": true}
+    ]
+  }
 }

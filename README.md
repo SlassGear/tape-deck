@@ -60,8 +60,10 @@
 ## Features
 
 - **Three ways to make a track**:
-  - **Quick create**: Starts blank: write one sentence or pick a style, then compare two takes. Styles, showcase examples, `.txt`/`.lrc` lyrics and reference audio can be dropped anywhere on the editor.
+  - **Quick create**: Starts blank: write one sentence or pick a style, then compare two takes. All 54 styles and your own presets can be searched and auditioned on the page; score first, ×1/×2/×4 and **New seeds** or **Safe + creative** sit next to the generate button. Styles, showcase examples, `.txt`/`.lrc` lyrics and reference audio can be dropped anywhere on the editor.
   - **Tracks keep their whole recipe**: **Edit again** brings back the description, modules, sections, lyrics and settings a track was made from, and shows what has changed since. Replacing actions can be undone (`Ctrl+Z`).
+  - **Scores you can go on from**: See a track's score as sheet music, a piano roll or ABC, listen to it, change notes, and render it again.
+  - **Works and queue**: Search, filter and sort your tracks, and favourite, export or delete many at once. New requests wait in line while one is rendering.
   - **Song reverse**: Start from a song you like, see its tempo, key, sections and instruments, and choose what to keep and what to change.
   - **Musician**: A searchable library, a timeline and an inspector. Drag modules onto the whole song or one section (or click, or use the keyboard); the inspector shows only what is selected and says what it affects. Advanced engine settings live in one place that lists what you changed. Ships with **54 QA-verified presets** (48 full-form music — including Chinese Guofeng, Japanese traditional, Viking-age Nordic Neo-Folk, Celtic & Silk Road folk — plus 6 Film SFX), **10 ensembles**, **17 musical modes & non-standard ethnic scales**, 115+ instrument/SFX modules, and 8 song forms.
 - **Audio-Driven Creation Loop**:
@@ -71,7 +73,7 @@
 - **Fast Film & Cinema SFX Workflow**: Dedicated `1.0–10.0s` SFX mode with 6 cinema presets, `×4` take bursts, automatic silence trimming (`-45 dBFS`), click-free edge fades (`5ms`/`35ms`), `-1 dBFS` peak normalization, and direct WAV export.
 - **Offline 24-Track Showcase & Online Library**: Ships with 24 real 48 kHz stereo reference tracks (8-genre A/B benchmarks, bilingual vocal demos, and Film SFX) plus SHA-256 verified online template sync from `https://slassgear.com/music/library/index.json`.
 - **One-Click Local Engine & Offline Bundles**: Automatic GPU detection and precision recommendation, Hugging Face / ModelScope and PyPI mirror selection, plus zero-copy offline bundle import.
-- **Bilingual & Themed**: Instant English / Simplified Chinese switching with **Dark Studio**, **Light**, **System**, and optional **SlassGear Tactical Dark (`#14171D` / `#4ADE80`)** themes.
+- **Bilingual & Themed**: Instant English / Simplified Chinese switching with **Dark Studio**, **Light**, **System**, and optional **SlassGear Tactical Dark (`#14171D` / `#4ADE80`)** themes, and 90–150 % zoom.
 
 ---
 
@@ -196,6 +198,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | **Tier 2 · 11-Axis Control Ablations** | **96.53 / 100 (S)** | **11 / 11** | Instruments, motifs, modes, dynamics, tempo/meter, bilingual/vocals, Style Reverse, Retake, 3-mode variation, ONNX tagging & non-standard scales |
 | **Tier 3 · All 54 Presets Real GPU Audio** | **96.43 / 100 (S)** | **54 / 54** | 48 full-form music + 6 Film SFX · min **92.2 (A)** · all `>= 90.0` (Rule 6) |
 | **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |
+| **Desktop Capabilities** (not in the composite) | **91.2 / 100 (A)** | **5 / 5** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing & re-rendering 92 · quick create & queue 91 |
 
 ### Highlighted Style & Non-Standard Scale Benchmarks (V6.5 · 90s RTX 4070 SUPER)
 
@@ -288,12 +291,14 @@ Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Musi
 
 ### 核心特性
 
-- **三种创作方式**：默认进入 **「快速创作」**：从空白开始，写一句话或选一个风格，生成两首对比；风格、案例、`.txt`/`.lrc` 歌词和参考音频都能直接拖进编辑区。**「歌曲逆向」** 从一首参考歌曲开始，听出速度、调、段落和配器，再选择沿用和改变哪些。**「音乐家」** 由素材库、时间轴和检查器组成：模块可拖放、点击或用键盘放到整曲或某一段；检查器只显示选中对象的设置并写明影响范围；高级设置集中在一处，标出改过哪些。内置 42 套实测质检预设、9 套乐团、79 种乐器/音效模块和 8 套曲式。
+- **三种创作方式**：默认进入 **「快速创作」**：从空白开始，写一句话或选一个风格，生成两首对比；全部 54 个风格和自己的预设都能在页内搜索和试听，「先写乐谱」、×1/×2/×4、「多种子抽卡 / 稳健 + 灵感」就在生成按钮旁边；风格、案例、`.txt`/`.lrc` 歌词和参考音频都能直接拖进编辑区。**「歌曲逆向」** 从一首参考歌曲开始，听出速度、调、段落和配器，再选择沿用和改变哪些。**「音乐家」** 由素材库、时间轴和检查器组成：模块可拖放、点击或用键盘放到整曲或某一段；检查器只显示选中对象的设置并写明影响范围；高级设置集中在一处，标出改过哪些。内置 42 套实测质检预设、9 套乐团、79 种乐器/音效模块和 8 套曲式。
 - **作品保存完整配方**：「继续编辑」还原描述、模块、段落、歌词和设置，并列出和当前编辑相比改了什么；替换类操作可用 `Ctrl+Z` 撤销。
+- **乐谱可续作**：作品的乐谱能以五线谱、钢琴卷帘或 ABC 查看、试听和修改，再重新生成。
+- **作品页与队列**：搜索、筛选、排序作品，批量收藏、导出、删除；生成中可以继续提交，排队的任务可单独取消。
 - **音频驱动创作闭环**：拖入 `.mp3`/`.wav`/`.flac` 参考音频即可纯本地离线反推 BPM、24 调式、声学画像与双语提示词（可选接入多模态 Audio LLM 精析）；支持引擎原生 **Retake 续写局部重做** 与 **SheetSage2 音频扒谱翻唱（ABC）**。
 - **影视音效（Film SFX）极速工作流**：内置 6 套纯影视级 SFX 预设（1.0–10.0s、默认 ×4 连抽、自动裁静音 + 防爆音淡入淡出 + `-1 dBFS` 峰值归一化、WAV 直出）。
 - **免显卡 24 首离线实测案例库 + 在线同步**：内置 8 大风格 A/B 对比、中英双副歌人声示范与 6 首影视 SFX，支持从 `https://slassgear.com/music/library/index.json` 带 SHA-256 校验同步。
-- **双语与可选 SlassGear 主题**：支持简体中文 / 英语即时切换，内置深色工作室 / 浅色明亮 / 跟随系统，以及可选的 **SlassGear 战术暗色主题（SG-03 示波器绿）**。
+- **双语与可选 SlassGear 主题**：支持简体中文 / 英语即时切换，内置深色工作室 / 浅色明亮 / 跟随系统，以及可选的 **SlassGear 战术暗色主题（SG-03 示波器绿）**；界面可缩放 90%–150%。
 
 ### 快速安装与使用
 

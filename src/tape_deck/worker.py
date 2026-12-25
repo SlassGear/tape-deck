@@ -20,12 +20,13 @@ import uuid
 import wave
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .audio_tagger import get_tagger_status, install_local_audio_tagger
 from .catalog import TemplateLibrary
 from .client import AceMusicError, AceMusicManager, ProjectPaths, windows_no_window_kwargs
 from .constants import APP_VERSION, DOWNLOAD_PAGE_PATH, UPDATE_SCHEMA, UPDATE_URL
+from .gpu import read_gpu_memory
 from .home_move import finish_move
 from .knowledge import get_knowledge_payload
 from .musician import (
@@ -48,6 +49,55 @@ from .style_reverse import (
 def _slugify(text: str, max_len: int = 36) -> str:
     slug = re.sub(r"[^a-zA-Z0-9]+", "-", text.lower()).strip("-")
     return (slug[:max_len].strip("-") or "track")
+
+
+# Shaped like the scores of the engine: a melody voice, an instrument voice and section comments.
+FIXTURE_SCORE = """X:1
+T:
+M:4/4
+L:1/16
+Q:1/4=108
+V: Vocal clef=treble name="Vocal Melody" snm="Vocal"
+V: Ins clef=treble name="Ins Melody" snm="Inst."
+K:C
+% intro
+V: Vocal
+"C"z16|"G"z16|
+V: Ins
+c4e4g4c'4|b4g4d4B4|
+% verse
+V: Vocal
+"Am"A4c4e8|"F"f4e4c8|
+V: Ins
+A4z4E8|F4z4C8|
+"""
+
+
+def _job_progress(
+    stage: str,
+    rendered: float = 0.0,
+    target: float = 0.0,
+    *,
+    take: int = 1,
+    writes_score: bool = False,
+    bars: int | None = None,
+) -> dict[str, Any]:
+    """stage: queued, starting, planning, score or render, and only what the engine has reported."""
+    return {
+        "stage": stage,
+        "rendered_seconds": float(rendered),
+        "target_seconds": float(target),
+        "take": take,
+        "writes_score": writes_score,
+        "bars": bars,
+    }
+
+
+def _track_ids(params: dict[str, Any]) -> set[str]:
+    ids = params.get("ids")
+    if not isinstance(ids, list) or not ids:
+        raise AceMusicError("No tracks selected")
+    return {str(i) for i in ids}
 
 
 def _fmt_mmss(seconds: float) -> str:
@@ -246,6 +296,12 @@ class StudioWorker:
         self._shutdown_done = False
         self.jobs: list[dict[str, Any]] = []
         self._cancel_events: dict[str, threading.Event] = {}
+        # Jobs that make music, in the order they were sent: the first one renders, the others wait.
+        self._audio_queue: list[str] = []
+        self._audio_turn = threading.Condition(self._lock)
+        self._gpu_memory: list[dict[str, Any]] = []
+        self._gpu_probe_at = 0.0
+        self._gpu_probing = False
         self.update_info: dict[str, Any] | None = None
         self._reverse_caps_cache: tuple[float, dict[str, Any]] | None = None
 
@@ -342,6 +398,7 @@ class StudioWorker:
             self._shutting_down.set()
             for ev in self._cancel_events.values():
                 ev.set()
+            self._audio_turn.notify_all()
         if not self.fixture_mode:
             self.manager.cleanup_owned_service()
 
@@ -479,7 +536,7 @@ class StudioWorker:
             "label": label,
             "status": "running",
             "message": "",
-            "progress": {"rendered_seconds": 0.0, "target_seconds": 0.0, "stage": "starting"},
+            "progress": _job_progress("starting"),
             "plan": None,
             "error": None,
             "result": None,
@@ -491,9 +548,59 @@ class StudioWorker:
         cancel = threading.Event()
         with self._lock:
             self.jobs.insert(0, job)
-            self.jobs = self.jobs[:30]
+            # A job that is not finished is never dropped: it could not be shown or cancelled any more.
+            self.jobs = [
+                j for i, j in enumerate(self.jobs) if i < 30 or j["status"] in ("running", "queued")
+            ]
+            known = {j["id"] for j in self.jobs}
+            self._cancel_events = {k: v for k, v in self._cancel_events.items() if k in known}
             self._cancel_events[jid] = cancel
         return job, cancel
+
+    def _start_audio_job(self, job: dict[str, Any], cancel: threading.Event, render: Callable[[], None]) -> None:
+        """Render jobs one after the other. The engine queues songs too, but it would mix the takes of
+        two jobs, and a waiting job could not be told from one that has begun."""
+        jid = job["id"]
+        with self._lock:
+            waits = bool(self._audio_queue)
+            self._audio_queue.append(jid)
+            if waits:
+                self._update_job(jid, status="queued", progress=_job_progress("queued"))
+
+        def _run() -> None:
+            try:
+                with self._audio_turn:
+                    while self._audio_queue[0] != jid and not cancel.is_set():
+                        self._audio_turn.wait()
+                    if cancel.is_set():
+                        self._update_job(jid, status="cancelled", message="Cancelled", results=[], finished_at=time.time())
+                        return
+                    if waits:
+                        self._update_job(jid, status="running", progress=_job_progress("starting"), started_at=time.time())
+                render()
+            finally:
+                with self._audio_turn:
+                    self._audio_queue.remove(jid)
+                    self._audio_turn.notify_all()
+
+        threading.Thread(target=_run, daemon=True).start()
+
+    def _gpu_memory_now(self) -> list[dict[str, Any]]:
+        """Last known video memory. Measured in the background at most every 3 s: `state` must not wait."""
+        with self._lock:
+            due = not self._gpu_probing and time.monotonic() - self._gpu_probe_at >= 3.0
+            if due and not self.fixture_mode and not self._shutting_down.is_set():
+                self._gpu_probing = True
+                threading.Thread(target=self._probe_gpu_memory, daemon=True).start()
+            return [dict(g) for g in self._gpu_memory]
+
+    def _probe_gpu_memory(self) -> None:
+        found = read_gpu_memory()
+        with self._lock:
+            self._gpu_memory = found or []
+            # A computer without nvidia-smi does not get it while Tape Deck runs.
+            self._gpu_probe_at = time.monotonic() if found is not None else float("inf")
+            self._gpu_probing = False
 
     def _update_job(self, jid: str, **fields: Any) -> None:
         with self._lock:
@@ -561,6 +668,7 @@ class StudioWorker:
             "tracks": tracks_copy,
             "library": self.library.snapshot(),
             "musician": musician_cat,
+            "gpu_memory": self._gpu_memory_now(),
             "knowledge": get_knowledge_payload(),
             "update": upd,
         }
@@ -794,6 +902,12 @@ class StudioWorker:
             return self.state()
 
         if method == "setup.serviceStop":
+            # A song that waits or renders would start the engine again.
+            with self._audio_turn:
+                for jid in self._audio_queue:
+                    if ev := self._cancel_events.get(jid):
+                        ev.set()
+                self._audio_turn.notify_all()
             if not self.fixture_mode:
                 self.manager.stop_service()
             return self.state()
@@ -914,6 +1028,13 @@ class StudioWorker:
                 {"batch_id": batch_id, "take_count": take_count, "take_strategy": take_strategy},
             )
 
+            writes_score = bool(abc or score)
+
+            def _take_progress(idx: int, stage: str, rendered: float = 0.0, target: float = 0.0, **more: Any) -> dict[str, Any]:
+                return _job_progress(
+                    stage, rendered, target or float(duration or 0), take=idx + 1, writes_score=writes_score, **more
+                )
+
             def _resolve_take_config(idx: int) -> dict[str, Any]:
                 if base_seed is not None and base_seed >= 0:
                     take_seed = base_seed if idx == 0 else (base_seed + 101 * idx)
@@ -971,9 +1092,10 @@ class StudioWorker:
                             "duration": fixture_target,
                             "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {prompt}",
                         },
-                        progress={"rendered_seconds": 0.0, "target_seconds": float(fixture_target), "stage": "audio"},
                     )
-                    time.sleep(0.25)
+                    for stage in ("planning", *(("score",) if writes_score else ()), "render"):
+                        self._update_job(job["id"], progress=_take_progress(cfg["idx"], stage, 0.0, float(fixture_target)))
+                        time.sleep(0.1)
                     if cancel.is_set():
                         return None
                     actual_dur = _generate_fixture_wav(
@@ -1030,7 +1152,7 @@ class StudioWorker:
                             "duration": fixture_target,
                             "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {prompt}",
                         },
-                        "score_abc": "X:1\nT:Fixture\nM:4/4\nK:C\nCDEF GABC|" if (abc or score) else None,
+                        "score_abc": score or (FIXTURE_SCORE if abc else None),
                         "score_path": None,
                         "favorite": False,
                         "created_at": datetime.now().isoformat(timespec="seconds"),
@@ -1040,13 +1162,17 @@ class StudioWorker:
                     stage = ev.get("stage")
                     prefix = f"[{cfg['label']} {cfg['idx'] + 1}/{take_count}] " if take_count > 1 else ""
                     if stage == "queued":
-                        self._update_job(job["id"], message=f"{prefix}Waiting for GPU queue ...")
+                        self._update_job(
+                            job["id"], progress=_take_progress(cfg["idx"], "queued"), message=f"{prefix}Waiting for GPU queue ..."
+                        )
+                    elif stage in ("planning", "score", "render"):
+                        self._update_job(job["id"], progress=_take_progress(cfg["idx"], stage, bars=ev.get("bars")))
                     elif stage == "plan":
-                        self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Musical plan ready, rendering audio ...")
+                        self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Musical plan ready ...")
                     elif stage == "audio":
                         self._update_job(
                             job["id"],
-                            progress=ev,
+                            progress=_take_progress(cfg["idx"], "render", ev["rendered_seconds"], ev["target_seconds"]),
                             message=f"{prefix}Rendering audio {ev['rendered_seconds']:.1f}s / {ev['target_seconds']:.0f}s ...",
                         )
 
@@ -1145,7 +1271,7 @@ class StudioWorker:
                             self._update_job(
                                 job["id"],
                                 message=f"[{c['label']} {c['idx'] + 1}/{take_count}] Starting generation ...",
-                                progress={"rendered_seconds": 0.0, "target_seconds": float(duration or 60), "stage": "audio"},
+                                progress=_take_progress(c["idx"], "starting"),
                             )
                         rec = _render_single_take(c)
                         if rec is None or cancel.is_set():
@@ -1195,7 +1321,7 @@ class StudioWorker:
                             finished_at=time.time(),
                         )
 
-            threading.Thread(target=_run_generate, daemon=True).start()
+            self._start_audio_job(job, cancel, _run_generate)
             return self.state()
 
         if method == "style.capabilities":
@@ -1556,7 +1682,7 @@ class StudioWorker:
                     self._update_job(
                         job["id"],
                         message=f"Retaking {take_label} ({idx + 1}/{take_count}) from {mmss} ...",
-                        progress={"rendered_seconds": at_seconds, "target_seconds": target_dur, "stage": "audio"},
+                        progress=_job_progress("render", at_seconds, target_dur, take=idx + 1),
                     )
                     time.sleep(0.2)
                     if cancel.is_set():
@@ -1619,7 +1745,7 @@ class StudioWorker:
                             tgt = float(ev.get("target_seconds") or target_dur)
                             self._update_job(
                                 job["id"],
-                                progress={"rendered_seconds": rendered, "target_seconds": tgt, "stage": "audio"},
+                                progress=_job_progress("render", rendered, tgt, take=idx + 1),
                                 message=f"{prefix}Retaking audio {rendered:.1f}s / {tgt:.0f}s ...",
                             )
                         elif ev.get("message"):
@@ -1631,7 +1757,19 @@ class StudioWorker:
                     stage = ev.get("stage")
                     prefix = f"[{take_label} {idx + 1}/{take_count}] " if take_count > 1 else ""
                     if stage == "queued":
-                        self._update_job(job["id"], message=f"{prefix}Waiting for GPU queue ...")
+                        self._update_job(
+                            job["id"],
+                            progress=_job_progress("queued", take=idx + 1),
+                            message=f"{prefix}Waiting for GPU queue ...",
+                        )
+                    elif stage in ("planning", "score", "render"):
+                        # A retake keeps the score it has, so "score" only shows when the engine writes one.
+                        self._update_job(
+                            job["id"],
+                            progress=_job_progress(
+                                stage, at_seconds, target_dur, take=idx + 1, writes_score=stage == "score", bars=ev.get("bars")
+                            ),
+                        )
                     elif stage == "plan" and isinstance(ev.get("plan"), dict):
                         self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Retake plan ready, rendering audio ...")
                     elif stage == "audio":
@@ -1639,7 +1777,7 @@ class StudioWorker:
                         tgt = float(ev.get("target_seconds") or target_dur)
                         self._update_job(
                             job["id"],
-                            progress={"rendered_seconds": rendered, "target_seconds": tgt, "stage": "audio"},
+                            progress=_job_progress("render", rendered, tgt, take=idx + 1),
                             message=f"{prefix}Retaking audio {rendered:.1f}s / {tgt:.0f}s ...",
                         )
 
@@ -1717,11 +1855,12 @@ class StudioWorker:
                             self._update_job(
                                 job["id"],
                                 message=f"[{take_label} {idx + 1}/{take_count}] Starting retake from {mmss} ...",
-                                progress={
-                                    "rendered_seconds": at_seconds,
-                                    "target_seconds": parent_duration or float(parent.get("duration") or 60.0),
-                                    "stage": "audio",
-                                },
+                                progress=_job_progress(
+                                    "starting",
+                                    at_seconds,
+                                    parent_duration or float(parent.get("duration") or 60.0),
+                                    take=idx + 1,
+                                ),
                             )
                         rec = _render_retake_take(idx)
                         if rec is None or cancel.is_set():
@@ -1770,7 +1909,7 @@ class StudioWorker:
                             finished_at=time.time(),
                         )
 
-            threading.Thread(target=_run_retake, daemon=True).start()
+            self._start_audio_job(job, cancel, _run_retake)
             return {"job_id": job["id"]}
 
         if method == "track.recipe":
@@ -1803,23 +1942,68 @@ class StudioWorker:
                             break
             return self.state()
 
-        if method == "track.delete":
-            tid = str(params.get("id") or "")
+        if method == "track.favoriteMany":
+            ids = _track_ids(params)
             with self._lock:
-                kept = []
                 for tr in self.tracks:
-                    if tr["id"] == tid:
-                        for pkey in ("audio_path", "score_path"):
-                            p = tr.get(pkey)
-                            if p:
-                                Path(p).unlink(missing_ok=True)
-                        if tr.get("audio_path"):
-                            Path(tr["audio_path"]).with_suffix(".meta.json").unlink(missing_ok=True)
-                    else:
-                        kept.append(tr)
-                self.tracks = kept
+                    if tr["id"] in ids:
+                        tr["favorite"] = bool(params.get("favorite"))
                 self._save_tracks()
             return self.state()
+
+        if method == "track.exportMany":
+            ids = _track_ids(params)
+            raw_dir = str(params.get("dest_dir") or "").strip()
+            if not raw_dir or not Path(raw_dir).expanduser().is_dir():
+                raise AceMusicError(f"Export folder not found: {raw_dir}")
+            dest_dir = Path(raw_dir).expanduser().resolve()
+            with self._lock:
+                sources = [(str(tr.get("title") or ""), Path(tr["audio_path"])) for tr in self.tracks if tr["id"] in ids]
+            failed: list[str] = []
+            for title, source in sources:
+                # Never over a file that is already there.
+                dest, n = dest_dir / source.name, 2
+                while dest.exists():
+                    dest, n = dest_dir / f"{source.stem} ({n}){source.suffix}", n + 1
+                try:
+                    shutil.copy2(source, dest)
+                except OSError as exc:
+                    print(f"[export] {source}: {exc}", file=sys.stderr, flush=True)
+                    dest.unlink(missing_ok=True)
+                    failed.append(title or source.name)
+            return {"exported": len(sources) - len(failed), "dest_dir": str(dest_dir), "failed": failed}
+
+        if method in ("track.delete", "track.deleteMany"):
+            ids = _track_ids(params) if method == "track.deleteMany" else {str(params.get("id") or "")}
+            with self._lock:
+                kept = []
+                not_deleted: list[str] = []
+                for tr in self.tracks:
+                    if tr["id"] not in ids:
+                        kept.append(tr)
+                        continue
+                    audio = Path(tr["audio_path"]) if tr.get("audio_path") else None
+                    try:
+                        if audio:
+                            audio.unlink(missing_ok=True)
+                    except OSError as exc:  # On Windows, a file that is open elsewhere.
+                        print(f"[delete] {audio}: {exc}", file=sys.stderr, flush=True)
+                        not_deleted.append(str(tr.get("title") or audio))
+                        kept.append(tr)
+                        continue
+                    beside = [Path(tr["score_path"])] if tr.get("score_path") else []
+                    if audio:
+                        beside.append(audio.with_suffix(".meta.json"))
+                    for extra in beside:
+                        try:
+                            extra.unlink(missing_ok=True)
+                        except OSError as exc:
+                            print(f"[delete] {extra}: {exc}", file=sys.stderr, flush=True)
+                self.tracks = kept
+                self._save_tracks()
+            if not_deleted and method == "track.delete":
+                raise AceMusicError(f"Could not delete the file of {not_deleted[0]}; it may be in use")
+            return {**self.state(), "failed": not_deleted}
 
         if method == "track.export":
             source_path = Path(str(params.get("source_path") or "")).expanduser().resolve()
@@ -1836,6 +2020,7 @@ class StudioWorker:
                 ev = self._cancel_events.get(jid)
                 if ev:
                     ev.set()
+                self._audio_turn.notify_all()
             return self.state()
 
         raise AceMusicError(f"Unknown RPC method: {method}")
@@ -1910,6 +2095,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     async_rpc_methods = frozenset({
+        "track.exportMany",
         "style.reverse",
         "style.installTagger",
         "style.testProvider",

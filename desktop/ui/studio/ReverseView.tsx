@@ -86,6 +86,7 @@ export interface ReverseViewProps {
   analyzing: boolean;
   transcribing: boolean;
   job?: JobRecord;
+  blocked: string | null;
   submitting: boolean;
   playingPath: string | null;
   takes: React.ReactNode;
@@ -148,7 +149,7 @@ function Chip({
         'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         active
-          ? 'border-primary bg-primary text-primary-foreground'
+          ? 'border-selected-border bg-selected font-medium text-selected-foreground'
           : 'border-border bg-background text-foreground hover:border-foreground/30 hover:bg-accent/60',
       )}
     >
@@ -164,7 +165,7 @@ function Step({ n, title, children, muted }: { n: number; title: string; childre
         <span
           className={cn(
             'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px]',
-            muted ? 'bg-muted text-muted-foreground' : 'bg-primary text-primary-foreground',
+            muted ? 'bg-muted text-muted-foreground' : 'bg-secondary text-secondary-foreground',
           )}
         >
           {n}
@@ -187,6 +188,7 @@ export function ReverseView({
   analyzing,
   transcribing,
   job,
+  blocked,
   submitting,
   playingPath,
   takes,
@@ -321,7 +323,6 @@ export function ReverseView({
   const curve = (result?.energy_curve || []).slice(0, 16);
   const sections = current?.suggested_sections?.length ? current.suggested_sections : result?.suggested_sections || [];
   const instruments = result ? instrumentNames(result) : [];
-  const busy = Boolean(job) || submitting;
 
   function finding(key: keyof ReverseKeep, value: React.ReactNode, note?: string) {
     if (!chosen) return null;
@@ -413,7 +414,7 @@ export function ReverseView({
                 {result ? (
                   <div className="flex items-center gap-3">
                     <Button
-                      variant={playingPath === result.source_path ? 'default' : 'secondary'}
+                      variant={playingPath === result.source_path ? 'action' : 'secondary'}
                       size="icon"
                       data-testid="btn-reverse-play-ref"
                       aria-label={t(playingPath === result.source_path ? 'reverse.pauseOriginal' : 'reverse.auditionOriginal')}
@@ -487,7 +488,7 @@ export function ReverseView({
                 <>
                   <Step n={2} title={t('reverse.step2')}>
                     {result.multimodal_error && (
-                      <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
+                      <p className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-[11px] text-warning-foreground">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         {t('reverse.fallbackNotice', { reason: result.multimodal_error })}
                       </p>
@@ -618,7 +619,7 @@ export function ReverseView({
                             data-testid={`btn-reverse-mode-${id}`}
                             aria-pressed={chosen.mode === id}
                             onClick={() => choose({ mode: id })}
-                            className="rounded-lg border border-border bg-background p-3 text-left hover:border-foreground/30 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="rounded-lg border border-border bg-background p-3 text-left hover:border-foreground/30 aria-pressed:border-selected-border aria-pressed:bg-selected cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <span className="flex items-center gap-1.5 text-xs font-semibold">
                               <Icon className="h-3.5 w-3.5" />
@@ -832,13 +833,16 @@ export function ReverseView({
           </Button>
           {state.setup.ready_to_generate ? (
             <Button
+              variant="action"
               size="sm"
               data-testid="btn-reverse-generate"
-              disabled={!ready || busy}
+              disabled={!ready || submitting || Boolean(blocked)}
+              title={blocked || undefined}
               onClick={() => onGenerate(draft, chosen.mode)}
             >
-              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {busy ? t('simple.generating') : t(isSfx ? 'quick.generateSfx' : 'quick.generate', { count: draft.takeCount })}
+              {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {job && `${t('quick.enqueue')} · `}
+              {t(isSfx ? 'quick.generateSfx' : 'quick.generate', { count: draft.takeCount })}
             </Button>
           ) : (
             <Button size="sm" onClick={onOpenSettings}>

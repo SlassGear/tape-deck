@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
 const { Readable } = require('node:stream');
-const { preferences } = require('./preferences.cjs');
+const { preferences, stepZoom } = require('./preferences.cjs');
 
 const ALLOWED_OPS = new Set([
   'state',
@@ -38,6 +38,9 @@ const ALLOWED_OPS = new Set([
   'track.rename',
   'track.delete',
   'track.export',
+  'track.favoriteMany',
+  'track.deleteMany',
+  'track.exportMany',
   'job.cancel',
 ]);
 
@@ -46,7 +49,7 @@ const ALLOWED_AUDIO_EXTS = new Set(['.wav', '.mp3', '.mpga', '.flac', '.ogg', '.
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'music-asset',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
   },
 ]);
 
@@ -91,6 +94,8 @@ let homeDir = null;
 let showcaseDir = null;
 let nextId = 0;
 const pending = new Map();
+/** Copying many files to a slow drive takes as long as it takes. */
+const SLOW_METHODS = new Map([['track.exportMany', 6 * 60 * 60 * 1000]]);
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 
 class StudioError extends Error {
@@ -246,7 +251,7 @@ function callWorker(method, params = {}, controlTimeout = 0) {
   if (Buffer.byteLength(wire) > MAX_REQUEST_BYTES) {
     return Promise.reject(new StudioError('error.requestTooLarge', 'Request payload too large'));
   }
-  const timeout = controlTimeout || 120 * 1000;
+  const timeout = controlTimeout || SLOW_METHODS.get(method) || 120 * 1000;
 
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -356,6 +361,8 @@ function registerAssetProtocol() {
         'Content-Type': contentType,
         'Accept-Ranges': 'bytes',
         'Content-Length': String(size),
+        // The page is a file, so its own request for the samples counts as cross-origin.
+        'Access-Control-Allow-Origin': '*',
       };
       if (isHead) return new Response(null, { status: 200, headers });
       const stream = createReadStream(safePath);
@@ -432,9 +439,36 @@ function createWindow() {
     win.loadFile(path.join(__dirname, 'dist', 'index.html'));
   }
 
+  // Chromium forgets the zoom of a page when it loads again.
+  win.webContents.on('did-finish-load', () => win?.webContents.setZoomFactor(prefs.get().zoom));
+  // Handled here, not by the default menu: its zoom has other steps and would not be remembered.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+    const step = { '+': 1, '=': 1, '-': -1, _: -1, 0: 0 }[input.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    const { zoom } = prefs.get();
+    const next = stepZoom(zoom, step);
+    if (input.isAutoRepeat || next === zoom) return;
+    try {
+      win.webContents.send('ace:preferencesChanged', applyPreference({ zoom: next }));
+    } catch (error) {
+      // Not saved, but still what was asked for.
+      console.error('[tape-deck] Zoom not saved:', error);
+      win.webContents.setZoomFactor(next);
+    }
+  });
+
   win.on('closed', () => {
     win = null;
   });
+}
+
+function applyPreference(change) {
+  const next = prefs.set(change);
+  nativeTheme.themeSource = nativeThemeSource(next.theme);
+  if ('zoom' in change) win?.webContents.setZoomFactor(next.zoom);
+  return next;
 }
 
 function nativeThemeSource(theme) {
@@ -476,9 +510,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('ace:preferences', (_event, change) => {
     if (!change) return prefs.get();
-    const next = prefs.set(change);
-    nativeTheme.themeSource = nativeThemeSource(next.theme);
-    return next;
+    return applyPreference(change);
   });
 
   ipcMain.handle('ace:choose', async (_event, kind, opts = {}) => {
@@ -500,6 +532,12 @@ app.whenReady().then(async () => {
       const res = await dialog.showOpenDialog(win, {
         properties: ['openFile'],
         filters: [{ name: 'Audio Files', extensions: ['mp3', 'mpga', 'wav', 'flac', 'ogg', 'm4a', 'aac'] }],
+      });
+      return res.canceled ? null : res.filePaths[0] || null;
+    }
+    if (kind === 'exportDir') {
+      const res = await dialog.showOpenDialog(win, {
+        properties: ['openDirectory', 'createDirectory'],
       });
       return res.canceled ? null : res.filePaths[0] || null;
     }

@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('aceStudio', Object.freeze({
   reveal: target => ipcRenderer.invoke('ace:reveal', target),
   openExternal: url => ipcRenderer.invoke('ace:openExternal', url),
   preferences: change => ipcRenderer.invoke('ace:preferences', change),
+  onPreferences: listener => {
+    const handler = (_event, next) => listener(next);
+    ipcRenderer.on('ace:preferencesChanged', handler);
+    return () => ipcRenderer.removeListener('ace:preferencesChanged', handler);
+  },
   assetUrl: filePath => `music-asset://local/?path=${encodeURIComponent(filePath)}`,
   getDroppedFilePath: file => {
     try {

@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { cn } from './cn';
 
 export interface MenuItem {
@@ -7,6 +8,8 @@ export interface MenuItem {
   icon?: React.ReactNode;
   hint?: string;
   danger?: boolean;
+  /** One of several choices: true for the one in use. */
+  checked?: boolean;
   testId?: string;
   onSelect: () => void;
 }
@@ -104,7 +107,8 @@ export function Menu({ items, label, testId, className, children }: MenuProps): 
             <button
               key={item.id}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
               data-testid={item.testId}
               onClick={() => {
                 setOpen(false);
@@ -121,6 +125,7 @@ export function Menu({ items, label, testId, className, children }: MenuProps): 
                 <span className="block font-medium">{item.label}</span>
                 {item.hint && <span className="block text-[11px] text-muted-foreground">{item.hint}</span>}
               </span>
+              {item.checked && <Check className="ml-auto mt-0.5 h-3.5 w-3.5 shrink-0" />}
             </button>
           ))}
         </div>

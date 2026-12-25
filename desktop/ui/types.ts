@@ -8,6 +8,15 @@ export interface Preferences {
   theme: ThemeMode;
   locale: Locale;
   studioMode: StudioExperienceMode;
+  zoom: number;
+  works: WorksFilter;
+}
+
+/** What the page of all works shows, and in which order. */
+export interface WorksFilter {
+  favorites: boolean;
+  kind: 'all' | CreationMode;
+  order: 'newest' | 'oldest' | 'title' | 'longest';
 }
 
 export interface LocalizedText {
@@ -453,13 +462,19 @@ export interface JobRecord {
   id: string;
   kind: 'generate' | 'retake' | 'deploy' | 'service';
   label: string;
-  status: 'queued' | 'running' | 'complete' | 'failed';
+  status: 'queued' | 'running' | 'complete' | 'failed' | 'cancelled';
   message: string;
   progress?: {
     rendered_seconds?: number;
     target_seconds?: number;
-    stage?: string;
+    stage?: 'queued' | 'starting' | 'planning' | 'score' | 'render';
+    /** Which song of the job, from 1. */
+    take?: number;
+    writes_score?: boolean;
+    /** Finished bars of the score being written. */
+    bars?: number | null;
   };
+  take_count?: number;
   plan?: PlanMetadata | null;
   error?: string | null;
   track_id?: string;
@@ -773,6 +788,8 @@ export interface AppState {
   tracks: TrackRecord[];
   library: LibraryState;
   musician?: MusicianCatalog;
+  /** Empty where it cannot be read. */
+  gpu_memory?: Array<{ name: string; used_mib: number; total_mib: number }>;
   knowledge?: KnowledgePayload;
   update?: {
     version: string;
@@ -814,12 +831,14 @@ declare global {
     aceStudio: {
       call: <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>;
       choose: (
-        kind: 'modelsDir' | 'saveAudio' | 'offlineManifest' | 'audioFile' | 'sheetsage2Dir',
+        kind: 'modelsDir' | 'saveAudio' | 'offlineManifest' | 'audioFile' | 'exportDir' | 'sheetsage2Dir',
         opts?: Record<string, unknown>,
       ) => Promise<string | null>;
       reveal: (target: string) => Promise<boolean>;
       openExternal: (url: string) => Promise<boolean>;
       preferences: (change?: Partial<Preferences>) => Promise<Preferences>;
+      /** A preference changed outside the page (zoom keys). Returns how to stop listening. */
+      onPreferences: (listener: (next: Preferences) => void) => () => void;
       assetUrl: (filePath: string) => string;
       getDroppedFilePath?: (file: File) => string;
     };

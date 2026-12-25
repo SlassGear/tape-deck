@@ -73,7 +73,7 @@ export function AboutNameplateModal({
               <button
                 type="button"
                 onClick={() => onOpenExternal('https://acemusic.ai')}
-                className="rounded border border-[#4ADE80]/35 bg-[#4ADE80]/10 px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#15803d] hover:underline dark:text-[#4ADE80]"
+                className="rounded border border-[#4ADE80]/35 bg-[#4ADE80]/10 px-2 py-0.5 font-mono text-[11px] font-medium text-[#15803d] hover:underline dark:text-[#4ADE80]"
               >
                 Powered by ACE-Music-V1-Flash · ACE Music
               </button>
@@ -86,7 +86,7 @@ export function AboutNameplateModal({
               {t('about.archiveLine2')}
             </p>
 
-            <div className="pt-1 font-mono text-[10.5px] tracking-wide text-muted-foreground">
+            <div className="pt-1 font-mono text-[11px] tracking-wide text-muted-foreground">
               FSL-1.1-MIT · Offline-First
             </div>
             <p className="text-[11px] leading-relaxed text-muted-foreground">{t('about.licenseNote')}</p>
@@ -111,14 +111,14 @@ export function AboutNameplateModal({
               >
                 <UnitLogo id={unit.id} size={24} still />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1 font-mono text-[10px] font-semibold">
+                  <div className="flex items-center gap-1 font-mono text-[11px] font-semibold">
                     <span style={{ color: unit.c }}>SG-{unit.id}</span>
                     {unit.id !== UNIT && <ExternalLink className="h-2.5 w-2.5 opacity-60" />}
                   </div>
-                  <div className="truncate text-[10.5px] font-medium text-foreground">
+                  <div className="truncate text-[11px] font-medium text-foreground">
                     {unit.name}
                   </div>
-                  <div className="truncate text-[9.5px] text-muted-foreground">
+                  <div className="truncate text-[11px] text-muted-foreground">
                     {locale === 'zh-CN' ? unit.zh : unit.en.role}
                   </div>
                 </div>
@@ -126,7 +126,7 @@ export function AboutNameplateModal({
             ))}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 font-mono text-[10.5px] text-muted-foreground">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 font-mono text-[11px] text-muted-foreground">
             <span>SlassGear · winkidney</span>
             <button
               type="button"

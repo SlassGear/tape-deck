@@ -5,72 +5,12 @@ import { createRequire } from 'node:module';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DESKTOP_DIR, ensureZhLocale, lastGenerate, launchApp, makeTempDir, pickTheme, recordGenerate, safeCleanup } from './helpers.mjs';
 
-const DESKTOP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME_MOVE = path.join(DESKTOP_DIR, 'home-move.cjs');
 const { moveOldFolder } = createRequire(import.meta.url)(HOME_MOVE);
 const SCREENSHOT_DIR =
   process.env.TAPE_DECK_SCREENSHOT_DIR || path.join(DESKTOP_DIR, 'test-results', 'screenshots');
-
-function launchApp(userDataDir, extraEnv = {}) {
-  const executablePath = process.env.TAPE_DECK_TEST_EXECUTABLE || undefined;
-  const baseArgs = ['--no-sandbox', '--disable-gpu', `--user-data-dir=${userDataDir}`];
-  if (process.platform === 'linux') {
-    baseArgs.push('--ozone-platform=x11');
-  }
-  const args = executablePath ? baseArgs : [DESKTOP_DIR, ...baseArgs];
-  const env = {
-    ...process.env,
-    TAPE_DECK_HOME: path.join(userDataDir, 'home'),
-    ...extraEnv,
-  };
-  delete env.WAYLAND_DISPLAY;
-  delete env.ELECTRON_RUN_AS_NODE;
-  return electron.launch({ executablePath, args, env });
-}
-
-function makeTempDir(prefix) {
-  const root = mkdtempSync(path.join(os.tmpdir(), prefix));
-  const dir = path.join(root, 'studio-workspace');
-  mkdirSync(dir, { recursive: true });
-  return { root, dir };
-}
-
-function safeCleanup(root) {
-  try {
-    rmSync(root, { recursive: true, force: true, maxRetries: 15, retryDelay: 250 });
-  } catch {
-    // Ignore transient Windows Chromium Crashpad locks after test completion
-  }
-}
-
-async function ensureZhLocale(page) {
-  const locBtn = page.getByTestId('btn-toggle-locale');
-  await expect(locBtn).toBeVisible({ timeout: 25_000 });
-  const locBtnText = await locBtn.innerText();
-  if (locBtnText.includes('中文')) {
-    await locBtn.click();
-  }
-  await expect(locBtn).toContainText('EN', { timeout: 10_000 });
-}
-
-/** Records the payload of every generation request; read it with lastGenerate(). */
-async function recordGenerate(app) {
-  await app.evaluate(({ ipcMain }) => {
-    const original = ipcMain._invokeHandlers.get('ace:call');
-    globalThis.generateCalls = [];
-    ipcMain.removeHandler('ace:call');
-    ipcMain.handle('ace:call', (event, method, params) => {
-      if (method === 'track.generate') globalThis.generateCalls.push(params);
-      return original(event, method, params);
-    });
-  });
-}
-
-function lastGenerate(app) {
-  return app.evaluate(() => globalThis.generateCalls.at(-1) ?? null);
-}
 
 /** Drops files made in the page, as if dragged from the file manager. */
 async function dropTextFile(page, testId, name, type, text) {
@@ -232,14 +172,14 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     await expect(page.getByTestId('mode-switch-simple')).toContainText('Quick create');
     await expect(page.getByTestId('nav-library')).toContainText('Templates & Showcase');
 
-    await page.getByTestId('btn-toggle-theme').click();
+    await pickTheme(page, 'light');
     await page.waitForTimeout(180);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-settings-en-light.png') });
     }
 
     // Switch back to Dark + English and capture Library & Studio in English
-    await page.getByTestId('btn-toggle-theme').click();
+    await pickTheme(page, 'dark');
     await page.getByTestId('nav-library').click();
     await page.getByTestId('btn-view-compare').click();
     await page.waitForTimeout(180);
@@ -750,7 +690,7 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
 
     // 5. Capture Simple Mode in Light theme + English
     await page.getByTestId('btn-toggle-locale').click();
-    await page.getByTestId('btn-toggle-theme').click();
+    await pickTheme(page, 'light');
     await page.getByTestId('simple-studio-view').evaluate(el => {
       el.scrollTop = 0;
     });
@@ -758,7 +698,7 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '15-simple-studio-en-light.png') });
     }
-    await page.getByTestId('btn-toggle-theme').click();
+    await pickTheme(page, 'dark');
     await page.getByTestId('btn-toggle-locale').click();
 
     // 6. Open Knowledge Hub -> verify all 4 panels & jump from User Story to Pro Mode
@@ -954,7 +894,6 @@ test('Song reverse: what is switched off stays out, and the result goes on uncha
     await page.getByTestId('simple-vibe-08-lofi-tokyo-rain').click();
     await expect(description).toHaveValue('');
     await description.fill('雨夜便利店');
-    await styles.click();
     await page.getByTestId('simple-vibe-01-8bit-virtuoso').click();
     await expect(description).toHaveValue('雨夜便利店');
   } finally {

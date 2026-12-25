@@ -5,33 +5,37 @@ import {
   CheckCircle2,
   Languages,
   Library,
+  ListMusic,
   Loader2,
-  Moon,
+  Palette,
   RefreshCw,
   Settings,
   SlidersHorizontal,
   Sparkles,
-  Sun,
   TriangleAlert,
   Undo2,
   X,
 } from 'lucide-react';
 import { AboutNameplateModal, TapeDeckLoading, TapeDeckLockup } from './components/brand';
-import { Badge, Button, SegmentedTabs, Sheet } from './components/ui';
+import { Badge, Button, Menu, SegmentedTabs } from './components/ui';
 import { ReferenceTapePill, RetakeDialog } from './components/daw';
 import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
+import { WorksView } from './WorksView';
 import { createTranslator, pickLocalized } from './i18n';
 import { libraryEntryToModular, trackToModular } from './modularUtils';
 import { MusicianView } from './studio/MusicianView';
+import { ScoreDialog } from './studio/score/ScoreDialog';
 import { QuickView } from './studio/QuickView';
 import { initialChoices, ReverseView, type ReverseChoices } from './studio/ReverseView';
 import { TakesPanel, type TrackActions } from './studio/TakesPanel';
 import {
   applyPresetStyle,
+  quickStyle,
   applyScore,
+  creationModeOf,
   normalizeComposition,
   withTakeSeed,
 } from './studio/compositionOps';
@@ -41,6 +45,7 @@ import type {
   ActiveReferenceTape,
   AppState,
   CoverTranscribeResult,
+  CustomModularPreset,
   LibraryEntry,
   ModularComposition,
   MusicianPreset,
@@ -54,7 +59,14 @@ import type {
   TrackRecord,
 } from './types';
 
-type TabKey = 'studio' | 'library' | 'knowledge' | 'settings';
+type TabKey = 'studio' | 'works' | 'library' | 'knowledge' | 'settings';
+
+const THEMES: Array<{ value: Preferences['theme']; labelKey: string }> = [
+  { value: 'dark', labelKey: 'settings.themeDark' },
+  { value: 'light', labelKey: 'settings.themeLight' },
+  { value: 'slassgear', labelKey: 'settings.themeSlassGear' },
+  { value: 'system', labelKey: 'settings.themeSystem' },
+];
 
 function formatMmSs(sec?: number | null): string {
   if (sec == null || !Number.isFinite(sec) || sec < 0) return '0:00';
@@ -73,22 +85,25 @@ function normalizePrefs(raw?: Partial<Preferences> | null): Preferences {
     theme,
     locale: raw?.locale === 'en' ? 'en' : 'zh-CN',
     studioMode: raw?.studioMode === 'pro' ? 'pro' : 'simple',
+    zoom: raw?.zoom || 1,
+    works: raw?.works || { favorites: false, kind: 'all', order: 'newest' },
   };
 }
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
-  const [prefs, setPrefs] = useState<Preferences>({
-    theme: 'dark',
-    locale: 'zh-CN',
-    studioMode: 'simple',
-  });
+  const [prefs, setPrefs] = useState<Preferences>(() => normalizePrefs());
   const [tab, setTab] = useState<TabKey>('studio');
+  /** The score of a finished track, or the one in the editor. */
+  const [scoreOpen, setScoreOpen] = useState<TrackRecord | 'draft' | null>(null);
+  const [exporting, setExporting] = useState(false);
   const { composition, reference: activeReference, setComposition, setDoc, undo, redo, canUndo, canRedo } =
-    useCompositionHistory(tab === 'studio');
+    useCompositionHistory(tab === 'studio' && !scoreOpen);
   const [notice, setNotice] = useState<{ text: string; undo: boolean } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [scoreTrack, setScoreTrack] = useState<TrackRecord | null>(null);
+  /** Undo in the score window stops at the score it was opened with. */
+  const scoreAtOpen = useRef('');
+  const [scoreUndone, setScoreUndone] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -174,6 +189,9 @@ export function App() {
       setError(msg);
     });
   }, [applyThemeClass, refresh]);
+
+  // The zoom keys are handled outside the page.
+  useEffect(() => window.aceStudio.onPreferences(next => setPrefs(normalizePrefs(next))), []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -392,10 +410,17 @@ export function App() {
   function handleLoadPreset(preset: MusicianPreset, forMusician = false) {
     setDoc(doc => {
       const next = applyPresetStyle(doc.composition, preset, state?.musician, prefs.locale);
-      // ABC planning is slower and off by default in quick create.
-      return { composition: forMusician ? next : { ...next, abc: false }, reference: null };
+      return { composition: forMusician ? next : quickStyle(doc.composition, next, state?.musician, prefs.locale), reference: null };
     });
     showNotice(t('quick.styleLoaded', { name: pickLocalized(preset.name, prefs.locale) }), true);
+  }
+
+  function handleLoadCustom(preset: CustomModularPreset) {
+    const saved = normalizeComposition(preset.composition);
+    // The saved description belongs to this style, and goes when another one is picked.
+    const style = { ...saved, autoPrompt: saved.freePrompt.trim() || undefined };
+    setDoc(doc => ({ composition: quickStyle(doc.composition, style, state?.musician, prefs.locale), reference: null }));
+    showNotice(t('quick.styleLoaded', { name: preset.name }), true);
   }
 
   function handleApplyEntry(entry: LibraryEntry) {
@@ -434,6 +459,29 @@ export function App() {
     }
   }
 
+  /** The recipe of a track with the score the model wrote for it, to change the score and render again. */
+  async function handleContinueWithScore(track: TrackRecord) {
+    if (!track.score_abc) return;
+    try {
+      const { recipe } = await readTrackRecipe(track);
+      // The score came back already transposed: doing it again would move it twice.
+      const composition = { ...applyScore(recipe.composition, track.score_abc, prefs.locale), scoreSemitones: 0, scoreOctaves: 0 };
+      setDoc(() => ({ composition, reference: recipe.reference || null }));
+      setScoreOpen(null);
+      setShowScore(true);
+      openStudio('pro');
+      showNotice(t('takes.restoredWithScore', { title: track.title }), true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function openDraftScore() {
+    scoreAtOpen.current = composition.score;
+    setScoreUndone(0);
+    setScoreOpen('draft');
+  }
+
   /** Go to the studio, in the mode last used unless one is named. */
   function openStudio(mode?: StudioMode) {
     setReverseOpen(mode === 'reverse');
@@ -443,6 +491,10 @@ export function App() {
 
   async function handleGenerate(from?: { composition: ModularComposition; reference: ActiveReferenceTape }) {
     if (submitting) return;
+    if (blocked) {
+      showNotice(blocked);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -452,7 +504,7 @@ export function App() {
         fallbackTitle: t('takes.untitled'),
       });
       applyState(await window.aceStudio.call<AppState>('track.generate', payload));
-      showNotice(t('takes.started', { title }));
+      showNotice(t(audioJobs.length > 0 ? 'takes.queued' : 'takes.started', { title }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -505,6 +557,32 @@ export function App() {
       .call<AppState>('track.delete', { id })
       .then(applyState)
       .catch(e => setError(String(e)));
+  }
+
+  async function handleMany(method: 'track.favoriteMany' | 'track.deleteMany', params: Record<string, unknown>) {
+    try {
+      const res = await window.aceStudio.call<AppState & { failed?: string[] }>(method, params);
+      applyState(res);
+      if (res.failed?.length) setError(t('works.notDeleted', { count: res.failed.length, names: res.failed.join(', ') }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleExportMany(ids: string[]) {
+    const dest = await window.aceStudio.choose('exportDir');
+    if (!dest) return;
+    setExporting(true);
+    showNotice(t('works.exporting', { count: ids.length }));
+    try {
+      const res = await window.aceStudio.call<{ exported: number; dest_dir: string; failed: string[] }>('track.exportMany', { ids, dest_dir: dest });
+      showNotice(t('works.exported', { count: res.exported, path: res.dest_dir }));
+      if (res.failed.length) setError(t('works.notExported', { count: res.failed.length, names: res.failed.join(', ') }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExporting(false);
+    }
   }
 
   async function handleExport(track: TrackRecord) {
@@ -684,6 +762,17 @@ export function App() {
     }
   }
 
+  const pauseMain = useCallback(() => audioRef.current?.pause(), []);
+
+  const active = state?.jobs.filter(j => j.status === 'running' || j.status === 'queued') || [];
+  /** Newest first in the state; here in the order they are made. */
+  const audioJobs = active.filter(j => j.kind === 'generate' || j.kind === 'retake').reverse();
+  const blocked = active.some(j => j.kind === 'deploy' || j.kind === 'service')
+    ? t('quick.engineBusy')
+    : state && !state.setup.ready_to_generate && !state.setup.can_start // the worker starts an engine that is there
+      ? t('quick.engineOff')
+      : null;
+
   if (!state) {
     return (
       <div
@@ -724,7 +813,8 @@ export function App() {
     );
   }
 
-  const runningJob = state.jobs.find(j => j.status === 'running' || j.status === 'queued');
+  const runningJob = active.find(j => j.status === 'running') || active[0];
+  const waitingJobs = active.length - 1;
   const engineReady = state.setup.ready_to_generate;
   const statusLabel = state.setup.fixture_mode
     ? t('status.fixture')
@@ -736,10 +826,10 @@ export function App() {
           ? t('status.stopped')
           : t('status.notConfigured');
 
-  const isDarkActive =
-    prefs.theme === 'slassgear' ||
-    prefs.theme === 'dark' ||
-    (prefs.theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  const gpus = state.gpu_memory || [];
+  // The engine runs on one of them: the one in use is the one of interest.
+  const gpu = gpus.reduce<(typeof gpus)[number] | null>((a, b) => (a && a.used_mib >= b.used_mib ? a : b), null);
+  const gib = (mib: number) => (mib / 1024).toFixed(1);
 
   const retakePlaybackSeconds =
     retakeTarget && currentPlayable?.id === `track:${retakeTarget.id}`
@@ -749,9 +839,7 @@ export function App() {
   const playingRefPath =
     playing && currentPlayable?.id.startsWith('ref:') ? currentPlayable.audioPath : null;
 
-  const audioJob = state.jobs.find(
-    j => (j.kind === 'generate' || j.kind === 'retake') && (j.status === 'running' || j.status === 'queued')
-  );
+  const audioJob = audioJobs[0];
 
   const trackActions: TrackActions = {
     play: handlePlayTrack,
@@ -760,22 +848,24 @@ export function App() {
     remove: handleDeleteTrack,
     exportAudio: track => void handleExport(track),
     continueEditing: track => void handleContinueEditing(track),
+    continueWithScore: track => void handleContinueWithScore(track),
     sameSeed: track => void handleContinueEditing(track, true),
     retake: handleRetakeTrack,
     useAsReference: track => void handleAnalyzeReferenceAudio(track.audio_path),
-    viewScore: setScoreTrack,
+    viewScore: setScoreOpen,
   };
 
   const takesPanel = (
     <TakesPanel
       tracks={state.tracks}
-      job={audioJob}
+      jobs={audioJobs}
       composition={composition}
       currentPlayable={currentPlayable}
       playing={playing}
       locale={prefs.locale}
       t={t}
       actions={trackActions}
+      onOpenWorks={() => setTab('works')}
     />
   );
 
@@ -798,7 +888,7 @@ export function App() {
   const navLabel = (Icon: typeof Sparkles, text: string, collapsible = false) => (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={text}>
       <Icon className="h-3.5 w-3.5 shrink-0" />
-      <span className={collapsible ? 'sr-only xl:not-sr-only' : undefined}>{text}</span>
+      <span className={collapsible ? (prefs.locale === 'en' ? 'sr-only min-[1500px]:not-sr-only' : 'sr-only xl:not-sr-only') : undefined}>{text}</span>
     </span>
   );
 
@@ -806,16 +896,15 @@ export function App() {
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <audio ref={audioRef} preload="metadata" />
 
-      {/* Top Navigation Bar (SG-03 Tape Deck Lockup + 4-Tab Shell) */}
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-5 py-2.5">
-        <div className="flex items-center gap-5">
+      {/* Making music and what came out of it stand out; the rest of the bar stays quiet. */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-5 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 max-md:contents">
           <TapeDeckLockup
             onOpenAbout={() => setAboutOpen(true)}
             badgeTitle={t('about.badgeTitle')}
           />
 
-          {/* Ways to make music, then the places to look things up: one row, one level. */}
-          <nav aria-label="Primary" className="flex items-center gap-2">
+          <nav aria-label="Primary" className="flex items-center gap-2 max-md:order-last">
             <SegmentedTabs<NavKey>
               value={navValue}
               onValueChange={next => {
@@ -832,6 +921,7 @@ export function App() {
               onValueChange={next => setTab(next as TabKey)}
               className="border-transparent bg-transparent"
               items={[
+                { value: 'works', label: navLabel(ListMusic, t('nav.works')), testId: 'nav-works' },
                 { value: 'library', label: navLabel(Library, t('nav.library'), true), testId: 'nav-library' },
                 { value: 'knowledge', label: navLabel(BookOpen, t('nav.knowledge'), true), testId: 'nav-knowledge' },
                 { value: 'settings', label: navLabel(Settings, t('nav.settings'), true), testId: 'nav-settings' },
@@ -845,7 +935,10 @@ export function App() {
           {runningJob && (
             <Badge variant="secondary" className="gap-1.5 py-1 pl-2.5 pr-1.5 text-xs">
               <Loader2 className="h-3 w-3 animate-spin" />
-              <span>{t('status.running')}</span>
+              <span>
+                {t('status.running')}
+                {waitingJobs > 0 && ` +${waitingJobs}`}
+              </span>
               <button
                 type="button"
                 onClick={() =>
@@ -862,11 +955,12 @@ export function App() {
           <button
             type="button"
             data-testid="btn-engine-status"
+            title={statusLabel}
             onClick={() => setTab('settings')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer ${
               engineReady
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-amber-400'
+                ? 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+                : 'border-warning/35 bg-warning/10 font-medium text-warning-foreground hover:bg-warning/20'
             }`}
           >
             {engineReady ? (
@@ -874,30 +968,43 @@ export function App() {
             ) : (
               <TriangleAlert className="h-3.5 w-3.5" />
             )}
-            <span>{statusLabel}</span>
+            {/* Short while a job is shown next to it, or the header would grow by a line. */}
+            <span className={runningJob && engineReady ? 'sr-only' : ''}>{statusLabel}</span>
+            {gpu && (
+              <span
+                data-testid="gpu-memory"
+                className="hidden font-mono text-[11px] lg:inline"
+                title={gpus.map(g => `${g.name}: ${gib(g.used_mib)} / ${gib(g.total_mib)} GB`).join('\n')}
+              >
+                {t('status.gpuMemory', { used: gib(gpu.used_mib), total: Math.round(gpu.total_mib / 1024) })}
+              </span>
+            )}
           </button>
 
           <Button
-            variant="outline"
+            variant="ghost"
             size="xs"
             data-testid="btn-toggle-locale"
             onClick={() => updatePrefs({ locale: prefs.locale === 'zh-CN' ? 'en' : 'zh-CN' })}
-            title="Switch Language"
+            title={t('settings.language')}
           >
             <Languages className="h-3.5 w-3.5" />
             <span>{prefs.locale === 'zh-CN' ? 'EN' : '中文'}</span>
           </Button>
 
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-7 w-7"
-            data-testid="btn-toggle-theme"
-            onClick={() => updatePrefs({ theme: isDarkActive ? 'light' : 'dark' })}
-            title="Toggle Theme"
+          <Menu
+            label={t('settings.theme')}
+            testId="btn-toggle-theme"
+            items={THEMES.map(({ value, labelKey }) => ({
+              id: value,
+              label: t(labelKey),
+              checked: prefs.theme === value,
+              testId: `theme-option-${value}`,
+              onSelect: () => void updatePrefs({ theme: value }),
+            }))}
           >
-            {isDarkActive ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-          </Button>
+            <Palette className="h-3.5 w-3.5" />
+          </Menu>
         </div>
       </header>
 
@@ -971,6 +1078,7 @@ export function App() {
                 analyzing={reversingAudio}
                 transcribing={transcribingCover}
                 job={audioJob}
+                blocked={blocked}
                 submitting={submitting}
                 playingPath={playing ? currentPlayable?.audioPath || null : null}
                 takes={takesPanel}
@@ -999,11 +1107,15 @@ export function App() {
                 composition={composition}
                 setComposition={setComposition}
                 job={audioJob}
+                blocked={blocked}
                 submitting={submitting}
                 playingId={playing ? currentPlayable?.id || null : null}
                 referenceSlot={referenceBar}
                 takes={takesPanel}
                 onLoadPreset={preset => handleLoadPreset(preset)}
+                onLoadCustom={handleLoadCustom}
+                onPlayItem={(item, queue) => playItem(item, queue)}
+                onOpenScore={openDraftScore}
                 onApplyEntry={handleApplyEntry}
                 onPlayEntry={entry => void handlePlayLibraryEntry(entry)}
                 onGenerate={() => void handleGenerate()}
@@ -1027,6 +1139,7 @@ export function App() {
                 canUndo={canUndo}
                 canRedo={canRedo}
                 job={audioJob}
+                blocked={blocked}
                 submitting={submitting}
                 playingId={playing ? currentPlayable?.id || null : null}
                 referenceSlot={referenceBar}
@@ -1040,6 +1153,7 @@ export function App() {
                   showNotice(t('quick.styleLoaded', { name }), true);
                 }}
                 onGenerate={() => void handleGenerate()}
+                onOpenScore={openDraftScore}
                 onSavePreset={handleSaveCustomPreset}
                 onDeletePreset={handleDeleteCustomPreset}
                 onOpenSettings={() => setTab('settings')}
@@ -1050,6 +1164,25 @@ export function App() {
               />
             )}
           </div>
+        )}
+
+        {tab === 'works' && (
+          <WorksView
+            tracks={state.tracks}
+            jobs={audioJobs}
+            filter={prefs.works}
+            onFilter={works => void updatePrefs({ works })}
+            composition={composition}
+            currentPlayable={currentPlayable}
+            playing={playing}
+            locale={prefs.locale}
+            t={t}
+            actions={trackActions}
+            onFavoriteMany={(ids, favorite) => void handleMany('track.favoriteMany', { ids, favorite })}
+            exporting={exporting}
+            onExportMany={ids => void handleExportMany(ids)}
+            onDeleteMany={ids => void handleMany('track.deleteMany', { ids })}
+          />
         )}
 
         {tab === 'library' && (
@@ -1145,7 +1278,10 @@ export function App() {
       {/* Persistent DAW Master Transport & LED Visualizer */}
       <PlayerDock
         t={t}
+        locale={prefs.locale}
         onOpenExternal={url => window.aceStudio.openExternal(url)}
+        track={state.tracks.find(tr => currentPlayable?.id === `track:${tr.id}`)}
+        getTime={() => audioRef.current?.currentTime || 0}
         current={currentPlayable}
         playing={playing}
         currentTime={currentTime}
@@ -1192,16 +1328,39 @@ export function App() {
         }}
         onSubmit={handleRetakeSubmit}
       />
-      {scoreTrack && (
-        <Sheet
-          open
-          onClose={() => setScoreTrack(null)}
-          title={`${t('studio.abcModalTitle')} · ${scoreTrack.title}`}
-        >
-          <pre className="daw-lcd overflow-auto rounded-lg border border-zinc-800 p-4 font-mono text-xs text-emerald-300">
-            {scoreTrack.score_abc}
-          </pre>
-        </Sheet>
+      {scoreOpen && (
+        <ScoreDialog
+          title={`${t('studio.abcModalTitle')} · ${scoreOpen === 'draft' ? composition.name || t('takes.untitled') : scoreOpen.title}`}
+          abc={scoreOpen === 'draft' ? composition.score : scoreOpen.score_abc || ''}
+          t={t}
+          volume={volume}
+          mainPlaying={playing}
+          onPauseMain={pauseMain}
+          onClose={() => setScoreOpen(null)}
+          onNotice={showNotice}
+          {...(scoreOpen === 'draft'
+            ? {
+                onChange: (score: string) => {
+                  setScoreUndone(0);
+                  setComposition(prev => ({ ...prev, score }));
+                },
+                onUndo:
+                  canUndo && composition.score !== scoreAtOpen.current
+                    ? () => {
+                        undo();
+                        setScoreUndone(n => n + 1);
+                      }
+                    : undefined,
+                onRedo:
+                  canRedo && scoreUndone > 0
+                    ? () => {
+                        redo();
+                        setScoreUndone(n => n - 1);
+                      }
+                    : undefined,
+              }
+            : { onContinue: () => void handleContinueWithScore(scoreOpen) })}
+        />
       )}
       {/* SG-03 Tape Deck Unit Nameplate About Modal */}
       <AboutNameplateModal

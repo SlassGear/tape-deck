@@ -76,7 +76,7 @@ DiT 阶段通过数值 ODE 求解器在时间 $t \in [0, 1]$ 上积分速度场 
 
 ### 关键调参经验
 - **游戏循环 BGM / 稳态背景音乐**：将 `sampling.music.temperature` 降至 `0.85–0.92`，可明显降低中段突兀转调或失控跑偏的概率。
-- **即兴爵士 / 实验电子 / 灵感探索**：适当升至 `1.05–1.12`，并配合 **双首 Twin-Seeds** 或 **A 稳健 / B 灵感** 策略对比挑选。
+- **即兴爵士 / 实验电子 / 灵感探索**：适当升至 `1.05–1.12`，并配合 「多种子抽卡」或「稳健 + 灵感」对比挑选。
 - **反复卡顿 / 鬼畜循环排障**：确保 `music.penalty ≥ 1.15`（默认 `1.2`），避免调至 `1.0` 引发语义 Token 局部重复。
 
 ---
@@ -112,7 +112,7 @@ ABC 记谱法（[ABC Notation v2.1](https://abcnotation.com/wiki/abc:standard:v2
    - DiT 和 LM 逐行对齐歌词时间轴，模型**不会展开** `[Chorus x2]`、`[Repeat Verse]` 等缩写标记；每次需要演唱副歌时都必须完整写出歌词内容。
 4. **使用标准方括号曲式结构标签**
    - 标准标签：`[Intro]`、`[Verse 1]`、`[Pre-Chorus]`、`[Chorus]`、`[Verse 2]`、`[Bridge]`、`[Outro]`。
-   - **纯音乐进阶技巧**：在纯音乐中写入带破折号配器提示的标签（如 `[Intro - Solo Felt Piano]` → `[Chorus - Full Brass & Timpani Swell]`）并保持无唱词文本，LM 会将其安全识别为纯音乐（绝不胡言乱语出人声），而 DiT 会依据标签动态切换段落织体与配器进出（详见 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)）。
+   - **纯音乐进阶技巧**：在纯音乐中写入带破折号配器提示的标签（如 `[Intro - Solo Felt Piano]` → `[Chorus - Full Brass & Timpani Swell]`）并保持无唱词文本，LM 会将其安全识别为纯音乐（绝不胡言乱语出人声），标签原文只交给 DiT，影响音色和织体。**标签不决定曲式**：只有标签、没有唱词时，LM 收到的只是 `[Instrumental]`（`lm/contract.py`），段数和每段长短由模型自己决定。实测武侠预设写了 6 段，乐谱通常只有 2–4 段；同一种子下，有无标签写出的乐谱完全一样（详见 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)）。
 
 ---
 

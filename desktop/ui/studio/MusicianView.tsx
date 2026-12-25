@@ -78,6 +78,7 @@ export interface MusicianViewProps {
   canUndo: boolean;
   canRedo: boolean;
   job?: JobRecord;
+  blocked: string | null;
   submitting: boolean;
   playingId: string | null;
   referenceSlot?: React.ReactNode;
@@ -95,11 +96,25 @@ export interface MusicianViewProps {
   onOpenSettings: () => void;
   onChooseReference: () => void;
   onReferenceAudio: (audioPath: string) => void;
+  onOpenScore: () => void;
   onReplaced: (message: string) => void;
   onNotice: (message: string) => void;
 }
 
 const WIDE = '(min-width: 1200px)';
+/** Below this the inspector lies over the page and opens when it is needed. */
+const ROOMY = '(min-width: 900px)';
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const follow = () => setMatches(media.matches);
+    media.addEventListener('change', follow);
+    return () => media.removeEventListener('change', follow);
+  }, [query]);
+  return matches;
+}
 
 export function MusicianView({
   state,
@@ -112,6 +127,7 @@ export function MusicianView({
   canUndo,
   canRedo,
   job,
+  blocked,
   submitting,
   playingId,
   referenceSlot,
@@ -127,13 +143,17 @@ export function MusicianView({
   onOpenSettings,
   onChooseReference,
   onReferenceAudio,
+  onOpenScore,
   onReplaced,
   onNotice,
 }: MusicianViewProps): React.ReactElement {
   const catalog = state.musician;
   const [chosen, setSelection] = useState<Selection>(SONG);
   const selection = validSelection(composition, chosen);
-  const [libraryOpen, setLibraryOpen] = useState(() => window.matchMedia(WIDE).matches);
+  const wide = useMedia(WIDE);
+  const roomy = useMedia(ROOMY);
+  const [libraryOpen, setLibraryOpen] = useState(wide);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('presets');
   const [request, setRequest] = useState<{ field: InspectorField } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -142,12 +162,7 @@ export function MusicianView({
   const takesRef = useRef<HTMLDivElement | null>(null);
   const drag = useStudioDrag();
 
-  useEffect(() => {
-    const query = window.matchMedia(WIDE);
-    const follow = () => setLibraryOpen(query.matches);
-    query.addEventListener('change', follow);
-    return () => query.removeEventListener('change', follow);
-  }, []);
+  useEffect(() => setLibraryOpen(wide), [wide]);
 
   // Preview and warnings; the request itself is compiled again when it is sent.
   useEffect(() => {
@@ -184,11 +199,11 @@ export function MusicianView({
   const health = compiled?.structure_health;
   const warnings = (compiled?.warnings?.length || 0) + (health && health.status !== 'ok' ? 1 : 0);
   const lane = laneOfSelection(composition, selection);
-  const busy = Boolean(job) || submitting;
   const { item } = drag;
 
   function focusField(field: InspectorField) {
     setSelection(SONG);
+    setInspectorOpen(true);
     setRequest({ field });
   }
 
@@ -284,7 +299,7 @@ export function MusicianView({
         void dropFiles(e);
       }}
     >
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {libraryOpen && catalog && (
           <ModuleLibrary
             catalog={catalog}
@@ -332,6 +347,18 @@ export function MusicianView({
               <span>{t('modules.title')}</span>
             </Button>
             <span className="ml-1 min-w-0 flex-1 truncate text-xs text-muted-foreground">{composition.name}</span>
+            {!roomy && (
+              <Button
+                variant="outline"
+                size="xs"
+                data-testid="btn-toggle-inspector"
+                aria-expanded={inspectorOpen}
+                onClick={() => setInspectorOpen(open => !open)}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>{t('pro.inspector')}</span>
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -393,7 +420,7 @@ export function MusicianView({
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
             {!state.setup.ready_to_generate && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
                 <span>{t('quick.engineOff')}</span>
                 <Button variant="outline" size="xs" onClick={onOpenSettings}>
                   <Settings className="h-3 w-3" />
@@ -425,7 +452,10 @@ export function MusicianView({
               locale={locale}
               t={t}
               selection={selection}
-              onSelect={setSelection}
+              onSelect={next => {
+                setSelection(next);
+                setInspectorOpen(true);
+              }}
               drag={drag}
               onRemoveStage={dropStage}
             />
@@ -458,35 +488,45 @@ export function MusicianView({
           )}
         </div>
 
-        <Inspector
-          composition={composition}
-          setComposition={setComposition}
-          catalog={catalog}
-          compiled={compiled}
-          locale={locale}
-          t={t}
-          selection={selection}
-          onSelect={setSelection}
-          baseline={baseline}
-          changed={changed}
-          request={request}
-          onRemoveStage={dropStage}
-          onReplaced={onReplaced}
-          onNotice={onNotice}
-        />
+        {(roomy || inspectorOpen) && (
+          <Inspector
+            composition={composition}
+            setComposition={setComposition}
+            catalog={catalog}
+            compiled={compiled}
+            locale={locale}
+            t={t}
+            selection={selection}
+            onSelect={setSelection}
+            baseline={baseline}
+            changed={changed}
+            request={request}
+            onRemoveStage={dropStage}
+            onReplaced={onReplaced}
+            onOpenScore={onOpenScore}
+            onNotice={onNotice}
+            onClose={roomy ? undefined : () => setInspectorOpen(false)}
+          />
+        )}
       </div>
 
       <GenerateBar
         composition={composition}
-        onTakeCount={takeCount => setComposition(prev => ({ ...prev, takeCount }))}
+        setComposition={setComposition}
         locale={locale}
         t={t}
         changed={changed.length}
         warnings={warnings}
-        busy={busy}
-        canGenerate={hasContent(composition) && !busy}
+        submitting={submitting}
+        queueing={Boolean(job)}
+        blocked={hasContent(composition) ? blocked : t('quick.generateEmpty')}
         onFocusField={focusField}
-        onGenerate={onGenerate}
+        onGenerate={() => {
+          if (!hasContent(composition)) {
+            focusField('freePrompt');
+            onNotice(t('quick.generateEmpty'));
+          } else onGenerate();
+        }}
       />
 
       {item?.kind === 'files' && (

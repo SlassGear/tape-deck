@@ -38,6 +38,25 @@ ALLOWED_UPLOAD_AUDIO_EXTS = {".mp3", ".mpga", ".wav", ".flac", ".ogg", ".m4a", "
 MAX_UPLOAD_AUDIO_BYTES = 200 * 1024 * 1024
 
 
+# What the engine calls the parts of its work -> what Tape Deck shows. It writes the music and renders
+# it to audio in turns, so both are one stage here.
+ENGINE_STAGES = {"plan": "planning", "abc": "score", "music": "render"}
+
+
+def _count_bars(abc: str) -> int:
+    """Finished bars of the voice that has most of them, in a score that may still be growing."""
+    voices: dict[str, int] = {}
+    voice = ""
+    for line in abc.splitlines():
+        field = line.strip()
+        if field.startswith("V:"):
+            parts = field[2:].split()
+            voice = parts[0] if parts else ""
+        elif field and not re.match(r"%|[A-Za-z]:", field):
+            voices[voice] = voices.get(voice, 0) + field.count("|")
+    return max(voices.values(), default=0)
+
+
 def is_windows() -> bool:
     return sys.platform == "win32" or platform.system() == "Windows"
 
@@ -911,6 +930,7 @@ class AceMusicManager:
         last_reported_sec = -1.0
         enoent_retries = 0
         queued_notified = False
+        reported_stage: tuple[str, int] | None = None
         collected_events: list[dict[str, Any]] = []
 
         while True:
@@ -975,6 +995,18 @@ class AceMusicManager:
 
             enoent_retries = 0
             events = page.get("events", [])
+            if event_cb:
+                # The engine names its own stage and sends one event per written token: report each
+                # stage once, and a score only when another bar is finished.
+                for ev in events:
+                    stage = ENGINE_STAGES.get(str(ev.get("stage"))) if ev.get("event") == "lm_progress" else None
+                    bars = 0
+                    if ev.get("event") in ("abc", "abc_final") and ev.get("text"):
+                        stage, bars = "score", _count_bars(str(ev["text"]))
+                    if stage and last_audio_end == 0 and (stage, bars) != reported_stage:
+                        if bars or reported_stage is None or reported_stage[0] != stage:
+                            event_cb({"stage": stage, "bars": bars} if stage == "score" else {"stage": stage})
+                            reported_stage = (stage, bars)
             for ev in events:
                 collected_events.append(ev)
                 seen_seq = max(seen_seq, int(ev.get("seq", seen_seq)))

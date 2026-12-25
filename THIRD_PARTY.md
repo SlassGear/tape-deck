@@ -11,6 +11,7 @@ Tape Deck's own code is licensed under [`FSL-1.1-MIT`](LICENSE). It orchestrates
 | React & React DOM | https://react.dev/ | MIT |
 | Tailwind CSS | https://tailwindcss.com/ | MIT |
 | Lucide Icons | https://lucide.dev/ | ISC |
+| abcjs (sheet music) | https://www.abcjs.net/ | MIT |
 | CPython (standalone relocatable seed) | https://www.python.org/ | PSF-2.0 |
 
 ## ACE Music v1 Flash

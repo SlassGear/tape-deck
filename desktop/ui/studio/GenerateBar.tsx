@@ -1,21 +1,26 @@
 import React from 'react';
-import { Loader2, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
-import { Button, cn } from '../components/ui';
+import { ListPlus, Loader2, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
+import { Button } from '../components/ui';
 import type { Locale, ModularComposition } from '../types';
 import { creationModeOf } from './compositionOps';
 import type { InspectorField } from './Inspector';
 import type { Translate } from './musicianModel';
 import { durationLabel, keyLabel } from './recipeInfo';
+import { TakeControls } from './TakeControls';
+import type { SetComposition } from './useCompositionHistory';
 
 export interface GenerateBarProps {
   composition: ModularComposition;
-  onTakeCount: (count: 1 | 2 | 4) => void;
+  setComposition: SetComposition;
   locale: Locale;
   t: Translate;
   changed: number;
   warnings: number;
-  busy: boolean;
-  canGenerate: boolean;
+  submitting: boolean;
+  /** Something is being made: another request waits its turn. */
+  queueing: boolean;
+  /** Why nothing can be made now; a click on the button leads to what is missing. */
+  blocked: string | null;
   /** Show the input behind a readout. */
   onFocusField: (field: InspectorField) => void;
   onGenerate: () => void;
@@ -23,13 +28,14 @@ export interface GenerateBarProps {
 
 export function GenerateBar({
   composition,
-  onTakeCount,
+  setComposition,
   locale,
   t,
   changed,
   warnings,
-  busy,
-  canGenerate,
+  submitting,
+  queueing,
+  blocked,
   onFocusField,
   onGenerate,
 }: GenerateBarProps): React.ReactElement {
@@ -47,7 +53,7 @@ export function GenerateBar({
   ];
 
   return (
-    <div data-testid="generate-bar" className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-card px-4 py-2">
+    <div data-testid="generate-bar" className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border bg-card px-4 py-2">
       <div className="flex min-w-0 items-center gap-1">
         <div className="daw-lcd flex items-center rounded-lg border border-zinc-800">
           {readouts.map(r => (
@@ -76,7 +82,7 @@ export function GenerateBar({
             variant="ghost"
             size="xs"
             data-testid="btn-show-warnings"
-            className="text-amber-700 dark:text-amber-300"
+            className="text-warning-foreground"
             onClick={() => onFocusField('warnings')}
           >
             <TriangleAlert className="h-3 w-3" />
@@ -85,29 +91,52 @@ export function GenerateBar({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        <div role="group" aria-label={t('setting.takeCount')} title={t('setting.takeCount')} className="flex rounded-lg border border-border p-0.5">
-          {([1, 2, 4] as const).map(n => (
-            <button
-              key={n}
-              type="button"
-              data-testid={`studio-takes-${n}`}
-              aria-pressed={composition.takeCount === n}
-              onClick={() => onTakeCount(n)}
-              className={cn(
-                'rounded-md px-2 py-1 font-mono text-xs cursor-pointer',
-                composition.takeCount === n ? 'bg-secondary font-semibold' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              ×{n}
-            </button>
-          ))}
-        </div>
-        <Button data-testid="btn-generate" disabled={!canGenerate} onClick={onGenerate} className="min-w-32 font-semibold">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          <span>{busy ? t('simple.generating') : t(sfx ? 'quick.generateSfx' : 'quick.generate', { count: composition.takeCount })}</span>
-        </Button>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <TakeControls composition={composition} setComposition={setComposition} t={t} />
+        <GenerateButton
+          testId="btn-generate"
+          label={t(sfx ? 'quick.generateSfx' : 'quick.generate', { count: composition.takeCount })}
+          submitting={submitting}
+          queueing={queueing}
+          blocked={blocked}
+          onGenerate={onGenerate}
+          t={t}
+        />
       </div>
     </div>
+  );
+}
+
+/** The one filled button of the page. It stays clickable when blocked, to say what is missing. */
+export function GenerateButton({
+  testId,
+  label,
+  submitting,
+  queueing,
+  blocked,
+  onGenerate,
+  t,
+}: {
+  testId: string;
+  label: string;
+  submitting: boolean;
+  queueing: boolean;
+  blocked: string | null;
+  onGenerate: () => void;
+  t: Translate;
+}): React.ReactElement {
+  return (
+    <Button
+      variant="action"
+      data-testid={testId}
+      disabled={submitting}
+      aria-disabled={blocked ? true : undefined}
+      title={blocked || undefined}
+      onClick={onGenerate}
+      className="min-w-32 font-semibold aria-disabled:opacity-50"
+    >
+      {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : queueing ? <ListPlus className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+      <span>{queueing ? `${t('quick.enqueue')} · ${label}` : label}</span>
+    </Button>
   );
 }

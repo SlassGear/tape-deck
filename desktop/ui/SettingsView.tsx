@@ -464,7 +464,7 @@ export function SettingsView({
             'mb-5 flex items-center gap-4 p-4 text-xs',
             latestFailedOp
               ? 'border-destructive/40 bg-destructive/10'
-              : 'border-[#4ADE80]/35 bg-muted/60'
+              : 'border-action/35 bg-muted/60'
           )}
         >
           <TapeDeckLoading
@@ -571,7 +571,7 @@ export function SettingsView({
               {/* Action buttons */}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Button
-                  variant="default"
+                  variant={state.setup.can_start ? 'outline' : 'default'}
                   size="sm"
                   data-testid="btn-deploy-oneclick"
                   disabled={Boolean(activeOps)}
@@ -615,7 +615,7 @@ export function SettingsView({
                     !state.setup.can_start
                   }
                   onClick={onStartService}
-                  className="h-9 bg-emerald-600 text-white hover:bg-emerald-600/90 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500"
+                  className="h-9"
                 >
                   <Play className="h-3.5 w-3.5" />
                   <span>{t('settings.startService')}</span>
@@ -790,6 +790,25 @@ export function SettingsView({
                   <option value="slassgear">{t('settings.themeSlassGear')}</option>
                   <option value="system">{t('settings.themeSystem')}</option>
                 </select>
+              </div>
+              <div>
+                <label htmlFor="settings-zoom" className="mb-1.5 block font-medium text-foreground">
+                  {t('settings.zoom')}
+                </label>
+                <select
+                  id="settings-zoom"
+                  data-testid="select-zoom"
+                  value={prefs.zoom}
+                  onChange={e => onUpdatePrefs({ zoom: Number(e.target.value) })}
+                  className={inputClass}
+                >
+                  {[0.9, 1, 1.1, 1.25, 1.5].map(zoom => (
+                    <option key={zoom} value={zoom}>
+                      {Math.round(zoom * 100)}%
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-muted-foreground">{t('settings.zoomHint')}</p>
               </div>
             </CardContent>
           </Card>
@@ -984,7 +1003,7 @@ export function SettingsView({
                             className={cn(
                               'inline-flex h-6 min-w-[28px] shrink-0 items-center justify-center rounded-md border px-1.5 font-mono text-[11px] font-bold tabular-nums',
                               isPrimary
-                                ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
+                                ? 'border-selected-border bg-selected font-medium text-selected-foreground shadow-2xs'
                                 : isEnabled
                                   ? 'border-border bg-secondary text-foreground'
                                   : 'border-border/70 bg-muted text-muted-foreground',
@@ -1041,7 +1060,7 @@ export function SettingsView({
                               </span>
                               <span
                                 className={cn(
-                                  'rounded px-1.5 py-0.5 text-[10px] font-medium',
+                                  'rounded px-1.5 py-0.5 text-[11px] font-medium',
                                   isPrimary
                                     ? 'bg-primary/15 text-primary'
                                     : isEnabled
@@ -1065,7 +1084,7 @@ export function SettingsView({
                         {/* Right Controls: Status Badge + Enable Switch */}
                         <div className="flex shrink-0 items-center gap-2">
                           {engineId === 'local-tagger' && (
-                            <Badge variant="secondary" className="text-[10px]">
+                            <Badge variant="secondary" className="text-[11px]">
                               {t('cover.alwaysOnFallback')}
                             </Badge>
                           )}
@@ -1073,7 +1092,7 @@ export function SettingsView({
                           {engineId === 'local-cli' && (
                             <Badge
                               variant={availableClis.length > 0 ? 'success' : 'secondary'}
-                              className="text-[10px]"
+                              className="text-[11px]"
                             >
                               {availableClis.length > 0 ? (
                                 <>
@@ -1129,7 +1148,7 @@ export function SettingsView({
                                 <Badge
                                   variant="success"
                                   title={taggerInfo?.model_path || undefined}
-                                  className="text-[10.5px]"
+                                  className="text-[11px]"
                                 >
                                   <CheckCircle2 className="h-3 w-3" />
                                   <span>{t('cover.taggerOnnxReady', { size: taggerSizeMb })}</span>
@@ -1138,7 +1157,7 @@ export function SettingsView({
                                 <Badge
                                   variant="warning"
                                   title={taggerInfo.model_path || undefined}
-                                  className="text-[10.5px]"
+                                  className="text-[11px]"
                                 >
                                   <TriangleAlert className="h-3 w-3" />
                                   <span>{t('cover.taggerRuntimeMissing')}</span>
@@ -1199,12 +1218,12 @@ export function SettingsView({
                                     key={cli.id}
                                     data-testid={`detected-cli-pill-${cli.id}`}
                                     title={cli.binary}
-                                    className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-raised px-2 py-0.5 text-[11px] font-medium text-foreground"
                                   >
                                     <CheckCircle2 className="h-3 w-3 shrink-0" />
                                     <span className="font-mono font-semibold">{cli.id}</span>
                                     {cli.native_audio && (
-                                      <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[10px] font-semibold">
+                                      <span className="rounded bg-secondary px-1 py-0.5 text-[11px] font-semibold">
                                         {t('cover.cliNativeAudioTag')}
                                       </span>
                                     )}
@@ -1268,7 +1287,7 @@ export function SettingsView({
                           {isEnabled && availableClis.length === 0 && (
                             <div
                               data-testid="settings-cli-missing-banner"
-                              className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300"
+                              className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-warning-foreground"
                             >
                               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                               <span>{t('cover.cliMissingBanner')}</span>
@@ -1278,7 +1297,7 @@ export function SettingsView({
                           {isEnabled && preferredCliId && isPrimary && (
                             <div
                               data-testid="settings-cli-detected-banner"
-                              className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
+                              className="flex items-center gap-1.5 rounded-lg border border-border bg-raised px-2.5 py-1.5 text-[11px] font-medium text-foreground"
                             >
                               <Sparkles className="h-3.5 w-3.5 shrink-0" />
                               <span>{t('cover.cliDetectedBanner', { cli: preferredCliId })}</span>
@@ -1334,7 +1353,7 @@ export function SettingsView({
                                     className={cn(
                                       'rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
                                       isActive
-                                        ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
+                                        ? 'border-selected-border bg-selected font-medium text-selected-foreground shadow-2xs'
                                         : 'border-border bg-background text-foreground hover:border-foreground/35 hover:bg-accent/60',
                                     )}
                                   >
@@ -1456,7 +1475,7 @@ export function SettingsView({
                                 className={cn(
                                   'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium',
                                   providerTestResult.ok
-                                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                    ? 'border-border bg-raised text-foreground'
                                     : 'border-destructive/35 bg-destructive/10 text-destructive',
                                 )}
                               >
@@ -1552,8 +1571,8 @@ export function SettingsView({
                   className={cn(
                     'rounded-lg border px-3 py-2 text-[11px] leading-relaxed',
                     coverStatus.available
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                      : 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300',
+                      ? 'border-border bg-raised text-foreground'
+                      : 'border-warning/35 bg-warning/10 text-warning-foreground',
                   )}
                 >
                   {coverStatus.message}
