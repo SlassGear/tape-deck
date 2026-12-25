@@ -146,8 +146,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Arrange Instruments & Sections on the Timeline",
             },
             "summary": {
-                "zh-CN": "切换到「音乐家」，把乐器、调式、动机和混音模块放到整曲或某一段。右侧检查器写明每项影响哪里；乐器按 Lead/Harmony/Bass/Rhythm/Texture 分工，避免 250–800 Hz 中低频打架。",
-                "en": "Switch to Musician and place instruments, modes, motifs and mixing modules on the whole song or one section. The inspector says what each change affects; five instrument roles keep the 250–800 Hz range clear.",
+                "zh-CN": "切换到「音乐家」，把乐器、调式、动机和混音模块放到整曲或某一段。在纯音乐模式下，各段积木与自定义提示会自动汇入提示词动态演进及 DiT 音色参考（括号标签本身不控制 LM 宏观段数，切勿在其下填写 `...` 占位符）；只有人声歌词或显式 ABC 总谱才会硬绑定段落结构。",
+                "en": "Switch to Musician and place instruments, modes, motifs and mixing modules on the whole song or one section. In instrumental mode, stage blocks and custom cues flow into the caption progression and DiT timbre hints (bracket-only tags fold to [Instrumental] in the LM—never add `...` filler); only vocal lyrics or an explicit ABC score hard-bind macro sections.",
             },
             "audience": "pro",
         },
@@ -158,8 +158,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Bar-to-Second Timing & Rapid Film SFX",
             },
             "summary": {
-                "zh-CN": "按 T = (4 × Bars × 60) / BPM 对齐时长与曲式（30s 单窗最快零接缝）；做短音效时设 abc=False + 锁定 plan_caption，4 秒出片并自动 -45 dBFS 裁切与 -1 dBFS 归一化。",
-                "en": "Align duration via T = (4 × Bars × 60) / BPM (30s fits 1 DiT window with zero seams). For short SFX, set abc=False + lock plan_caption for ~4s renders with auto DSP.",
+                "zh-CN": "按 T = (4 × Bars × 60) / BPM 对齐人声歌词/ABC 总谱小节数与目标时长（30s 单窗最快零接缝）；纯音乐宏观推进依靠提示词动态弧线 + plan_caption 或显式 ABC 乐谱；做短音效时设 abc=False + 锁定 plan_caption，4 秒出片并自动 -45 dBFS 裁切与 -1 dBFS 归一化。",
+                "en": "Align vocal lyrics or ABC score bars with duration via T = (4 × Bars × 60) / BPM (30s fits 1 DiT window with zero seams); steer instrumental form via caption dynamic arc + plan_caption or explicit ABC score. For short SFX, set abc=False + lock plan_caption for ~4s renders with auto DSP.",
             },
             "audience": "pro",
         },
@@ -410,8 +410,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Hard metadata locked directly into the Stage 1a YAML Plan, overriding soft tempo words in the caption.",
             },
             "tip": {
-                "zh-CN": "按 T = (4 × Bars × 60) / BPM 配合时长规划段落数：Lofi 66–84、流行/House 115–128、8-bit Boss 战 148–166。",
-                "en": "Match duration via T = (4 × Bars × 60) / BPM: Lo-fi 66–84, Pop/House 115–128, 8-bit Boss 148–166.",
+                "zh-CN": "按 T = (4 × Bars × 60) / BPM 配合时长规划人声或 ABC 总谱小节数：Lofi 66–84、流行/House 115–128、8-bit Boss 战 148–166。",
+                "en": "Match vocal or ABC score bar count to duration via T = (4 × Bars × 60) / BPM: Lo-fi 66–84, Pop/House 115–128, 8-bit Boss 148–166.",
             },
         },
         {
@@ -521,8 +521,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Prevents Stage 1a LM from rewriting your caption, passing exact instrumentation, mix, and SFX cues straight to DiT.",
             },
             "tip": {
-                "zh-CN": "专业 5 声道配器控制与影视短 SFX 必须开启；仅写一句话让 AI 自由发挥时可关闭。",
-                "en": "Essential for strict 5-channel orchestration and non-musical Film SFX; disable when you want the LM to expand a brief one-line idea.",
+                "zh-CN": "纯音乐模式下仅含 `[Section]` 括号标签会被 LM 折叠为 `[Instrumental]`（仅向 DiT 传递 `zxx` 音色/织体线索），因此「`caption` 动态弧线 + 锁定 `plan_caption`」是纯音乐宏观结构的核心控制杆；专业 5 声道配器与影视短 SFX 同样必须开启。",
+                "en": "In instrumental mode, bracket-only `[Section]` tags fold to `[Instrumental]` in the LM (reaching DiT as `zxx` timbre cues only), making `caption` dynamic arc + locked `plan_caption` a primary structural lever; also essential for strict 5-channel orchestration and non-musical Film SFX.",
             },
         },
         {
@@ -667,8 +667,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "beginner_visible": False,
             "effect": {
-                "zh-CN": "向引擎注入 ABC 总谱（可由 SheetSage2 经 /api/library/upload + /api/sessions/{id}/score 自动扒谱获得），强制 Stage 1b/2 沿原旋律骨架进行跨风格翻唱与升降调。",
-                "en": "Feeds an ABC lead sheet (e.g., transcribed via SheetSage2 /api/library/upload + /api/sessions/{id}/score) to guide melody-preserving style-transfer covers and transposition.",
+                "zh-CN": "向引擎注入显式 ABC 总谱（可由 SheetSage2 经 /api/library/upload + /api/sessions/{id}/score 自动扒谱或手工编写），直接绕过 LM Stage 2 规划并强制锁定整曲旋律骨架与宏观段落结构，同时支持精准移调。",
+                "en": "Injects an explicit ABC lead sheet (e.g., from SheetSage2 or custom notation), bypassing LM Stage 2 planning to hard-bind melody and macro section structure while supporting exact transposition.",
             },
             "tip": {
                 "zh-CN": "ACE-Music-V1-Flash 无原生音频风格参考输入，因此「参考曲风格反推（Style Reverse）+ SheetSage2 扒谱（Cover）」是实现原曲翻唱与风格迁移的黄金组合。",
@@ -795,8 +795,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "sections": "5-6",
             "flow": "Intro -> Theme A -> Theme B -> Bridge -> Theme A Reprise -> Outro",
             "best_for": {
-                "zh-CN": "像素 RPG 城镇、地牢循环、Lofi 咖啡馆与专注学习背景音乐（按 T=(4*Bars*60)/BPM 均衡呼吸）",
-                "en": "Pixel RPG towns, dungeon loops, lo-fi cafés, and focus study BGM with steady loopable energy",
+                "zh-CN": "像素 RPG 城镇、地牢循环、Lofi 咖啡馆与专注学习背景音乐（纯音乐中段标签仅作 DiT 织体提示，宏观演进由 caption 动态弧线/ABC 总谱与时长共同驱动）",
+                "en": "Pixel RPG towns, dungeon loops, lo-fi cafés, and focus study BGM (in instrumental mode stage tags act as DiT texture hints while macro flow comes from caption dynamic arc, duration, or explicit ABC score)",
             },
         },
         {
@@ -806,8 +806,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "sections": "9-10",
             "flow": "Intro -> V1 -> Pre -> Ch1 -> V2 -> Pre -> Ch2 -> Bridge -> Final Ch -> Outro",
             "best_for": {
-                "zh-CN": "完整中英文人声流行、国风抒情与电台单曲（务必完整写出每次重复副歌歌词）",
-                "en": "Complete vocal pop, Mandarin ballads, and radio singles (write every Chorus explicitly)",
+                "zh-CN": "完整中英文人声流行、国风抒情与电台单曲（人声模式下实词歌词与段落标签直接送入 LM 约束曲式，务必完整写出每次重复副歌）",
+                "en": "Complete vocal pop, Mandarin ballads, and radio singles (in vocal mode real sung lyrics preserve section tags to the LM—write every Chorus explicitly)",
             },
         },
         {
@@ -878,8 +878,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "threshold": "Lint >= 80/100; Ablation 6/6 PASS (>= 90)",
             "command": "./tape-deck qa check-prompt \"<prompt>\" --mode instrumental --duration 60",
             "detail": {
-                "zh-CN": "生成前先用 qa check-prompt 拦截结构/时长错配、[Chorus x2] 简写与 SFX 违禁词；并用 ./tape-deck musician qa --skip-existing 执行 6 维波形 MIR 消融。",
-                "en": "Run qa check-prompt before GPU inference to catch duration/section mismatch, [Chorus x2] shorthand, and SFX melody terms; run ./tape-deck musician qa --skip-existing for 6-axis MIR ablations.",
+                "zh-CN": "生成前先用 qa check-prompt 校验：对人声与 ABC 总谱锁定作品严格校验曲式段落/时长对齐，对纯音乐校验基础时长边界（12–600s）并拦截 [Chorus x2] 简写、自相矛盾词与 SFX 违禁旋律词；并用 ./tape-deck musician qa --skip-existing 执行 6 维波形 MIR 消融。",
+                "en": "Run qa check-prompt before GPU inference to enforce section/duration fit on vocal & ABC-score-locked tracks, validate 12–600s bounds on plain instrumentals, and catch [Chorus x2] shorthand, contradictions, and SFX melody terms; run ./tape-deck musician qa --skip-existing for 6-axis MIR ablations.",
             },
         },
         {

@@ -1213,9 +1213,10 @@ class AceMusicManager:
     def retake_session(
         self,
         session_id: str,
-        cut_seconds: float,
-        output_path: Path,
+        cut_seconds: float | None = None,
+        output_path: Path | None = None,
         *,
+        abc_prefix: str | None = None,
         seed: int | None = None,
         audio_format: str = "mp3",
         target_duration: float | None = None,
@@ -1228,16 +1229,36 @@ class AceMusicManager:
         cancel_event: threading.Event | None = None,
         extra_meta: dict[str, Any] | None = None,
     ) -> GenerationResult:
-        """Regenerate a session from a cut point via POST /api/sessions/{id}/retake."""
+        """Regenerate a session from an audio cut point or ABC score prefix via POST /api/sessions/{id}/retake."""
         clean_id = (session_id or "").strip()
         if not clean_id:
             raise AceMusicError("session_id must be a non-empty string.")
-        try:
-            cut_val = float(cut_seconds)
-        except (TypeError, ValueError) as exc:
-            raise AceMusicError(f"Invalid cut_seconds value: {cut_seconds!r}") from exc
-        if not math.isfinite(cut_val) or cut_val < 0.0:
-            raise AceMusicError(f"cut_seconds must be a finite number >= 0, got {cut_seconds!r}.")
+        if output_path is None:
+            raise AceMusicError("output_path is required.")
+
+        use_abc_prefix = isinstance(abc_prefix, str) and bool(abc_prefix.strip())
+        clean_abc_prefix = (
+            abc_prefix.replace("\r\n", "\n").replace("\r", "\n")
+            if use_abc_prefix
+            else None
+        )
+        if use_abc_prefix:
+            cut_val = 0.0
+            if cut_seconds is not None:
+                try:
+                    cut_val = float(cut_seconds)
+                except (TypeError, ValueError) as exc:
+                    raise AceMusicError(f"Invalid cut_seconds value: {cut_seconds!r}") from exc
+                if not math.isfinite(cut_val) or cut_val < 0.0:
+                    raise AceMusicError(f"cut_seconds must be a finite number >= 0, got {cut_seconds!r}.")
+        else:
+            try:
+                cut_val = float(cut_seconds)  # type: ignore[arg-type]
+            except (TypeError, ValueError) as exc:
+                raise AceMusicError(f"Invalid cut_seconds value: {cut_seconds!r}") from exc
+            if not math.isfinite(cut_val) or cut_val < 0.0:
+                raise AceMusicError(f"cut_seconds must be a finite number >= 0, got {cut_seconds!r}.")
+
         fmt_req = (audio_format or "").strip().lower()
         if fmt_req not in ("mp3", "flac", "wav"):
             raise AceMusicError(f"Unsupported audio format '{audio_format}'. Choose mp3, flac, or wav.")
@@ -1252,10 +1273,15 @@ class AceMusicManager:
         cb = progress_callback or progress_cb
         t0 = time.monotonic()
         quoted_id = urllib.parse.quote(clean_id, safe="")
+        req_body: dict[str, Any] = (
+            {"abc_prefix": clean_abc_prefix, "seed": resolved_seed, "music": True}
+            if use_abc_prefix
+            else {"seconds": cut_val, "seed": resolved_seed}
+        )
         resp = self._http_json(
             "POST",
             f"/api/sessions/{quoted_id}/retake",
-            {"seconds": cut_val, "seed": resolved_seed},
+            req_body,
             timeout=30.0,
         )
         new_session_id = str(resp.get("session_id") or resp.get("id") or "").strip()
@@ -1263,17 +1289,21 @@ class AceMusicManager:
             raise AceMusicError(f"Retake response missing session_id: {resp}")
 
         if cb:
-            cb(f"retake session {new_session_id[:8]} created from {clean_id[:8]} at {cut_val:.2f}s (seed={resolved_seed})")
+            if use_abc_prefix:
+                cb(f"score retake session {new_session_id[:8]} created from {clean_id[:8]} (seed={resolved_seed})")
+            else:
+                cb(f"retake session {new_session_id[:8]} created from {clean_id[:8]} at {cut_val:.2f}s (seed={resolved_seed})")
         if event_cb:
-            event_cb(
-                {
-                    "stage": "created",
-                    "session_id": new_session_id,
-                    "parent_session_id": clean_id,
-                    "retake_at_seconds": cut_val,
-                    "seed": resolved_seed,
-                }
-            )
+            ev_payload: dict[str, Any] = {
+                "stage": "created",
+                "session_id": new_session_id,
+                "parent_session_id": clean_id,
+                "retake_at_seconds": cut_val,
+                "seed": resolved_seed,
+            }
+            if use_abc_prefix:
+                ev_payload["retake_mode"] = "abc_prefix"
+            event_cb(ev_payload)
 
         saved_path, events, elapsed = self._poll_and_download_session(
             new_session_id,
@@ -1298,7 +1328,12 @@ class AceMusicManager:
             score_path.write_text(score_abc, encoding="utf-8")
 
         fmt = saved_path.suffix.lstrip(".").lower() or audio_format.lower()
-        caption = str(plan.get("caption") or f"Retake of {clean_id} at {cut_val:.2f}s")
+        default_caption = (
+            f"Score retake of {clean_id}"
+            if use_abc_prefix
+            else f"Retake of {clean_id} at {cut_val:.2f}s"
+        )
+        caption = str(plan.get("caption") or default_caption)
         result = GenerationResult(
             session_id=new_session_id,
             output_path=saved_path,
@@ -1319,6 +1354,8 @@ class AceMusicManager:
                 meta_payload.update(extra_meta)
             meta_payload["parent_session_id"] = clean_id
             meta_payload["retake_at_seconds"] = cut_val
+            if use_abc_prefix:
+                meta_payload["retake_mode"] = "abc_prefix"
             meta_payload["seed"] = actual_seed
             meta_payload["session_id"] = new_session_id
             metadata_path.write_text(
@@ -1331,6 +1368,44 @@ class AceMusicManager:
             cb(f"saved retake {saved_path.name} ({dur_str} audio in {elapsed:.1f}s)")
 
         return result
+
+    def retake(
+        self,
+        session_id: str,
+        cut_seconds: float | None = None,
+        output_path: Path | None = None,
+        *,
+        abc_prefix: str | None = None,
+        seed: int | None = None,
+        audio_format: str = "mp3",
+        target_duration: float | None = None,
+        timeout: float = 900.0,
+        auto_start: bool = True,
+        save_metadata: bool = True,
+        progress_callback: Callable[[str], None] | None = None,
+        progress_cb: Callable[[str], None] | None = None,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> GenerationResult:
+        """Alias for retake_session supporting both audio cut_seconds and score abc_prefix retakes."""
+        return self.retake_session(
+            session_id,
+            cut_seconds=cut_seconds,
+            output_path=output_path,
+            abc_prefix=abc_prefix,
+            seed=seed,
+            audio_format=audio_format,
+            target_duration=target_duration,
+            timeout=timeout,
+            auto_start=auto_start,
+            save_metadata=save_metadata,
+            progress_callback=progress_callback,
+            progress_cb=progress_cb,
+            event_cb=event_cb,
+            cancel_event=cancel_event,
+            extra_meta=extra_meta,
+        )
 
     def upload_audio(
         self,

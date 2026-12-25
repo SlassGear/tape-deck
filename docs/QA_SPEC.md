@@ -23,9 +23,14 @@ Every Pull Request and release candidate MUST satisfy all **8 Hard Admission Rul
 
 ---
 
-### Rule 2 — Duration-vs-Section-Count Fit (Zero Structure Mismatch)
-- Every music preset, prompt template, and showcase MUST satisfy `analyze_structure_duration_fit(...)["status"] == "ok"`.
-- Target duration MUST match the enabled musical section count so the language model neither rushes/truncates late bridges/choruses nor loops aimlessly in empty space:
+### Rule 2 — Duration Bounds & Structure-vs-Duration Fit (3-Layer Contract)
+- **Verified ACE-Music-V1-Flash 3-Layer Structural Contract (`acemusic/lm/contract.py`)**:
+  1. **Instrumental bracket-only `[Stage]` tags** (no sung lines): the LM collapses the entire `# Lyric` block to `[Instrumental]` and plans macro section count/boundaries itself from `caption`, `duration`, and `bpm`; raw bracket tags pass only to the DiT (`dit_language == "zxx"`) as acoustic timbre/texture hints.
+  2. **Never insert `...` or placeholder characters under instrumental tags**: non-bracket lines break `dit_language() == "zxx"` and risk unwanted vocal hallucinations.
+  3. **True structural control levers**: (a) **Vocal mode** with real sung lyrics (LM preserves tags, normalizes to `% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`, and respects bar budget), (b) **`caption` dynamic arc + `plan_caption`**, and (c) **explicit ABC `score` injection** (bypasses LM Stage 2).
+- Every music preset, prompt template, and showcase MUST satisfy `analyze_structure_duration_fit(...)["status"] == "ok"`:
+  - **Vocal mode (`creation_mode == "vocal"`) and explicit ABC `score`-locked compositions (`structure_enforced == True`)**: target duration MUST match enabled section count / lyric density / score bar budget so the LM neither rushes/truncates late bridges/choruses nor loops aimlessly in empty space.
+  - **Plain `instrumental` mode without an explicit `score` (`structure_enforced == False`)**: enforces basic music duration bounds (`12.0 <= duration <= 600.0`, rejecting `music_too_short` / `too_long`) without falsely failing on bracket-tag `stage_cnt`. The blueprint table below serves as a hard fit rubric for vocal/score-locked compositions and as a soft pacing/caption-arc guide for plain instrumentals:
 
 | Mode / Form Archetype | Enabled Sections | Target Duration Window | Blueprint ID |
 | --- | --- | --- | --- |
@@ -37,9 +42,9 @@ Every Pull Request and release candidate MUST satisfy all **8 Hard Admission Rul
 | Full Modern Vocal Pop (2× Chorus + Bridge) | 9–10+ stages | **100 – 220 s** | `modern-pop-full` |
 
 - Hard rejection triggers:
-  - Music mode with `duration < 12.0s` (`music_too_short`).
-  - Dense section layout crammed into an overly short duration (`too_short_for_structure`, e.g., 10 sections in `30s`).
-  - Sparse section layout stretched across an excessively long duration (`too_long_for_structure`, e.g., 2 sections in `150s`).
+  - Music mode with `duration < 12.0s` (`music_too_short`) or `duration > 600.0s` (`too_long`).
+  - **Vocal or explicit ABC `score`-locked** dense layout crammed into an overly short duration (`too_short_for_structure`, e.g., 10 vocal sections in `30s`).
+  - **Vocal or explicit ABC `score`-locked** sparse layout stretched across an excessively long duration (`too_long_for_structure`, e.g., 2–3 vocal sections in `150s`).
   - BPM (when specified for music) outside `[40, 240]`.
 
 ---
@@ -49,6 +54,7 @@ Every Pull Request and release candidate MUST satisfy all **8 Hard Admission Rul
   1. Explicit `language` code (`en`, `zh`, `ja`, etc.).
   2. Non-empty singable lyrics grouped under **explicit bracket section tags** (e.g., `[Intro]`, `[Verse 1]`, `[Pre-Chorus]`, `[Chorus 1]`, `[Verse 2]`, `[Chorus 2]`, `[Bridge]`, `[Final Chorus]`, `[Outro]`).
 - **Zero Shorthand Repetition**: Tags such as `[Chorus x2]`, `[Verse x2]`, `[Chorus ×2]`, `[Chorus 2x]`, or `[Repeat Chorus]` are **strictly forbidden** in presets, templates, showcases, and linted prompts. Every repeated chorus or refrain MUST be written out in full so `ACE-Music-V1-Flash` allocates real musical bars and acoustic phrasing.
+- **Instrumental Safety**: For instrumental tracks, keep `lyrics` either empty or strictly `[Section - Cue]` bracket-only headers—never inject `...`, dashes, or filler lines under instrumental tags (doing so breaks `dit_language() == "zxx"` and invites hallucinated vocals).
 - **Syllable & Line-Density Discipline**:
   - Target concise, singable **4–8 syllable / rhythmic phrase units** per bar (typically 6–14 CJK characters or 5–12 English words per line).
   - Overloaded lyric lines exceeding **`26` CJK characters** or **`18` English words** trigger density warnings/penalties because they cause rushed articulation and vocal slurry.

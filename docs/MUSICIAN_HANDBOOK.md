@@ -27,7 +27,7 @@
 ### 三个源码级核心秘密（普通用户很少知道）
 
 1. **硬参数优先级 > 文本描述**：你在提示词里写 `"128 BPM, C major"` 只是给 LM 的**软建议**；但通过 API / 音乐家模式传入 `bpm`、`keyscale`、`timesignature`、`duration`、`language` 时，引擎会在 LM 生成 YAML Plan 阶段**强制写入并校验（`stages.py`）**，后续旋律、和声、DiT 全部严格服从！
-2. **纯音乐也能用 `[Section - Arrangement Cue]` 段落标签控编排**：在 `contract.py` 里，纯括号标签在 LM 侧会识别为 `[Instrumental]`（确保绝不乱飙胡言乱语人声），但在 `stages.py` 交给 **DiT** 渲染声学纹理时，会保留原始 `lyrics` 字段并设语言为 `zxx`！因此在纯音乐里写 `[Intro - Solo Guzheng]` → `[Theme A - Flute Enters]` → `[Outro - Reverb Fade]`，能影响各处的音色和织体，但段数和每段长短由 LM 自己决定，不会照着标签来。
+2. **纯音乐 `[Section - Cue]` 括号标签的三层真相（仅影响 DiT 音色织体，不控 LM 宏观段落）**：在源码 `acemusic/lm/contract.py`（L48–76）中，只要 `# Lyric` 仅包含 `[...]` 括号标签而无实词歌词行，LM 会将整块歌词折叠为 `[Instrumental]`，因此**宏观段落数量与切分边界由 LM 依据 `caption`、`duration`、`bpm`（或显式传入的 ABC `score`）自行规划**；而在 `stages.py` 交给 **DiT** 渲染声学纹理时，会保留原始括号标签并设语言为 `zxx`，作为局部音色/织体软提示。**严禁**在纯音乐标签下填写 `...` 或无意义占位字符——这会破坏 `dit_language() == "zxx"` 并诱发乱飙人声！真正能控制宏观结构的三大杠杆是：**① 人声模式真实歌词**（LM 保留并归一化为 `% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`）、**② `caption` 动态弧线 + `plan_caption`**、**③ 显式注入 ABC `score`**（直接绕过 LM Stage 2）。
 3. **`plan_caption` 锁词大法**：默认情况下，LM 会根据你的 Caption 自己改写一段 `plan.caption` 再交给 DiT；如果你已经用音乐家模式精雕细琢了混音与配器细节，开启 **`plan_caption` + `plan_caption_prompt=true`** 可防止 LM 改写稀释你的专业描述。
 
 ---
@@ -70,11 +70,14 @@
 
 ### 3. 控制曲目时长与段落结构（Length & Structure）
 - **30 秒单窗黄金法则**：DiT 第一窗口为 **30.72 秒（768 帧）**。制作游戏循环 BGM 试听、短视频配乐、音色验证时，设定 **`duration=30`** 可在单窗内一次完成，**零窗口接缝、速度最快（RTX 4070 SUPER 仅需 17–26 秒）**。
-- **60–180 秒完整结构法则**：需要完整起承转合（Intro → Verse → Pre-Chorus → Chorus → Bridge → Outro）时，将 `duration` 设为 `60`、`90` 或 `120`，并配合对应密度的段落标签与歌词行数：
-  - 30s：2–4 个段落（`Intro → Theme A → Hook/Variation → Outro`）
-  - 60–90s：4–6 个段落（`Intro → Verse 1 → Chorus → Interlude/Solo → Final Chorus → Outro`）
-  - 150–210s：7–9 个段落（完整主歌×2、预副歌、副歌×3、桥段、器乐独奏、尾奏）
+- **纯音乐 vs 人声 vs ABC 总谱的结构控制机制（实证三层真相）**：
+  - **纯音乐（无实词歌词、无显式 ABC 总谱）**：纯 `[Section - Cue]` 括号标签在 LM 侧会折叠为 `[Instrumental]`，**不会**强制 LM 切出固定段数；它们只以 `language: zxx` 送给 DiT 做局部音色与织体参考（切忌在标签下填 `...` 或占位字符，否则会破坏 `zxx` 并诱发杂音/假唱）。想让纯音乐有鲜明起承转合，应通过 **`caption` 动态弧线 + 锁定 `plan_caption`**（Tape Deck 音乐家模式也会自动把用户手写的阶段 `customCue` 和拖入的段落积木汇总写入 `caption`）、合理设置 `duration`/`bpm`/`loop_penalty`，或直接**显式注入 ABC `score`**（绕过 LM Stage 2 锁定总谱结构）。
+  - **人声模式（含实词歌词）或显式 ABC `score` 锁定**：LM 会真正保留并归一化段落标签（`% intro / % verse / % pre-chorus / % chorus / % interlude / % outro`）并受小节时长预算硬约束，此时必须按以下密度匹配 `duration`：
+    - 30s：2–4 个段落（`Intro → Verse 1 → Chorus 1 → Outro`）
+    - 60–90s：4–6 个段落（`Intro → Verse 1 → Chorus 1 → Interlude/Bridge → Final Chorus → Outro`）
+    - 120–180s：7–10 个段落（完整主歌×2、预副歌、副歌×3、桥段、尾奏）
 - **段落编排语法（带破折号配器提示）**：
+  - 在人声模式下同时约束 LM 段落切换与 DiT 编配氛围；在纯音乐模式下作为 DiT 声学织体提示（且音乐家模式会自动将非默认自定义提示同步写入 `caption` 供 LM 读取）：
   ```text
   [Intro - Solo Felt Piano, Intimate Room Tone]
 

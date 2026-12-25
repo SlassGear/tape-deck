@@ -213,6 +213,8 @@ def lint_prompt_and_recipe(
     creation_mode: str = "instrumental",
     bpm: int | None = None,
     keyscale: str | None = None,
+    timesignature: int | str | None = None,
+    score_abc: str = "",
 ) -> dict[str, Any]:
     """Zero-GPU fast hard-spec linter for prompts, lyrics, mode, duration, BPM, and contradictions."""
     score = 100.0
@@ -334,12 +336,15 @@ def lint_prompt_and_recipe(
                 issues.append(f"Duration {duration:.1f}s exceeds 600.0s maximum supported music length.")
                 suggestions.append("Keep music duration within 12–600s (typically 30–240s).")
                 score -= 30.0
-            elif stages or duration < 12.0:
+            elif stages or duration < 12.0 or bool((score_abc or "").strip()):
                 comp = {
                     "creation_mode": "vocal",
                     "instrumental": False,
                     "duration": duration,
                     "stages": stages,
+                    "score": score_abc,
+                    "bpm": bpm,
+                    "timesignature": timesignature,
                 }
                 structure_fit = analyze_structure_duration_fit(comp)
                 if structure_fit["status"] != "ok":
@@ -351,6 +356,16 @@ def lint_prompt_and_recipe(
                     score -= 25.0
 
     else:  # instrumental
+        if lyric_lines:
+            issues.append(
+                f"Instrumental track contains {len(lyric_lines)} non-bracket lyric line(s) (e.g. {lyric_lines[0]!r}); "
+                "non-bracket filler lines like '...' break dit_language() == 'zxx' and risk vocal hallucinations."
+            )
+            suggestions.append(
+                "Keep instrumental lyrics strictly bracket-only ([Intro], [Theme A - ...], [Outro]) or empty."
+            )
+            score -= 25.0
+
         if duration is not None:
             if duration <= 0:
                 issues.append(f"Duration {duration}s is invalid; music duration must be > 0s and <= 600s.")
@@ -360,12 +375,18 @@ def lint_prompt_and_recipe(
                 issues.append(f"Duration {duration:.1f}s exceeds 600.0s maximum supported music length.")
                 suggestions.append("Keep music duration within 12–600s (typically 30–240s).")
                 score -= 30.0
-            elif stages or duration < 12.0:
+            else:
+                # For plain instrumental tracks without an explicit ABC score, analyze_structure_duration_fit
+                # validates basic duration bounds (12..600s) without falsely penalizing bracket-tag stage_cnt.
+                # When score_abc is supplied, full structure-to-duration enforcement applies.
                 comp = {
                     "creation_mode": "instrumental",
                     "instrumental": True,
                     "duration": duration,
                     "stages": stages,
+                    "score": score_abc,
+                    "bpm": bpm,
+                    "timesignature": timesignature,
                 }
                 structure_fit = analyze_structure_duration_fit(comp)
                 if structure_fit["status"] != "ok":
@@ -598,6 +619,8 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
             creation_mode=cmode,
             bpm=opts.get("bpm"),
             keyscale=opts.get("keyscale"),
+            timesignature=opts.get("timesignature"),
+            score_abc=str(opts.get("score") or ""),
         )
         min_lint_score = min(min_lint_score, lint_res["score"])
         if not lint_res["passed"]:
@@ -766,6 +789,8 @@ def check_single_case(
         creation_mode=creation_mode,
         bpm=lint_bpm,
         keyscale=lint_key,
+        timesignature=opts.get("timesignature"),
+        score_abc=str(opts.get("score") or ""),
     )
 
     resolved_audio: Path | None = None

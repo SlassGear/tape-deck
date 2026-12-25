@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, CopyPlus, Eye, EyeOff, FileMusic, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react';
+import { ChevronDown, Copy, CopyPlus, Eye, EyeOff, FileMusic, Loader2, RotateCcw, Trash2, TriangleAlert, Wand2, X } from 'lucide-react';
 import { PixelSeedLock } from '../components/brand';
 import { Button, SegmentedTabs, cn } from '../components/ui';
 import { applyBlueprintToComposition } from '../modularUtils';
@@ -29,7 +29,7 @@ import {
 } from './compositionOps';
 import { LYRICS_TEMPLATES } from './quickContent';
 import { SECTION_TYPES, SONG, laneName, sectionLabel, type Selection, type Translate } from './musicianModel';
-import { blockLabel, keyLabel } from './recipeInfo';
+import { blockLabel, keyLabel, visibleStructureHealth } from './recipeInfo';
 import {
   SETTINGS,
   SETTING_GROUPS,
@@ -67,6 +67,8 @@ export interface InspectorProps {
   onRemoveStage: (id: string) => void;
   onReplaced: (message: string) => void;
   onOpenScore: () => void;
+  onGenerateSkeleton?: () => void;
+  generatingSkeleton?: boolean;
   onNotice: (message: string) => void;
   /** Given in a narrow window, where the inspector lies over the page. */
   onClose?: () => void;
@@ -173,6 +175,7 @@ export function Inspector(props: InspectorProps): React.ReactElement {
   const lane: LaneId = stage ? { stageId: stage.id } : found?.lane || 'global';
   const where = laneName(composition, lane, locale, t);
   const title = found ? blockLabel(found.block, locale) : where;
+  const isInstrumental = creationModeOf(composition) === 'instrumental';
 
   return (
     <aside
@@ -198,7 +201,11 @@ export function Inspector(props: InspectorProps): React.ReactElement {
         )}
         <h2 className="truncate text-sm font-semibold" data-testid="inspector-title">{title}</h2>
         <p className="text-[11px] text-muted-foreground" data-testid="inspector-scope">
-          {lane === 'global' ? t('pro.affectsSong') : t('pro.affectsOnly', { name: where })}
+          {lane === 'global'
+            ? t('pro.affectsSong')
+            : isInstrumental
+              ? t('pro.affectsHint', { name: where })
+              : t('pro.affectsOnly', { name: where })}
         </p>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" key={JSON.stringify(selection)}>
@@ -293,7 +300,15 @@ function BlockFields({ composition, setComposition, locale, t, onSelect, uid }: 
           <span>{t('pro.remove')}</span>
         </Button>
       </div>
-      {lane !== 'global' && <p className={HINT}>{t('pro.sectionModules')}</p>}
+      {lane !== 'global' && (
+        <p className={HINT}>
+          {t(
+            creationModeOf(composition) === 'instrumental'
+              ? 'pro.sectionModulesInstrumental'
+              : 'pro.sectionModules',
+          )}
+        </p>
+      )}
       <p className={HINT}>{t('pro.blockKeys')}</p>
     </>
   );
@@ -309,9 +324,17 @@ function StageFields({
   stage,
 }: InspectorProps & { stage: ModularStage }) {
   const edit = (patch: Partial<ModularStage>) => setComposition(prev => updateStage(prev, stage.id, patch));
+  const mode = creationModeOf(composition);
+  const isInstrumental = mode === 'instrumental';
+  const hasLockedScore = Boolean((composition.score || '').trim());
+  const typeHintKey = hasLockedScore
+    ? 'pro.sectionTypeHintScore'
+    : mode === 'vocal'
+      ? 'pro.sectionTypeHint'
+      : 'pro.sectionTypeHintInstrumental';
   return (
     <>
-      <Field label={t('pro.sectionType')} htmlFor="stage-tag" hint={t('pro.sectionTypeHint')}>
+      <Field label={t('pro.sectionType')} htmlFor="stage-tag" hint={t(typeHintKey)}>
         <input
           id="stage-tag"
           data-testid="input-stage-tag"
@@ -328,7 +351,7 @@ function StageFields({
           ))}
         </datalist>
       </Field>
-      <Field label={t('pro.cue')} htmlFor="stage-cue" hint={t('pro.sectionModules')}>
+      <Field label={t('pro.cue')} htmlFor="stage-cue" hint={t(isInstrumental ? 'pro.sectionModulesInstrumental' : 'pro.sectionModules')}>
         <textarea
           id="stage-cue"
           data-testid="input-stage-cue"
@@ -396,15 +419,18 @@ function SongFields({
   changed,
   onReplaced,
   onOpenScore,
+  onGenerateSkeleton,
+  generatingSkeleton,
   onNotice,
   advancedOpen,
   onAdvancedOpen,
 }: InspectorProps & { advancedOpen: boolean; onAdvancedOpen: (open: boolean) => void }) {
   const mode = creationModeOf(composition);
   const sfx = mode === 'sfx';
+  const hasLockedScore = Boolean((composition.score || '').trim());
   const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
   const warnings = compiled?.warnings || [];
-  const health = compiled?.structure_health?.status !== 'ok' ? compiled?.structure_health : undefined;
+  const health = visibleStructureHealth(composition, compiled?.structure_health);
   const blueprint = health && catalog?.blueprints?.find(b => b.id === health.suggested_blueprint_id);
   const durations: Array<number | null> = sfx ? [1.5, 2, 3, 4, 6, 8] : [null, 30, 60, 90, 120, 180, 300];
 
@@ -496,7 +522,7 @@ function SongFields({
           >
             <p>{health[locale]}</p>
             <div className="flex flex-wrap gap-1.5">
-              {blueprint && (
+              {blueprint && !hasLockedScore && (
                 <Button
                   variant="outline"
                   size="xs"
@@ -614,6 +640,8 @@ function SongFields({
           baseline={baseline}
           changed={changed}
           onOpenScore={onOpenScore}
+          onGenerateSkeleton={onGenerateSkeleton}
+          generatingSkeleton={generatingSkeleton}
           onNotice={onNotice}
         />
       )}
@@ -692,8 +720,10 @@ export function AdvancedSettings({
   changed,
   hide = [],
   onOpenScore,
+  onGenerateSkeleton,
+  generatingSkeleton = false,
   onNotice,
-}: Pick<InspectorProps, 'composition' | 'setComposition' | 'locale' | 't' | 'baseline' | 'changed' | 'onOpenScore' | 'onNotice'> & {
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 'locale' | 't' | 'baseline' | 'changed' | 'onOpenScore' | 'onGenerateSkeleton' | 'generatingSkeleton' | 'onNotice'> & {
   /** Left out where nothing is compiled while editing. */
   compiled?: MusicianCompiledResult | null;
   /** Settings the page already shows somewhere else. */
@@ -857,10 +887,24 @@ export function AdvancedSettings({
               placeholder={t('pro.scorePlaceholder')}
               className={cn(AREA, 'font-mono')}
             />
-            <Button variant="outline" size="xs" data-testid="btn-open-score" disabled={!composition.score.trim()} onClick={onOpenScore}>
-              <FileMusic className="h-3 w-3" />
-              <span>{t('score.open')}</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button variant="outline" size="xs" data-testid="btn-open-score" disabled={!composition.score.trim()} onClick={onOpenScore}>
+                <FileMusic className="h-3 w-3" />
+                <span>{t('score.open')}</span>
+              </Button>
+              {onGenerateSkeleton && !composition.score.trim() && creationModeOf(composition) !== 'sfx' && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  data-testid="btn-inspector-generate-skeleton"
+                  disabled={generatingSkeleton}
+                  onClick={onGenerateSkeleton}
+                >
+                  {generatingSkeleton ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
+                  <span>{t(generatingSkeleton ? 'timeline.generatingSkeleton' : 'inspector.generateSkeleton')}</span>
+                </Button>
+              )}
+            </div>
           </div>
         );
       case 'promptLang':
@@ -950,37 +994,53 @@ export function AdvancedSettings({
         );
       })}
 
-      {compiled !== undefined && (
-        <section className="space-y-1.5" data-testid="compiled-preview">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold text-muted-foreground">{t('pro.sent')}</h3>
-            <Button
-              variant="ghost"
-              size="xs"
-              data-testid="btn-copy-prompt"
-              disabled={!prompt}
-              onClick={() => {
-                navigator.clipboard
-                  .writeText(prompt)
-                  .then(() => onNotice(t('library.copiedPrompt')))
-                  .catch(() => {});
-              }}
+      {compiled !== undefined && (() => {
+        const compiledLyrics = (compiled?.compiled_lyrics || '').trim();
+        const isInstrumental = creationModeOf(composition) === 'instrumental';
+        const onlyBracketTags =
+          Boolean(compiledLyrics) &&
+          compiledLyrics
+            .split('\n')
+            .map(line => line.trim())
+            .filter(Boolean)
+            .every(line => line.startsWith('[') && line.endsWith(']'));
+        return (
+          <section className="space-y-1.5" data-testid="compiled-preview">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-muted-foreground">{t('pro.sent')}</h3>
+              <Button
+                variant="ghost"
+                size="xs"
+                data-testid="btn-copy-prompt"
+                disabled={!prompt}
+                onClick={() => {
+                  navigator.clipboard
+                    .writeText(prompt)
+                    .then(() => onNotice(t('library.copiedPrompt')))
+                    .catch(() => {});
+                }}
+              >
+                <Copy className="h-3 w-3" />
+                <span>{t('musician.copyCompiled')}</span>
+              </Button>
+            </div>
+            <p data-testid="musician-compiled-prompt" className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs leading-relaxed">
+              {prompt || '—'}
+            </p>
+            {isInstrumental && onlyBracketTags && (
+              <p data-testid="compiled-lyrics-instrumental-note" className={HINT}>
+                {t('pro.compiledLyricsInstrumentalNote')}
+              </p>
+            )}
+            <pre
+              data-testid="musician-compiled-lyrics"
+              className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-[11px] text-muted-foreground"
             >
-              <Copy className="h-3 w-3" />
-              <span>{t('musician.copyCompiled')}</span>
-            </Button>
-          </div>
-          <p data-testid="musician-compiled-prompt" className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs leading-relaxed">
-            {prompt || '—'}
-          </p>
-          <pre
-            data-testid="musician-compiled-lyrics"
-            className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-[11px] text-muted-foreground"
-          >
-            {compiled?.compiled_lyrics || '—'}
-          </pre>
-        </section>
-      )}
+              {compiled?.compiled_lyrics || '—'}
+            </pre>
+          </section>
+        );
+      })()}
     </div>
   );
 }

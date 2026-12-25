@@ -128,8 +128,35 @@ class PromptLinterTests(unittest.TestCase):
         self.assertFalse(res["passed"])
         self.assertTrue(any("shorthand" in i.lower() for i in res["issues"]))
 
-    def test_30s_with_10_sections_mismatch_fails(self) -> None:
-        ten_sections = "\n\n".join(
+    def test_30s_with_10_sections_mismatch_fails_when_structure_enforced_and_passes_plain_instrumental(self) -> None:
+        ten_vocal_sections = "\n\n".join(
+            [
+                "[Intro]",
+                "[Verse 1]\nCity lights are shining bright tonight",
+                "[Pre-Chorus]\nHold my hand and watch the skyline glow",
+                "[Chorus 1]\nDancing till the morning fades to gold",
+                "[Verse 2]\nEchoes drifting softly through the rain",
+                "[Pre-Chorus]\nNever let the midnight slip away",
+                "[Chorus 2]\nDancing till the morning fades to gold",
+                "[Bridge]\nEven when the stars begin to fall",
+                "[Final Chorus]\nDancing till the morning fades to gold",
+                "[Outro]",
+            ]
+        )
+        # 1. Vocal mode strictly enforces Rule 2 section-vs-duration fit
+        res_vocal = lint_prompt_and_recipe(
+            "Modern sparkling synth-pop featuring bright expressive female lead vocals, lush Juno pads, warm pulsing analog bass, punchy drums.",
+            lyrics=ten_vocal_sections,
+            duration=30,
+            creation_mode="vocal",
+            bpm=118,
+        )
+        self.assertFalse(res_vocal["passed"], res_vocal)
+        self.assertTrue(any("mismatch" in i.lower() for i in res_vocal["issues"]))
+        self.assertEqual(res_vocal["metrics"]["structure_fit"]["status"], "too_short_for_structure")
+        self.assertTrue(res_vocal["metrics"]["structure_fit"]["structure_enforced"])
+
+        ten_bracket_only = "\n\n".join(
             [
                 "[Intro]",
                 "[Verse 1]",
@@ -143,16 +170,55 @@ class PromptLinterTests(unittest.TestCase):
                 "[Outro]",
             ]
         )
-        res = lint_prompt_and_recipe(
+        # 2. Instrumental WITH explicit ABC score enforces bar-based fit (60 bars @ 110 BPM ~= 131s)
+        long_score_60_bars = "X:1\nM:4/4\nQ:1/4=110\nK:C\n" + "|CDEF GABc" * 60 + "|"
+        res_scored = lint_prompt_and_recipe(
             "Cinematic epic symphony orchestra with sweeping strings, heroic French horns, and booming timpani, instrumental.",
-            lyrics=ten_sections,
+            lyrics=ten_bracket_only,
+            duration=30,
+            creation_mode="instrumental",
+            bpm=110,
+            score_abc=long_score_60_bars,
+        )
+        self.assertFalse(res_scored["passed"], res_scored)
+        self.assertEqual(res_scored["metrics"]["structure_fit"]["status"], "too_short_for_structure")
+        self.assertTrue(res_scored["metrics"]["structure_fit"]["structure_enforced"])
+
+        # 3. Plain instrumental WITHOUT explicit score does NOT falsely fail on stage_cnt mismatch
+        res_inst_dense = lint_prompt_and_recipe(
+            "Cinematic epic symphony orchestra with sweeping strings, heroic French horns, and booming timpani, instrumental.",
+            lyrics=ten_bracket_only,
             duration=30,
             creation_mode="instrumental",
             bpm=110,
         )
-        self.assertFalse(res["passed"])
-        self.assertTrue(any("mismatch" in i.lower() for i in res["issues"]))
-        self.assertEqual(res["metrics"]["structure_fit"]["status"], "too_short_for_structure")
+        self.assertTrue(res_inst_dense["passed"], res_inst_dense)
+        self.assertEqual(res_inst_dense["issues"], [])
+        self.assertEqual(res_inst_dense["metrics"]["structure_fit"]["status"], "ok")
+        self.assertFalse(res_inst_dense["metrics"]["structure_fit"]["structure_enforced"])
+
+        res_inst_sparse = lint_prompt_and_recipe(
+            "Cinematic epic symphony orchestra with sweeping strings, heroic French horns, and booming timpani, instrumental.",
+            lyrics="[Intro]\n\n[Main Theme]\n\n[Outro]",
+            duration=120,
+            creation_mode="instrumental",
+            bpm=110,
+        )
+        self.assertTrue(res_inst_sparse["passed"], res_inst_sparse)
+        self.assertEqual(res_inst_sparse["issues"], [])
+        self.assertEqual(res_inst_sparse["metrics"]["structure_fit"]["status"], "ok")
+        self.assertFalse(res_inst_sparse["metrics"]["structure_fit"]["structure_enforced"])
+
+        # 4. Plain instrumental STILL rejects <12s (music_too_short)
+        res_inst_short = lint_prompt_and_recipe(
+            "Cinematic epic symphony orchestra with sweeping strings, heroic French horns, and booming timpani, instrumental.",
+            lyrics="[Intro]\n\n[Outro]",
+            duration=8,
+            creation_mode="instrumental",
+            bpm=110,
+        )
+        self.assertFalse(res_inst_short["passed"], res_inst_short)
+        self.assertEqual(res_inst_short["metrics"]["structure_fit"]["status"], "music_too_short")
 
     def test_sfx_too_long_fails(self) -> None:
         res = lint_prompt_and_recipe(
@@ -181,6 +247,35 @@ class PromptLinterTests(unittest.TestCase):
         )
         self.assertFalse(res["passed"])
         self.assertTrue(any("contradictory" in i.lower() for i in res["issues"]))
+
+    def test_instrumental_non_bracket_filler_lines_fail_rule3_zxx_safety(self) -> None:
+        res = lint_prompt_and_recipe(
+            "Warm studio grand piano and cello chamber instrumental with intimate wooden room acoustics.",
+            lyrics="[Intro]\n...\n[Outro]",
+            duration=60,
+            creation_mode="instrumental",
+            bpm=92,
+            keyscale="D minor",
+        )
+        self.assertFalse(res["passed"], res)
+        self.assertLessEqual(res["score"], 75.0)
+        self.assertTrue(any("zxx" in i.lower() or "non-bracket" in i.lower() for i in res["issues"]), res["issues"])
+
+    def test_lint_forwards_timesignature_for_6_8_abc_score(self) -> None:
+        # 24 bars in 6/8 at 120 BPM = 3 quarter-note beats/bar * 24 * 60 / 120 = 36s (fits 36s cleanly, NOT 72s!)
+        score_6_8 = "X:1\nM:6/8\nL:1/16\nQ:1/4=120\nK:Dm\n" + "|D4 F2 A4 d2" * 24 + "|]"
+        res_ok = lint_prompt_and_recipe(
+            "Celtic acoustic folk jig led by tin whistle, Irish bouzouki, and bodhran frame drum, instrumental.",
+            lyrics="[Intro]\n\n[Theme A]\n\n[Outro]",
+            duration=36,
+            creation_mode="instrumental",
+            bpm=120,
+            timesignature="6/8",
+            score_abc=score_6_8,
+        )
+        self.assertTrue(res_ok["passed"], res_ok)
+        self.assertEqual(res_ok["metrics"]["structure_fit"]["status"], "ok")
+        self.assertIn("24 bars", res_ok["metrics"]["structure_fit"]["en"])
 
     def test_vocal_overloaded_line_warns_and_bpm_oob_fails(self) -> None:
         long_zh = "青石小巷细雨轻落屋檐一盏灯火照亮旧日诗篇万里山河归途漫漫长夜难眠"

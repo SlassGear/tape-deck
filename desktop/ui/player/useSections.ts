@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { normalizeComposition } from '../studio/compositionOps';
 import { sectionLabel, sectionWeight } from '../studio/musicianModel';
-import { WHOLE, playedAt, readAbc } from '../studio/score/abcRoll';
+import { parseAbcSections } from '../studio/recipeInfo';
 import type { Locale, ModularStage, TrackRecipe, TrackRecord } from '../types';
 
 export interface SongSection {
@@ -39,8 +39,10 @@ export function useSections(track: TrackRecord | undefined, duration: number, lo
     if (!track || !(duration > 0)) return [];
     let sections: SongSection[] = [];
     if (abc) {
-      const score = readAbc(abc);
-      sections = score.sections.map(s => ({ name: sectionLabel(s.name, locale), at: ((playedAt(score, s.at) / WHOLE) * 240) / (score.tempo || 120) }));
+      sections = parseAbcSections(abc, duration).map(s => ({
+        name: sectionLabel(s.name, locale),
+        at: s.atSeconds,
+      }));
     } else if (wantsRecipe && recipe?.id === track.id) {
       const total = recipe.stages.reduce((sum, s) => sum + sectionWeight(s), 0);
       let before = 0;

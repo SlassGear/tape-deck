@@ -253,14 +253,17 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
     await page.getByTestId('advanced-engine-collapsible').click();
 
-    // Length and structure that do not fit: said next to the length, fixed with one click
+    // Length and structure that do not fit: plain instrumental stays quiet; vocal mode flags it and fixes with one click
     await page.getByTestId('btn-dur-auto').click();
     await expect(page.getByTestId('lcd-duration')).toContainText('自动');
     await page.getByTestId('btn-dur-300').click();
+    await expect(page.getByTestId('structure-health-bar')).toBeHidden();
+    await page.getByTestId('btn-mode-vocal').click();
     await expect(page.getByTestId('structure-health-bar')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('btn-show-warnings')).toBeVisible();
     await page.getByTestId('btn-apply-suggested-blueprint').click();
     await expect(page.getByTestId('structure-health-bar')).toBeHidden({ timeout: 10_000 });
+    await page.getByTestId('btn-mode-instrumental').click();
     await page.getByTestId('btn-dur-90').click();
     await expect(page.getByTestId('lcd-duration')).toContainText('90s');
     await page.waitForTimeout(200);
@@ -277,9 +280,9 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('dock-ens-nes-2a03-chip').click();
     await expect(page.getByTestId('global-drop-zone')).toContainText(/8-Bit|NES/i);
 
-    // With a section selected, a click adds to that section and the inspector says so
+    // With a section selected in instrumental mode, a click adds to that stage and the inspector says it is a hint
     await page.getByTestId('stage-header-0').click();
-    await expect(page.getByTestId('inspector-scope')).toContainText('只影响');
+    await expect(page.getByTestId('inspector-scope')).toContainText('走向提示');
     await page.getByTestId('dock-inst-lead-0').click();
     await expect(page.getByTestId('stage-drop-zone-0').locator('[data-block]')).toHaveCount(1);
 
@@ -576,7 +579,7 @@ test('Musician: each readout leads to its one input, and changed settings can be
     const inputs = { bpm: 'input-bpm', keyscale: 'select-key', timesignature: 'btn-meter-4', duration: 'input-duration' };
     for (const [field, input] of Object.entries(inputs)) {
       await page.getByTestId('stage-header-0').click();
-      await expect(page.getByTestId('inspector-scope')).toContainText('只影响');
+      await expect(page.getByTestId('inspector-scope')).toContainText('走向提示');
       await page.getByTestId(`lcd-${field}`).click();
       await expect(page.getByTestId(input)).toBeFocused();
       await expect(page.getByTestId(input)).toBeInViewport();

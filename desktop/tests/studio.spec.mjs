@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { ensureZhLocale, lastGenerate, launchApp, makeTempDir, pickTheme, recordGenerate, safeCleanup } from './helpers.mjs';
-import { WHOLE, addNote, readAbc, playedAt, removeNote, setLength, setPitch, writtenAt } from '../ui/studio/score/abcRoll.ts';
+import { WHOLE, addNote, readAbc, playedAt, playedLength, removeNote, setLength, setPitch, sliceAbcPrefixBeforeSection, writtenAt } from '../ui/studio/score/abcRoll.ts';
 
 const FIXTURE = { TAPE_DECK_TEST_MODE: 'fixture' };
 
@@ -527,5 +527,333 @@ test('An engine that is only stopped does not stand in the way of generating', a
     await expect(generate).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 });
     await generate.click();
     await expect.poll(sent).toBe(1);
+  });
+});
+
+test('Honest instrumental UI, actual ABC sections in TakesPanel, and section snap chips in RetakeDialog', async () => {
+  await withApp('honest-ui', async ({ page }) => {
+    // 1. Quick create instrumental summary omits misleading "6 段"
+    await page.getByTestId('quick-style-search').fill('boss');
+    await page.getByTestId('simple-vibe-03-8bit-boss-battle').click();
+    const summary = page.getByTestId('quick-style-summary');
+    await expect(summary).toContainText('154 BPM');
+    await expect(summary).not.toContainText('段');
+
+    // Enabling "先写乐谱" shows the honest score tag instead of fake section count
+    await page.getByTestId('simple-toggle-abc').check();
+    await expect(summary).toContainText('先写乐谱');
+    await expect(summary).not.toContainText('段');
+
+    // 2. Musician instrumental mode: honest banner, no fake ≈Xs durations, honest scope & compiled note
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('timeline-mode-banner')).toContainText('纯音乐走向提示（非硬分段）');
+    await expect(page.getByTestId('stage-row')).not.toContainText(/≈\d+s/);
+
+    await page.getByTestId('stage-header-0').click();
+    await expect(page.getByTestId('inspector-scope')).toContainText('写入整曲走向提示');
+
+    // Switching to Vocal mode restores enforced section semantics (only-affects scope + ≈Xs estimates)
+    await page.getByTestId('select-song').click();
+    await page.getByTestId('btn-mode-vocal').click();
+    await expect(page.getByTestId('timeline-mode-banner')).toBeHidden();
+    await expect(page.getByTestId('stage-row')).toContainText(/≈\d+s/);
+    await page.getByTestId('stage-header-0').click();
+    await expect(page.getByTestId('inspector-scope')).toContainText('只影响');
+
+    // Switch back to instrumental and verify compiled preview note
+    await page.getByTestId('select-song').click();
+    await page.getByTestId('btn-mode-instrumental').click();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await expect(page.getByTestId('compiled-lyrics-instrumental-note')).toContainText('[Instrumental]', { timeout: 10_000 });
+
+    // 3. Generate a track WITH score_abc and a track WITHOUT score_abc, verify TakesPanel & RetakeDialog
+    await page.getByTestId('mode-switch-simple').click();
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-toggle-abc').uncheck();
+    await page.getByTestId('simple-prompt-input').fill('无乐谱纯音乐');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    // Track without score_abc shows honest muted hint, not fake sections
+    await page.getByTestId('btn-details-track-0').click();
+    await expect(page.getByTestId('track-no-score-hint')).toContainText('未生成乐谱');
+    await expect(page.getByTestId('track-actual-sections')).toBeHidden();
+    await page.getByTestId('btn-details-track-0').click();
+
+    // Generate track WITH score_abc
+    await page.getByTestId('simple-toggle-abc').check();
+    await page.getByTestId('simple-prompt-input').fill('带乐谱纯音乐');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
+
+    // Newest track (track-card-0) has score_abc: shows parsed ABC sections + clickable pills + plan caption
+    await page.getByTestId('btn-details-track-0').click();
+    const actualSections = page.getByTestId('track-actual-sections');
+    await expect(actualSections).toBeVisible();
+    await expect(actualSections).toContainText('前奏');
+    await expect(actualSections).toContainText('主歌');
+    await expect(actualSections).toContainText('2小节');
+    await expect(page.getByTestId('track-plan-caption')).toBeVisible();
+
+    // Clicking an actual section pill starts/seeks playback on an inactive track without error
+    await page.getByTestId('track-actual-section-1').click();
+    await expect(page.getByTestId('player-title')).toContainText('带乐谱纯音乐');
+    await expect
+      .poll(() => page.locator('audio').first().evaluate(el => el.currentTime), { timeout: 10_000 })
+      .toBeGreaterThan(1);
+
+    // Open RetakeDialog on track with score_abc: section snap chips snap the cut slider
+    await page.getByTestId('btn-more-track-0').click();
+    await page.locator('[data-testid^="btn-retake-track-"]').first().click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    const snapChips = page.getByTestId('retake-section-chips');
+    await expect(snapChips).toBeVisible();
+    await expect(snapChips).toContainText('主歌');
+    await expect(page.getByTestId('btn-retake-preview-cut')).toBeVisible();
+
+    // Move slider away first, then click snap chip and verify slider snaps cleanly
+    const slider = page.getByTestId('retake-cut-slider');
+    await slider.fill('1');
+    await expect(slider).toHaveValue('1');
+    await page.getByTestId('retake-section-chip-0').click();
+    await expect(slider).toHaveValue('2');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('retake-dialog')).toBeHidden();
+
+    // 4. Continue with score in Musician mode: Timeline shows "乐谱已锁定分段" & parsed ABC chain + quick ScoreDialog button
+    await page.getByTestId('btn-details-continue-score').click();
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await expect(page.getByTestId('timeline-score-locked-badge')).toContainText('乐谱已锁定分段');
+    await expect(page.getByTestId('timeline-locked-sections')).toContainText('前奏');
+    await expect(page.getByTestId('timeline-locked-sections')).toContainText('主歌');
+    await expect(page.getByTestId('timeline-locked-stage-note')).toBeVisible();
+    await expect(page.getByTestId('stage-row')).not.toContainText(/≈\d+s/);
+    await page.getByTestId('btn-timeline-open-score').click();
+    await expect(page.getByTestId('score-dialog')).toBeVisible();
+  });
+});
+
+test('sliceAbcPrefixBeforeSection slices exact barline-ending prefixes before each section', () => {
+  const abc = readFileSync(new URL('./fixtures/engine-score.abc', import.meta.url), 'utf8');
+  expect(sliceAbcPrefixBeforeSection(abc, 0)).toBeNull();
+  expect(sliceAbcPrefixBeforeSection(abc, -1)).toBeNull();
+  expect(sliceAbcPrefixBeforeSection(abc, 99)).toBeNull();
+
+  const beforeVerse = sliceAbcPrefixBeforeSection(abc, 1);
+  expect(beforeVerse).not.toBeNull();
+  expect(abc.startsWith(beforeVerse)).toBe(true);
+  expect(beforeVerse).toMatch(/[|\]:]$/);
+  expect(beforeVerse).toContain('% intro');
+  expect(beforeVerse).not.toContain('% verse');
+
+  const beforeInterlude = sliceAbcPrefixBeforeSection(abc, 2);
+  expect(beforeInterlude).not.toBeNull();
+  expect(abc.startsWith(beforeInterlude)).toBe(true);
+  expect(beforeInterlude).toMatch(/[|\]:]$/);
+  expect(beforeInterlude).toContain('% verse');
+  expect(beforeInterlude).not.toContain('% interlude');
+
+  const beforeOutro = sliceAbcPrefixBeforeSection(abc, 3);
+  expect(beforeOutro).not.toBeNull();
+  expect(abc.startsWith(beforeOutro)).toBe(true);
+  expect(beforeOutro).toMatch(/[|\]:]$/);
+  expect(beforeOutro).toContain('% interlude');
+  expect(beforeOutro).not.toContain('% outro');
+
+  // Edge cases: CRLF, double/repeat barlines, inline comments, quoted chords, empty section 0
+  const crlf = 'X:1\r\nM:4/4\r\nL:1/8\r\nK:C\r\n% intro\r\n"C|G"C4 E4 |] % trailing comment\r\n% chorus\r\nG4 c4 |\r\n';
+  const crlfPrefix = sliceAbcPrefixBeforeSection(crlf, 1);
+  expect(crlfPrefix).not.toBeNull();
+  expect(crlf.startsWith(crlfPrefix)).toBe(true);
+  expect(crlfPrefix.endsWith('|]')).toBe(true);
+  expect(crlfPrefix).not.toContain('trailing comment');
+  expect(crlfPrefix).not.toContain('% chorus');
+
+  const repeatEnd = 'X:1\nM:4/4\nL:1/8\nK:C\n% a\nC4 D4 :|  \n% b\nE4 F4 |\n';
+  const repeatPrefix = sliceAbcPrefixBeforeSection(repeatEnd, 1);
+  expect(repeatPrefix).not.toBeNull();
+  expect(repeatEnd.startsWith(repeatPrefix)).toBe(true);
+  expect(repeatPrefix.endsWith(':|')).toBe(true);
+
+  const emptyIntro = 'X:1\nM:4/4\nL:1/8\nK:C\n% intro\nV:1\nM:4/4\n% verse\nC4 D4 |\n';
+  expect(sliceAbcPrefixBeforeSection(emptyIntro, 1)).toBeNull();
+
+  // Edge cases aligned with acemusic/lm/stages.py:completed_abc_prefix: ::, :|:, note-less |:
+  const doubleColonOnly = 'X:1\nM:4/4\nL:1/8\nK:C\n% a\nC4 D4 ::\n% b\nE4 F4 |\n';
+  expect(sliceAbcPrefixBeforeSection(doubleColonOnly, 1)).toBeNull();
+
+  const barThenDoubleColon = 'X:1\nM:4/4\nL:1/8\nK:C\n% a\nC4 D4 | E4 F4 ::\n% b\nG4 A4 |\n';
+  const barThenDoubleColonPrefix = sliceAbcPrefixBeforeSection(barThenDoubleColon, 1);
+  expect(barThenDoubleColonPrefix).not.toBeNull();
+  expect(barThenDoubleColon.startsWith(barThenDoubleColonPrefix)).toBe(true);
+  expect(barThenDoubleColonPrefix.endsWith('|')).toBe(true);
+  expect(barThenDoubleColonPrefix).not.toContain('::');
+
+  const repeatBoth = 'X:1\nM:4/4\nL:1/8\nK:C\n% a\nC4 D4 :|:\n% b\nE4 F4 |\n';
+  const repeatBothPrefix = sliceAbcPrefixBeforeSection(repeatBoth, 1);
+  expect(repeatBothPrefix).not.toBeNull();
+  expect(repeatBoth.startsWith(repeatBothPrefix)).toBe(true);
+  expect(repeatBothPrefix.endsWith(':|')).toBe(true);
+  expect(repeatBothPrefix.endsWith(':|:')).toBe(false);
+
+  const notelessRepeatStart = 'X:1\nM:4/4\nL:1/8\nK:C\n% a\n"C" |:\n% b\nC4 D4 |\n';
+  expect(sliceAbcPrefixBeforeSection(notelessRepeatStart, 1)).toBeNull();
+
+  // playedLength accounts for repeats at the end of a score
+  const repeatedScore = readAbc('X:1\nM:4/4\nL:1/8\nK:C\n|:C8|D8:|\n');
+  expect(playedLength(repeatedScore)).toBe(WHOLE * 4);
+});
+
+test('ABC score skeleton locks Timeline, unlocks with undo, surfaces RPC errors, and works from Inspector', async () => {
+  await withApp('abc-skeleton', async ({ page, app }) => {
+    // Inject a one-shot failure switch for musician.generateAbcSkeleton
+    await app().evaluate(({ ipcMain }) => {
+      const original = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.failNextSkeleton = true;
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', async (event, method, params) => {
+        if (method === 'musician.generateAbcSkeleton' && globalThis.failNextSkeleton) {
+          globalThis.failNextSkeleton = false;
+          throw new Error('mock skeleton rpc failure');
+        }
+        return original(event, method, params);
+      });
+    });
+
+    // 1. RPC failure surfaces role="alert" banner and re-enables the button cleanly
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('timeline-mode-banner')).toBeVisible();
+    const skeletonBtn = page.getByTestId('btn-generate-abc-skeleton');
+    await skeletonBtn.click();
+    await expect(page.getByRole('alert')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('alert')).toContainText('mock skeleton rpc failure');
+    await expect(skeletonBtn).toBeEnabled();
+    await expect(page.getByTestId('timeline-score-locked-badge')).toBeHidden();
+
+    // 2. Subsequent click succeeds and locks Timeline
+    await skeletonBtn.click();
+
+    await expect(page.getByTestId('timeline-score-locked-badge')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('timeline-locked-sections')).toBeVisible();
+    await expect(page.getByTestId('timeline-locked-stage-note')).toBeVisible();
+    await expect(page.getByTestId('banner-notice')).toContainText('可编辑乐谱骨架');
+    await expect(page.getByTestId('btn-timeline-open-score')).toBeVisible();
+    await expect(page.getByTestId('btn-clear-locked-score')).toBeVisible();
+
+    // Opening score dialog from the locked banner works immediately
+    await page.getByTestId('btn-timeline-open-score').click();
+    await expect(page.getByTestId('score-dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('score-dialog')).toBeHidden();
+
+    // 3. Unlock score lock -> returns to soft-hint banner, restores auto-enabled abc: false, and Undo restores the locked score
+    await page.getByTestId('btn-clear-locked-score').click();
+    await expect(page.getByTestId('timeline-mode-banner')).toBeVisible();
+    await expect(page.getByTestId('timeline-score-locked-badge')).toBeHidden();
+    await page.getByTestId('select-song').click();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
+
+    await page.getByTestId('btn-notice-undo').click();
+    await expect(page.getByTestId('timeline-score-locked-badge')).toBeVisible();
+
+    // 4. Clear lock again and generate skeleton from Inspector Advanced Settings
+    await page.getByTestId('btn-clear-locked-score').click();
+    await expect(page.getByTestId('btn-inspector-generate-skeleton')).toBeVisible();
+    await page.getByTestId('btn-inspector-generate-skeleton').click();
+    await expect(page.getByTestId('timeline-score-locked-badge')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('input-abc-score')).not.toHaveValue('');
+    await expect(page.getByTestId('btn-open-score')).toBeEnabled();
+  });
+});
+
+test('RetakeDialog supports optional abc_prefix score retake and cleans up cut preview audio', async () => {
+  await withApp('abc-prefix-retake', async ({ page, app }) => {
+    // Spy on track.retake calls (passing straight through to real handler)
+    await app().evaluate(({ ipcMain }) => {
+      const original = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.retakeCalls = [];
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', (event, method, params) => {
+        if (method === 'track.retake') globalThis.retakeCalls.push(params);
+        return original(event, method, params);
+      });
+    });
+
+    // Generate a track with score_abc
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-toggle-abc').check();
+    await page.getByTestId('simple-prompt-input').fill('乐谱分段重做测试');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    const track = await page.evaluate(async () => (await window.aceStudio.call('state')).tracks[0]);
+    expect(track.score_abc).toBeTruthy();
+
+    // Open RetakeDialog: non-section cut hides mode toggle & shows snap hint; clicking section chip reveals toggle
+    await page.getByTestId('btn-more-track-0').click();
+    await page.locator('[data-testid^="btn-retake-track-"]').first().click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+
+    const slider = page.getByTestId('retake-cut-slider');
+    await slider.fill('1');
+    await expect(page.getByTestId('retake-mode-toggle')).toBeHidden();
+    await expect(page.getByTestId('retake-snap-for-score-hint')).toBeVisible();
+
+    // Preview cut starts playback and stops cleanly when cut point changes or dialog closes
+    const previewBtn = page.getByTestId('btn-retake-preview-cut');
+    await previewBtn.click();
+    await expect(previewBtn).toContainText('停止试听');
+    await page.getByTestId('retake-section-chip-0').click();
+    await expect(previewBtn).toContainText('试听切点前后');
+    await expect
+      .poll(() => page.locator('[data-testid="retake-dialog"] audio').evaluate(el => el.paused))
+      .toBe(true);
+
+    // Selecting abc_prefix then dragging off boundary resets retakeMode back to audio
+    await expect(page.getByTestId('retake-mode-toggle')).toBeVisible();
+    await expect(page.getByTestId('retake-mode-audio')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('retake-mode-abc-prefix').click();
+    await expect(page.getByTestId('retake-mode-abc-prefix')).toHaveAttribute('aria-selected', 'true');
+    await slider.fill('1');
+    await expect(page.getByTestId('retake-mode-toggle')).toBeHidden();
+    await page.getByTestId('retake-section-chip-0').click();
+    await expect(page.getByTestId('retake-mode-audio')).toHaveAttribute('aria-selected', 'true');
+
+    // Starting preview and closing dialog cleans up preview audio
+    await previewBtn.click();
+    await expect(previewBtn).toContainText('停止试听');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('retake-dialog')).toBeHidden();
+    await expect(page.locator('[data-testid="retake-dialog"] audio')).toHaveCount(0);
+
+    // Re-open, choose ABC prefix score retake and submit
+    await page.getByTestId('btn-more-track-0').click();
+    await page.locator('[data-testid^="btn-retake-track-"]').first().click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('retake-section-chip-0').click();
+    await page.getByTestId('retake-mode-abc-prefix').click();
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+
+    const scoreRetake = await app().evaluate(() => globalThis.retakeCalls.at(-1));
+    expect(scoreRetake).toBeTruthy();
+    expect(typeof scoreRetake.abc_prefix).toBe('string');
+    expect(track.score_abc.startsWith(scoreRetake.abc_prefix)).toBe(true);
+    expect(scoreRetake.abc_prefix).toMatch(/[|\]:]$/);
+
+    // Wait for first retake job to produce its new track, then re-open RetakeDialog on original parent track
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
+    await page.locator('[data-testid^="btn-more-track-"]').last().click();
+    await page.locator('[data-testid^="btn-retake-track-"]').first().click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('retake-section-chip-0').click();
+    await expect(page.getByTestId('retake-mode-toggle')).toBeVisible();
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+
+    const audioRetake = await app().evaluate(() => globalThis.retakeCalls.at(-1));
+    expect(audioRetake).toBeTruthy();
+    expect(audioRetake.abc_prefix).toBeUndefined();
   });
 });

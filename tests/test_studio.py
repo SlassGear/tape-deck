@@ -823,6 +823,7 @@ class MusicianModeTests(unittest.TestCase):
             ],
         })
         self.assertEqual(mismatch["status"], "too_long_for_structure")
+        self.assertTrue(mismatch["structure_enforced"])
         self.assertEqual(mismatch["suggested_blueprint_id"], "modern-pop-full")
         self.assertEqual(len(STRUCTURE_BLUEPRINTS), 8)
 
@@ -888,6 +889,360 @@ class MusicianModeTests(unittest.TestCase):
             self.assertEqual(len(st["tracks"]), 4)
             self.assertEqual(st["tracks"][0]["creation_mode"], "sfx")
             self.assertTrue(st["tracks"][0]["sfx_dsp"]["processed"])
+
+    def test_plan_a_custom_cue_folding_and_structure_enforcement(self) -> None:
+        from tape_deck.musician import analyze_structure_duration_fit
+        from tape_deck.qa_gate import lint_prompt_and_recipe
+
+        # 1. User-typed customCue on a preset stage flows into caption (LM sees it) while compiled_lyrics stays bracket-only
+        mod = preset_to_modular(PRESET_BY_ID["34-cyberpunk-synthwave"])
+        # Unmodified preset must NOT append boilerplate 'drumless' breakdown cue into prompt_en (no contradiction)
+        c_unmod = compile_modular_composition(mod, prompt_lang="en")
+        self.assertNotIn("Dynamic stage progression", c_unmod["prompt_en"])
+        lint_unmod = lint_prompt_and_recipe(
+            c_unmod["prompt_en"],
+            lyrics=c_unmod["compiled_lyrics"],
+            duration=float(c_unmod["engine_options"]["duration"]),
+            creation_mode="instrumental",
+            bpm=c_unmod["engine_options"]["bpm"],
+            keyscale=c_unmod["engine_options"]["keyscale"],
+        )
+        self.assertTrue(lint_unmod["passed"], lint_unmod)
+        self.assertEqual(lint_unmod["issues"], [])
+
+        # Edit a stage customCue (no dragged blocks): must flow into prompt_en, prompt_zh, and engine_options.caption
+        mod_edited = preset_to_modular(PRESET_BY_ID["34-cyberpunk-synthwave"])
+        mod_edited["stages"][3]["customCue"] = "soaring expressive alto saxophone solo spotlight"
+        c_edited = compile_modular_composition(mod_edited, prompt_lang="en")
+        self.assertIn("soaring expressive alto saxophone solo spotlight", c_edited["prompt_en"])
+        self.assertIn("soaring expressive alto saxophone solo spotlight", c_edited["prompt_zh"])
+        self.assertIn("soaring expressive alto saxophone solo spotlight", c_edited["engine_options"]["caption"])
+        # compiled_lyrics must remain strictly bracket-only (is_instrumental_lyric / dit_language == zxx safe; no '...' filler)
+        non_empty_lines = [ln.strip() for ln in c_edited["compiled_lyrics"].splitlines() if ln.strip()]
+        self.assertTrue(non_empty_lines)
+        for ln in non_empty_lines:
+            self.assertRegex(ln, r"^\[[^\]]+\]$")
+            self.assertNotIn("...", ln)
+
+        # 2. Pure freestyle composition with user-typed customCue also propagates cue into caption
+        freestyle = {
+            "creationMode": "instrumental",
+            "instrumental": True,
+            "freePrompt": "Warm late-night Tokyo jazz trio with upright bass and brushed snare",
+            "globalBlocks": [],
+            "stages": [
+                {"id": "s1", "tag": "Bridge", "enabled": True, "blocks": [], "customCue": "intimate solo muted trumpet feature", "lyrics": ""},
+            ],
+            "duration": 90,
+        }
+        c_free = compile_modular_composition(freestyle, prompt_lang="en")
+        self.assertIn("intimate solo muted trumpet feature", c_free["prompt_en"])
+        self.assertIn("intimate solo muted trumpet feature", c_free["engine_options"]["caption"])
+        self.assertEqual(c_free["compiled_lyrics"].strip(), "[Bridge - intimate solo muted trumpet feature]")
+
+        # 2b. Very long/duplicate customCues are cleanly bounded and deduplicated without caption bloat
+        bloated = {
+            "creationMode": "instrumental",
+            "instrumental": True,
+            "freePrompt": "Warm lo-fi studio beat",
+            "globalBlocks": [],
+            "stages": [
+                {
+                    "id": f"s{i}",
+                    "tag": f"Stage {i}",
+                    "enabled": True,
+                    "blocks": [],
+                    "customCue": ("sweeping lush orchestral strings crescendo " * 8).strip(),
+                    "lyrics": "",
+                }
+                for i in range(1, 12)
+            ],
+            "duration": 120,
+        }
+        c_bloated = compile_modular_composition(bloated, prompt_lang="en")
+        self.assertLess(len(c_bloated["prompt_en"]), 700)
+
+        # 3. All 54 unmodified presets compile cleanly under 4096 chars and pass prompt lint
+        for p in MUSICIAN_PRESETS:
+            mc = compile_modular_composition(preset_to_modular(p), prompt_lang="en")
+            self.assertLess(len(mc["prompt_en"]) + len(mc["compiled_lyrics"]), 4096, p["id"])
+            cmode = str(p.get("creation_mode") or ("instrumental" if p.get("instrumental", True) else "vocal"))
+            lr = lint_prompt_and_recipe(
+                mc["prompt_en"],
+                lyrics=mc["compiled_lyrics"],
+                duration=float(p["duration"]) if p.get("duration") is not None else None,
+                creation_mode=cmode,
+                bpm=mc["engine_options"].get("bpm"),
+                keyscale=mc["engine_options"].get("keyscale"),
+                score_abc=str(mc["engine_options"].get("score") or ""),
+            )
+            self.assertTrue(lr["passed"], f"Preset {p['id']} failed modular lint: {lr}")
+
+        # 4. analyze_structure_duration_fit: plain instrumental w/o score never falsely warns on stage_cnt
+        inst_120_3 = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 120,
+            "stages": [
+                {"tag": "Intro", "enabled": True, "lyrics": ""},
+                {"tag": "Theme A", "enabled": True, "lyrics": ""},
+                {"tag": "Outro", "enabled": True, "lyrics": ""},
+            ],
+        })
+        self.assertEqual(inst_120_3["status"], "ok")
+        self.assertFalse(inst_120_3["structure_enforced"])
+
+        inst_30_6 = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 30,
+            "stages": [{"tag": f"Stage {i}", "enabled": True, "lyrics": ""} for i in range(1, 7)],
+        })
+        self.assertEqual(inst_30_6["status"], "ok")
+        self.assertFalse(inst_30_6["structure_enforced"])
+
+        inst_auto = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": None,
+            "stages": [{"tag": f"Stage {i}", "enabled": True, "lyrics": ""} for i in range(1, 7)],
+        })
+        self.assertEqual(inst_auto["status"], "ok")
+        self.assertFalse(inst_auto["structure_enforced"])
+        self.assertNotIn("依据当前 6 个段落", inst_auto["zh-CN"])
+
+        inst_too_short = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 8.0,
+            "stages": [{"tag": "Intro", "enabled": True, "lyrics": ""}],
+        })
+        self.assertEqual(inst_too_short["status"], "music_too_short")
+        self.assertFalse(inst_too_short["structure_enforced"])
+
+        inst_too_long = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 650,
+            "stages": [{"tag": "Intro", "enabled": True, "lyrics": ""}],
+        })
+        self.assertEqual(inst_too_long["status"], "too_long")
+        self.assertFalse(inst_too_long["structure_enforced"])
+
+        # 5. Explicit ABC score-locked instrumental enforces structure-duration fit (with stages or via ABC bar count)
+        scored_mismatch = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 150,
+            "score": "X:1\nM:4/4\nK:C\n|CDEF GABc|cBAG FEDC|",
+            "stages": [
+                {"tag": "Intro", "enabled": True, "lyrics": ""},
+                {"tag": "Theme A", "enabled": True, "lyrics": ""},
+                {"tag": "Outro", "enabled": True, "lyrics": ""},
+            ],
+        })
+        self.assertEqual(scored_mismatch["status"], "too_long_for_structure")
+        self.assertTrue(scored_mismatch["structure_enforced"])
+
+        scored_bars_only = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 150,
+            "bpm": 120,
+            "timesignature": 4,
+            "score": "X:1\nM:4/4\nK:C\n|CDEF|GABC|cBAG|FEDC|",
+            "stages": [],
+        })
+        self.assertEqual(scored_bars_only["status"], "too_long_for_structure")
+        self.assertTrue(scored_bars_only["structure_enforced"])
+
+        scored_ok = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 45,
+            "score": "X:1\nM:4/4\nK:C\n|CDEF GABc|cBAG FEDC|",
+            "stages": [
+                {"tag": "Intro", "enabled": True, "lyrics": ""},
+                {"tag": "Theme A", "enabled": True, "lyrics": ""},
+                {"tag": "Outro", "enabled": True, "lyrics": ""},
+            ],
+        })
+        self.assertEqual(scored_ok["status"], "ok")
+        self.assertTrue(scored_ok["structure_enforced"])
+
+    def test_p0_p1_regressions_abc_bars_sanitization_contradictions_and_budget(self) -> None:
+        from tape_deck.abc_skeleton import generate_abc_skeleton
+        from tape_deck.catalog_v4 import BLUEPRINT_BY_ID, _estimate_abc_score_bars, analyze_structure_duration_fit
+        from tape_deck.qa_gate import lint_prompt_and_recipe
+
+        # 1. _estimate_abc_score_bars on real 2-voice interleaved [V: Vocal]/[V: Ins] 60s skeleton -> 30 bars (NOT 60!)
+        skel_60 = generate_abc_skeleton({
+            "bpm": 120,
+            "keyscale": "D minor",
+            "timesignature": 4,
+            "duration": 60.0,
+        })
+        self.assertEqual(skel_60["total_bars"], 30)
+        self.assertEqual(_estimate_abc_score_bars(skel_60["score_abc"]), 30)
+
+        # Header before K:, quoted chords with |, % comments, ||, |], |:, :| must not miscount bars
+        tricky_abc = (
+            "X:1\n"
+            "T:Title | Not A Bar\n"
+            "M:6/8\n"
+            "Q:1/4=120\n"
+            "V: Vocal\n"
+            "K:Dm\n"
+            "% Intro | not a bar\n"
+            '[V: Vocal] |: "Dm|A"z12 | "C"z12 :| "Bb"z12 || "A7"z12 |] % comment | bar\n'
+            "[V: Ins] |: D4 F2 A4 d2 | c4 A2 G4 F2 :| B4 A2 G4 F2 || E4 G2 A4 d2 |]\n"
+        )
+        self.assertEqual(_estimate_abc_score_bars(tricky_abc), 4)
+
+        # 2. 6/8 meter (ts=6, "6/8", or ABC header M:/Q: fallback) + bar-based sizing even when stage_cnt == 6
+        skel_6_8 = generate_abc_skeleton({
+            "bpm": 120,
+            "keyscale": "D minor",
+            "timesignature": 6,
+            "duration": 36.0,
+        })
+        # 36s at 120 BPM in 6/8 (1.5s/bar) == 24 bars
+        self.assertEqual(_estimate_abc_score_bars(skel_6_8["score_abc"]), 24)
+        # Even with 6 stages and omitted bpm/timesignature (extracted from M:6/8 and Q:1/4=120), 36s fits!
+        fit_6_8_ok = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 36.0,
+            "score": skel_6_8["score_abc"],
+            "stages": [{"tag": f"Stage {i}", "enabled": True, "lyrics": ""} for i in range(1, 7)],
+        })
+        self.assertEqual(fit_6_8_ok["status"], "ok", fit_6_8_ok)
+        self.assertIn("24 bars", fit_6_8_ok["en"])
+        self.assertIn("24 小节", fit_6_8_ok["zh-CN"])
+
+        # With stage_cnt == 6 and a 30-bar (60s) locked score, bar-based sizing governs (150s -> too_long!)
+        fit_score_governs = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 150.0,
+            "bpm": 120,
+            "timesignature": 4,
+            "score": skel_60["score_abc"],
+            "stages": [{"tag": f"Stage {i}", "enabled": True, "lyrics": ""} for i in range(1, 7)],
+        })
+        self.assertEqual(fit_score_governs["status"], "too_long_for_structure", fit_score_governs)
+        self.assertIn("30 bars", fit_score_governs["en"])
+        self.assertIn("30 小节", fit_score_governs["zh-CN"])
+
+        # stage_cnt == 0 with locked score reports "{bars} bars" / "{bars} 小节", NEVER "0 stages" / "0 个段落"
+        fit_zero_stages = analyze_structure_duration_fit({
+            "creationMode": "instrumental",
+            "duration": 150.0,
+            "bpm": 120,
+            "timesignature": 4,
+            "score": skel_60["score_abc"],
+            "stages": [],
+        })
+        self.assertEqual(fit_zero_stages["status"], "too_long_for_structure")
+        self.assertIn("30 bars", fit_zero_stages["en"])
+        self.assertIn("30 小节", fit_zero_stages["zh-CN"])
+        self.assertNotIn("0 stages", fit_zero_stages["en"])
+        self.assertNotIn("0 个段落", fit_zero_stages["zh-CN"])
+
+        # 3. musician.py sanitizes newlines / [ ] / </think> / <|...|> in customCue and tag (zxx safe!)
+        mod_dirty = preset_to_modular(PRESET_BY_ID["01-8bit-virtuoso"])
+        mod_dirty["stages"][0]["tag"] = "Intro\n[Break]</think>"
+        mod_dirty["stages"][0]["customCue"] = "bright [chip] lead\r\nsecond line </think> <think> <|im_end|>"
+        c_dirty = compile_modular_composition(mod_dirty, prompt_lang="en")
+        for ln in [x.strip() for x in c_dirty["compiled_lyrics"].splitlines() if x.strip()]:
+            self.assertRegex(ln, r"^\[[^\]]+\]$")
+        for field_val in (c_dirty["prompt_en"], c_dirty["prompt_zh"], c_dirty["compiled_lyrics"]):
+            self.assertNotIn("</think>", field_val)
+            self.assertNotIn("<think>", field_val)
+            self.assertNotIn("<|im_end|>", field_val)
+        lint_dirty = lint_prompt_and_recipe(
+            c_dirty["prompt_en"],
+            lyrics=c_dirty["compiled_lyrics"],
+            duration=float(c_dirty["engine_options"]["duration"]),
+            creation_mode="instrumental",
+            bpm=c_dirty["engine_options"]["bpm"],
+        )
+        self.assertTrue(lint_dirty["passed"], lint_dirty)
+
+        # 4. Blueprint + edited preset contradiction prevention (edm-club-arc + 34-cyberpunk-synthwave, basePresetId=None)
+        mod_edm = preset_to_modular(PRESET_BY_ID["34-cyberpunk-synthwave"])
+        mod_edm["basePresetId"] = None
+        mod_edm["stages"] = [
+            {
+                "id": f"bp-{i}",
+                "tag": s["tag"],
+                "enabled": True,
+                "blocks": [],
+                "customCue": s["cue"],
+                "lyrics": "",
+            }
+            for i, s in enumerate(BLUEPRINT_BY_ID["edm-club-arc"]["stages"])
+        ]
+        # Also add an explicit custom user cue containing "drumless" to test contradiction guard even beyond boilerplate
+        mod_edm["stages"].append({
+            "id": "bp-custom",
+            "tag": "Interlude",
+            "enabled": True,
+            "blocks": [],
+            "customCue": "custom drumless ambient synth interlude",
+            "lyrics": "",
+        })
+        c_edm = compile_modular_composition(mod_edm, prompt_lang="en")
+        self.assertNotIn("drumless", c_edm["prompt_en"].lower())
+        self.assertIn("custom drumless ambient synth interlude", c_edm["compiled_lyrics"].lower())
+        lint_edm = lint_prompt_and_recipe(
+            c_edm["prompt_en"],
+            lyrics=c_edm["compiled_lyrics"],
+            duration=float(c_edm["engine_options"]["duration"]),
+            creation_mode="instrumental",
+            bpm=c_edm["engine_options"]["bpm"],
+        )
+        self.assertTrue(lint_edm["passed"], lint_edm)
+        self.assertEqual(lint_edm["issues"], [])
+
+        # 5. P1-4 dynamic ACE-Music char budget (<=2000 when lockPlanCaption=True, <=4060 total caption+lyrics)
+        base_long_prompt = ("Warm cinematic studio strings " * 63).strip()  # ~1889 chars (<2000)
+        long_prompt_comp = {
+            "creationMode": "instrumental",
+            "instrumental": True,
+            "lockPlanCaption": True,
+            "freePrompt": base_long_prompt,
+            "globalBlocks": [],
+            "stages": [
+                {"id": f"b{i}", "tag": f"Stage {i}", "enabled": True, "blocks": [], "customCue": f"unique melodic flourish {i} with brass", "lyrics": ""}
+                for i in range(1, 10)
+            ],
+            "duration": 90,
+        }
+        c_lock_cap = compile_modular_composition(long_prompt_comp, prompt_lang="en")
+        self.assertGreater(len(c_lock_cap["engine_options"]["caption"]), len(base_long_prompt))
+        self.assertLessEqual(len(c_lock_cap["engine_options"]["caption"]), 2000)
+        self.assertLessEqual(
+            len(c_lock_cap["engine_options"]["caption"]) + len(c_lock_cap["engine_options"]["lyrics"]),
+            4060,
+        )
+
+        base_vocal_prompt = ("Warm indie synth pop ballad " * 45).strip()  # ~1259 chars
+        long_lyrics_comp = {
+            "creationMode": "vocal",
+            "instrumental": False,
+            "lockPlanCaption": False,
+            "freePrompt": base_vocal_prompt,
+            "globalBlocks": [],
+            "stages": [
+                {
+                    "id": f"v{i}",
+                    "tag": f"Verse {i}",
+                    "enabled": True,
+                    "blocks": [],
+                    "customCue": f"expressive synth countermelody layer {i}",
+                    "lyrics": ("City lights are shining bright across the neon bay\n" * 4).strip(),
+                }
+                for i in range(1, 10)
+            ],
+            "duration": 150,
+        }
+        c_total_cap = compile_modular_composition(long_lyrics_comp, prompt_lang="en")
+        self.assertGreater(len(c_total_cap["engine_options"]["caption"]), len(base_vocal_prompt))
+        self.assertLessEqual(
+            len(c_total_cap["engine_options"]["caption"]) + len(c_total_cap["engine_options"]["lyrics"]),
+            4060,
+        )
 
 
 class ServiceLifecycleTests(unittest.TestCase):

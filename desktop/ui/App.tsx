@@ -125,6 +125,7 @@ export function App() {
 
   // Audio player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const pendingMetaRef = useRef<(() => void) | null>(null);
   const [currentPlayable, setCurrentPlayable] = useState<PlayableItem | null>(null);
   const [playQueue, setPlayQueue] = useState<PlayableItem[]>([]);
   const [playing, setPlaying] = useState(false);
@@ -225,6 +226,10 @@ export function App() {
     el.addEventListener('loadedmetadata', onMeta);
     el.addEventListener('ended', onEnded);
     return () => {
+      if (pendingMetaRef.current) {
+        el.removeEventListener('loadedmetadata', pendingMetaRef.current);
+        pendingMetaRef.current = null;
+      }
       el.removeEventListener('play', onPlay);
       el.removeEventListener('pause', onPause);
       el.removeEventListener('timeupdate', onTime);
@@ -259,6 +264,13 @@ export function App() {
     else if (notice?.undo && noticeFor.current.composition !== composition) setNotice(null);
   }, [notice, composition]);
 
+  function clearPendingMeta(el: HTMLAudioElement) {
+    if (pendingMetaRef.current) {
+      el.removeEventListener('loadedmetadata', pendingMetaRef.current);
+      pendingMetaRef.current = null;
+    }
+  }
+
   function playItem(item: PlayableItem, queue?: PlayableItem[], seekSeconds?: number) {
     const el = audioRef.current;
     if (!el) return;
@@ -272,28 +284,27 @@ export function App() {
     }
 
     const carryTime = seekSeconds === -1 ? el.currentTime || 0 : seekSeconds || 0;
+    clearPendingMeta(el);
     setCurrentPlayable(item);
     el.src = window.aceStudio.assetUrl(item.audioPath);
     el.volume = volume;
     el.loop = loop;
+    const onMeta = () => {
+      pendingMetaRef.current = null;
+      if (carryTime > 0 && Number.isFinite(el.duration) && el.duration > 0) {
+        el.currentTime = Math.min(carryTime, Math.max(0, el.duration - 0.25));
+      }
+      el.play().catch(() => {});
+    };
+    pendingMetaRef.current = onMeta;
+    el.addEventListener('loadedmetadata', onMeta, { once: true });
     el.load();
-    el.addEventListener(
-      'loadedmetadata',
-      () => {
-        if (carryTime > 0 && Number.isFinite(el.duration)) {
-          el.currentTime = Math.min(carryTime, Math.max(0, el.duration - 0.5));
-        }
-        el.play().catch(() => {});
-      },
-      { once: true }
-    );
   }
 
-  function handlePlayTrack(track: TrackRecord, keepPosition = false) {
-    if (!state) return;
-    const trackQueue: PlayableItem[] = state.tracks.map(tr => {
+  function buildTrackQueue(tracks: TrackRecord[]): PlayableItem[] {
+    return tracks.map(tr => {
       const partner = tr.batch_id
-        ? state.tracks.find(other => other.batch_id === tr.batch_id && other.id !== tr.id)
+        ? tracks.find(other => other.batch_id === tr.batch_id && other.id !== tr.id)
         : undefined;
       return {
         id: `track:${tr.id}`,
@@ -304,9 +315,49 @@ export function App() {
         partnerId: partner ? `track:${partner.id}` : undefined,
       };
     });
+  }
+
+  function handlePlayTrack(track: TrackRecord, keepPosition = false) {
+    if (!state) return;
+    const trackQueue = buildTrackQueue(state.tracks);
     const target = trackQueue.find(q => q.id === `track:${track.id}`);
     if (target) {
       playItem(target, trackQueue, keepPosition ? -1 : undefined);
+    }
+  }
+
+  function handleSeekTrack(track: TrackRecord, seconds: number) {
+    if (!state) return;
+    const clampedSeconds = Math.max(0, seconds);
+    const el = audioRef.current;
+    if (el && currentPlayable?.id === `track:${track.id}`) {
+      clearPendingMeta(el);
+      if (el.readyState >= 1) {
+        const targetTime =
+          Number.isFinite(el.duration) && el.duration > 0
+            ? Math.min(clampedSeconds, Math.max(0, el.duration - 0.25))
+            : clampedSeconds;
+        el.currentTime = Math.max(0, targetTime);
+        if (el.paused) el.play().catch(() => {});
+      } else {
+        const onMeta = () => {
+          pendingMetaRef.current = null;
+          const targetTime =
+            Number.isFinite(el.duration) && el.duration > 0
+              ? Math.min(clampedSeconds, Math.max(0, el.duration - 0.25))
+              : clampedSeconds;
+          el.currentTime = Math.max(0, targetTime);
+          el.play().catch(() => {});
+        };
+        pendingMetaRef.current = onMeta;
+        el.addEventListener('loadedmetadata', onMeta, { once: true });
+      }
+      return;
+    }
+    const trackQueue = buildTrackQueue(state.tracks);
+    const target = trackQueue.find(q => q.id === `track:${track.id}`);
+    if (target) {
+      playItem(target, trackQueue, clampedSeconds);
     }
   }
 
@@ -734,23 +785,28 @@ export function App() {
     atSeconds: number;
     takeCount: 1 | 2;
     seed: number | null;
+    abcPrefix?: string;
   }) {
     setSubmittingRetake(true);
     setRetakeError(null);
     setError(null);
     const targetTitle = retakeTarget?.title || 'Track';
     try {
-      await window.aceStudio.call<{ job_id?: string }>('track.retake', {
+      const rpcParams: Record<string, unknown> = {
         track_id: payload.trackId,
         at_seconds: payload.atSeconds,
         take_count: payload.takeCount,
         seed: payload.seed,
-      });
+      };
+      if (payload.abcPrefix) {
+        rpcParams.abc_prefix = payload.abcPrefix;
+      }
+      await window.aceStudio.call<{ job_id?: string }>('track.retake', rpcParams);
       setRetakeTarget(null);
       setRetakeError(null);
       await refresh();
       showNotice(
-        t('retake.submittedToast', {
+        t(payload.abcPrefix ? 'retake.submittedScoreToast' : 'retake.submittedToast', {
           time: formatMmSs(payload.atSeconds),
           title: targetTitle,
         })
@@ -843,6 +899,7 @@ export function App() {
 
   const trackActions: TrackActions = {
     play: handlePlayTrack,
+    seekTrack: handleSeekTrack,
     favorite: handleToggleFavorite,
     rename: handleRenameTrack,
     remove: handleDeleteTrack,
@@ -1161,6 +1218,10 @@ export function App() {
                 onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
                 onReplaced={text => showNotice(text, true)}
                 onNotice={showNotice}
+                onError={msg => {
+                  setNotice(null);
+                  setError(msg);
+                }}
               />
             )}
           </div>
@@ -1322,6 +1383,7 @@ export function App() {
         t={t}
         submitting={submittingRetake}
         error={retakeError}
+        onPauseMain={pauseMain}
         onClose={() => {
           setRetakeTarget(null);
           setRetakeError(null);

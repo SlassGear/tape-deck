@@ -58,9 +58,12 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 **Control rules (source-verified for ACE-Music-V1-Flash):**
 - Always pass `--bpm`, `--key`, `--meter`, and `-d/--duration` as explicit flags so they hard-inject into the engine's YAML Plan.
 - Default `--duration` to `30` (1 single 30.72s DiT window, zero splice seam) or `60–135` for full structured BGM / vocal songs.
-- Pass `--lock-plan` (`plan_caption_prompt=true`) whenever exact mixing, reverb, or niche instrument phrasing must remain verbatim in the DiT conditioning.
+- Pass `--lock-plan` (`plan_caption_prompt=true`) whenever exact mixing, reverb, dynamic arc, or niche instrument phrasing must remain verbatim in the DiT conditioning.
 - Pass `--lang en` for strongest English timbre/production adherence, or `--lang zh-CN` when the user explicitly requests Chinese prompt input or Chinese vocal songs (`21-guofeng-vocal-zh`).
-- Keep instrumental tracks lyric-free (bracket cues like `[Intro - Solo Guzheng]` only) so the engine keeps `language: zxx` and avoids unintended vocals.
+- **Verified 3-layer structural contract (`acemusic/lm/contract.py`)**:
+  - Instrumental bracket-only tags (`[Intro - Solo Guzheng]`) collapse to `[Instrumental]` in the LM and pass only to the DiT (`dit_language == "zxx"`) as **timbre/texture hints** — they do **not** control LM macro section count.
+  - **Never** put `...` or filler characters under instrumental tags (breaks `dit_language() == "zxx"` and risks hallucinated vocals).
+  - **True structural control levers**: (a) **Vocal mode** with real sung lyrics, (b) **`caption` dynamic arc + `--lock-plan` (`plan_caption`)**, and (c) **explicit ABC `--score` injection** (bypasses LM Stage 2).
 
 ### Step 4 — Generate Audio, Film SFX, Style Reverse, or Retake
 

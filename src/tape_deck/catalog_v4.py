@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .catalog_world_folk import apply_world_folk_catalog_upgrades
@@ -791,14 +792,157 @@ def _build_upgraded_sections(preset: dict[str, Any]) -> tuple[int, list[dict[str
     ]
 
 
+_ABC_BARLINE_SPLIT_RE = re.compile(r"(?:\[\||:\|(?::|\|)?|\|(?:\||\]|:)?)")
+_ABC_QUOTED_STR_RE = re.compile(r'"[^"]*"')
+_ABC_INLINE_FIELD_RE = re.compile(r"\[[A-Za-z]:[^\]]*\]")
+_ABC_INLINE_VOICE_RE = re.compile(r"^\[V\s*:\s*([^\]]+)\]\s*(.*)$")
+_ABC_NOTE_OR_REST_RE = re.compile(r"[A-Ga-gzZxX]")
+
+
+def _parse_beats_per_bar(ts_raw: Any) -> float | None:
+    """Convert a time-signature value (e.g. 4, '4/4', 3, '3/4', 6, '6/8') into quarter-note beats per bar."""
+    if ts_raw in (None, ""):
+        return None
+    if isinstance(ts_raw, (int, float)):
+        val = int(round(float(ts_raw)))
+        if val == 6:
+            return 3.0
+        if val == 9:
+            return 4.5
+        if val == 12:
+            return 6.0
+        if 2 <= val <= 12:
+            return float(val)
+        return None
+    text = str(ts_raw).strip()
+    if not text:
+        return None
+    if text == "C" or text == "C|":
+        return 4.0
+    if "/" in text:
+        num_s, den_s = text.split("/", 1)
+        try:
+            num = float(num_s.strip())
+            den = float(den_s.strip())
+            if num > 0 and den > 0:
+                return (num / den) * 4.0
+        except ValueError:
+            return None
+        return None
+    try:
+        val = int(round(float(text)))
+    except ValueError:
+        return None
+    if val == 6:
+        return 3.0
+    if val == 9:
+        return 4.5
+    if val == 12:
+        return 6.0
+    if 2 <= val <= 12:
+        return float(val)
+    return None
+
+
+def _extract_abc_header_timing(score_text: str) -> tuple[float | None, float | None]:
+    """Extract optional fallback (quarter_note_beats_per_bar, quarter_note_bpm) from ABC headers up to K:."""
+    beats_per_bar: float | None = None
+    bpm_val: float | None = None
+    for raw in score_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("%"):
+            continue
+        if len(line) >= 2 and line[1] == ":" and line[0].isalpha():
+            key = line[0]
+            val = line[2:].split("%", 1)[0].strip()
+            if key == "M" and beats_per_bar is None:
+                beats_per_bar = _parse_beats_per_bar(val)
+            elif key == "Q" and bpm_val is None:
+                m_frac = re.match(r"^(\d+)\s*/\s*(\d+)\s*=\s*(\d+(?:\.\d+)?)", val)
+                if m_frac:
+                    num = float(m_frac.group(1))
+                    den = float(m_frac.group(2))
+                    tempo = float(m_frac.group(3))
+                    if num > 0 and den > 0 and tempo > 0:
+                        bpm_val = max(40.0, min(240.0, tempo * (num / den) * 4.0))
+                else:
+                    m_plain = re.match(r"^(\d+(?:\.\d+)?)", val)
+                    if m_plain:
+                        tempo = float(m_plain.group(1))
+                        if tempo > 0:
+                            bpm_val = max(40.0, min(240.0, tempo))
+            elif key == "K":
+                break
+    return beats_per_bar, bpm_val
+
+
+def _estimate_abc_score_bars(score_text: str) -> int:
+    """Estimate maximum bar count across voices in an ABC notation score (counted strictly after K:)."""
+    voice_bars: dict[str, int] = {}
+    current_voice = "_default"
+    in_body = False
+    for raw in score_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("%"):
+            continue
+        if len(line) >= 2 and line[1] == ":" and line[0].isalpha():
+            field = line[0]
+            rest = line[2:].split("%", 1)[0].strip()
+            if field == "K":
+                in_body = True
+            elif field == "V" and in_body:
+                current_voice = rest.split()[0] if rest else "_default"
+            continue
+        if not in_body:
+            continue
+        # Strip trailing comments first
+        body = line.split("%", 1)[0].strip()
+        if not body:
+            continue
+        # Recognize leading inline [V: <id>] BEFORE stripping other inline fields
+        inline_v = _ABC_INLINE_VOICE_RE.match(body)
+        if inline_v:
+            v_toks = inline_v.group(1).strip().split()
+            current_voice = v_toks[0] if v_toks else "_default"
+            body = inline_v.group(2).strip()
+            if not body:
+                continue
+        # Strip other inline fields [K:...], [M:...], etc. and quoted chord symbols "..."
+        body = _ABC_INLINE_FIELD_RE.sub("", body)
+        body = _ABC_QUOTED_STR_RE.sub("", body).strip()
+        if not body:
+            continue
+        # Split on barlines without double-counting ||, |], |:, :|, [|, :|:
+        measures = [
+            m.strip()
+            for m in _ABC_BARLINE_SPLIT_RE.split(body)
+            if m.strip() and _ABC_NOTE_OR_REST_RE.search(m)
+        ]
+        if measures:
+            voice_bars[current_voice] = voice_bars.get(current_voice, 0) + len(measures)
+    return max(voice_bars.values(), default=0)
+
+
 def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
-    """Diagnose whether target duration aligns with creation mode & enabled stage count."""
+    """Diagnose whether target duration aligns with creation mode & structure enforcement.
+
+    In ACE-Music-V1-Flash (acemusic/lm/contract.py), instrumental bracket-only stage
+    tags collapse to `[Instrumental]` in the LM and only reach DiT as `zxx` acoustic
+    timbre/texture hints. Section-count fit is therefore strictly enforced only when:
+      1. `creation_mode == "vocal"` (real sung lyrics preserved to the LM), or
+      2. an explicit ABC `score` is supplied (`structure_enforced=True`).
+    Plain instrumental compositions without an explicit `score` (`structure_enforced=False`)
+    only validate basic music duration bounds (`12s <= duration <= 600s`).
+    """
     raw_mode = str(comp.get("creationMode") or comp.get("creation_mode") or "").strip().lower()
     if raw_mode not in ("instrumental", "vocal", "sfx"):
         raw_mode = "instrumental" if comp.get("instrumental", True) else "vocal"
 
     dur_raw = comp.get("duration")
     dur = float(dur_raw) if dur_raw not in (None, "", 0) else None
+
+    score_text = str(comp.get("score") or "").strip()
+    has_score = bool(score_text)
 
     raw_stages = comp.get("stages") or comp.get("sections") or []
     enabled_stages = [s for s in raw_stages if isinstance(s, dict) and s.get("enabled", True)]
@@ -813,6 +957,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
         if dur is not None and dur > 12.0:
             return {
                 "status": "sfx_too_long",
+                "structure_enforced": False,
                 "recommended_min": rec_min,
                 "recommended_max": rec_max,
                 "recommended_duration": rec_dur,
@@ -822,6 +967,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
             }
         return {
             "status": "ok",
+            "structure_enforced": False,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
             "recommended_duration": dur or rec_dur,
@@ -831,44 +977,143 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
         }
 
     # Music modes (instrumental / vocal)
-    if stage_cnt <= 2:
-        rec_min, rec_max = 15, 50
-        suggested_bp = "game-bgm-loop" if raw_mode == "instrumental" else "modern-pop-full"
-    elif stage_cnt <= 4:
-        rec_min, rec_max = 25, 65
-        suggested_bp = "game-bgm-loop" if raw_mode == "instrumental" else "modern-pop-full"
-    elif stage_cnt <= 6:
-        rec_min, rec_max = 55, 130
-        suggested_bp = "modern-pop-full" if raw_mode == "vocal" else "cinematic-epic"
-    elif stage_cnt <= 8:
-        rec_min, rec_max = 80, 165
-        suggested_bp = "rock-anime-op" if raw_mode == "instrumental" else "modern-pop-full"
+    structure_enforced = (raw_mode == "vocal") or has_score
+
+    score_bars = _estimate_abc_score_bars(score_text) if has_score else 0
+    use_score_bars = has_score and score_bars > 0
+
+    if use_score_bars:
+        abc_beats, abc_bpm = _extract_abc_header_timing(score_text)
+        bpm_raw = comp.get("bpm")
+        bpm_val: float | None = None
+        if bpm_raw not in (None, ""):
+            try:
+                bpm_val = float(bpm_raw)
+            except (TypeError, ValueError):
+                bpm_val = None
+        if bpm_val is None:
+            bpm_val = abc_bpm if abc_bpm is not None else 110.0
+        bpm_val = max(40.0, min(240.0, bpm_val))
+
+        beats_per_bar = _parse_beats_per_bar(comp.get("timesignature"))
+        if beats_per_bar is None:
+            beats_per_bar = abc_beats if abc_beats is not None else 4.0
+
+        est_sec = (beats_per_bar * score_bars * 60.0) / bpm_val
+        rec_min = max(12, int(round(est_sec * 0.7)))
+        rec_max = min(600, max(rec_min + 20, int(round(est_sec * 1.4))))
+        rec_dur = max(12, min(600, int(round(est_sec / 5.0) * 5) or 15))
+        suggested_bp = "cinematic-epic" if rec_dur >= 90 else "game-bgm-loop"
+    elif has_score and stage_cnt == 0:
+        rec_min, rec_max, rec_dur = 15, 180, 90
+        suggested_bp = "cinematic-epic"
     else:
-        rec_min, rec_max = 100, 220
-        suggested_bp = "modern-pop-full"
+        if stage_cnt <= 2:
+            rec_min, rec_max = 15, 50
+            suggested_bp = "game-bgm-loop" if raw_mode == "instrumental" else "modern-pop-full"
+        elif stage_cnt <= 4:
+            rec_min, rec_max = 25, 65
+            suggested_bp = "game-bgm-loop" if raw_mode == "instrumental" else "modern-pop-full"
+        elif stage_cnt <= 6:
+            rec_min, rec_max = 55, 130
+            suggested_bp = "modern-pop-full" if raw_mode == "vocal" else "cinematic-epic"
+        elif stage_cnt <= 8:
+            rec_min, rec_max = 80, 165
+            suggested_bp = "rock-anime-op" if raw_mode == "instrumental" else "modern-pop-full"
+        else:
+            rec_min, rec_max = 100, 220
+            suggested_bp = "modern-pop-full"
 
-    if raw_mode == "vocal" and lyric_lines >= 20:
-        rec_min = max(rec_min, 95)
-        rec_max = max(rec_max, 180)
-    elif raw_mode == "vocal" and 0 < lyric_lines <= 10 and stage_cnt <= 4:
-        rec_max = min(rec_max, 65)
+        if raw_mode == "vocal" and lyric_lines >= 20:
+            rec_min = max(rec_min, 95)
+            rec_max = max(rec_max, 180)
+        elif raw_mode == "vocal" and 0 < lyric_lines <= 10 and stage_cnt <= 4:
+            rec_max = min(rec_max, 65)
 
-    rec_dur = int(round((rec_min + rec_max) / 2.0 / 5.0) * 5)
+        rec_dur = int(round((rec_min + rec_max) / 2.0 / 5.0) * 5)
 
-    if dur is None:
+    # Plain instrumental mode WITHOUT explicit ABC score: do NOT enforce fake stage_cnt bounds
+    if not structure_enforced:
+        if dur is None:
+            return {
+                "status": "ok",
+                "structure_enforced": False,
+                "recommended_min": 15,
+                "recommended_max": 180,
+                "recommended_duration": rec_dur,
+                "suggested_blueprint_id": suggested_bp,
+                "zh-CN": "自动时长模式：纯音乐模式下模型将自动规划时长与宏观段落（仅人声歌词或显式 ABC 总谱会绑定段落结构）",
+                "en": "Auto duration: in instrumental mode the model plans duration and macro sections automatically (only vocal lyrics or an explicit ABC score binds section structure)",
+            }
+        if dur < 12.0:
+            return {
+                "status": "music_too_short",
+                "structure_enforced": False,
+                "recommended_min": 15,
+                "recommended_max": 180,
+                "recommended_duration": rec_dur,
+                "suggested_blueprint_id": "sfx-oneshot",
+                "zh-CN": f"当前时长仅 {dur:.1f}s；若要制作短音效建议切换到「影视音效 SFX」模式，或将音乐拉长至 15s+。",
+                "en": f"Duration is only {dur:.1f}s; switch to Film SFX mode for sound effects or extend music to 15s+.",
+            }
+        if dur > 600.0:
+            return {
+                "status": "too_long",
+                "structure_enforced": False,
+                "recommended_min": 15,
+                "recommended_max": 600,
+                "recommended_duration": 180,
+                "suggested_blueprint_id": suggested_bp,
+                "zh-CN": f"目标时长 {int(dur)}s 超出 600s 引擎上限；请将音乐时长控制在 12–600s 内。",
+                "en": f"Target duration {int(dur)}s exceeds the 600s engine maximum; keep music length within 12–600s.",
+            }
         return {
             "status": "ok",
+            "structure_enforced": False,
+            "recommended_min": 15,
+            "recommended_max": 600,
+            "recommended_duration": int(round(dur)),
+            "suggested_blueprint_id": suggested_bp,
+            "zh-CN": f"纯音乐时长有效（{int(round(dur))}s）；段落标签仅作音色/织体参考，宏观曲式由模型按提示词动态弧线与时长自动规划",
+            "en": f"Instrumental duration valid ({int(round(dur))}s); stage tags act as timbre/texture hints while macro structure is planned by the model from caption arc and duration",
+        }
+
+    # Vocal mode OR explicit ABC score locked: enforce structure-to-duration fit
+    if use_score_bars:
+        unit_zh = f"{score_bars} 小节"
+        unit_en = f"{score_bars} bars"
+    elif has_score and stage_cnt == 0:
+        unit_zh = "已锁定总谱"
+        unit_en = "locked ABC score"
+    else:
+        unit_zh = f"{stage_cnt} 个段落"
+        unit_en = f"{stage_cnt} stages"
+
+    if dur is None:
+        if raw_mode == "vocal" and not use_score_bars:
+            zh_msg = f"自动时长模式：人声模式下模型将依据当前 {stage_cnt} 个段落与歌词自动规划时长（预计 {rec_min}–{rec_max}s）"
+            en_msg = f"Auto duration: in vocal mode the model will plan length from your {stage_cnt} lyric sections (~{rec_min}–{rec_max}s)"
+        elif use_score_bars:
+            zh_msg = f"自动时长模式：已锁定 ABC 总谱（{score_bars} 小节），模型将依据乐谱结构自动规划时长（预计 {rec_min}–{rec_max}s）"
+            en_msg = f"Auto duration: ABC score is locked ({score_bars} bars); the model will follow your score structure (~{rec_min}–{rec_max}s)"
+        else:
+            zh_msg = f"自动时长模式：已锁定 ABC 总谱，模型将依据乐谱结构自动规划时长（预计 {rec_min}–{rec_max}s）"
+            en_msg = f"Auto duration: ABC score is locked; the model will follow your score structure (~{rec_min}–{rec_max}s)"
+        return {
+            "status": "ok",
+            "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
             "recommended_duration": rec_dur,
             "suggested_blueprint_id": suggested_bp,
-            "zh-CN": f"自动时长模式：模型将依据当前 {stage_cnt} 个段落自动规划时长（预计 {rec_min}–{rec_max}s）",
-            "en": f"Auto duration: model will plan length from your {stage_cnt} stages (~{rec_min}–{rec_max}s)",
+            "zh-CN": zh_msg,
+            "en": en_msg,
         }
 
     if dur < 12.0:
         return {
             "status": "music_too_short",
+            "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
             "recommended_duration": rec_dur,
@@ -877,37 +1122,64 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
             "en": f"Duration is only {dur:.1f}s; switch to Film SFX mode for sound effects or extend music to {rec_min}s+.",
         }
 
+    if dur > 600.0:
+        return {
+            "status": "too_long",
+            "structure_enforced": True,
+            "recommended_min": rec_min,
+            "recommended_max": min(600, rec_max),
+            "recommended_duration": min(600, rec_dur),
+            "suggested_blueprint_id": suggested_bp,
+            "zh-CN": f"目标时长 {int(dur)}s 超出 600s 引擎上限；请将音乐时长控制在 12–600s 内。",
+            "en": f"Target duration {int(dur)}s exceeds the 600s engine maximum; keep music length within 12–600s.",
+        }
+
     if dur > rec_max + 15:
         bp_target = "modern-pop-full" if raw_mode == "vocal" else ("cinematic-epic" if dur >= 115 else "game-bgm-loop")
+        if use_score_bars:
+            zh_msg = f"时长与总谱失配：目标 {int(dur)}s 但已锁定乐谱仅 {unit_zh}（适合 {rec_min}–{rec_max}s），后半段易重复空转。建议缩短时长或扩充乐谱小节数。"
+            en_msg = f"Duration/score mismatch: {int(dur)}s target with only {unit_en} (fits {rec_min}–{rec_max}s). Shorten duration or expand the ABC score."
+        else:
+            zh_msg = f"时长与桥段失配：目标 {int(dur)}s 但仅规划了 {unit_zh}（适合 {rec_min}–{rec_max}s），后半段易重复空转。建议一键套用双副歌/完整曲式蓝图。"
+            en_msg = f"Duration/structure mismatch: {int(dur)}s target with only {unit_en} (fits {rec_min}–{rec_max}s). Expand to a full multi-section blueprint."
         return {
             "status": "too_long_for_structure",
+            "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
             "recommended_duration": rec_dur,
             "suggested_blueprint_id": bp_target,
-            "zh-CN": f"时长与桥段失配：目标 {int(dur)}s 但仅规划了 {stage_cnt} 段（适合 {rec_min}–{rec_max}s），后半段易重复空转。建议一键套用双副歌/完整曲式蓝图。",
-            "en": f"Duration/structure mismatch: {int(dur)}s target with only {stage_cnt} stages (fits {rec_min}–{rec_max}s). Expand to a full multi-section blueprint.",
+            "zh-CN": zh_msg,
+            "en": en_msg,
         }
 
     if dur < rec_min - 10:
+        if use_score_bars:
+            zh_msg = f"总谱小节偏密：当前 {unit_zh} 建议 {rec_min}–{rec_max}s，设定 {int(dur)}s 可能导致后段乐谱被截断。"
+            en_msg = f"Dense score: {unit_en} fit {rec_min}–{rec_max}s; {int(dur)}s may rush or truncate later bars."
+        else:
+            zh_msg = f"段落偏密：当前 {unit_zh} 建议 {rec_min}–{rec_max}s，设定 {int(dur)}s 可能导致后段桥段/副歌被截断。"
+            en_msg = f"Dense structure: {unit_en} fit {rec_min}–{rec_max}s; {int(dur)}s may rush or truncate later Chorus/Bridge."
         return {
             "status": "too_short_for_structure",
+            "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
             "recommended_duration": rec_dur,
             "suggested_blueprint_id": "short-clip",
-            "zh-CN": f"段落偏密：当前 {stage_cnt} 个段落建议 {rec_min}–{rec_max}s，设定 {int(dur)}s 可能导致后段桥段/副歌被截断。",
-            "en": f"Dense structure: {stage_cnt} stages fit {rec_min}–{rec_max}s; {int(dur)}s may rush or truncate later Chorus/Bridge.",
+            "zh-CN": zh_msg,
+            "en": en_msg,
         }
 
     return {
         "status": "ok",
+        "structure_enforced": True,
         "recommended_min": rec_min,
         "recommended_max": rec_max,
-        "recommended_duration": int(dur),
+        "recommended_duration": int(round(dur)),
         "suggested_blueprint_id": suggested_bp,
-        "zh-CN": f"曲式结构与时长匹配良好（{stage_cnt} 段 · 适配 {rec_min}–{rec_max}s）",
-        "en": f"Structure & duration well matched ({stage_cnt} stages · ideal {rec_min}–{rec_max}s)",
+        "zh-CN": f"曲式结构与时长匹配良好（{unit_zh} · 适配 {rec_min}–{rec_max}s）",
+        "en": f"Structure & duration well matched ({unit_en} · ideal {rec_min}–{rec_max}s)",
     }
 
 

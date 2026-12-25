@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from .audio_tagger import tag_audio_instruments
-from .catalog_v4 import BLUEPRINT_BY_ID, analyze_structure_duration_fit
+from .catalog_v4 import BLUEPRINT_BY_ID
 from .client import windows_no_window_kwargs
 from .musician import (
     ENSEMBLE_BY_ID,
@@ -3224,12 +3224,17 @@ def analyze_reference_audio(
         elif req_cli != "auto":
             multimodal_error = f"Local CLI ({req_cli}) not found; using local Tier-3 fallback"
 
-    rec_dur: float | int = (
-        round(max(1.0, min(10.0, float(mir["duration_seconds"]))), 1)
-        if mir["recommended_mode"] == "sfx"
-        else int((top_preset_obj or {}).get("duration") or 90)
-    )
-    recommended_abc = mir["recommended_mode"] != "sfx" and len(suggested_sections) >= 4
+    if mir["recommended_mode"] == "sfx":
+        rec_dur: float | int = round(max(1.0, min(10.0, float(mir["duration_seconds"]))), 1)
+    else:
+        src_dur = float(mir.get("duration_seconds") or 0.0)
+        if src_dur >= 20.0:
+            rec_dur = max(30, min(180, int(round(src_dur))))
+        else:
+            rec_dur = max(30, min(180, int((top_preset_obj or {}).get("duration") or 90)))
+    # Music reverse recommends ABC score planning for structural richness (SFX always False);
+    # not gated on instrumental bracket-tag section count since LM folds bracket-only tags to [Instrumental].
+    recommended_abc = mir["recommended_mode"] != "sfx"
 
     result: dict[str, Any] = {
         "analyzer": analyzer,
@@ -3437,22 +3442,15 @@ def _clean_mixing_for_recipe(
 
 
 def _align_duration_to_sections(duration: int, sections: list[dict[str, str]]) -> int:
-    """Ensure instrumental duration satisfies analyze_structure_duration_fit with status=='ok'."""
-    if not sections:
-        return max(15, min(240, int(duration)))
-    fit = analyze_structure_duration_fit(
-        {
-            "creation_mode": "instrumental",
-            "instrumental": True,
-            "duration": duration,
-            "stages": sections,
-        }
-    )
-    if fit.get("status") == "ok":
-        return int(duration)
-    rec_min = int(round(float(fit.get("recommended_min") or 30)))
-    rec_max = int(round(float(fit.get("recommended_max") or 120)))
-    return max(rec_min, min(rec_max, int(duration)))
+    """Keep instrumental reverse duration within sensible musical bounds (30–180s).
+
+    In ACE-Music-V1-Flash, instrumental bracket-only section tags collapse to
+    ``[Instrumental]`` in the LM and only serve as DiT timbre/texture hints; they
+    do not control LM macro section count. Preserve the user's or reference's
+    musical duration without forcibly clamping it to stage-count ranges.
+    """
+    _ = sections
+    return max(30, min(180, int(duration)))
 
 
 def build_reverse_variation_recipe(
@@ -3793,7 +3791,7 @@ def build_reverse_variation_recipe(
             )
             sections.insert(ins_at, {"tag": "Bridge", "cue": cue_txt, "lyrics": ""})
 
-    # Keep duration strictly synchronized with section count for 100% lint compliance
+    # Keep instrumental duration within sensible musical bounds (30–180s) without stage-count truncation
     recommended_duration = _align_duration_to_sections(recommended_duration, sections)
 
     suggested_lyrics = "\n\n".join(

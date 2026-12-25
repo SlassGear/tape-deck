@@ -17,7 +17,7 @@ import type {
   StarterCombo,
   StructureBlueprint,
 } from '../types';
-import { INSTRUMENT_ROLES, canPlace, type LaneId, type NewBlockTemplate } from './compositionOps';
+import { INSTRUMENT_ROLES, canPlace, creationModeOf, type LaneId, type NewBlockTemplate } from './compositionOps';
 import { SECTION_TYPES, laneName, sectionLabel, type StudioDrag, type Translate } from './musicianModel';
 import { matchesQuery, presetCategories, presetMatches, presetMeta, presetPlayback } from './presetCatalog';
 
@@ -486,7 +486,7 @@ export function ModuleLibrary({
               ))}
             </Group>
             <div data-testid="dock-blueprints-section">
-              <Group title={t('modules.blueprints')}>
+              <Group title={t(creationModeOf(composition) === 'instrumental' ? 'modules.blueprintsInstrumental' : 'modules.blueprints')}>
                 {blueprints.map(b => (
                   <button
                     key={b.id}

@@ -1,8 +1,80 @@
-import type { Locale, ModularComposition, MusicBlock } from '../types';
+import type { Locale, ModularComposition, MusicBlock, StructureHealth } from '../types';
 import { creationModeOf, sameBlock } from './compositionOps';
+import { WHOLE, playedAt, playedLength, readAbc } from './score/abcRoll';
 import { SETTINGS, settingValueLabel } from './settingsMeta';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+export interface AbcSectionSummary {
+  name: string;
+  bars: number;
+  atSeconds: number;
+}
+
+/**
+ * Parse `% section` comments from an ABC score into actual sections with bar counts and start times.
+ * Falls back to proportional timing when nominal tempo duration exceeds or misses the rendered audio length.
+ */
+export function parseAbcSections(abc: string | null | undefined, durationSeconds?: number | null): AbcSectionSummary[] {
+  const text = (abc || '').trim();
+  if (!text) return [];
+  const score = readAbc(text);
+  const named = score.sections.filter(s => s.name.trim().length > 0);
+  if (named.length === 0) return [];
+  const primary = [...score.voices].sort((a, b) => b.len - a.len)[0];
+  const totalTicks = primary?.len || 0;
+  const bars = primary?.bars || [];
+  const tempo = score.tempo || 120;
+  const totalPlayed = playedLength(score) || totalTicks;
+  const nominalTotal = totalPlayed > 0 ? ((totalPlayed / WHOLE) * 240) / tempo : 0;
+  const hasDur = typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0;
+  const useProportional =
+    hasDur &&
+    totalPlayed > 0 &&
+    (!score.tempo || (nominalTotal > 0 && (nominalTotal > durationSeconds * 1.15 || nominalTotal < durationSeconds * 0.6)));
+
+  return named.map((sec, i) => {
+    const nextAt = i + 1 < named.length ? named[i + 1].at : totalTicks;
+    const barCount = bars.filter(b => b.len > 0 && b.at >= sec.at && b.at < nextAt).length;
+    const played = playedAt(score, sec.at);
+    const atSeconds = useProportional
+      ? (played / totalPlayed) * durationSeconds!
+      : ((played / WHOLE) * 240) / tempo;
+    return {
+      name: sec.name.trim(),
+      bars: barCount,
+      atSeconds: Number.isFinite(atSeconds) && atSeconds >= 0 ? atSeconds : 0,
+    };
+  });
+}
+
+/** Total non-empty bars in the longest voice of an ABC score. */
+export function countAbcBars(abc: string | null | undefined): number {
+  const text = (abc || '').trim();
+  if (!text) return 0;
+  const score = readAbc(text);
+  const primary = [...score.voices].sort((a, b) => b.len - a.len)[0];
+  return (primary?.bars || []).filter(b => b.len > 0).length;
+}
+
+/**
+ * Only show structure-vs-duration warnings when sections are actually enforced
+ * (Vocal mode or locked ABC score). Hard duration limits (e.g. <12s music or >10s SFX) still show.
+ */
+export function visibleStructureHealth(
+  composition: ModularComposition,
+  health?: StructureHealth,
+): StructureHealth | undefined {
+  if (!health || health.status === 'ok') return undefined;
+  const isInstrumental = creationModeOf(composition) === 'instrumental';
+  const hasLockedScore = Boolean((composition.score || '').trim());
+  const isStageCountWarning =
+    health.status === 'too_long_for_structure' || health.status === 'too_short_for_structure';
+  if (isStageCountWarning && (health.structure_enforced === false || (isInstrumental && !hasLockedScore))) {
+    return undefined;
+  }
+  return health;
+}
 
 export function formatClock(sec?: number | null): string {
   if (sec == null || !Number.isFinite(sec) || sec < 0) return '0:00';
@@ -23,16 +95,25 @@ export function blockLabel(block: MusicBlock, locale: Locale): string {
   return locale === 'zh-CN' ? block.labelZh || block.labelEn : block.labelEn || block.labelZh;
 }
 
-/** One line that says what a composition is: "132 BPM · C 大调 · 6 段 · 方波主奏". */
+/** One line that says what a composition is: "132 BPM · C 大调 · 6 段 · 方波主奏" (sections only when enforced). */
 export function compositionSummary(comp: ModularComposition, locale: Locale, t: Translate): string {
-  if (creationModeOf(comp) === 'sfx') {
+  const mode = creationModeOf(comp);
+  if (mode === 'sfx') {
     const names = comp.globalBlocks.filter(b => b.enabled).slice(0, 2).map(b => blockLabel(b, locale));
     return [t('studio.modeSfx'), durationLabel(comp.duration, t), ...names].join(' · ');
   }
   const parts: string[] = [];
   if (comp.bpm) parts.push(`${comp.bpm} BPM`);
   if (comp.keyscale) parts.push(keyLabel(comp.keyscale, locale, t));
-  parts.push(t('recipe.sections', { count: comp.stages.filter(s => s.enabled).length }));
+  const hasLockedScore = Boolean((comp.score || '').trim());
+  if (mode === 'vocal') {
+    parts.push(t('recipe.sections', { count: comp.stages.filter(s => s.enabled).length }));
+  } else if (hasLockedScore) {
+    const abcSecs = parseAbcSections(comp.score);
+    parts.push(abcSecs.length > 0 ? t('recipe.sections', { count: abcSecs.length }) : t('recipe.withScore'));
+  } else if (comp.abc) {
+    parts.push(t('recipe.withScore'));
+  }
   const lead = comp.globalBlocks.find(b => b.enabled && b.kind === 'instrument' && b.role === 'lead');
   if (lead) parts.push(blockLabel(lead, locale));
   return parts.join(' · ');

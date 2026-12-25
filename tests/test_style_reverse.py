@@ -1251,6 +1251,28 @@ class StyleReverseTests(unittest.TestCase):
             )
             self.assertGreaterEqual(lint["score"], 85.0, f"Blueprint {bp_id} lint < 85: {lint}")
 
+        # Instrumental reverse preserves reference musical duration (30..180s) without clamping to fake stage bounds
+        long_sparse_rev = {
+            **citypop_rev,
+            "recommended_duration": 150,
+            "suggested_sections": [
+                {"tag": "Intro", "cue": "DX7 shimmer", "lyrics": ""},
+                {"tag": "Main Groove", "cue": "full CityPop funk groove", "lyrics": ""},
+                {"tag": "Outro", "cue": "warm fade", "lyrics": ""},
+            ],
+        }
+        v_long = build_reverse_variation_recipe(long_sparse_rev, variation_mode="faithful")
+        self.assertEqual(v_long["recommended_duration"], 150)
+        lint_long = lint_prompt_and_recipe(
+            v_long["prompt_en"],
+            lyrics=v_long["suggested_lyrics"],
+            duration=float(v_long["recommended_duration"]),
+            creation_mode="instrumental",
+            bpm=112,
+            keyscale="F major",
+        )
+        self.assertGreaterEqual(lint_long["score"], 85.0, lint_long)
+
 
 class V63ZeroConfigCliAndTaggerTests(unittest.TestCase):
     def test_detect_local_ai_clis_priority_order(self) -> None:

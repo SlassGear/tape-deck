@@ -22,6 +22,7 @@ const ALLOWED_OPS = new Set([
   'library.downloadAudio',
   'musician.compile',
   'musician.compileModular',
+  'musician.generateAbcSkeleton',
   'musician.savePreset',
   'musician.deletePreset',
   'style.reverse',

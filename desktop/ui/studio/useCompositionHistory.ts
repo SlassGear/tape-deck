@@ -24,8 +24,12 @@ interface History {
   at: number;
 }
 
+export interface HistorySetOptions {
+  merge?: boolean;
+}
+
 type Update = (doc: StudioDoc) => StudioDoc;
-type Action = { type: 'set'; update: Update; at: number } | { type: 'undo' } | { type: 'redo' };
+type Action = { type: 'set'; update: Update; at: number; merge: boolean } | { type: 'undo' } | { type: 'redo' };
 
 /** Name of the one text or number being edited, or null when the change is a step of its own. */
 function mergeKeyOf(prev: StudioDoc, next: StudioDoc): string | null {
@@ -60,7 +64,7 @@ function reducer(state: History, action: Action): History {
   if (next === state.present || (next.composition === state.present.composition && next.reference === state.present.reference)) {
     return state;
   }
-  const mergeKey = mergeKeyOf(state.present, next);
+  const mergeKey = action.merge ? mergeKeyOf(state.present, next) : null;
   if (mergeKey && mergeKey === state.mergeKey && action.at - state.at < MERGE_MS) {
     return { ...state, present: next, future: [], at: action.at };
   }
@@ -75,6 +79,7 @@ export function isTextField(target: EventTarget | null): boolean {
 
 export type SetComposition = (
   next: ModularComposition | ((prev: ModularComposition) => ModularComposition),
+  options?: HistorySetOptions,
 ) => void;
 
 export function useCompositionHistory(shortcutsOn: boolean) {
@@ -86,13 +91,20 @@ export function useCompositionHistory(shortcutsOn: boolean) {
     at: 0,
   }));
 
-  const setDoc = useCallback((update: Update) => dispatch({ type: 'set', update, at: Date.now() }), []);
+  const setDoc = useCallback(
+    (update: Update, options?: HistorySetOptions) =>
+      dispatch({ type: 'set', update, at: Date.now(), merge: options?.merge ?? true }),
+    [],
+  );
   const setComposition = useCallback<SetComposition>(
-    next =>
-      setDoc(doc => ({
-        ...doc,
-        composition: typeof next === 'function' ? next(doc.composition) : next,
-      })),
+    (next, options) =>
+      setDoc(
+        doc => ({
+          ...doc,
+          composition: typeof next === 'function' ? next(doc.composition) : next,
+        }),
+        options,
+      ),
     [setDoc],
   );
   const undo = useCallback(() => dispatch({ type: 'undo' }), []);

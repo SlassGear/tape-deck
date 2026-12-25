@@ -404,6 +404,11 @@ function playedBars(score: RollScore): Array<{ at: number; from: number; len: nu
   return out;
 }
 
+/** Total played duration of the score in ticks, including repeats and endings. */
+export function playedLength(score: RollScore): number {
+  return playedBars(score).reduce((sum, bar) => sum + bar.len, 0);
+}
+
 /** From a place in the playing to that place in the text, in ticks. */
 export function writtenAt(score: RollScore, played: number): number {
   const bar = playedBars(score).filter(b => b.at <= played).pop();
@@ -602,4 +607,108 @@ export function addNote(abc: string, voice: RollVoice, at: number, len: number, 
     ...piece(at + size, rest.at + rest.len, null),
   );
   return rewrite(abc, voice, drafts, new Set([rest.bar]));
+}
+
+const BARLINE_GLOBAL = /\|(?:\||\]|:)?|:\|/g;
+
+function maskAbcLine(text: string): string {
+  // Mask quoted chord names and strip inline trailing comments while preserving exact offsets.
+  let masked = '';
+  let inQuotes = false;
+  for (let c = 0; c < text.length; c += 1) {
+    const ch = text[c];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      masked += ' ';
+    } else if (ch === '%' && !inQuotes) {
+      break;
+    } else {
+      masked += inQuotes ? ' ' : ch;
+    }
+  }
+  return masked;
+}
+
+/**
+ * Slice the exact raw prefix of an ABC score ending right after the last barline (`|`, `]`, `:`)
+ * before the `sectionIndex`-th body `% <section>` comment line (0-based).
+ *
+ * Returns `null` if `sectionIndex <= 0`, if fewer than `sectionIndex + 1` named body sections exist,
+ * or if no music barline preceded by at least one note/rest precedes that section.
+ */
+export function sliceAbcPrefixBeforeSection(abc: string, sectionIndex: number): string | null {
+  if (!abc || !Number.isInteger(sectionIndex) || sectionIndex <= 0) return null;
+
+  const rawLines = abc.split('\n');
+  let offset = 0;
+  let inBody = false;
+  let bodyStartLine = -1;
+  let seenSections = 0;
+  let targetLineIdx = -1;
+  const lineStarts: number[] = [];
+
+  for (let idx = 0; idx < rawLines.length; idx += 1) {
+    const raw = rawLines[idx];
+    lineStarts.push(offset);
+    offset += raw.length + 1;
+
+    const text = raw.replace(/\r$/, '');
+    if (!text.trim() || /^%%/.test(text)) continue;
+
+    if (text.startsWith('%')) {
+      if (inBody && text.slice(1).trim().length > 0) {
+        if (seenSections === sectionIndex) {
+          targetLineIdx = idx;
+          break;
+        }
+        seenSections += 1;
+      }
+      continue;
+    }
+
+    if (/^[A-Za-z]:/.test(text)) {
+      if (text[0] === 'K') {
+        inBody = true;
+        if (bodyStartLine < 0) bodyStartLine = idx + 1;
+      }
+    }
+  }
+
+  if (targetLineIdx < 0 || bodyStartLine < 0) return null;
+
+  const hasBodyNoteUpTo = (endLineIdx: number, endCol: number): boolean => {
+    for (let l = bodyStartLine; l <= endLineIdx; l += 1) {
+      const text = rawLines[l].replace(/\r$/, '');
+      if (!text.trim() || text.startsWith('%') || /^[A-Za-z]:/.test(text)) continue;
+      const masked = maskAbcLine(text);
+      const slice = l === endLineIdx ? masked.slice(0, endCol) : masked;
+      const withoutInlineFields = slice.replace(/\[[A-Za-z]:[^\]]*\]/g, ' ');
+      if (/[A-Ga-gzZ]/.test(withoutInlineFields)) return true;
+    }
+    return false;
+  };
+
+  for (let idx = targetLineIdx - 1; idx >= bodyStartLine; idx -= 1) {
+    const raw = rawLines[idx];
+    const text = raw.replace(/\r$/, '');
+    if (!text.trim() || text.startsWith('%') || /^[A-Za-z]:/.test(text)) continue;
+
+    const masked = maskAbcLine(text);
+
+    BARLINE_GLOBAL.lastIndex = 0;
+    let lastEnd = -1;
+    let m: RegExpExecArray | null;
+    while ((m = BARLINE_GLOBAL.exec(masked)) !== null) {
+      lastEnd = m.index + m[0].length;
+    }
+    if (lastEnd > 0) {
+      if (!hasBodyNoteUpTo(idx, lastEnd)) continue;
+      const prefix = abc.slice(0, lineStarts[idx] + lastEnd);
+      if (/[|\]:]$/.test(prefix) && abc.startsWith(prefix)) {
+        return prefix;
+      }
+    }
+  }
+
+  return null;
 }

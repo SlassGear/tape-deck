@@ -193,12 +193,12 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 
 | QA Tier / Gate | Measured Score | Pass Rate | Highlights & Enforcement |
 | --- | ---: | ---: | --- |
-| **Overall Composite Score** | **97.65 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
+| **Overall Composite Score** | **97.60 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
 | **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **54 / 54** | 7 categories · 10 ensembles · 17 modes (9 ethnic/non-standard) · 0 conflicts (`qa check-static`) |
-| **Tier 2 · 11-Axis Control Ablations** | **96.53 / 100 (S)** | **11 / 11** | Instruments, motifs, modes, dynamics, tempo/meter, bilingual/vocals, Style Reverse, Retake, 3-mode variation, ONNX tagging & non-standard scales |
+| **Tier 2 · 12-Axis Control Ablations** | **96.38 / 100 (S)** | **12 / 12** | Instruments, motifs, modes, dynamics, tempo/meter, bilingual/vocals, Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales & V6.6 ABC motif-skeleton multi-section control |
 | **Tier 3 · All 54 Presets Real GPU Audio** | **96.43 / 100 (S)** | **54 / 54** | 48 full-form music + 6 Film SFX · min **92.2 (A)** · all `>= 90.0` (Rule 6) |
 | **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |
-| **Desktop Capabilities** (not in the composite) | **91.2 / 100 (A)** | **5 / 5** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing & re-rendering 92 · quick create & queue 91 |
+| **Desktop Capabilities** (not in the composite) | **91.5 / 100 (A)** | **6 / 6** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing & re-rendering 92 · quick create & queue 91 · ABC skeleton & score-prefix retake 93 |
 
 ### Highlighted Style & Non-Standard Scale Benchmarks (V6.5 · 90s RTX 4070 SUPER)
 
@@ -214,7 +214,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | `53-celtic-highland-reel` (凯尔特高地风笛) | Celtic Dorian | D minor / 120 | **98.6 (S)** | **69.2%** (**+10.8%**) |
 | `54-silk-road-hijaz-caravan` (丝路希贾兹乌德琴) | Maqam Hijaz (`1-b2-3-4-5-b6-b7`) | D minor / 102 | **96.2 (S)** | **52.2%** (see [`07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md`](docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md) for `G minor` relative-anchor tip) |
 
-> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 54-preset & 11-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
+> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 54-preset & 12-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
 
 ---
 
@@ -226,7 +226,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | [docs/knowledge/README.md](docs/knowledge/README.md) | Curated engine guide, music theory, world/ethnic non-standard scales & audio models |
 | [docs/QA_SPEC.md](docs/QA_SPEC.md) | Machine-enforced 8-rule hard QA admission specification (CI enforced) |
 | [docs/QA_METHODOLOGY.md](docs/QA_METHODOLOGY.md) | Multi-axis ablation & objective acoustic scoring methodology |
-| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.65/100** project scorecard across all **54 presets** & **11 control axes** |
+| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.60/100** project scorecard across all **54 presets** & **12 control axes** |
 | [docs/qa_benchmark_summary.json](docs/qa_benchmark_summary.json) | Machine-readable JSON benchmark snapshot synced with `QA_REPORT.md` |
 
 ---

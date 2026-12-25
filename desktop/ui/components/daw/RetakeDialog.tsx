@@ -4,11 +4,19 @@ import {
   Clock,
   Hash,
   Loader2,
+  Pause,
+  Play,
   RotateCcw,
   Scissors,
   Sparkles,
   X,
 } from 'lucide-react';
+import { useAudioAnalysis } from '../../player/useAudioAnalysis';
+import { useSections } from '../../player/useSections';
+import { Waveform } from '../../player/Waveform';
+import { sectionLabel } from '../../studio/musicianModel';
+import { parseAbcSections } from '../../studio/recipeInfo';
+import { sliceAbcPrefixBeforeSection } from '../../studio/score/abcRoll';
 import type { TrackRecord } from '../../types';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -23,12 +31,14 @@ export interface RetakeDialogProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
   submitting?: boolean;
   error?: string | null;
+  onPauseMain?: () => void;
   onClose: () => void;
   onSubmit: (payload: {
     trackId: string;
     atSeconds: number;
     takeCount: 1 | 2;
     seed: number | null;
+    abcPrefix?: string;
   }) => void;
 }
 
@@ -48,11 +58,16 @@ export function RetakeDialog({
   t,
   submitting = false,
   error = null,
+  onPauseMain,
   onClose,
   onSubmit,
 }: RetakeDialogProps): React.ReactElement | null {
   const dialogRef = useRef<HTMLFormElement | null>(null);
   const previousActiveRef = useRef<HTMLElement | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const pendingLoadRef = useRef<(() => void) | null>(null);
+  const loadedUrlRef = useRef<string>('');
+  const previewEndRef = useRef<number>(0);
   const submittingRef = useRef(submitting);
   const onCloseRef = useRef(onClose);
   submittingRef.current = submitting;
@@ -67,6 +82,71 @@ export function RetakeDialog({
   const isSupported = totalDuration >= 3;
   const minCut = 1;
   const maxCut = Math.max(1, Math.floor(totalDuration - 1.01));
+
+  const activeTrack = open && track ? track : undefined;
+  const analysis = useAudioAnalysis(activeTrack?.audio_path);
+  const hookSections = useSections(activeTrack, totalDuration, lang);
+  const abcSections = useMemo(() => {
+    if (!activeTrack?.score_abc || totalDuration <= 0) return [];
+    const rawAbc = activeTrack.score_abc;
+    return parseAbcSections(rawAbc, totalDuration).map((s, idx) => ({
+      name: sectionLabel(s.name, lang),
+      at: s.atSeconds,
+      abcIndex: idx,
+      abcPrefix: idx >= 1 ? sliceAbcPrefixBeforeSection(rawAbc, idx) : null,
+    }));
+  }, [activeTrack?.score_abc, totalDuration, lang]);
+
+  const sections = useMemo(() => {
+    if (abcSections.length > 0) {
+      return abcSections.map(s => ({ name: s.name, at: s.at }));
+    }
+    return hookSections;
+  }, [abcSections, hookSections]);
+
+  const snapSections = useMemo(() => {
+    const source =
+      abcSections.length > 0
+        ? abcSections
+        : hookSections.map(s => ({
+            name: s.name,
+            at: s.at,
+            abcIndex: null as number | null,
+            abcPrefix: null as string | null,
+          }));
+    const bySec = new Map<
+      number,
+      { name: string; sec: number; abcIndex: number | null; abcPrefix: string | null }
+    >();
+    const order: number[] = [];
+    for (const s of source) {
+      const sec = Math.round(s.at);
+      if (sec < minCut || sec > maxCut) continue;
+      const entry = {
+        name: s.name,
+        sec,
+        abcIndex: s.abcIndex,
+        abcPrefix: s.abcPrefix,
+      };
+      const existing = bySec.get(sec);
+      if (!existing) {
+        bySec.set(sec, entry);
+        order.push(sec);
+      } else if (!existing.abcPrefix && entry.abcPrefix) {
+        bySec.set(sec, entry);
+      }
+    }
+    return order.map(sec => bySec.get(sec)!);
+  }, [abcSections, hookSections, minCut, maxCut]);
+
+  const audioUrl = useMemo(() => {
+    if (!activeTrack?.audio_path) return '';
+    try {
+      return window.aceStudio?.assetUrl ? window.aceStudio.assetUrl(activeTrack.audio_path) : '';
+    } catch {
+      return '';
+    }
+  }, [activeTrack?.audio_path]);
 
   const playbackInRange =
     typeof currentPlaybackSeconds === 'number' &&
@@ -83,15 +163,63 @@ export function RetakeDialog({
   }, [playbackInRange, currentPlaybackSeconds, totalDuration, minCut, maxCut]);
 
   const [atSeconds, setAtSeconds] = useState<number>(defaultCut);
+  const [retakeMode, setRetakeMode] = useState<'audio' | 'abc_prefix'>('audio');
   const [takeCount, setTakeCount] = useState<1 | 2>(1);
   const [seedText, setSeedText] = useState<string>('');
+  const [previewing, setPreviewing] = useState(false);
+  const [previewUnavailable, setPreviewUnavailable] = useState(false);
+
+  const clampedCut = Math.min(maxCut, Math.max(minCut, Math.round(atSeconds)));
+  const matchedAbcSection =
+    activeTrack?.score_abc && abcSections.length >= 2
+      ? snapSections.find(s => s.sec === clampedCut && Boolean(s.abcPrefix)) || null
+      : null;
+  const hasAnyAbcPrefix = Boolean(
+    activeTrack?.score_abc &&
+      abcSections.some(s => Boolean(s.abcPrefix)) &&
+      snapSections.some(s => Boolean(s.abcPrefix)),
+  );
+
+  const stopPreview = () => {
+    const el = previewAudioRef.current;
+    if (el) {
+      if (pendingLoadRef.current) {
+        el.removeEventListener('loadedmetadata', pendingLoadRef.current);
+        pendingLoadRef.current = null;
+      }
+      try {
+        el.pause();
+      } catch {
+        // Ignore media element errors in test environments.
+      }
+    }
+    setPreviewing(false);
+  };
 
   useEffect(() => {
-    if (!open || !track) return;
+    stopPreview();
+    if (!open || !track) {
+      loadedUrlRef.current = '';
+      return;
+    }
     setAtSeconds(defaultCut);
+    setRetakeMode('audio');
     setTakeCount(1);
     setSeedText('');
+    setPreviewUnavailable(false);
   }, [open, track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    stopPreview();
+  }, [clampedCut]);
+
+  useEffect(() => {
+    if (!matchedAbcSection) {
+      setRetakeMode('audio');
+    }
+  }, [matchedAbcSection]);
+
+  useEffect(() => () => stopPreview(), []);
 
   const isDialogActive = Boolean(open && track);
 
@@ -161,7 +289,7 @@ export function RetakeDialog({
 
   if (!open || !track) return null;
 
-  const clampedCut = Math.min(maxCut, Math.max(minCut, Math.round(atSeconds)));
+  const effectiveRetakeMode: 'audio' | 'abc_prefix' = matchedAbcSection ? retakeMode : 'audio';
   const keepPct =
     totalDuration > 0 ? Math.min(96, Math.max(4, (clampedCut / totalDuration) * 100)) : 40;
   const regenPct = Math.max(0, 100 - keepPct);
@@ -174,20 +302,68 @@ export function RetakeDialog({
     setAtSeconds(Math.round(currentPlaybackSeconds));
   };
 
+  const handleTogglePreviewCut = () => {
+    if (previewing || pendingLoadRef.current) {
+      stopPreview();
+      return;
+    }
+    const el = previewAudioRef.current;
+    if (!el || !audioUrl || previewUnavailable || !isSupported) return;
+    onPauseMain?.();
+    const startSec = Math.max(0, clampedCut - 3);
+    const endSec = Math.min(totalDuration, clampedCut + 2);
+    previewEndRef.current = endSec;
+    const startPlayback = () => {
+      pendingLoadRef.current = null;
+      try {
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : totalDuration;
+        el.currentTime = Math.min(startSec, Math.max(0, dur - 0.25));
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => setPreviewing(false));
+        }
+        setPreviewing(true);
+      } catch {
+        setPreviewing(false);
+      }
+    };
+    if (loadedUrlRef.current !== audioUrl || !el.getAttribute('src')) {
+      loadedUrlRef.current = audioUrl;
+      el.src = audioUrl;
+      pendingLoadRef.current = startPlayback;
+      setPreviewing(true);
+      el.addEventListener('loadedmetadata', startPlayback, { once: true });
+      el.load();
+    } else if (el.readyState >= 1) {
+      startPlayback();
+    } else {
+      pendingLoadRef.current = startPlayback;
+      setPreviewing(true);
+      el.addEventListener('loadedmetadata', startPlayback, { once: true });
+      el.load();
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || !isSupported) return;
+    stopPreview();
     const trimmedSeed = seedText.trim();
     const parsedSeed = trimmedSeed ? Number.parseInt(trimmedSeed, 10) : null;
     const seed =
       parsedSeed !== null && Number.isFinite(parsedSeed) && parsedSeed >= 0
         ? parsedSeed
         : null;
+    const abcPrefix =
+      effectiveRetakeMode === 'abc_prefix' && matchedAbcSection?.abcPrefix
+        ? matchedAbcSection.abcPrefix
+        : undefined;
     onSubmit({
       trackId: track.id,
       atSeconds: clampedCut,
       takeCount,
       seed,
+      abcPrefix,
     });
   };
 
@@ -216,6 +392,30 @@ export function RetakeDialog({
         onSubmit={handleSubmit}
         className="daw-rack-panel daw-stage-enter relative z-10 w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl outline-none"
       >
+        <audio
+          ref={previewAudioRef}
+          preload="none"
+          onTimeUpdate={() => {
+            const el = previewAudioRef.current;
+            if (el && el.currentTime >= previewEndRef.current) {
+              el.pause();
+              setPreviewing(false);
+            }
+          }}
+          onEnded={() => setPreviewing(false)}
+          onPause={() => {
+            if (!pendingLoadRef.current) setPreviewing(false);
+          }}
+          onError={() => {
+            if (pendingLoadRef.current && previewAudioRef.current) {
+              previewAudioRef.current.removeEventListener('loadedmetadata', pendingLoadRef.current);
+              pendingLoadRef.current = null;
+            }
+            loadedUrlRef.current = '';
+            setPreviewing(false);
+            setPreviewUnavailable(true);
+          }}
+        />
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -290,36 +490,151 @@ export function RetakeDialog({
                 </span>
               </div>
 
-              {/* Visual Segmented Timeline Bar */}
-              <div className="relative overflow-hidden rounded-lg border border-border bg-muted/50">
-                <div className="flex h-11 w-full select-none items-stretch text-[11px] font-medium">
-                  {/* Keep Segment */}
-                  <div
-                    style={{ width: `${keepPct}%` }}
-                    className="flex min-w-0 items-center justify-center bg-primary px-2 text-primary-foreground transition-[width] duration-75"
-                    title={t('retake.keepSegment', { start: '0:00', cut: cutLabel })}
-                  >
-                    <span className="truncate font-mono tabular-nums">
-                      {t('retake.keepSegment', { start: '0:00', cut: cutLabel })}
-                    </span>
+              {/* Visual Segmented Timeline Bar (with real waveform behind when decoded) */}
+              <div
+                data-testid="retake-timeline-bar"
+                className="relative overflow-hidden rounded-lg border border-border bg-muted/50"
+              >
+                {analysis?.peaks ? (
+                  <div data-testid="retake-waveform" className="relative h-14 w-full select-none">
+                    <div className="absolute inset-0 flex items-center px-0.5 [&>div]:h-full">
+                      <Waveform
+                        peaks={analysis.peaks}
+                        sections={sections}
+                        currentTime={clampedCut}
+                        duration={totalDuration}
+                        disabled={submitting}
+                        label={t('retake.cutPointLabel')}
+                        sectionTitle={name => name}
+                        onSeek={sec => setAtSeconds(Math.min(maxCut, Math.max(minCut, Math.round(sec))))}
+                      />
+                    </div>
+                    {/* Keep / Regenerate translucent overlay */}
+                    <div className="pointer-events-none absolute inset-0 flex items-stretch text-[11px] font-medium">
+                      <div
+                        style={{ width: `${keepPct}%` }}
+                        className="flex min-w-0 items-end justify-start bg-action/12 p-1.5 transition-[width] duration-75"
+                      >
+                        <span className="truncate rounded bg-card/85 px-1.5 py-0.5 font-mono text-[10px] text-foreground tabular-nums">
+                          {t('retake.keepSegment', { start: '0:00', cut: cutLabel })}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          width: `${regenPct}%`,
+                          backgroundImage:
+                            'repeating-linear-gradient(-45deg, rgba(245, 158, 11, 0.2) 0px, rgba(245, 158, 11, 0.2) 6px, rgba(245, 158, 11, 0.06) 6px, rgba(245, 158, 11, 0.06) 12px)',
+                        }}
+                        className="flex min-w-0 items-end justify-end border-l-2 border-warning p-1.5 transition-[width] duration-75"
+                      >
+                        <span className="truncate rounded bg-card/85 px-1.5 py-0.5 font-mono text-[10px] text-warning-foreground tabular-nums">
+                          {t('retake.regenSegment', { cut: cutLabel, total: totalLabel })}
+                        </span>
+                      </div>
+                    </div>
                   </div>
+                ) : (
+                  <div className="flex h-11 w-full select-none items-stretch text-[11px] font-medium">
+                    {/* Keep Segment */}
+                    <div
+                      style={{ width: `${keepPct}%` }}
+                      className="flex min-w-0 items-center justify-center bg-primary px-2 text-primary-foreground transition-[width] duration-75"
+                      title={t('retake.keepSegment', { start: '0:00', cut: cutLabel })}
+                    >
+                      <span className="truncate font-mono tabular-nums">
+                        {t('retake.keepSegment', { start: '0:00', cut: cutLabel })}
+                      </span>
+                    </div>
 
-                  {/* Regenerate Segment */}
-                  <div
-                    style={{
-                      width: `${regenPct}%`,
-                      backgroundImage:
-                        'repeating-linear-gradient(-45deg, rgba(245, 158, 11, 0.16) 0px, rgba(245, 158, 11, 0.16) 6px, rgba(245, 158, 11, 0.05) 6px, rgba(245, 158, 11, 0.05) 12px)',
-                    }}
-                    className="flex min-w-0 items-center justify-center border-l-2 border-warning px-2 text-warning-foreground transition-[width] duration-75"
-                    title={t('retake.regenSegment', { cut: cutLabel, total: totalLabel })}
-                  >
-                    <span className="truncate font-mono tabular-nums">
-                      {t('retake.regenSegment', { cut: cutLabel, total: totalLabel })}
-                    </span>
+                    {/* Regenerate Segment */}
+                    <div
+                      style={{
+                        width: `${regenPct}%`,
+                        backgroundImage:
+                          'repeating-linear-gradient(-45deg, rgba(245, 158, 11, 0.16) 0px, rgba(245, 158, 11, 0.16) 6px, rgba(245, 158, 11, 0.05) 6px, rgba(245, 158, 11, 0.05) 12px)',
+                      }}
+                      className="flex min-w-0 items-center justify-center border-l-2 border-warning px-2 text-warning-foreground transition-[width] duration-75"
+                      title={t('retake.regenSegment', { cut: cutLabel, total: totalLabel })}
+                    >
+                      <span className="truncate font-mono tabular-nums">
+                        {t('retake.regenSegment', { cut: cutLabel, total: totalLabel })}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Section Boundary Snap Chips */}
+              {snapSections.length > 0 && (
+                <div data-testid="retake-section-chips" className="space-y-1">
+                  <span className="block text-[11px] text-muted-foreground">{t('retake.sectionSnapLabel')}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {snapSections.map((sec, idx) => (
+                      <button
+                        key={`${sec.name}-${sec.sec}`}
+                        type="button"
+                        data-testid={`retake-section-chip-${idx}`}
+                        aria-pressed={clampedCut === sec.sec}
+                        disabled={submitting}
+                        onClick={() => setAtSeconds(sec.sec)}
+                        className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-foreground transition-colors hover:border-foreground/40 hover:bg-accent aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span>{sec.name}</span>
+                        <span
+                          className={cn(
+                            'font-mono tabular-nums',
+                            clampedCut === sec.sec ? 'opacity-80' : 'text-muted-foreground',
+                          )}
+                        >
+                          {formatMmSs(sec.sec)}
+                        </span>
+                      </button>
+                    ))}
                   </div>
                 </div>
-              </div>
+              )}
+
+              {/* Optional ABC Prefix Score Retake Mode Toggle (only at valid ABC section boundaries) */}
+              {matchedAbcSection ? (
+                <div
+                  data-testid="retake-mode-toggle"
+                  className="space-y-1.5 rounded-lg border border-border/80 bg-muted/35 p-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-foreground">{t('retake.modeLabel')}</span>
+                    <SegmentedTabs<'audio' | 'abc_prefix'>
+                      value={effectiveRetakeMode}
+                      onValueChange={(v) => {
+                        if (!submitting) setRetakeMode(v);
+                      }}
+                      items={[
+                        {
+                          value: 'audio',
+                          label: t('retake.modeAudio'),
+                          testId: 'retake-mode-audio',
+                        },
+                        {
+                          value: 'abc_prefix',
+                          label: t('retake.modeAbcPrefix'),
+                          testId: 'retake-mode-abc-prefix',
+                        },
+                      ]}
+                    />
+                  </div>
+                  <p className="text-[11px] leading-snug text-muted-foreground">
+                    {effectiveRetakeMode === 'abc_prefix'
+                      ? t('retake.modeAbcPrefixHint', { section: matchedAbcSection.name })
+                      : t('retake.modeAudioHint')}
+                  </p>
+                </div>
+              ) : hasAnyAbcPrefix ? (
+                <p
+                  data-testid="retake-snap-for-score-hint"
+                  className="text-[11px] leading-snug text-muted-foreground"
+                >
+                  {t('retake.snapForScoreHint')}
+                </p>
+              ) : null}
 
               {/* Range Slider */}
               <div className="space-y-1.5">
@@ -351,8 +666,20 @@ export function RetakeDialog({
                 </div>
               </div>
 
-              {/* Use Current Playback Time Quick Button */}
-              <div className="flex items-center justify-end">
+              {/* Preview Cut + Use Current Playback Time Quick Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  variant={previewing ? 'action' : 'outline'}
+                  size="xs"
+                  data-testid="btn-retake-preview-cut"
+                  title={t('retake.previewCutHint')}
+                  disabled={!audioUrl || previewUnavailable || !isSupported || submitting}
+                  onClick={handleTogglePreviewCut}
+                >
+                  {previewing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                  <span>{t(previewing ? 'retake.stopPreviewCut' : 'retake.previewCut')}</span>
+                </Button>
                 <Button
                   type="button"
                   variant="outline"

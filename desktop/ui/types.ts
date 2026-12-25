@@ -532,6 +532,7 @@ export interface StarterCombo {
 
 export interface StructureHealth {
   status: 'ok' | 'too_long_for_structure' | 'too_short_for_structure' | 'sfx_too_long' | 'music_too_short';
+  structure_enforced?: boolean;
   recommended_min: number;
   recommended_max: number;
   recommended_duration: number;

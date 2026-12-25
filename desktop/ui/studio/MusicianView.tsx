@@ -62,6 +62,7 @@ import {
   type Selection,
   type Translate,
 } from './musicianModel';
+import { visibleStructureHealth } from './recipeInfo';
 import { SavePresetDialog, type CustomPresetData } from './SavePresetDialog';
 import { changedSettings, settingsBaseline } from './settingsMeta';
 import { Timeline } from './Timeline';
@@ -99,6 +100,26 @@ export interface MusicianViewProps {
   onOpenScore: () => void;
   onReplaced: (message: string) => void;
   onNotice: (message: string) => void;
+  onError: (message: string) => void;
+}
+
+interface AbcSkeletonResult {
+  score_abc: string;
+  bpm: number;
+  keyscale: string;
+  abc_key: string;
+  timesignature: number;
+  total_bars: number;
+  estimated_seconds: number;
+  mode_flavor: string;
+  sections: Array<{
+    stage_tag: string;
+    abc_marker: string;
+    start_bar: number;
+    bar_count: number;
+    start_seconds: number;
+    end_seconds: number;
+  }>;
 }
 
 const WIDE = '(min-width: 1200px)';
@@ -146,6 +167,7 @@ export function MusicianView({
   onOpenScore,
   onReplaced,
   onNotice,
+  onError,
 }: MusicianViewProps): React.ReactElement {
   const catalog = state.musician;
   const [chosen, setSelection] = useState<Selection>(SONG);
@@ -157,9 +179,13 @@ export function MusicianView({
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('presets');
   const [request, setRequest] = useState<{ field: InspectorField } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [generatingSkeleton, setGeneratingSkeleton] = useState(false);
   const [presetZone, setPresetZone] = useState<'replace' | 'mix' | null>(null);
   const [compiled, setCompiled] = useState<MusicianCompiledResult | null>(null);
   const takesRef = useRef<HTMLDivElement | null>(null);
+  const compositionRef = useRef(composition);
+  compositionRef.current = composition;
+  const skeletonAutoEnabledAbcRef = useRef(false);
   const drag = useStudioDrag();
 
   useEffect(() => setLibraryOpen(wide), [wide]);
@@ -196,8 +222,8 @@ export function MusicianView({
     [composition.basePresetId, mode, catalog, locale],
   );
   const changed = changedSettings(composition, baseline);
-  const health = compiled?.structure_health;
-  const warnings = (compiled?.warnings?.length || 0) + (health && health.status !== 'ok' ? 1 : 0);
+  const health = visibleStructureHealth(composition, compiled?.structure_health);
+  const warnings = (compiled?.warnings?.length || 0) + (health ? 1 : 0);
   const lane = laneOfSelection(composition, selection);
   const { item } = drag;
 
@@ -236,6 +262,57 @@ export function MusicianView({
     if (!stage || composition.stages.length < 2) return;
     setComposition(prev => removeStage(prev, id));
     onReplaced(t('pro.sectionRemoved', { name: sectionLabel(stage.tag, locale) }));
+  }
+
+  async function handleGenerateSkeleton() {
+    if (generatingSkeleton || creationModeOf(composition) === 'sfx') return;
+    setGeneratingSkeleton(true);
+    try {
+      const res = await window.aceStudio.call<AbcSkeletonResult>('musician.generateAbcSkeleton', {
+        composition,
+      });
+      const scoreAbc = (res?.score_abc || '').trim();
+      if (!scoreAbc) {
+        onError(t('timeline.skeletonEmptyError'));
+        return;
+      }
+      if (creationModeOf(compositionRef.current) === 'sfx') return;
+      skeletonAutoEnabledAbcRef.current = !compositionRef.current.abc;
+      setComposition(
+        prev => {
+          if (creationModeOf(prev) === 'sfx') return prev;
+          return {
+            ...prev,
+            score: scoreAbc,
+            abc: true,
+            scoreSemitones: 0,
+            scoreOctaves: 0,
+          };
+        },
+        { merge: false },
+      );
+      onReplaced(t('timeline.skeletonGenerated'));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onError(t('timeline.skeletonFailed', { error: msg }));
+    } finally {
+      setGeneratingSkeleton(false);
+    }
+  }
+
+  function handleClearLockedScore() {
+    if (!(composition.score || '').trim()) return;
+    const restoreAbcOff = skeletonAutoEnabledAbcRef.current;
+    skeletonAutoEnabledAbcRef.current = false;
+    setComposition(
+      prev => ({
+        ...prev,
+        score: '',
+        ...(restoreAbcOff ? { abc: false } : {}),
+      }),
+      { merge: false },
+    );
+    onReplaced(t('timeline.scoreLockCleared'));
   }
 
   function mixPreset(preset: MusicianPreset) {
@@ -458,6 +535,10 @@ export function MusicianView({
               }}
               drag={drag}
               onRemoveStage={dropStage}
+              onOpenScore={onOpenScore}
+              onGenerateSkeleton={() => void handleGenerateSkeleton()}
+              generatingSkeleton={generatingSkeleton}
+              onClearLockedScore={handleClearLockedScore}
             />
             <div ref={takesRef}>{takes}</div>
           </div>
@@ -504,6 +585,8 @@ export function MusicianView({
             onRemoveStage={dropStage}
             onReplaced={onReplaced}
             onOpenScore={onOpenScore}
+            onGenerateSkeleton={() => void handleGenerateSkeleton()}
+            generatingSkeleton={generatingSkeleton}
             onNotice={onNotice}
             onClose={roomy ? undefined : () => setInspectorOpen(false)}
           />

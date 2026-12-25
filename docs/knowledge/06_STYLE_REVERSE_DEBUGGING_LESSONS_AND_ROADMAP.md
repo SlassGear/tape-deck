@@ -37,14 +37,16 @@
 
 ## 二、攻克「缺少变化 & 乐器单一」的 4 个核心发现（CityPop v1 → v2）
 
-用户在审阅初版 CityPop 逆向试听页时敏锐指出两个真实听感短板：**① 段落缺少起伏变化（陷入平铺循环）；② 乐器多样性丢失（铜管、弦乐、萨克斯等层次没还原出来）**。排查后确认由以下 4 个机制共同造成：
+用户在审阅初版 CityPop 逆向试听页时敏锐指出两个真实听感短板：**① 段落缺少起伏变化（陷入平铺循环）；② 乐器多样性丢失（铜管、弦乐、萨克斯等层次没还原出来）**。结合 `acemusic/lm/contract.py` 源码级核验，真正驱动 v2 跃迁（主段 10s RMS 动态幅值 `1.04 dB → 3.20 dB`、Rule 6 `100.0 (S)`、音频还原度 `78.7 → 92.0 (A)`）的并不是「LM 解析纯音乐 7 段括号标签」，而是以下 4 项机制的合力：
 
-| 根因 | v1 旧实现缺陷 | v2 修复方案 | 实际效果 |
+> **重要纠偏（ACE-Music-V1-Flash 三层结构真相）**：在 `acemusic/lm/contract.py`（L48–76）中，纯音乐仅含 `[Intro]/[Verse]/[Chorus]/[Bridge]` 等括号标签（无实词歌词）时，LM 会将整块 `# Lyric` 折叠为 `[Instrumental]`，**不会**按 7 段标签切分宏观结构；这些括号标签仅以 `dit_language == "zxx"` 送入 DiT 充当声学音色/织体参考（切忌在标签下填 `...` 占位符，会破坏 `zxx` 并诱发假唱）。真正控制结构的三条杠杆是：**① 人声模式实词歌词**、**② `caption` 动态弧线减法描述 + `plan_caption`**、**③ 显式 ABC `score` 注入（绕过 LM Stage 2）**。
+
+| 根因 | v1 旧实现缺陷 | v2 修复方案（经源码校准） | 实际效果 |
 | --- | --- | --- | --- |
 | **1. 乐器截断** | `style_reverse.py` 对每声部硬切片 `[:1]` 且完全丢弃 `texture`，多乐器阵容被砍成 3 件套 | 移除 `[:1]`，`_extract_preset_instruments()` 完整保留 5 声道多乐器（CityPop 保留全部 9 种），Layer 2 多模态同步输出结构化 `instruments[]` | 逆向完整保留 DX7 / 铜管 / 中音萨克斯 / 合唱吉他 / 80s 弦乐 / Slap 贝斯 / 鼓组 / 拍手铃鼓 |
-| **2. 缺少段落标签** | 逆向克隆调用生成时 `lyrics=""`，无 `[Intro]/[Verse]/[Chorus]/[Bridge]` 结构锚点，模型陷入 4 小节安全循环 | 新增 `_build_suggested_sections()`，非 SFX 音乐自动输出带器乐对比的 `suggested_sections` 与 `suggested_lyrics`；CLI 与桌面端一键载入透传 | 逆向克隆主体 10s RMS 动态幅值从 `1.04 dB` 跃升至 **`3.20 dB`（3.08×）**，`envelope_cv = 0.769` |
-| **3. 无 ABC 骨架 & 低重复惩罚** | 逆向纯器乐默认 `abc=False` 且未拉高 `loop_penalty`，缺少宏观旋律骨架约束 | 音乐逆向默认 `recommended_abc=True`，4 段以上曲式在客户端与生成链路上将 `loop_penalty` 提升至 `1.25–1.32` | Master 与 Clone 均生成完整 ABC 乐谱（1640 / 1383 字符），旋律推进明显丰富 |
-| **4. 缺少减法编排与 Solo 桥段** | 预设每段都写满乐器，没有「收住」和「换主角」的呼吸感 | 主歌明确写稀疏减法（`restrained intimate pocket / muted guitar / gentle rimshot`），桥段明确写抽鼓 + 换主角（`drums drop to hi-hat as soaring alto saxophone solo plays over maj7 jazz modulation`） | 模型规划出清晰的萨克斯独奏与吉他 breakdown；逆向克隆 Rule 6 达 **`100.0 (S)`**，音频还原度 `78.7 (C)` → **`92.0 (A)`（+13.3 分）**，回测清晰 Top-1 CityPop `90%` |
+| **2. `caption` 减法动态弧线缺失** | 预设与逆向提示词缺少「收住」和「换主角」的动态弧线描述，LM 容易平铺满编 | 在 **`caption`（`dynamic_arc`）** 中显式写入减法编排与对比桥段（稀疏主歌 → 满编副歌 → 抽鼓萨克斯独奏桥段 → 回归高潮），并确保自定义阶段提示同步汇入 `caption` 供 LM 读取 | LM 主动规划出清晰的萨克斯独奏与吉他 breakdown，逆向克隆主体 10s RMS 动态幅值从 `1.04 dB` 跃升至 **`3.20 dB`（3.08×）**，`envelope_cv = 0.769` |
+| **3. 无 ABC 骨架 & 低重复惩罚** | 逆向纯器乐默认 `abc=False` 且未拉高 `loop_penalty`，缺少宏观旋律骨架与防复读约束 | 音乐逆向默认开启 **`abc=True`** 并将 **`loop_penalty` 提升至 `1.28–1.32`**（需要硬锁曲式时可进一步显式传入 ABC `score` 绕过 LM Stage 2） | Master 与 Clone 均生成完整 ABC 乐谱（1640 / 1383 字符），旋律推进明显丰富、跳出 4 小节循环 |
+| **4. 缺少 DiT 侧织体提示** | 逆向克隆调用生成时 `lyrics=""`，DiT 缺少按声学段落区分的织体软提示 | `_build_suggested_sections()` 输出纯括号 `suggested_lyrics` 作为 **DiT `zxx` 声学织体参考**（不塞 `...` 占位符，不强行按假段数截断纯音乐时长），与 `caption` 减法弧线协同生效 | 音色层次更通透；逆向克隆 Rule 6 达 **`100.0 (S)`**，音频还原度 `78.7 (C)` → **`92.0 (A)`（+13.3 分）**，回测清晰 Top-1 CityPop `90%` |
 
 ---
 

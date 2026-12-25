@@ -7,6 +7,7 @@ Based on ACE-Music-V1-Flash source internals (`lm/contract.py`, `lm/conditions.p
 from __future__ import annotations
 
 from copy import deepcopy
+import re
 from typing import Any
 
 from .catalog_v4 import (
@@ -1332,6 +1333,110 @@ def _build_en_to_zh_map() -> dict[str, str]:
 _EN_TO_ZH: dict[str, str] = _build_en_to_zh_map()
 
 
+_SPECIAL_MARKER_RE = re.compile(r"</?think>|<\|[^|]*\|>", re.IGNORECASE)
+
+_PROMPT_CONTRADICTION_PAIRS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
+    (
+        re.compile(r"\b(?:drumless|no\s+drums?|without\s+drums?)\b|无鼓", re.IGNORECASE),
+        re.compile(
+            r"\b(?:heavy\s+drum\s+kit|heavy\s+drums?|punchy\s+snare|driving\s+.*drums?|"
+            r"rock\s+drums?|pop\s+drum\s+kit|boom-bap\s+drums?|gated-reverb\s+80s\s+drums?|"
+            r"four-on-the-floor|kick\s+drum|snare\s+rolls?|8-bit\s+drums?|acoustic\s+drums?|drum\s+kit)\b|实鼓",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        re.compile(r"\b(?:authentic\s+dry\s+console\s+chip|dry\s+console\s+chip)\b", re.IGNORECASE),
+        re.compile(r"\b(?:cavernous\s+cathedral|cathedral\s+hall\s+reverb)\b", re.IGNORECASE),
+    ),
+    (
+        re.compile(r"\b(?:no\s+vocals?|without\s+vocals?|pure\s+instrumental)\b", re.IGNORECASE),
+        re.compile(r"\b(?:lead\s+vocals?|female\s+lead\s+vocal|male\s+lead\s+vocal|singing\s+vocals?)\b", re.IGNORECASE),
+    ),
+)
+
+
+def _sanitize_bracket_text(text: str) -> str:
+    """Collapse newlines/whitespace, neutralize brackets, and strip reserved ACE-Music markers."""
+    cleaned = _SPECIAL_MARKER_RE.sub(" ", str(text or ""))
+    cleaned = cleaned.replace("[", "(").replace("]", ")")
+    return " ".join(cleaned.split())
+
+
+def _introduces_prompt_contradiction(existing_text: str, candidate: str) -> bool:
+    """Return True if appending `candidate` introduces a production contradiction with `existing_text`."""
+    for pat_a, pat_b in _PROMPT_CONTRADICTION_PAIRS:
+        cand_a = bool(pat_a.search(candidate))
+        cand_b = bool(pat_b.search(candidate))
+        if cand_a and cand_b:
+            return True
+        if cand_a and pat_b.search(existing_text):
+            return True
+        if cand_b and pat_a.search(existing_text):
+            return True
+    return False
+
+
+_BLUEPRINT_DEFAULT_CUES: frozenset[str] = frozenset(
+    _sanitize_bracket_text(str(stg.get("cue") or "")).lower()
+    for bp in STRUCTURE_BLUEPRINTS
+    for stg in (bp.get("stages") or [])
+    if _sanitize_bracket_text(str(stg.get("cue") or ""))
+)
+
+
+def _append_stage_summaries_within_budget(
+    base_prompt_en: str,
+    base_prompt_zh: str,
+    compiled_lyrics: str,
+    candidate_entries: list[str],
+    *,
+    prompt_lang: str,
+    lock_plan: bool,
+    freestyle: bool,
+    max_stage_summary_chars: int = 480,
+) -> tuple[str, str]:
+    """Append non-contradictory stage summaries while strictly honoring ACE-Music char budgets."""
+    if not candidate_entries:
+        return base_prompt_en, base_prompt_zh
+
+    total_budget = 4060 - len(compiled_lyrics)
+    max_active_len = min(2000, total_budget) if lock_plan else total_budget
+
+    accepted: list[str] = []
+    accepted_chars = 0
+
+    def _compose(entries: list[str]) -> tuple[str, str]:
+        if freestyle:
+            note_en = f"Dynamic stage progression ({'; '.join(entries)})."
+            note_zh = f"分段器乐演进：{'；'.join(entries)}。"
+            out_en = f"{base_prompt_en.rstrip('. ')}. {note_en}" if base_prompt_en else note_en
+            out_zh = f"{base_prompt_zh.rstrip('。； ')}。{note_zh}" if base_prompt_zh else note_zh
+            return out_en, out_zh
+        out_en = f"{base_prompt_en} Dynamic stage progression ({'; '.join(entries)})."
+        out_zh = f"{base_prompt_zh} 分段器乐演进：{'；'.join(entries)}。"
+        return out_en, out_zh
+
+    for entry in candidate_entries:
+        existing_for_check = f"{base_prompt_en} {' '.join(accepted)}" if accepted else base_prompt_en
+        if _introduces_prompt_contradiction(existing_for_check, entry):
+            continue
+        projected_chars = accepted_chars + (2 if accepted else 0) + len(entry)
+        if projected_chars > max_stage_summary_chars:
+            continue
+        trial = accepted + [entry]
+        trial_en, trial_zh = _compose(trial)
+        trial_active = trial_zh if prompt_lang == "zh-CN" else trial_en
+        if len(trial_active) > max_active_len or (len(trial_active) + len(compiled_lyrics)) > 4060:
+            continue
+        accepted = trial
+        accepted_chars = projected_chars
+
+    if not accepted:
+        return base_prompt_en, base_prompt_zh
+    return _compose(accepted)
+
+
 def _to_zh_term(term: str) -> str:
     clean = term.strip()
     if not clean:
@@ -1616,8 +1721,8 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     # Build structured lyrics / section arrangement cues
     sec_blocks: list[str] = []
     for sec in recipe.get("sections") or []:
-        tag = str(sec.get("tag") or "Section").strip()
-        cue = str(sec.get("cue") or "").strip()
+        tag = _sanitize_bracket_text(str(sec.get("tag") or "")) or "Section"
+        cue = _sanitize_bracket_text(str(sec.get("cue") or ""))
         header = f"[{tag} - {cue}]" if cue else f"[{tag}]"
         lines = str(sec.get("lyrics") or "").strip()
         if not instrumental and lines:
@@ -1880,13 +1985,28 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
             if "steps" in meta:
                 steps = int(meta["steps"])
 
-    # Compile per-stage sections (each stage can carry its own dragged local blocks + customCue + lyrics!)
+    # Compile per-stage sections (each stage can carry its own dragged local blocks + customCue + lyrics!).
+    # Note: In ACE-Music-V1-Flash (acemusic/lm/contract.py), instrumental bracket-only lyrics collapse to
+    # `[Instrumental]` in the LM and only reach DiT as `zxx` timbre/texture conditioning. To ensure user-edited
+    # stage cues are actually seen by the LM planner, we fold dragged local_vals AND non-boilerplate customCue
+    # into `stage_summaries_en` (cleanly truncated/deduplicated so unmodified presets stay bloat- and conflict-free).
+    base_preset_id = str(comp.get("basePresetId") or "").strip()
+    base_preset = PRESET_BY_ID.get(base_preset_id) if base_preset_id else None
+    base_default_cues: set[str] = set(_BLUEPRINT_DEFAULT_CUES)
+    for sec in ((base_preset or {}).get("sections") or []):
+        c_norm = _sanitize_bracket_text(str(sec.get("cue") or "")).lower()
+        if c_norm:
+            base_default_cues.add(c_norm)
+
     sections_compiled: list[dict[str, str]] = []
-    stage_summaries_en: list[str] = []
+    candidate_stage_entries: list[str] = []
+    _MAX_CUSTOM_CUE_CHARS = 120
+    seen_stage_entries: set[str] = set()
+
     for stg in comp.get("stages") or []:
         if not isinstance(stg, dict) or not stg.get("enabled", True):
             continue
-        tag = str(stg.get("tag") or "Section").strip()
+        tag = _sanitize_bracket_text(str(stg.get("tag") or "")) or "Section"
         local_blocks = [b for b in (stg.get("blocks") or []) if isinstance(b, dict) and b.get("enabled", True)]
         local_vals: list[str] = []
         for lb in local_blocks:
@@ -1895,12 +2015,15 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
             if not v:
                 continue
             if k == "mode" and v.lower() in _MODE_BY_ID:
-                local_vals.append(_MODE_BY_ID[v.lower()]["en"])
+                resolved_val = _MODE_BY_ID[v.lower()]["en"]
             elif k == "ensemble" and v in ENSEMBLE_BY_ID:
-                local_vals.append(ENSEMBLE_BY_ID[v]["name"]["en"])
+                resolved_val = ENSEMBLE_BY_ID[v]["name"]["en"]
             else:
-                local_vals.append(v)
-        custom_cue = str(stg.get("customCue") or "").strip()
+                resolved_val = v
+            safe_val = _sanitize_bracket_text(resolved_val)
+            if safe_val:
+                local_vals.append(safe_val)
+        custom_cue = _sanitize_bracket_text(str(stg.get("customCue") or ""))
         cue_parts = local_vals + ([custom_cue] if custom_cue else [])
         merged_cue = ", ".join(cue_parts)
         sections_compiled.append({
@@ -1908,8 +2031,31 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
             "cue": merged_cue,
             "lyrics": str(stg.get("lyrics") or ""),
         })
-        if local_vals:
-            stage_summaries_en.append(f"{tag}: {', '.join(local_vals[:3])}")
+
+        summary_parts: list[str] = []
+        seen_local: set[str] = set()
+        for lv in local_vals[:3]:
+            low = lv.lower()
+            if low not in seen_local:
+                seen_local.add(low)
+                summary_parts.append(lv)
+        if custom_cue:
+            cue_norm = custom_cue
+            cue_low = cue_norm.lower()
+            is_preset_boilerplate = cue_low in base_default_cues
+            is_dup_of_local = any(cue_low == s or cue_low in s for s in seen_local)
+            if not is_preset_boilerplate and not is_dup_of_local:
+                if len(cue_norm) > _MAX_CUSTOM_CUE_CHARS:
+                    clipped = cue_norm[:_MAX_CUSTOM_CUE_CHARS].rsplit(" ", 1)[0].rstrip(" ,;.")
+                    cue_norm = clipped or cue_norm[:_MAX_CUSTOM_CUE_CHARS].rstrip(" ,;.")
+                if cue_norm:
+                    summary_parts.append(cue_norm)
+        if summary_parts:
+            entry = f"{tag}: {', '.join(summary_parts)}"
+            entry_key = entry.lower()
+            if entry_key not in seen_stage_entries:
+                seen_stage_entries.add(entry_key)
+                candidate_stage_entries.append(entry)
 
     # Pure freestyle mode (no global modular blocks & no preset style chassis)
     has_modular_content = bool(
@@ -1947,8 +2093,6 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     language = None if is_sfx else (str(comp.get("language") or "").strip() or None)
 
     if not has_modular_content:
-        prompt_en = free_prompt
-        prompt_zh = free_prompt
         sec_blocks = []
         for sec in sections_compiled:
             header = f"[{sec['tag']} - {sec['cue']}]" if sec["cue"] else f"[{sec['tag']}]"
@@ -1957,8 +2101,20 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
                 sec_blocks.append(f"{header}\n{lines}")
             elif sec["cue"] or not instrumental:
                 sec_blocks.append(header)
-        compiled_lyrics = "\n\n".join(sec_blocks)
-        active_caption = free_prompt
+        compiled_lyrics = "" if is_sfx else "\n\n".join(sec_blocks)
+        prompt_en = free_prompt
+        prompt_zh = free_prompt
+        if candidate_stage_entries and not is_sfx:
+            prompt_en, prompt_zh = _append_stage_summaries_within_budget(
+                prompt_en,
+                prompt_zh,
+                compiled_lyrics,
+                candidate_stage_entries,
+                prompt_lang=prompt_lang,
+                lock_plan=lock_plan,
+                freestyle=True,
+            )
+        active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
         warnings: list[dict[str, str]] = []
     else:
         # If multiple ensembles or no styleEn, synthesize style label from ensembles
@@ -2006,15 +2162,20 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
             "sections": sections_compiled,
         }
         compiled = compile_musician_recipe(recipe_bridge, prompt_lang=prompt_lang)
+        compiled_lyrics = "" if is_sfx else compiled["compiled_lyrics"]
         prompt_en = compiled["prompt_en"]
         prompt_zh = compiled["prompt_zh"]
-        if stage_summaries_en:
-            stage_note_en = f" Dynamic stage progression ({'; '.join(stage_summaries_en)})."
-            stage_note_zh = f" 分段器乐演进：{'；'.join(stage_summaries_en)}。"
-            prompt_en = prompt_en + stage_note_en
-            prompt_zh = prompt_zh + stage_note_zh
+        if candidate_stage_entries and not is_sfx:
+            prompt_en, prompt_zh = _append_stage_summaries_within_budget(
+                prompt_en,
+                prompt_zh,
+                compiled_lyrics,
+                candidate_stage_entries,
+                prompt_lang=prompt_lang,
+                lock_plan=lock_plan,
+                freestyle=False,
+            )
         active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
-        compiled_lyrics = compiled["compiled_lyrics"]
         warnings = compiled["warnings"]
 
     engine_options: dict[str, Any] = {

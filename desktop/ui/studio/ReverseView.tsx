@@ -330,7 +330,7 @@ export function ReverseView({
     const on = chosen.keep[key] && !moot;
     return (
       <div className="flex items-start gap-3 py-2">
-        <span className="w-14 shrink-0 pt-1 text-xs text-muted-foreground">{t(`reverse.found.${key}`)}</span>
+        <span className="w-20 shrink-0 pt-1 text-xs text-muted-foreground">{t(`reverse.found.${key}`)}</span>
         <div className={cn('min-w-0 flex-1 pt-0.5 text-xs', !on && 'opacity-45')}>
           {value}
           {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
@@ -512,6 +512,7 @@ export function ReverseView({
                               </span>
                             ))}
                           </span>,
+                          t('reverse.found.sectionsHint'),
                         )}
                         {instruments.length > 0 &&
                           finding(

@@ -29,12 +29,14 @@ import type {
   TrackRecipe,
   TrackRecord,
 } from '../types';
-import { compositionSummary, formatClock, recipeChanges } from './recipeInfo';
+import { sectionLabel } from './musicianModel';
+import { compositionSummary, formatClock, parseAbcSections, recipeChanges } from './recipeInfo';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
 export interface TrackActions {
   play: (track: TrackRecord, keepPosition?: boolean) => void;
+  seekTrack?: (track: TrackRecord, seconds: number) => void;
   favorite: (id: string) => void;
   rename: (id: string, title: string) => void;
   remove: (id: string) => void;
@@ -599,6 +601,14 @@ function TakeDetails({
 
   const text = (track.user_direction || track.prompt || '').trim();
   const changes = recipe && recipe !== 'loading' ? recipeChanges(recipe.composition, composition, locale, t) : [];
+  const actualSections = useMemo(
+    () => (track.score_abc ? parseAbcSections(track.score_abc, track.duration_seconds ?? track.duration) : []),
+    [track.score_abc, track.duration_seconds, track.duration],
+  );
+  const planCaption = (track.plan?.caption || '').trim();
+  const showPlanCaption = Boolean(planCaption && planCaption.toLowerCase() !== text.toLowerCase());
+  const isPlainInstrumentalNoScore = Boolean(track.instrumental && !track.score_abc && !isSfxTrack(track));
+
   return (
     <div data-testid="track-details" className="mt-2 space-y-2 rounded-lg bg-muted/50 p-2.5 text-[11px]">
       {text && <p className="line-clamp-3 text-foreground">{text}</p>}
@@ -611,6 +621,37 @@ function TakeDetails({
       <p className="font-mono text-muted-foreground">
         {[track.format?.toUpperCase(), track.keyscale, track.seed != null ? `seed ${track.seed}` : null].filter(Boolean).join(' · ')}
       </p>
+      {actualSections.length > 0 && (
+        <div data-testid="track-actual-sections" className="space-y-1">
+          <p className="font-medium text-foreground">{t('takes.actualSections')}</p>
+          <div className="flex flex-wrap gap-1">
+            {actualSections.map((sec, idx) => {
+              const label = sectionLabel(sec.name, locale);
+              const clock = formatClock(sec.atSeconds);
+              return (
+                <button
+                  key={`${sec.name}-${idx}`}
+                  type="button"
+                  data-testid={`track-actual-section-${idx}`}
+                  title={t('takes.actualSectionSeekHint', { name: label, time: clock })}
+                  onClick={() => (actions.seekTrack ? actions.seekTrack(track, sec.atSeconds) : actions.play(track))}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] text-foreground transition-colors hover:border-foreground/40 hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="font-medium">{label}</span>
+                  {sec.bars > 0 && (
+                    <span className="font-mono text-muted-foreground">· {t('timeline.bars', { count: sec.bars })}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {isPlainInstrumentalNoScore && (
+        <p data-testid="track-no-score-hint" className="text-muted-foreground">
+          {t('takes.noScoreSectionsHint')}
+        </p>
+      )}
       {track.score_abc && (
         <div className="flex flex-wrap gap-1.5">
           <Button variant="outline" size="xs" data-testid="btn-details-view-score" onClick={() => actions.viewScore(track)}>
@@ -622,6 +663,14 @@ function TakeDetails({
             <span>{t('takes.continueScore')}</span>
           </Button>
         </div>
+      )}
+      {showPlanCaption && (
+        <details data-testid="track-plan-caption" className="rounded-md border border-border/70 bg-background/60 px-2 py-1.5">
+          <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+            {t('takes.planCaptionTitle')}
+          </summary>
+          <p className="mt-1 whitespace-pre-wrap leading-relaxed text-foreground/90">{planCaption}</p>
+        </details>
       )}
       {recipe === null && <p className="text-muted-foreground">{t('takes.noRecipe')}</p>}
       {recipe && recipe !== 'loading' && (
