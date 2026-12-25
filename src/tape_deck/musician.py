@@ -1303,7 +1303,7 @@ for _p in MUSICIAN_PRESETS:
     _p["motif"] = {"en": _motif_en, "zh-CN": _MOTIF_ZH_BY_EN.get(_motif_en.lower(), _motif_en)}
     _p["mode_flavor"] = _meta.get("mode_flavor", "ionian")
 
-# Apply V4 upgrades: 7th SFX category, 9th SFX rack, 82+ family-tagged blocks, 48 presets (36 full-form music + 12 SFX)
+# Apply V4 & V6.5 upgrades: 7th SFX category, 10 studio ensemble racks, non-standard scales, and 54 presets
 apply_v4_catalog_upgrades(
     MUSICIAN_CATEGORIES,
     ENSEMBLE_KITS,
@@ -1312,6 +1312,8 @@ apply_v4_catalog_upgrades(
     PRESET_BY_ID,
     ENSEMBLE_BY_ID,
 )
+_MODE_BY_ID.update({m["id"]: m for m in MUSICIAN_PALETTES["mode_flavors"]})
+_MOTIF_ZH_BY_EN.update({m["en"].lower(): m["zh-CN"] for m in MUSICIAN_PALETTES["motifs"]})
 
 
 def _build_en_to_zh_map() -> dict[str, str]:
@@ -1376,14 +1378,22 @@ def validate_recipe_integrity(recipe: dict[str, Any]) -> list[dict[str, str]]:
 
     key_low = str(recipe.get("keyscale") or "").lower()
     mode_id = str(recipe.get("mode_flavor") or "").lower()
-    if "major" in key_low and mode_id in ("aeolian", "phrygian", "harmonic-minor"):
+    mode_entry = _MODE_BY_ID.get(mode_id) or {}
+    compat_anchor = str(mode_entry.get("compatible_anchor") or "").lower()
+    minor_modes = {"aeolian", "phrygian", "harmonic-minor"}
+    major_modes = {"ionian", "lydian", "mixolydian"}
+    if compat_anchor == "minor":
+        minor_modes.add(mode_id)
+    elif compat_anchor == "major":
+        major_modes.add(mode_id)
+    if "major" in key_low and mode_id in minor_modes:
         warnings.append({
             "code": "mode_key_mismatch",
             "severity": "warn",
             "zh-CN": f"调式提示：硬调性为大调 ({recipe.get('keyscale')})，但色彩调式为小调系 ({mode_id})",
             "en": f"Mode hint: keyscale is major ({recipe.get('keyscale')}) while mode_flavor is minor ({mode_id})",
         })
-    elif "minor" in key_low and mode_id in ("ionian", "lydian", "mixolydian"):
+    elif "minor" in key_low and mode_id in major_modes:
         warnings.append({
             "code": "mode_key_mismatch",
             "severity": "warn",

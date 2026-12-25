@@ -1706,6 +1706,14 @@ def _match_top_presets(
                 s_timbre -= 5.0
 
         s_neural, neural_en, neural_zh = _neural_tagger_preset_bonus(preset, tagger_res, mir)
+        # Without neural instrument evidence (pure MIR fallback), avoid misclassifying generic Western
+        # synth/orchestral tracks into highly specific ethnic/non-standard-scale folk presets.
+        if not (tagger_res and tagger_res.get("engine") == "onnx-panns"):
+            if (
+                str(preset.get("ensemble_id") or "") == "nordic-world-folk"
+                or p_mode.startswith(("chinese-", "japanese-", "nordic-", "maqam-"))
+            ):
+                s_timbre -= 7.0
         total = max(1, min(99, int(round(s_bpm + s_key + s_rhy + s_space + s_timbre + s_neural))))
 
         reasons_en: list[str] = []

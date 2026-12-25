@@ -277,8 +277,8 @@ class WorkerAndCliTests(unittest.TestCase):
 class MusicianModeTests(unittest.TestCase):
     def test_36_presets_structure_and_bilingual_compilation(self) -> None:
         self.assertEqual(len(MUSICIAN_CATEGORIES), 7)
-        self.assertEqual(len(MUSICIAN_PRESETS), 45)
-        self.assertEqual(len(PRESET_BY_ID), 45)
+        self.assertEqual(len(MUSICIAN_PRESETS), 54)
+        self.assertEqual(len(PRESET_BY_ID), 54)
 
         counts: dict[str, int] = {}
         for p in MUSICIAN_PRESETS:
@@ -338,7 +338,7 @@ class MusicianModeTests(unittest.TestCase):
                 fixture_mode=True,
             )
             st = worker.handle("state", {})
-            self.assertEqual(st["musician"]["count"], 45)
+            self.assertEqual(st["musician"]["count"], 54)
             self.assertEqual(len(st["musician"]["blueprints"]), 8)
             self.assertEqual(len(st["musician"]["families"]), 7)
             self.assertEqual(len(st["musician"]["starter_combos"]), 7)
@@ -371,9 +371,9 @@ class MusicianModeTests(unittest.TestCase):
     def test_tier1_catalog_option_audit_and_conflict_guard(self) -> None:
         audit = audit_music_options_catalog()
         self.assertTrue(audit["passed"], f"Catalog audit failed: {audit['errors']} | {audit['warnings']}")
-        self.assertEqual(audit["ensemble_count"], 9)
-        self.assertEqual(audit["preset_count"], 45)
-        self.assertGreaterEqual(audit["instrument_option_count"], 75)
+        self.assertEqual(audit["ensemble_count"], 10)
+        self.assertEqual(audit["preset_count"], 54)
+        self.assertGreaterEqual(audit["instrument_option_count"], 100)
         self.assertGreaterEqual(audit["score"], 95.0)
 
         # Verify real conflict detection works (dry 8-bit + cathedral reverb + drumless + rock drums)
@@ -388,6 +388,66 @@ class MusicianModeTests(unittest.TestCase):
         codes = {w["code"] for w in warns}
         self.assertIn("rhythm_conflict", codes)
         self.assertIn("reverb_conflict", codes)
+
+    def test_v65_world_folk_presets_and_nonstandard_scales(self) -> None:
+        from tape_deck.catalog_world_folk import MODE_SCALE_INTERVALS, NONSTANDARD_MODE_FLAVORS
+        from tape_deck.qa import _scale_chroma_energy
+
+        # 1. All 9 non-standard modes are registered and have exact semitone formulas
+        self.assertEqual(len(NONSTANDARD_MODE_FLAVORS), 9)
+        for mf in NONSTANDARD_MODE_FLAVORS:
+            self.assertIn(mf["id"], MODE_SCALE_INTERVALS)
+            self.assertEqual(list(MODE_SCALE_INTERVALS[mf["id"]]), mf["intervals"])
+
+        # 2. Exact chromagram scoring distinguishes D Hirajoshi {D,E,F,A,Bb} vs C Ryukyu {C,E,F,G,B}
+        # Pitch classes: C=0, D=2, E=4, F=5, G=7, A=9, Bb=10, B=11
+        hirajoshi_chroma = [0.0] * 12
+        for pc in (2, 4, 5, 9, 10):
+            hirajoshi_chroma[pc] = 0.2
+        self.assertAlmostEqual(_scale_chroma_energy(hirajoshi_chroma, "D minor", "japanese-hirajoshi"), 1.0, places=3)
+        self.assertLess(_scale_chroma_energy(hirajoshi_chroma, "C major", "japanese-ryukyu"), 0.5)
+
+        ryukyu_chroma = [0.0] * 12
+        for pc in (0, 4, 5, 7, 11):
+            ryukyu_chroma[pc] = 0.2
+        self.assertAlmostEqual(_scale_chroma_energy(ryukyu_chroma, "C major", "japanese-ryukyu"), 1.0, places=3)
+        self.assertLess(_scale_chroma_energy(ryukyu_chroma, "D minor", "japanese-hirajoshi"), 0.5)
+
+        # 3. All 9 new presets (46-54) compile cleanly with zero integrity errors or mode-key mismatches
+        expected_ids = [
+            "46-guofeng-wuxia-jianghu",
+            "47-guofeng-jiangnan-sizhu",
+            "48-japanese-koto-hirajoshi",
+            "49-japanese-matsuri-shamisen",
+            "50-okinawa-ryukyu-sanshin",
+            "51-nordic-viking-ritual",
+            "52-nordic-fjord-ballad",
+            "53-celtic-highland-reel",
+            "54-silk-road-hijaz-caravan",
+        ]
+        for pid in expected_ids:
+            rec = PRESET_BY_ID[pid]
+            warns = validate_recipe_integrity(rec)
+            self.assertEqual([w for w in warns if w["severity"] == "error"], [], pid)
+            self.assertFalse(any(w["code"] == "mode_key_mismatch" for w in warns), f"{pid}: {warns}")
+            comp_en = compile_musician_recipe(rec, prompt_lang="en")
+            comp_zh = compile_musician_recipe(rec, prompt_lang="zh-CN")
+            self.assertGreater(len(comp_en["prompt_en"]), 80, pid)
+            self.assertGreater(len(comp_zh["prompt_zh"]), 50, pid)
+            if pid == "51-nordic-viking-ritual":
+                self.assertIn("tagelharpa", comp_en["prompt_en"].lower())
+                self.assertIn("open-fifth", comp_en["prompt_en"].lower())
+            if pid == "48-japanese-koto-hirajoshi":
+                self.assertIn("hiraj", comp_en["prompt_en"].lower())
+            if pid == "50-okinawa-ryukyu-sanshin":
+                self.assertIn("ryukyu", comp_en["prompt_en"].lower())
+
+        # 4. Anchor mismatch guard warns when combining major key with minor non-standard scale
+        bad_anchor = apply_recipe_overrides(
+            PRESET_BY_ID["48-japanese-koto-hirajoshi"],
+            {"keyscale": "D major", "mode_flavor": "japanese-hirajoshi"},
+        )
+        self.assertTrue(any(w["code"] == "mode_key_mismatch" for w in validate_recipe_integrity(bad_anchor)))
 
     def test_v2_custom_direction_macros_and_dual_take_suno_mode(self) -> None:
         base = PRESET_BY_ID["01-8bit-virtuoso"]

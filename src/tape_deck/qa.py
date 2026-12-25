@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .catalog_world_folk import MODE_SCALE_INTERVALS
 from .client import AceMusicManager, windows_no_window_kwargs
 from .musician import (
     ENSEMBLE_BY_ID,
@@ -47,8 +48,11 @@ _CONCEPT_SYNONYMS: dict[str, set[str]] = {
     "rnb": {"r&b", "rnb", "neo-soul", "soul", "smooth", "groove", "rhodes", "pocket", "urban"},
     "folk": {"folk", "acoustic", "fingerpicked", "fingerstyle", "guitar", "mandolin", "cabin", "organic", "nylon", "steel"},
     "piano": {"piano", "felt", "upright", "grand", "keys", "keyboard", "minimalist", "neo-classical", "waltz"},
-    "guofeng": {"guofeng", "chinese", "guzheng", "dizi", "xiao", "erhu", "bamboo", "flute", "eastern", "pentatonic", "jiangnan", "zen", "traditional"},
-    "japanese": {"japanese", "shakuhachi", "koto", "shamisen", "taiko", "kyoto", "zen", "flute", "traditional", "east asian"},
+    "guofeng": {"guofeng", "chinese", "guzheng", "dizi", "xiao", "erhu", "bamboo", "flute", "eastern", "pentatonic", "jiangnan", "zen", "traditional", "pipa", "tanggu", "yangqin", "wuxia", "sizhu", "guqin", "ruan", "shang", "zhi", "gong", "yu"},
+    "japanese": {"japanese", "shakuhachi", "koto", "shamisen", "taiko", "kyoto", "zen", "flute", "traditional", "east asian", "hirajoshi", "miyakobushi", "ryukyu", "okinawa", "okinawan", "sanshin", "matsuri", "tsugaru", "shinobue"},
+    "nordic": {"nordic", "viking", "skaldic", "tagelharpa", "kravik", "lyre", "bukkehorn", "lur", "nyckelharpa", "hardanger", "shamanic", "frame drum", "fjord", "drone", "ritual", "neo-folk", "folk"},
+    "celtic": {"celtic", "irish", "scottish", "highland", "uilleann", "pipes", "bagpipe", "fiddle", "tin whistle", "whistle", "bouzouki", "bodhran", "reel", "jig", "folk"},
+    "silkroad": {"silk road", "middle eastern", "arabic", "oud", "ney", "darbuka", "riq", "qanun", "hijaz", "maqam", "caravan", "desert", "oriental", "folk"},
     "electronic": {"electronic", "synth", "synthwave", "cyberpunk", "house", "deep house", "chillstep", "vaporwave", "analog", "sub-bass", "arpeggio", "arpeggios", "pad", "pads"},
     "ambient": {"ambient", "ambience", "atmospheric", "soundscape", "drone", "space", "cosmic", "ethereal", "drift", "meditative", "reverb", "drumless", "spacious"},
 }
@@ -445,15 +449,19 @@ def _extract_audio_metrics(audio_path: Path) -> dict[str, Any]:
     }
 
 
-def _scale_chroma_energy(chroma: list[float], keyscale: str) -> float:
-    """Return fraction of 12-bin chromagram energy lying inside the target diatonic scale."""
+def _scale_chroma_energy(chroma: list[float], keyscale: str, mode_flavor: str | None = None) -> float:
+    """Return fraction of 12-bin chromagram energy lying inside the target diatonic or non-standard ethnic scale."""
     if not chroma or len(chroma) != 12 or not keyscale:
         return 0.6
     parts = _norm_key(keyscale).split(" ")
     root = _NOTE_TO_PC.get(parts[0])
     if root is None:
         return 0.6
-    intervals = (0, 2, 3, 5, 7, 8, 10) if (len(parts) > 1 and "minor" in parts[1]) else (0, 2, 4, 5, 7, 9, 11)
+    mf = str(mode_flavor or "").strip().lower()
+    if mf and mf in MODE_SCALE_INTERVALS:
+        intervals = MODE_SCALE_INTERVALS[mf]
+    else:
+        intervals = (0, 2, 3, 5, 7, 8, 10) if (len(parts) > 1 and "minor" in parts[1]) else (0, 2, 4, 5, 7, 9, 11)
     scale_pcs = {(root + iv) % 12 for iv in intervals}
     return round(sum(chroma[pc] for pc in scale_pcs), 4)
 
@@ -680,7 +688,11 @@ def evaluate_track(
             "caption": plan_caption,
         },
         "audio_metrics": audio,
-        "scale_chroma_energy": _scale_chroma_energy(audio.get("chroma") or [], str(recipe.get("keyscale") or "")),
+        "scale_chroma_energy": _scale_chroma_energy(
+            audio.get("chroma") or [],
+            str(recipe.get("keyscale") or ""),
+            mode_flavor=recipe.get("mode_flavor"),
+        ),
         "elapsed_seconds": meta.get("elapsed_seconds"),
         "issues": issues,
     }

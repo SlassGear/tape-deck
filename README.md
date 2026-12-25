@@ -23,6 +23,7 @@
   <p>
     <a href="#english">English</a> ·
     <a href="#简体中文">简体中文</a> ·
+    <a href="#benchmarks">Benchmarks</a> ·
     <a href="#quick-start">Quick Start</a> ·
     <a href="#cli-reference">CLI</a> ·
     <a href="#ai-agent-skill">Agent Skill</a> ·
@@ -62,7 +63,7 @@
   - **Quick create**: Starts blank: write one sentence or pick a style, then compare two takes. Styles, showcase examples, `.txt`/`.lrc` lyrics and reference audio can be dropped anywhere on the editor.
   - **Tracks keep their whole recipe**: **Edit again** brings back the description, modules, sections, lyrics and settings a track was made from, and shows what has changed since. Replacing actions can be undone (`Ctrl+Z`).
   - **Song reverse**: Start from a song you like, see its tempo, key, sections and instruments, and choose what to keep and what to change.
-  - **Musician**: A searchable library, a timeline and an inspector. Drag modules onto the whole song or one section (or click, or use the keyboard); the inspector shows only what is selected and says what it affects. Advanced engine settings live in one place that lists what you changed. Ships with **42 QA-verified presets** (36 full-form music + 6 Film SFX), 9 ensembles, 79 instrument/SFX modules and 8 song forms.
+  - **Musician**: A searchable library, a timeline and an inspector. Drag modules onto the whole song or one section (or click, or use the keyboard); the inspector shows only what is selected and says what it affects. Advanced engine settings live in one place that lists what you changed. Ships with **54 QA-verified presets** (48 full-form music — including Chinese Guofeng, Japanese traditional, Viking-age Nordic Neo-Folk, Celtic & Silk Road folk — plus 6 Film SFX), **10 ensembles**, **17 musical modes & non-standard ethnic scales**, 115+ instrument/SFX modules, and 8 song forms.
 - **Audio-Driven Creation Loop**:
   - **Style Reverse (`Audio → Style`)**: Drop any `.mp3`/`.wav`/`.flac`/`.ogg`/`.m4a`/`.aac` reference track for instant offline MIR profiling (BPM, 24-key detection, spectral/rhythm/space descriptors, Top-3 preset matches, bilingual prompts), with optional OpenAI-compatible Multimodal Audio LLM enrichment and automatic local fallback.
   - **Native Retake**: Continue and regenerate any track from a chosen timestamp via the visual split-timeline dialog (`POST /api/sessions/{id}/retake`).
@@ -135,10 +136,10 @@ The command is `tape-deck` (or `./tape-deck` from a source checkout).
 ./tape-deck gen --preset lofi-chill --ambient -d 45 --seed 42 -o outputs/tracks/lofi.flac
 ./tape-deck gen "Warm jazz piano trio, brushed drums, instrumental" --bpm 92 --key "B♭ major" --abc -o outputs/tracks/jazz.mp3
 
-# Musician Mode (42 presets, bilingual prompt compiler, structured generation, 100-pt QA)
+# Musician Mode (54 presets, 17 modes/scales, bilingual prompt compiler, structured generation, 100-pt QA)
 ./tape-deck musician presets
 ./tape-deck musician compile --preset 08-lofi-tokyo-rain --bpm 72 --key "D minor" --lang en --json
-./tape-deck musician gen --preset 13-orchestra-epic-symphony --lock-plan -o outputs/tracks/symphony.mp3
+./tape-deck musician gen --preset 51-nordic-viking-ritual --lock-plan -o outputs/tracks/nordic.mp3
 
 # Fast Film & Cinema SFX (auto silence trim + fade + -1 dBFS normalize)
 ./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav
@@ -180,15 +181,50 @@ Tape Deck 0.1.0 shipped as ACE Music Studio. Newer versions no longer read anyth
 
 ---
 
+## Benchmarks & QA Scorecard
+
+<a id="benchmarks"></a>
+
+Every preset, non-standard scale, and control capability in Tape Deck is objectively scored on local GPU (`RTX 4070 SUPER`, `ACE-Music-V1-Flash`) and enforced by zero-GPU CI gates (`qa check-static` & Rule 8 `qa check-reverse --require-onnx`). Full per-preset acoustic metrics live in [`docs/QA_REPORT.md`](docs/QA_REPORT.md) and [`docs/qa_benchmark_summary.json`](docs/qa_benchmark_summary.json).
+
+### Project QA Summary (`2026-12-25`)
+
+| QA Tier / Gate | Measured Score | Pass Rate | Highlights & Enforcement |
+| --- | ---: | ---: | --- |
+| **Overall Composite Score** | **97.65 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
+| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **54 / 54** | 7 categories · 10 ensembles · 17 modes (9 ethnic/non-standard) · 0 conflicts (`qa check-static`) |
+| **Tier 2 · 11-Axis Control Ablations** | **96.53 / 100 (S)** | **11 / 11** | Instruments, motifs, modes, dynamics, tempo/meter, bilingual/vocals, Style Reverse, Retake, 3-mode variation, ONNX tagging & non-standard scales |
+| **Tier 3 · All 54 Presets Real GPU Audio** | **96.43 / 100 (S)** | **54 / 54** | 48 full-form music + 6 Film SFX · min **92.2 (A)** · all `>= 90.0` (Rule 6) |
+| **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |
+
+### Highlighted Style & Non-Standard Scale Benchmarks (V6.5 · 90s RTX 4070 SUPER)
+
+| Preset / Scale Family | Mode / Non-Standard Scale | Anchor Key / BPM | Rule 6 Score | Target In-Scale Chroma Energy (Lift vs Random) |
+| --- | --- | --- | ---: | --- |
+| `46-guofeng-wuxia-jianghu` (武侠江湖) | Chinese Shang (`1-2-4-5-b7`) | D minor / 118 | **95.5 (S)** | **71.7%** (**+30.1%** vs 41.7% 5-note random) |
+| `47-guofeng-jiangnan-sizhu` (江南丝竹) | Chinese Zhi (`1-2-4-5-6`) | G major / 86 | **95.9 (S)** | **59.5%** (**+17.8%**) |
+| `48-japanese-koto-hirajoshi` (京都日本筝) | Japanese Hirajōshi (`1-2-b3-5-b6`) | D minor / 74 | **93.1 (A)** | **70.7%** (**+29.1%**) |
+| `49-japanese-matsuri-shamisen` (祭典三味线) | Miyako-bushi In (`1-b2-4-5-b6`) | A minor / 132 | **95.7 (S)** | **61.7%** (**+20.1%**) |
+| `50-okinawa-ryukyu-sanshin` (冲绳琉球三线) | Okinawan Ryukyu (`1-3-4-5-7`) | C major / 98 | **93.7 (A)** | **65.9%** (**+24.2%**) |
+| `51-nordic-viking-ritual` (北欧维京仪式古民谣) | Nordic Dorian + 1–5 Drone | D minor / 88 | **94.2 (A)** | **86.7%** (**+28.4%** vs 58.3% 7-note random) |
+| `52-nordic-fjord-ballad` (北欧峡湾吟游) | Nordic Dorian + 1–5 Drone | A minor / 76 | **93.5 (A)** | **59.3%** (+1.0%) |
+| `53-celtic-highland-reel` (凯尔特高地风笛) | Celtic Dorian | D minor / 120 | **98.6 (S)** | **69.2%** (**+10.8%**) |
+| `54-silk-road-hijaz-caravan` (丝路希贾兹乌德琴) | Maqam Hijaz (`1-b2-3-4-5-b6-b7`) | D minor / 102 | **96.2 (S)** | **52.2%** (see [`07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md`](docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md) for `G minor` relative-anchor tip) |
+
+> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 54-preset & 11-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
+
+---
+
 ## Documentation & Quality Gates
 
 | Document | Description |
 | --- | --- |
 | [docs/MUSICIAN_HANDBOOK.md](docs/MUSICIAN_HANDBOOK.md) | Prompting & arrangement handbook for Musician Mode |
-| [docs/knowledge/README.md](docs/knowledge/README.md) | Curated engine guide, music theory, user stories & audio model notes |
-| [docs/QA_SPEC.md](docs/QA_SPEC.md) | Machine-enforced 7-rule hard QA admission specification |
-| [docs/QA_METHODOLOGY.md](docs/QA_METHODOLOGY.md) | 6-axis ablation & objective acoustic scoring methodology |
-| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured 98.21/100 project scorecard across all 42 presets & 8 axes |
+| [docs/knowledge/README.md](docs/knowledge/README.md) | Curated engine guide, music theory, world/ethnic non-standard scales & audio models |
+| [docs/QA_SPEC.md](docs/QA_SPEC.md) | Machine-enforced 8-rule hard QA admission specification (CI enforced) |
+| [docs/QA_METHODOLOGY.md](docs/QA_METHODOLOGY.md) | Multi-axis ablation & objective acoustic scoring methodology |
+| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.65/100** project scorecard across all **54 presets** & **11 control axes** |
+| [docs/qa_benchmark_summary.json](docs/qa_benchmark_summary.json) | Machine-readable JSON benchmark snapshot synced with `QA_REPORT.md` |
 
 ---
 

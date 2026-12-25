@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .catalog_world_folk import apply_world_folk_catalog_upgrades
+
 INSTRUMENT_FAMILIES: list[dict[str, Any]] = [
     {"id": "retro-chip", "icon": "gamepad", "accent": "#22c55e", "name": {"zh-CN": "复古芯片", "en": "Retro Chip"}},
     {"id": "orchestral", "icon": "crown", "accent": "#6366f1", "name": {"zh-CN": "管弦交响", "en": "Orchestral"}},
@@ -966,6 +968,15 @@ def apply_v4_catalog_upgrades(
         if rp["id"] not in preset_by_id:
             presets.append(rp)
             preset_by_id[rp["id"]] = rp
+
+    # Append V6.5 World Folk, East Asian & Nordic Neo-Folk Catalog + Non-Standard Scales
+    apply_world_folk_catalog_upgrades(
+        ensembles=ensembles,
+        palettes=palettes,
+        presets=presets,
+        preset_by_id=preset_by_id,
+        ensemble_by_id=ensemble_by_id,
+    )
 
 
 RETRO_GROOVE_PRESETS: list[dict[str, Any]] = [

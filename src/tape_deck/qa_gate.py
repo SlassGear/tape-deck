@@ -72,14 +72,18 @@ _SFX_FORBIDDEN_MELODIC_RE = re.compile(
 _CONCRETE_SONIC_CUE_RE = re.compile(
     r"(?:"
     r"\b(?:piano|guitar|synth|synthesizer|violin|cello|strings|brass|horn|flute|dizi|xiao|erhu|guzheng|pipa|"
-    r"shakuhachi|koto|bass|sub-bass|drums?|percussion|snare|kick|hi-hat|timpani|taiko|rhodes|organ|harp|"
+    r"guqin|yangqin|tanggu|ruan|shakuhachi|koto|shamisen|sanshin|shinobue|tagelharpa|lyre|kravik|bukkehorn|"
+    r"lur|nyckelharpa|hardanger|fiddle|uilleann|pipes|whistle|bouzouki|bodhran|oud|ney|darbuka|qanun|"
+    r"bass|sub-bass|drums?|percussion|snare|kick|hi-hat|timpani|taiko|rhodes|organ|harp|"
     r"marimba|celesta|trumpet|saxophone|chiptune|8-bit|16-bit|nes|snes|lofi|lo-fi|chillhop|jazz|bossa|"
     r"orchestral|orchestra|symphonic|cinematic|ambient|electronic|house|synthwave|cyberpunk|rock|punk|pop|"
-    r"ballad|folk|acoustic|guofeng|vaporwave|soul|r&b|vocal|vocals|choir|reverb|delay|tape|vinyl|analog|"
+    r"ballad|folk|acoustic|guofeng|nordic|viking|skaldic|celtic|hijaz|hirajoshi|ryukyu|vaporwave|soul|r&b|"
+    r"vocal|vocals|choir|reverb|delay|tape|vinyl|analog|"
     r"arpeggio|arpeggios|ostinato|pad|pads|boom|braam|riser|whoosh|impact|explosion|blast|foley|sfx|"
     r"sound\s+effect|thud|rumble|sweep|surge|glitch|drone|chime|chimes|bell|bells|instrumental)\b|"
-    r"(?:钢琴|吉他|合成器|提琴|弦乐|铜管|圆号|竹笛|洞箫|二胡|古筝|琵琶|尺八|贝斯|低音|鼓|打击乐|"
-    r"爵士|交响|管弦|流行|摇滚|民谣|国风|古风|电子|氛围|芯片|复古|人声|混响|磁带|黑胶|音效|重击|"
+    r"(?:钢琴|吉他|合成器|提琴|弦乐|铜管|圆号|竹笛|洞箫|二胡|古筝|琵琶|古琴|扬琴|堂鼓|尺八|三味线|三线|日本筝|"
+    r"弓弦琴|里拉琴|羊角号|风笛|哨笛|乌德琴|奈伊笛|手鼓|贝斯|低音|鼓|打击乐|"
+    r"爵士|交响|管弦|流行|摇滚|民谣|国风|古风|北欧|维京|凯尔特|丝路|电子|氛围|芯片|复古|人声|混响|磁带|黑胶|音效|重击|"
     r"推升|爆破|风声|撞击|拟音|纯音乐)"
     r")",
     re.IGNORECASE,

@@ -14,6 +14,7 @@
 | **[04 · 权威参考来源与引用索引](04_SOURCES_AND_CITATIONS.md)** | 官方仓库与权重地址、声学响度国际标准（ITU-R BS.1770 / EBU R128 / Spotify / Apple Music）、AI 音频评测论文（FAD / CLAP）、音频分析与转谱模型（SheetSage2 / Qwen-Audio / Beat This!）、UX 经典文献（NN/g）与记谱规范（ABC v2.1）的完整权威引用表 | 研究人员、合规审计与技术评审 |
 | **[05 · 外部音频分析、音乐理解与乐谱反推模型选型指南](05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md)** | 三层互补音频理解架构（Layer 1 零依赖本地 MIR 声学剖析 / Layer 2 OpenAI 兼容 `input_audio` 多模态 Audio LLM 选型与 12 GB 显存部署 / Layer 3 `m-a-p/SheetSage2` 音频转谱与旋律保真翻唱）及 Hybrid MIR + LLM 混合融合最佳实践 | 进阶创作者、系统架构师、本地部署与算法工程师 |
 | **[06 · 风格逆向调试实战经验、避坑清单与后续演进参考](06_STYLE_REVERSE_DEBUGGING_LESSONS_AND_ROADMAP.md)** | 基于 6 首《铲子骑士》OST 与 Synthwave / CityPop v1→v2 / Funk 真机闭环实测沉淀的 5 大 MIR 避坑铁律（子串误匹配、BPM 次谐波折叠、干声 Funk vs 芯片、关系大小调漂移、显式 `drumless`）与解决「循环单一 / 乐器截断」的 4 项关键突破 | 算法调优者、编曲创作者、产品与交互设计师 |
+| **[07 · 东亚古风、北欧维京古民谣、地域民族音乐与非标调式实战指南](07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md)** | 校准“维京味音乐”专业术语（Dark Nordic Ritual Neo-Folk / Nordic Skaldic Folk），系统梳理中国五声/七声（宫商徵羽）、日本传统音阶（平调子/都节/琉球）、多利亚空五度持续音与丝路希贾兹调式的半音公式、兼容 `keyscale` 硬锚点配对法与 9 套直出预设 | 国风/和风/影视游戏配乐师、世界民乐创作者 |
 
 ---
 

@@ -1,24 +1,25 @@
-# Tape Deck — 全项目质检与 10 维控制力实测验收报告 (QA Report)
+# Tape Deck — 全项目质检与 11 维控制力实测验收报告 (QA Report)
 
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（本地 RTX 4070 SUPER GPU 实测）+ 内置 CPU 听音模型 `PANNs MobileNetV2 ONNX (~20 MB)`
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)（含 Rule 1–8）
-- **生成时间**：`2026-12-22 19:41:00`
-- **项目综合验收得分**：**97.83 / 100**（门槛 ≥ 90 分：**通过 PASS**）
-- **Tier 1 · 乐器/乐团/选项库静态质检**：**100.0 / 100**（91 乐器与音效积木 · 9 乐团机架 · 8 曲式蓝图 · 7 音色家族 · 22 混音工艺 · 0 冲突）
-- **Tier 2 · 10 维控制力专项打分（含 V6.1 风格逆向、V6 原生 Retake、V6.2/V6.3 三档变化与 V6.4 内置 CPU ONNX 乐器识别）**：**96.80 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1**，通过率 **10/10**）
-- **Tier 3 · 45 预设实测音频均分（39 音乐 + 6 影视 SFX）**：**96.69 / 100**（最低分 92.2，通过率 **45/45**）
+- **结构化基准快照**：[`docs/qa_benchmark_summary.json`](qa_benchmark_summary.json)（同步展示于根目录 [`README.md#benchmarks`](../README.md#benchmarks)）
+- **生成时间**：`2026-12-25 10:48:00`
+- **项目综合验收得分**：**97.65 / 100**（门槛 ≥ 90 分：**通过 PASS**）
+- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（115+ 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 8 曲式蓝图 · 7 音色家族 · 24 混音工艺 · 0 冲突）
+- **Tier 2 · 11 维控制力专项打分（含 V6.1 风格逆向、V6 原生 Retake、V6.2/V6.3 三档变化、V6.4 ONNX 乐器识别与 V6.5 非标民族调式）**：**96.53 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1** + 轴 11 **93.8**，通过率 **11/11**）
+- **Tier 3 · 54 预设实测音频均分（48 音乐 + 6 影视 SFX）**：**96.43 / 100**（最低分 92.2，通过率 **54/54**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
 
 | 检查项 | 结果 |
 | --- | --- |
 | 7 Categories + Icons + Default Ensembles | **PASS** |
-| 9 Ensemble Racks × 5-Channel Native Coverage | **PASS** |
-| Bilingual & Link Integrity (91 instruments, 10 motifs, 8 modes, 22 FX) | **PASS** |
-| 45 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
-| 45 Presets V4 Modular Expansion & Structure-Duration Fit (8 Blueprints, 7 Families, 7 Combos) | **PASS** |
+| 10 Ensemble Racks × 5-Channel Native Coverage (含 `nordic-world-folk` 北欧与世界民族乐团) | **PASS** |
+| Bilingual & Link Integrity (115+ instruments, 14 motifs, 17 standard & ethnic modes, 24 FX) | **PASS** |
+| 54 Presets Compilation, Icons & Zero Conflict Guard | **PASS** |
+| 54 Presets V4 Modular Expansion & Structure-Duration Fit (8 Blueprints, 7 Families, 7 Combos) | **PASS** |
 
-## 二、Tier 2：提示词与 V6 / V6.2 / V6.4 音频驱动 10 维控制力打分矩阵
+## 二、Tier 2：提示词、非标调式与 V6 音频驱动 11 维控制力打分矩阵
 
 | 控制维度 | 结果 | 得分 | 实测声学与 Plan 证据 |
 | --- | --- | ---: | --- |
@@ -32,6 +33,7 @@
 | 轴 8 · V6 原生引擎 Retake 续写重做控制力 (75s VRC6 曲目 `@24.0s` 真机续写) | **PASS** | **92.0** | 前 24s 保留度 **PrefixCos=1.0000 / WaveCorr=0.9997 (40/40)**；24s 后全新续写 **SuffixWaveCorr=0.0727 (27/30)**，精确保持 `152 BPM / A minor`；接缝平滑 **SeamRMS=-15.22 dBFS** 无断音无爆音 (25/30) |
 | 轴 9 · V6.2 / V6.3 风格逆向三档变化 & 可拖拽排序回退管线 (CityPop 95s 母带实测) | **PASS** | **90.2** | 4 首 95s 真机生成全员 **Rule 6 = 100.0 (S)**、Prompt Lint 全员 **100.0 (S)**：① **忠实致敬（默认档）**：Rule 6 **100.0 (S)**、音频还原 **95.2 (S)**（`112→112 BPM` / `Top-1 CityPop 93%` / 主体动态 **3.54 dB**）；② **同风变奏（A/B 双首 + 自动注入电吉他 Bridge Solo）**：Take A **90.2 (A)** / Take B **95.4 (S)**（均分 **92.8**），A/B 波形相关仅 **0.0013**（零同质化）；③ **跨界混搭（× `nes-2a03-chip` 8-bit 乐团）**：Plan 精准锁定 `112 BPM`，音色 100% 迁移至干声高频 8-bit（`Top-1 01-8bit-virtuoso 86%` / `W=0.0521` / `cent=2427.9 Hz` / 音色迁移 **35/35**），严苛 MIR-BPM 混搭控制分 **82.5 (B)**（按 Plan BPM 为 **100.0 S**）；④ **V6.3 可拖拽排序回退管线（默认 `local-tagger` #1，可选启用 `local-cli` 与 `openai-compatible` 自由排序回退）**：默认 0 显存 <0.5s 秒出 Tier 3 纯 CPU 乐器识别 + MIR；启用并拖拽 `local-cli` 至首位时自动探测本机 `agy` / `claude` / `codex`（3/3 命中，优先 `agy` 原生听音），实测 `cli:agy+mir` 30s 内零 API Key 精准听出 7 项乐器（萨克斯/铜管/Slap 贝斯/80s 鼓组/清音放克吉他/DX7 电钢/合成器铺底）与 5 段定制曲式，Prompt Lint **100.0 (S)**，任意引擎失败按排序链自动无感回退至后续引擎直至 `local-tagger` 兜底 |
 | 轴 10 · V6.4 内置 CPU ONNX 乐器识别与细粒度风格逆向 (Rule 8 14 曲基准 + RTX 4070 SUPER 4 流派闭环) | **PASS** | **95.1** | **① Rule 8 · 14 曲跨曲风/中英文人声/影视 SFX CPU 基准（`./tape-deck qa check-reverse`）**：升级 AudioSet-527 官方校准索引 + 5 窗 32 kHz 批推理 + 神经标签主动融合预设匹配与中英提示词后，默认 `onnx-panns+mir` 均分从纯 DSP 回退基线 `81.49`（Top-1 `10/14` / F1 `0.723`）跃升至 **97.25 / 100 (S，最低 89.5，Top-1 = 14/14，乐器 F1 = 1.000，跨流派违禁误报 = 0)**；其中 `01-8bit-bgm` 由 `75.0` → **100.0 (S)**、`06-guofeng` 由 `50.0` → **100.0 (S)**、`13-vocal-guofeng-zh` 由 `29.0` → **94.0 (A，精准检出中文人声 + 古筝竹笛)**、`09-vocal-synthpop` **100.0 (S)**；未见商业真音轨《铲子骑士 OST》（*Strike the Earth* / *Pastorale*）均 99% 命中对应 8-bit 预设且零吉他串扰；**② RTX 4070 SUPER 纯默认 `onnx-tagger+mir` 4 流派闭环克隆（零 CLI / 零外部 API）**：4 首 75–90s 克隆 **Rule 6 均分 97.73 (S)**（国风 **98.2** / CityPop **97.9** / Funk **95.4** / 电影管弦 **99.4**）、**音频还原度 Fidelity 均分 90.33 (A)**（Funk 跃升至 **98.3 S**、CityPop **93.0 A**、管弦 **88.7 B+**、国风 **81.3 B**）、**回听神经乐器留存率 16/16 (100%)**、4/4 同流派精确闭环（试听页：`outputs/experiments/v64_onnx_reverse_qa/review_v64_onnx_reverse.html`） |
+| 轴 11 · V6.5 东亚/北欧/地域民乐直出预设与非标民族调式色度图控制 (9 新预设 + 4 组非标调式消融实测) | **PASS** | **93.8** | **① 9 套新增民族/北欧古民谣直出预设（`46`–`54`，每首 90s RTX 4070 SUPER 实测）**：全员 **9/9 PASS**，Rule 6 均分 **95.16 (S)**（最低 **93.1 A**，含 5 首 S + 4 首 A），平均目标音阶 12 维色度图聚焦增益 **+17.3% vs 随机基线**；其中中国武侠商调式 `71.7% (+30.1%)`、日本筝平调子 `70.7% (+29.1%)`、冲绳琉球三线 `65.9% (+24.2%)`、北欧维京仪式多利亚空五度持续音 `86.7% (+28.4%)`、凯尔特高地风笛舞曲 **98.6 (S)**；**② 4×4 非标民族调式对照消融（同 84 BPM / 45s）**：Rule 6 均分 **96.48 (S)**；3 组五声非标调式均以显著优势击败竞品五声调式——**中国宫调式 (D)** 目标能量 **86.6% (+44.9%)**（对比平调子 `34.9%` / 琉球 `68.1%`）、**日本平调子 (D)** **59.7% (+18.1%)**（击败宫调式 `58.4%` 与琉球 `34.3%`）、**冲绳琉球 (C)** **70.8% (+29.1%)**（远超宫调式 `25.0%` 与平调子 `26.1%`）；**诚实边界发现**：中东/丝路 `Maqam Hijaz`（含 `♭2` 与 `♯3` 增二度）在 `D minor` 锚点下虽然音色与 ONNX 标签准确产出地中海/弗拉门戈拨弦（Rule 6 **96.4 S**），但色度图受西方自然小调锚点牵引（`57.1%` vs 随机 `58.3%`），已在知识库 `07` 文档中注明建议改用 `G minor` 关系锚点 + `abc=True` 强化增二度色彩 |
 
 ### 桌面应用能力（不计入上面的控制力均分）
 
@@ -41,7 +43,7 @@
 | 歌曲逆向「沿用」开关 | **PASS** | **90.0** | ① 关掉的内容不进入配方、模块、段落说明和提示词 **50/50**：27 首案例音频中的 21 首音乐，×3 种改法 ×5 种开关组合 ×中英文，共 630 组，0 处遗漏；② 未关掉的内容保留 **20/20**（同一批用例核对速度和乐器模块）；③ 三个去向使用同一份配方 **20/20**（E2E：直接生成、送到音乐家、继续编辑）；④ 任意提示词 **0/10**：多模态模型自由书写的提示词只能去掉速度和调，乐器和段落描述可能残留 |
 | 音乐家时间轴与检查器 | **PASS** | **91.0** | ① 拖放 **40/40**：E2E 用真实鼠标拖动模块（加入整曲、加入段落、插到指定位置、排序、跨轨移动、Alt 复制、移除）、段落（排序、从素材库插入）和预设（替换、混入），共 11 种操作，另放入 4 种文件，结果全部正确；重复模块被拒收并说明；② 键盘等价操作与撤销 **25/25**：Enter 加入、Alt+方向键移动、Delete 移除，焦点跟随模块；③ 设置定位 **20/20**：4 个读数都定位到唯一输入框，14 项高级设置各出现 1 次，「已改」可逐项恢复，提交给引擎的值与界面一致；④ 覆盖范围 **6/15**：文件用合成事件放入，未从系统文件管理器实拖；未用读屏软件测试；自定义预设和跨界组合只能点击载入 |
 
-## 三、Tier 3：45 种预设实测质检明细（39 音乐 + 6 影视 SFX）
+## 三、Tier 3：54 种预设实测质检明细（48 音乐 + 6 影视 SFX）
 
 | # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/时长 | 工程/声能 | 语义/频谱 | 声学/包络 | 实测特征 (RMS / 质心 / 宽场 / Onset) |
 | --- | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
@@ -90,10 +92,20 @@
 | 43 | `43-synthwave-outrun-highway` | 80s Outrun 霓虹公路 Synthwave | `analog-synth-rig` | 116 / A minor | 89.95s | **96.5** | S | 30.0 | 25.0 | 21.5 | 20.0 | -18.51 dBFS / 1139.6 Hz / W=0.1012 / 4.09 Hz |
 | 44 | `44-citypop-tokyo-sunset` | 80s 东京夏夜 CityPop · 器乐经典 (v2 萨克斯七段版) | `pop-rock-band` | 112 / F major | 94.32s | **98.4** | S | 30.0 | 25.0 | 23.4 | 20.0 | -19.28 dBFS / 2777.5 Hz / W=0.2094 / 2.77 Hz |
 | 45 | `45-retro-groove-funk` | 复古律动 Funk · Slap 贝斯与铜管 | `pop-rock-band` | 106 / E minor | 89.76s | **97.4** | S | 30.0 | 25.0 | 22.4 | 20.0 | -18.77 dBFS / 2722.8 Hz / W=0.0789 / 5.33 Hz |
+| 46 | `46-guofeng-wuxia-jianghu` | 武侠江湖 · 琵琶竹笛商调式 | `guofeng-folk-ensemble` | 118 / D minor (`chinese-shang`) | 84.36s | **95.5** | S | 28.5 | 25.0 | 22.0 | 20.0 | -17.99 dBFS / 1718.5 Hz / W=0.9423 / 3.56 Hz · 5音聚焦 **71.7%** (+30.1%) |
+| 47 | `47-guofeng-jiangnan-sizhu` | 江南丝竹 · 晴雨吴越徵调式 | `guofeng-folk-ensemble` | 86 / G major (`chinese-zhi`) | 89.88s | **95.9** | S | 30.0 | 25.0 | 20.9 | 20.0 | -19.08 dBFS / 1859.9 Hz / W=0.4968 / 2.50 Hz · 5音聚焦 **59.5%** (+17.8%) |
+| 48 | `48-japanese-koto-hirajoshi` | 古都物哀 · 日本筝平调子 | `guofeng-folk-ensemble` | 74 / D minor (`japanese-hirajoshi`) | 89.88s | **93.1** | A | 30.0 | 25.0 | 18.1 | 20.0 | -18.72 dBFS / 1532.6 Hz / W=0.1721 / 2.33 Hz · 5音聚焦 **70.7%** (+29.1%) |
+| 49 | `49-japanese-matsuri-shamisen` | 祭典疾走 · 津轻三味线与太鼓 | `guofeng-folk-ensemble` | 132 / A minor (`japanese-miyakobushi`) | 89.59s | **95.7** | S | 30.0 | 25.0 | 20.7 | 20.0 | -17.95 dBFS / 2146.4 Hz / W=0.1372 / 3.90 Hz · 5音聚焦 **61.7%** (+20.1%) |
+| 50 | `50-okinawa-ryukyu-sanshin` | 冲绳碧海 · 琉球三线民谣 | `guofeng-folk-ensemble` | 98 / C major (`japanese-ryukyu`) | 89.40s | **93.7** | A | 30.0 | 25.0 | 18.7 | 20.0 | -18.82 dBFS / 2121.3 Hz / W=0.1069 / 3.14 Hz · 5音聚焦 **65.9%** (+24.2%) |
+| 51 | `51-nordic-viking-ritual` | 北欧维京仪式古民谣 · 弓弦与战鼓 | `nordic-world-folk` | 88 / D minor (`nordic-dorian-drone`) | 89.06s | **94.2** | A | 30.0 | 25.0 | 19.2 | 20.0 | -16.40 dBFS / 812.9 Hz / W=0.1866 / 4.19 Hz · 7音聚焦 **86.7%** (+28.4%) |
+| 52 | `52-nordic-fjord-ballad` | 北欧峡湾吟游 · 里拉琴与提琴 | `nordic-world-folk` | 76 / A minor (`nordic-dorian-drone`) | 89.35s | **93.5** | A | 30.0 | 25.0 | 18.5 | 20.0 | -17.91 dBFS / 1679.8 Hz / W=0.0510 / 3.16 Hz · 7音聚焦 **59.3%** (+1.0%) |
+| 53 | `53-celtic-highland-reel` | 凯尔特高地民谣 · 风笛与提琴舞曲 | `nordic-world-folk` | 120 / D minor (`dorian`) | 90.00s | **98.6** | S | 30.0 | 25.0 | 23.6 | 20.0 | -18.85 dBFS / 2216.9 Hz / W=0.1329 / 1.28 Hz · 7音聚焦 **69.2%** (+10.8%) |
+| 54 | `54-silk-road-hijaz-caravan` | 丝路大漠 · 乌德琴希贾兹调式 | `nordic-world-folk` | 102 / D minor (`maqam-hijaz`) | 89.88s | **96.2** | S | 30.0 | 25.0 | 21.2 | 20.0 | -17.68 dBFS / 659.2 Hz / W=0.1993 / 2.58 Hz · ONNX=`flamenco` |
 
 ## 四、双语试听与回归命令
 
 - 交互式试听页：`review/musician_qa.html`（`http://127.0.0.1:8788/review/musician_qa.html`）
 - V6.4 默认 CPU ONNX 乐器识别与风格逆向 A/B 闭环试听页：`outputs/experiments/v64_onnx_reverse_qa/review_v64_onnx_reverse.html`
+- V6.5 东亚/北欧/地域民乐 9 新预设与非标调式消融试听页：`outputs/experiments/v65_world_folk_scales_qa/review_v65_world_folk.html`
 - 一键复现全套 3 层质检：`./tape-deck musician qa --skip-existing`
-- 一键复现 Rule 8（14 首内置 CPU 乐器识别与风格逆向基准）：`./tape-deck qa check-reverse`
+- 一键复现 Rule 8（14 首内置 CPU 乐器识别与风格逆向基准）：`./tape-deck qa check-reverse --require-onnx`

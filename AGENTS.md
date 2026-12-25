@@ -1,18 +1,21 @@
 # SG-03 Tape Deck · Agent Rules
 
-## Capability Scoring Gate (Mandatory)
+## Capability Scoring & Benchmark Sync Gate (Mandatory)
 
-After adding or updating **any** generation, control, analysis, DSP, preset, or showcase capability:
+After adding or updating **any** music style, non-standard scale/mode, preset, generation/control/analysis/DSP capability, or showcase track:
 
-1. **Score the new capability** with an explicit 100-point objective rubric and concrete measured evidence (acoustic metrics, plan adherence, or A/B ablation).
-2. **Record the score** in `docs/QA_REPORT.md` (add a new control axis or preset/case row with measured evidence and date) before declaring the task complete.
-3. **Pass all hard gates** (`qa check-static` = 100/100; promoted audio/presets ≥ 90.0 S/A; capability evaluations explicitly scored and passing).
+1. **Score the new or updated style/preset/capability** using the established 100-point objective QA suite (`evaluate_track` / `evaluate_sfx_track` for audio & presets, Rule 8 `qa check-reverse` for reverse/tagging, or controlled ablation for new control axes) with concrete measured acoustic and plan evidence.
+2. **Update ALL QA artifacts in the repository before declaring the task complete**:
+   - `docs/QA_REPORT.md` — add/update the corresponding preset row(s), control-axis scorecard, Tier averages, and timestamp.
+   - `docs/qa_benchmark_summary.json` — keep the machine-readable benchmark summary synchronized with `docs/QA_REPORT.md`.
+   - `README.md` (**Benchmarks & QA Scorecard** section) — update the headline preset count, control-axis count, Tier 1/2/3 & Rule 8 scores, and summary benchmark table whenever music styles, presets, or capabilities change.
+3. **Pass all hard gates** (`qa check-static` = 100/100; `qa check-reverse` passing; promoted audio/presets ≥ 90.0 S/A; Python strict unit tests + desktop build & Playwright E2E all green).
 
 ## Reference Pointers
 
-- **Hard admission rules & CLI gates** (presets, lyrics, SFX, showcase integrity, capability scoring): read `docs/QA_SPEC.md` before adding/changing any preset, showcase, or capability.
-- **Recorded capability & 42-preset scorecards**: read and update `docs/QA_REPORT.md` after every capability update.
-- **6-axis ablation scoring design**: read `docs/QA_METHODOLOGY.md` when designing a new control-axis test.
+- **Hard admission rules & CLI gates** (presets, lyrics, SFX, showcase integrity, capability scoring, Rule 8 reverse gate): read `docs/QA_SPEC.md` before adding/changing any preset, scale, showcase, or capability.
+- **Recorded capability & preset scorecards**: read and update `docs/QA_REPORT.md`, `docs/qa_benchmark_summary.json`, and the `README.md` Benchmark section after every music style, preset, or capability update.
+- **6-axis & non-standard scale ablation methodology**: read `docs/QA_METHODOLOGY.md` and `docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md`.
 
 ## Verification Commands
 
@@ -20,6 +23,7 @@ Run them with `TAPE_DECK_HOME` set (the Makefile sets it to the checkout): witho
 
 - Python strict suite: `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v`
 - Static QA gate: `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-static --root .`
+- Reverse & Instrument QA gate (Rule 8): `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-reverse --root .` (add `--require-onnx` when `panns_mnv2.onnx` + `onnxruntime` are installed)
 - Desktop build & E2E: `npm --prefix desktop run build && npm --prefix desktop test`
 
 ## Release

@@ -1,0 +1,84 @@
+{
+  "schema": "tape-deck.qa-benchmark.v1",
+  "updated_at": "2026-12-25T10:48:00+08:00",
+  "model": "ACE-Music/ACE-Music-V1-Flash",
+  "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB)",
+  "overall_score": 97.65,
+  "overall_passed": true,
+  "tiers": {
+    "tier1_static_audit": {
+      "score": 100.0,
+      "passed": true,
+      "categories": 7,
+      "ensembles": 10,
+      "modes_and_scales": 17,
+      "nonstandard_ethnic_scales": 9,
+      "presets": 54,
+      "conflicts": 0
+    },
+    "tier2_control_axes": {
+      "average_score": 96.53,
+      "passed_count": 11,
+      "total_axes": 11,
+      "axes": [
+        {"id": 1, "name": "Instrument Control (Piano vs 8-bit vs Guzheng)", "score": 100.0, "passed": true},
+        {"id": 2, "name": "Melody & Motif Control (Arpeggio vs Sparse)", "score": 100.0, "passed": true},
+        {"id": 3, "name": "Key & Mode Control (C maj / D min / E Phrygian)", "score": 100.0, "passed": true},
+        {"id": 4, "name": "Emotion & Dynamic Arc Control (Calm vs Epic)", "score": 100.0, "passed": true},
+        {"id": 5, "name": "Tempo & Time Signature Control (72 vs 140 BPM & 3/4)", "score": 98.9, "passed": true},
+        {"id": 6, "name": "Atmosphere, Mixing, Bilingual & EN/ZH Vocals", "score": 99.2, "passed": true},
+        {"id": 7, "name": "V6.1 Style Reverse (6x Shovel Knight OST + Synthwave/CityPop/Funk)", "score": 92.6, "passed": true},
+        {"id": 8, "name": "V6 Native Engine Retake Seam Continuity (@24s)", "score": 92.0, "passed": true},
+        {"id": 9, "name": "V6.2/V6.3 3-Mode Variation & Drag-Priority Reverse Pipeline", "score": 90.2, "passed": true},
+        {"id": 10, "name": "V6.4 Built-In CPU ONNX Tagger & Closed-Loop Fidelity", "score": 95.1, "passed": true},
+        {"id": 11, "name": "V6.5 Non-Standard Ethnic Scales & World/Nordic Folk Control", "score": 93.8, "passed": true}
+      ]
+    },
+    "tier3_presets_audio": {
+      "average_score": 96.43,
+      "min_score": 92.2,
+      "passed_count": 54,
+      "total_presets": 54,
+      "music_presets": 48,
+      "sfx_presets": 6,
+      "v65_world_folk_presets": [
+        {"id": "46-guofeng-wuxia-jianghu", "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 118, "score": 95.5, "grade": "S", "in_scale_energy": 0.7172, "scale_lift_pct": 30.1},
+        {"id": "47-guofeng-jiangnan-sizhu", "mode_flavor": "chinese-zhi", "keyscale": "G major", "bpm": 86, "score": 95.9, "grade": "S", "in_scale_energy": 0.595, "scale_lift_pct": 17.8},
+        {"id": "48-japanese-koto-hirajoshi", "mode_flavor": "japanese-hirajoshi", "keyscale": "D minor", "bpm": 74, "score": 93.1, "grade": "A", "in_scale_energy": 0.7074, "scale_lift_pct": 29.1},
+        {"id": "49-japanese-matsuri-shamisen", "mode_flavor": "japanese-miyakobushi", "keyscale": "A minor", "bpm": 132, "score": 95.7, "grade": "S", "in_scale_energy": 0.6173, "scale_lift_pct": 20.1},
+        {"id": "50-okinawa-ryukyu-sanshin", "mode_flavor": "japanese-ryukyu", "keyscale": "C major", "bpm": 98, "score": 93.7, "grade": "A", "in_scale_energy": 0.6587, "scale_lift_pct": 24.2},
+        {"id": "51-nordic-viking-ritual", "mode_flavor": "nordic-dorian-drone", "keyscale": "D minor", "bpm": 88, "score": 94.2, "grade": "A", "in_scale_energy": 0.867, "scale_lift_pct": 28.4},
+        {"id": "52-nordic-fjord-ballad", "mode_flavor": "nordic-dorian-drone", "keyscale": "A minor", "bpm": 76, "score": 93.5, "grade": "A", "in_scale_energy": 0.5931, "scale_lift_pct": 1.0},
+        {"id": "53-celtic-highland-reel", "mode_flavor": "dorian", "keyscale": "D minor", "bpm": 120, "score": 98.6, "grade": "S", "in_scale_energy": 0.6917, "scale_lift_pct": 10.8},
+        {"id": "54-silk-road-hijaz-caravan", "mode_flavor": "maqam-hijaz", "keyscale": "D minor", "bpm": 102, "score": 96.2, "grade": "S", "in_scale_energy": 0.5222, "scale_lift_pct": -6.1}
+      ]
+    },
+    "rule8_reverse_cpu_gate": {
+      "onnx_panns_mir": {
+        "passed": true,
+        "average_score": 97.25,
+        "min_score": 89.5,
+        "threshold": 88.0,
+        "onnx_music_coverage": "13/13",
+        "top1_style_hits": "14/14",
+        "avg_instrument_f1": 1.0,
+        "forbidden_false_positives": 0
+      },
+      "builtin_acoustic_fallback": {
+        "passed": true,
+        "average_score": 81.49,
+        "min_score": 29.0,
+        "threshold": 80.0,
+        "top1_style_hits": "10/14",
+        "avg_instrument_f1": 0.723,
+        "forbidden_false_positives": 1
+      }
+    }
+  },
+  "nonstandard_scale_ablations": [
+    {"id": "scale-ablation-chinese-gong", "scale": "D Chinese Gong (1-2-3-5-6)", "rule6_score": 99.1, "target_in_scale_energy": 0.866, "random_baseline": 0.417, "lift_pct": 44.9},
+    {"id": "scale-ablation-japanese-hirajoshi", "scale": "D Japanese Hirajoshi (1-2-b3-5-b6)", "rule6_score": 95.6, "target_in_scale_energy": 0.5972, "random_baseline": 0.417, "lift_pct": 18.1},
+    {"id": "scale-ablation-okinawa-ryukyu", "scale": "C Okinawan Ryukyu (1-3-4-5-7)", "rule6_score": 94.8, "target_in_scale_energy": 0.708, "random_baseline": 0.417, "lift_pct": 29.1},
+    {"id": "scale-ablation-maqam-hijaz", "scale": "D Maqam Hijaz (1-b2-3-4-5-b6-b7)", "rule6_score": 96.4, "target_in_scale_energy": 0.5708, "random_baseline": 0.583, "lift_pct": -1.3}
+  ]
+}

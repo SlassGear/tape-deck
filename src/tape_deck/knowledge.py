@@ -83,6 +83,20 @@ KNOWLEDGE_DOCS: tuple[dict[str, Any], ...] = (
         "audience": "pro",
         "badge": {"zh-CN": "音频分析与扒谱", "en": "Audio MIR & Cover"},
     },
+    {
+        "id": "07-world-folk-scales",
+        "file": "docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md",
+        "title": {
+            "zh-CN": "东亚古风、北欧维京古民谣、地域民族音乐与非标调式实战指南",
+            "en": "East Asian, Nordic Neo-Folk, World Folk & Non-Standard Scales Guide",
+        },
+        "summary": {
+            "zh-CN": "专业校准北欧古民谣（Dark Nordic Ritual Neo-Folk / Nordic Skaldic Folk）术语与乐器（Tagelharpa / Kravik Lyre / Bukkehorn），系统梳理中国五声（宫商徵羽）、日本传统音阶（平调子/都节/琉球）、多利亚空五度与丝路希贾兹调式的半音公式、兼容 keyscale 硬锚点配对法与 9 套直出预设。",
+            "en": "Covers authentic Nordic Ritual & Skaldic Neo-Folk instrumentation (Tagelharpa, Kravik Lyre, Bukkehorn), exact semitone formulas & keyscale anchor pairings for Chinese Pentatonic (Gong/Yu/Zhi/Shang), Japanese scales (Hirajōshi, Miyako-bushi, Ryukyu), Nordic Dorian drones, and Maqam Hijaz.",
+        },
+        "audience": "all",
+        "badge": {"zh-CN": "非标调式与民乐", "en": "Folk & Scales"},
+    },
 )
 
 _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
