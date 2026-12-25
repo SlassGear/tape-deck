@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .catalog_v4 import _estimate_abc_score_bars
-from .client import AceMusicManager, windows_no_window_kwargs
+from .client import SUPPORTED_AUDIO_FORMATS, AceMusicManager, windows_no_window_kwargs
 
 _SPECIAL_MARKER_RE = re.compile(r"</?think>|<\|[^|]*\|>", re.IGNORECASE)
 
@@ -892,12 +892,12 @@ def _encode_audio_stereo_f32(
     sample_rate: int = 44100,
     audio_format: str = "mp3",
 ) -> Path:
-    """Encode stereo float32 PCM samples to mp3/flac/wav (ffmpeg with wave fallback for .wav)."""
+    """Encode stereo float32 PCM samples to mp3/flac/wav/ogg (ffmpeg with wave fallback for .wav)."""
     dest = Path(output_path).expanduser().resolve()
     dest.parent.mkdir(parents=True, exist_ok=True)
     fmt = (audio_format or dest.suffix.lstrip(".") or "mp3").lower()
-    if fmt not in ("mp3", "wav", "flac"):
-        raise ValueError(f"Unsupported audio format '{fmt}'. Choose mp3, wav, or flac.")
+    if fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise ValueError(f"Unsupported audio format '{fmt}'. Choose {', '.join(SUPPORTED_AUDIO_FORMATS)}.")
     if dest.suffix.lower().lstrip(".") != fmt:
         dest = dest.with_suffix(f".{fmt}")
 
@@ -948,6 +948,8 @@ def _encode_audio_stereo_f32(
             cmd.extend(["-codec:a", "libmp3lame", "-b:a", "256k"])
         elif fmt == "flac":
             cmd.extend(["-codec:a", "flac"])
+        elif fmt == "ogg":
+            cmd.extend(["-codec:a", "libvorbis", "-q:a", "6"])
         cmd.append(str(tmp_out))
 
         proc = subprocess.run(
@@ -1517,8 +1519,8 @@ def generate_segmented_track(
 
     out_path = Path(output_path).expanduser().resolve()
     fmt = (audio_format or out_path.suffix.lstrip(".") or "mp3").lower()
-    if fmt not in ("mp3", "wav", "flac"):
-        raise ValueError(f"Unsupported audio format '{fmt}'. Choose mp3, wav, or flac.")
+    if fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise ValueError(f"Unsupported audio format '{fmt}'. Choose {', '.join(SUPPORTED_AUDIO_FORMATS)}.")
     if out_path.suffix.lower().lstrip(".") != fmt:
         out_path = out_path.with_suffix(f".{fmt}")
     out_path.parent.mkdir(parents=True, exist_ok=True)

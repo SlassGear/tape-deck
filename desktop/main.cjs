@@ -32,8 +32,14 @@ const ALLOWED_OPS = new Set([
   'style.testProvider',
   'cover.status',
   'cover.transcribe',
+  'engine.upgrade',
+  'engine.installAudioEncoder',
   'track.generate',
   'track.retake',
+  'track.replaceSection',
+  'track.rerender',
+  'track.encodeUpload',
+  'track.exportVideo',
   'track.recipe',
   'track.favorite',
   'track.rename',
@@ -42,6 +48,10 @@ const ALLOWED_OPS = new Set([
   'track.favoriteMany',
   'track.deleteMany',
   'track.exportMany',
+  'stems.status',
+  'stems.installModel',
+  'stems.separate',
+  'stems.saveMix',
   'job.cancel',
 ]);
 
@@ -95,8 +105,17 @@ let homeDir = null;
 let showcaseDir = null;
 let nextId = 0;
 const pending = new Map();
-/** Copying many files to a slow drive takes as long as it takes. */
-const SLOW_METHODS = new Map([['track.exportMany', 6 * 60 * 60 * 1000]]);
+/** Copying many files or downloading/separating models can take a while. */
+const SLOW_METHODS = new Map([
+  ['track.exportMany', 6 * 60 * 60 * 1000],
+  ['engine.upgrade', 20 * 60 * 1000],
+  ['engine.installAudioEncoder', 20 * 60 * 1000],
+  ['stems.installModel', 20 * 60 * 1000],
+  ['stems.separate', 15 * 60 * 1000],
+  ['stems.saveMix', 10 * 60 * 1000],
+  ['track.exportVideo', 15 * 60 * 1000],
+  ['track.encodeUpload', 10 * 60 * 1000],
+]);
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 
 class StudioError extends Error {
@@ -554,6 +573,14 @@ app.whenReady().then(async () => {
       const res = await dialog.showSaveDialog(win, {
         defaultPath: defaultName,
         filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+      });
+      return res.canceled ? null : res.filePath || null;
+    }
+    if (kind === 'saveVideo') {
+      const defaultName = opts.defaultName || 'track.mp4';
+      const res = await dialog.showSaveDialog(win, {
+        defaultPath: defaultName,
+        filters: [{ name: 'MP4 Video', extensions: ['mp4'] }],
       });
       return res.canceled ? null : res.filePath || null;
     }

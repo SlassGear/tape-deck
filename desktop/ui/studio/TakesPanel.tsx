@@ -6,8 +6,10 @@ import {
   ChevronDown,
   Download,
   FileMusic,
+  Film,
   FolderOpen,
   Heart,
+  Layers,
   Loader2,
   MoreHorizontal,
   Pause,
@@ -47,6 +49,8 @@ export interface TrackActions {
   continueWithScore: (track: TrackRecord) => void;
   sameSeed: (track: TrackRecord) => void;
   retake: (track: TrackRecord) => void;
+  openStems?: (track: TrackRecord) => void;
+  exportVideo?: (track: TrackRecord) => void;
   useAsReference: (track: TrackRecord) => void;
   viewScore: (track: TrackRecord) => void;
 }
@@ -385,6 +389,26 @@ function TakeRow({
       icon: <Scissors className={icon} />,
       testId: `btn-retake-track-${track.id}`,
       onSelect: () => actions.retake(track),
+    });
+  }
+  if (actions.openStems && track.audio_path) {
+    items.push({
+      id: 'stems',
+      label: t('takes.stems'),
+      hint: t('takes.stemsHint'),
+      icon: <Layers className={icon} />,
+      testId: `btn-stems-track-${track.id}`,
+      onSelect: () => actions.openStems?.(track),
+    });
+  }
+  if (actions.exportVideo && track.audio_path) {
+    items.push({
+      id: 'export-video',
+      label: t('takes.exportVideo'),
+      hint: t('takes.exportVideoHint'),
+      icon: <Film className={icon} />,
+      testId: `btn-export-video-track-${track.id}`,
+      onSelect: () => actions.exportVideo?.(track),
     });
   }
   if (!isSfxTrack(track)) {

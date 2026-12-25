@@ -458,9 +458,68 @@ export interface CoverTranscribeResult {
   filename?: string;
 }
 
+export type AudioFormat = 'mp3' | 'flac' | 'wav' | 'ogg';
+
+export interface StemModelCatalogItem {
+  id: 'htdemucs' | 'htdemucs-6s' | string;
+  name?: string;
+  stems?: string[];
+  size_mb?: number;
+  license?: string;
+  installed?: boolean;
+}
+
+export interface EngineCapabilities {
+  version?: string | null;
+  supports_section_edit?: boolean;
+  supports_rerender?: boolean;
+  supports_encode?: boolean;
+  hissyfilter_ready?: boolean;
+  audio_encoder_ready?: boolean;
+  stems_engine_ready?: boolean;
+  installed_stem_models?: string[];
+  stem_catalog?: StemModelCatalogItem[] | Record<string, StemModelCatalogItem>;
+}
+
+export interface StemTrackItem {
+  name: string;
+  audio_path: string;
+  peak?: number;
+  rms?: number;
+}
+
+export interface StemsStatusResult {
+  engine_installed: boolean;
+  installed_models: string[];
+  catalog?: StemModelCatalogItem[] | Record<string, StemModelCatalogItem>;
+  status?: 'idle' | 'ready' | 'running' | 'error' | string;
+  model?: string | null;
+  stems: StemTrackItem[];
+  error?: string | null;
+}
+
+export interface ExportVideoResult {
+  video_path: string;
+  style: 'waveform' | 'spectrum' | 'black';
+  resolution: '1280x720' | '1920x1080';
+  duration_seconds?: number;
+  size_bytes?: number;
+}
+
 export interface JobRecord {
   id: string;
-  kind: 'generate' | 'retake' | 'deploy' | 'service';
+  kind:
+    | 'generate'
+    | 'retake'
+    | 'replace'
+    | 'replace_section'
+    | 'rerender'
+    | 'deploy'
+    | 'service'
+    | 'upgrade'
+    | 'addon'
+    | 'stems'
+    | string;
   label: string;
   status: 'queued' | 'running' | 'complete' | 'failed' | 'cancelled';
   message: string;
@@ -750,7 +809,8 @@ export interface ModularComposition {
   score: string;
   scoreSemitones: number;
   scoreOctaves: number;
-  format: 'mp3' | 'flac' | 'wav';
+  format: AudioFormat;
+  hissyfilter?: number;
   takeCount: 1 | 2 | 4;
   takeStrategy: 'twin-seeds' | 'safe-vs-creative';
   sfxPost?: SfxPostOptions;
@@ -784,6 +844,7 @@ export interface AppState {
   home_dir: string;
   busy: boolean;
   setup: SetupState;
+  engine_capabilities?: EngineCapabilities;
   settings: StudioSettings;
   jobs: JobRecord[];
   tracks: TrackRecord[];
@@ -809,7 +870,7 @@ export interface ComposerDraft {
   bpm: string;
   keyscale: string;
   timesignature: number;
-  format: 'mp3' | 'flac' | 'wav';
+  format: AudioFormat;
   seed: string;
   abc: boolean;
   take_count: 1 | 2 | 4;
@@ -832,7 +893,7 @@ declare global {
     aceStudio: {
       call: <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>;
       choose: (
-        kind: 'modelsDir' | 'saveAudio' | 'offlineManifest' | 'audioFile' | 'exportDir' | 'sheetsage2Dir',
+        kind: 'modelsDir' | 'saveAudio' | 'saveVideo' | 'offlineManifest' | 'audioFile' | 'exportDir' | 'sheetsage2Dir',
         opts?: Record<string, unknown>,
       ) => Promise<string | null>;
       reveal: (target: string) => Promise<boolean>;

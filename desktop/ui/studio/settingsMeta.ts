@@ -16,6 +16,7 @@ export type SettingKey =
   | 'steps'
   | 'cfgScale'
   | 'format'
+  | 'hissyfilter'
   | 'sfxPost'
   | 'abc'
   | 'score'
@@ -34,6 +35,7 @@ export const SETTINGS: Array<{ key: SettingKey; group: SettingGroup }> = [
   { key: 'steps', group: 'render' },
   { key: 'cfgScale', group: 'render' },
   { key: 'format', group: 'render' },
+  { key: 'hissyfilter', group: 'render' },
   { key: 'sfxPost', group: 'render' },
   { key: 'abc', group: 'score' },
   { key: 'score', group: 'score' },
@@ -57,6 +59,7 @@ export function settingsBaseline(
 
 function valueOf(comp: ModularComposition, key: SettingKey): string {
   if (key === 'promptLang') return comp.promptLang || 'en';
+  if (key === 'hissyfilter') return String(comp.hissyfilter ?? 0);
   if (key === 'sfxPost') {
     const p = comp.sfxPost;
     return `${p?.trimSilence ?? true}/${p?.fadeEdges ?? true}/${p?.normalize ?? true}`;
@@ -111,7 +114,9 @@ export function settingValueLabel(comp: ModularComposition, key: SettingKey, t: 
     case 'cfgScale':
       return comp.cfgScale.toFixed(1);
     case 'format':
-      return comp.format.toUpperCase();
+      return comp.format === 'ogg' ? 'OGG' : comp.format.toUpperCase();
+    case 'hissyfilter':
+      return `${Math.round((comp.hissyfilter ?? 0) * 100)}%`;
     case 'seed':
       return comp.seed.trim() ? `#${comp.seed.trim()}` : t('setting.random');
     case 'score':

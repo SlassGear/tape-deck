@@ -513,6 +513,7 @@ export function QuickView({
                   <AdvancedSettings
                     composition={composition}
                     setComposition={setComposition}
+                    engineCapabilities={state.engine_capabilities}
                     locale={locale}
                     t={t}
                     baseline={baseline}

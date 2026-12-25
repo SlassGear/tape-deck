@@ -1,9 +1,9 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-25T18:30:00+08:00",
-  "model": "ACE-Music/ACE-Music-V1-Flash",
-  "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB)",
-  "overall_score": 97.6,
+  "updated_at": "2026-12-25T20:30:00+08:00",
+  "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
+  "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB) + audio.cpp HTDemucs-6s",
+  "overall_score": 97.62,
   "overall_passed": true,
   "tiers": {
     "tier1_static_audit": {
@@ -17,9 +17,9 @@
       "conflicts": 0
     },
     "tier2_control_axes": {
-      "average_score": 96.38,
-      "passed_count": 12,
-      "total_axes": 12,
+      "average_score": 96.44,
+      "passed_count": 14,
+      "total_axes": 14,
       "axes": [
         {"id": 1, "name": "Instrument Control (Piano vs 8-bit vs Guzheng)", "score": 100.0, "passed": true},
         {"id": 2, "name": "Melody & Motif Control (Arpeggio vs Sparse)", "score": 100.0, "passed": true},
@@ -32,7 +32,9 @@
         {"id": 9, "name": "V6.2/V6.3 3-Mode Variation & Drag-Priority Reverse Pipeline", "score": 90.2, "passed": true},
         {"id": 10, "name": "V6.4 Built-In CPU ONNX Tagger & Closed-Loop Fidelity", "score": 95.1, "passed": true},
         {"id": 11, "name": "V6.5 Non-Standard Ethnic Scales & World/Nordic Folk Control", "score": 93.8, "passed": true},
-        {"id": 12, "name": "V6.6 Instrumental Multi-Section Control (ABC Motif Skeleton, Segmented Stitch & ABC Prefix Retake)", "score": 94.8, "passed": true}
+        {"id": 12, "name": "V6.6 Instrumental Multi-Section Control (ABC Motif Skeleton, Segmented Stitch & ABC Prefix Retake)", "score": 94.8, "passed": true},
+        {"id": 13, "name": "V7.0 acemusic v0.4.1 Native Section Edit (Replace/Insert/Cut), Rerender, Audio Encode, Hissyfilter & OGG/3-4 Meter Lock", "score": 96.0, "passed": true},
+        {"id": 14, "name": "V7.0 HTDemucs 6-Stem Separation & DAW Remix + Lightweight ffmpeg MP4 Export", "score": 97.5, "passed": true}
       ]
     },
     "tier3_presets_audio": {
@@ -92,16 +94,36 @@
     {"id": "8bit_M1_abc_skeleton", "preset": "01-8bit-virtuoso", "method": "single_pass_abc_motif_skeleton", "qa_score": 98.5, "abc_sections": 6, "elapsed_s": 30.6, "seam_smoothness": 78.2, "spectral_jump": 0.123},
     {"id": "8bit_M2_segmented_independent", "preset": "01-8bit-virtuoso", "method": "segmented_independent_stitch", "qa_score": 100.0, "abc_sections": 6, "elapsed_s": 61.6, "seam_smoothness": 73.4, "spectral_jump": 0.142}
   ],
+  "v7_acemusic_041_gpu_verification": {
+    "engine_version": "0.4.1",
+    "base_track": {"preset": "46-guofeng-wuxia-jianghu", "duration_s": 54.84, "elapsed_s": 25.2, "qa_score": 96.0},
+    "waltz_34_ogg_hissyfilter": {"duration_s": 30.0, "size_bytes": 563829, "m34_preserved_in_abc": true, "plan_timesignature": "3", "hissyfilter": 0.6, "hf_ratio_12k": 3e-06},
+    "section_replace_20_30s": {"elapsed_s": 7.3, "duration_s": 54.84, "pre_corr": 1.0, "mid_corr": -0.0233, "suf_corr": 1.0},
+    "section_insert_8s_at_24s": {"elapsed_s": 7.4, "duration_s": 62.84, "delta_s": 8.0, "pre_corr": 1.0},
+    "section_cut_20_30s": {"elapsed_s": 4.8, "duration_s": 44.84, "delta_s": -10.0, "pre_corr": 1.0},
+    "rerender": {
+      "strength_035_hissy_05": {"qa_score": 96.0, "env_corr": 0.9864},
+      "strength_095": {"qa_score": 96.0, "env_corr": 0.9773}
+    },
+    "upload_encode_replace": {"source": "01_8bit-bgm_generic.mp3", "encoded_frames": 1475, "duration_s": 59.0, "encode_seconds": 82.6, "total_elapsed_s": 92.8},
+    "stems_htdemucs_6s": {"model": "htdemucs-6s", "stems": ["drums", "bass", "other", "vocals", "guitar", "piano"], "elapsed_s": 62.6, "remix_dur_s": 54.84, "remix_size_bytes": 2195564},
+    "ffmpeg_mp4_export_720p": {
+      "waveform": {"elapsed_s": 5.9, "duration_s": 54.84, "size_bytes": 38503755},
+      "spectrum": {"elapsed_s": 3.0, "duration_s": 54.84, "size_bytes": 6891422},
+      "black": {"elapsed_s": 2.0, "duration_s": 54.84, "size_bytes": 2191868}
+    }
+  },
   "desktop_capabilities": {
     "counted_in_overall": false,
-    "average": 91.5,
+    "average": 91.9,
     "items": [
       {"name": "recipe_restore", "score": 92.0, "passed": true},
       {"name": "reverse_keep_switches", "score": 90.0, "passed": true},
       {"name": "musician_timeline", "score": 91.0, "passed": true},
       {"name": "score_continue_and_edit", "score": 92.0, "passed": true},
       {"name": "quick_create_styles_and_queue", "score": 91.0, "passed": true},
-      {"name": "honest_instrumental_abc_skeleton_and_score_retake", "score": 93.0, "passed": true}
+      {"name": "honest_instrumental_abc_skeleton_and_score_retake", "score": 93.0, "passed": true},
+      {"name": "v041_section_edit_rerender_stems_and_mp4_export", "score": 94.0, "passed": true}
     ]
   }
 }

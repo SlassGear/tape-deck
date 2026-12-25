@@ -1,5 +1,6 @@
 import { pickLocalized } from './i18n';
 import type {
+  AudioFormat,
   BlockKind,
   CreationMode,
   LibraryEntry,
@@ -461,6 +462,8 @@ export function libraryEntryToModular(entry: LibraryEntry, locale: Locale): Modu
   };
 }
 
+const SUPPORTED_MODULAR_FORMATS: ReadonlySet<AudioFormat> = new Set(['mp3', 'flac', 'wav', 'ogg']);
+
 export function trackToModular(track: TrackRecord, lockSeed = false): ModularComposition {
   const base = createEmptyComposition();
   const isSfx =
@@ -470,6 +473,12 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
   const planLang = track.plan?.language;
   const validLang =
     planLang && planLang !== 'zxx' && planLang !== 'unknown' ? planLang : '';
+  const rawFormat = (track.format || '').toLowerCase() as AudioFormat;
+  const safeFormat: AudioFormat = SUPPORTED_MODULAR_FORMATS.has(rawFormat)
+    ? rawFormat
+    : isSfx
+      ? 'wav'
+      : 'mp3';
   return {
     ...base,
     name: lockSeed
@@ -489,7 +498,7 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
     abc: isSfx ? false : Boolean(track.score_abc),
     lockPlanCaption: isSfx,
     score: isSfx ? '' : track.score_abc || '',
-    format: (track.format as 'mp3' | 'flac' | 'wav') || (isSfx ? 'wav' : 'mp3'),
+    format: safeFormat,
     takeCount: isSfx ? 4 : 2,
     takeStrategy: isSfx ? 'twin-seeds' : 'safe-vs-creative',
     stages: isSfx

@@ -35,7 +35,81 @@ from .home_move import RUNTIME_BROKEN_FLAG, broken_venvs
 
 
 ALLOWED_UPLOAD_AUDIO_EXTS = {".mp3", ".mpga", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
+SUPPORTED_AUDIO_FORMATS = ("mp3", "flac", "wav", "ogg")
 MAX_UPLOAD_AUDIO_BYTES = 200 * 1024 * 1024
+
+
+def _parse_semver(version: str | None) -> tuple[int, int, int] | None:
+    if not version:
+        return None
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", str(version))
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+
+def _normalize_hissyfilter(value: float | None, *, allow_zero: bool = False) -> float | None:
+    if value is None:
+        return None
+    try:
+        val = float(value)
+    except (TypeError, ValueError) as exc:
+        raise AceMusicError(f"Invalid hissyfilter value: {value!r}") from exc
+    if not math.isfinite(val) or val < 0.0 or val > 1.0:
+        raise AceMusicError(f"hissyfilter must be a finite number in 0.0..1.0, got {value!r}.")
+    if val == 0.0:
+        return 0.0 if allow_zero else None
+    rounded = round(val, 4)
+    return rounded if rounded > 0.0 else val
+
+
+_WEIGHT_EXTS = frozenset({".safetensors", ".pt", ".pth", ".bin", ".onnx", ".ckpt", ".th"})
+_ADDONS_CACHE_TTL_SECONDS = 5.0
+
+
+def _has_model_artifact(
+    base: Path,
+    names: tuple[str, ...],
+    *,
+    direct_files: tuple[str, ...] = (),
+) -> bool:
+    for rel in direct_files:
+        if (base / rel).is_file():
+            return True
+    for name in names:
+        cand = base / name
+        if cand.is_dir():
+            try:
+                for child in cand.iterdir():
+                    if child.is_file() and child.suffix.lower() in _WEIGHT_EXTS:
+                        return True
+            except OSError:
+                continue
+        elif cand.is_file() and cand.suffix.lower() in _WEIGHT_EXTS:
+            return True
+    return False
+
+
+def _dir_mtime_ns(path: Path) -> int:
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return -1
+
+
+def _pyproject_version(py_path: Path) -> str | None:
+    """Read sibling project/pyproject.toml version for a runtime venv Python path."""
+    try:
+        # Layout: <runtime_dir>/<hash>/venv/bin/python -> parents[2] is <runtime_dir>/<hash>
+        hash_dir = py_path.parents[2]
+        pyproject = hash_dir / "project" / "pyproject.toml"
+        if not pyproject.is_file():
+            return None
+        text = pyproject.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r'^\s*version\s*=\s*["\']([^"\']+)["\']', text, re.M)
+        return m.group(1).strip() if m else None
+    except Exception:
+        return None
 
 
 # What the engine calls the parts of its work -> what Tape Deck shows. It writes the music and renders
@@ -213,6 +287,8 @@ class AceMusicManager:
         self._start_done.set()
         self._shutdown_requested = threading.Event()
         self._start_proc: subprocess.Popen[Any] | None = None
+        self._binary_version_cache: tuple[str, float, str | None] | None = None
+        self._addons_cache: tuple[tuple[Any, ...], float, dict[str, Any]] | None = None
 
     @property
     def owns_service(self) -> bool:
@@ -239,6 +315,43 @@ class AceMusicManager:
         """Whether the moved engine runtime failed to start (see home_move._check_runtime)."""
         return (self.paths.runtime_dir / RUNTIME_BROKEN_FLAG).exists()
 
+    def binary_version(self, *, refresh: bool = False) -> str | None:
+        """Return installed acemusic version string (e.g. '0.4.1'), cached by binary path + mtime."""
+        bin_path = self.detect_binary()
+        if bin_path is None:
+            self._binary_version_cache = None
+            return None
+        try:
+            mtime = bin_path.stat().st_mtime
+        except OSError:
+            mtime = -1.0
+        cached = self._binary_version_cache
+        if not refresh and cached is not None and cached[0] == str(bin_path) and cached[1] == mtime:
+            return cached[2]
+
+        ver: str | None = None
+        try:
+            kwargs: dict[str, Any] = windows_no_window_kwargs(force=True)
+            proc = subprocess.run(
+                [str(bin_path), "--version"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5.0,
+                check=False,
+                **kwargs,
+            )
+            out = (proc.stdout or proc.stderr or "").strip()
+            m = re.search(r"\b(\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9._-]+)?)\b", out)
+            if m:
+                ver = m.group(1)
+        except Exception:
+            ver = None
+        self._binary_version_cache = (str(bin_path), mtime, ver)
+        return ver
+
     def detect_runtime_python(self) -> Path | None:
         """Return project-local inference venv Python if installed."""
         explicit = os.environ.get("ACEMUSIC_PYTHON")
@@ -252,10 +365,38 @@ class AceMusicManager:
         )
         if self.runtime_broken():
             patterns = []
-        for pat in patterns:
-            for cand in sorted(self.paths.runtime_dir.glob(pat)):
-                if cand.is_file():
-                    return cand
+
+        candidates: list[tuple[int, Path]] = []
+        seen: set[Path] = set()
+        for pat_idx, pat in enumerate(patterns):
+            for cand in self.paths.runtime_dir.glob(pat):
+                if cand.is_file() and cand not in seen:
+                    seen.add(cand)
+                    candidates.append((pat_idx, cand))
+
+        if candidates:
+            bin_ver = self.binary_version()
+
+            def _cand_mtime(p: Path) -> float:
+                try:
+                    if len(p.parents) >= 3:
+                        ready_file = p.parents[2] / "ready"
+                        if ready_file.exists():
+                            return ready_file.stat().st_mtime
+                except OSError:
+                    pass
+                try:
+                    return p.lstat().st_mtime
+                except OSError:
+                    return -1.0
+
+            def _sort_key(item: tuple[int, Path]) -> tuple[int, float, int]:
+                pat_idx, p = item
+                ver_match = 1 if (bin_ver and _pyproject_version(p) == bin_ver) else 0
+                return (ver_match, _cand_mtime(p), -pat_idx)
+
+            candidates.sort(key=_sort_key, reverse=True)
+            return candidates[0][1]
 
         local_venv = (
             self.paths.root / ".venv" / "Scripts" / "python.exe"
@@ -265,6 +406,148 @@ class AceMusicManager:
         if local_venv.is_file():
             return local_venv
         return None
+
+    def invalidate_addons_cache(self) -> None:
+        """Clear cached optional-addon detection state (e.g. after upgrade or install)."""
+        self._addons_cache = None
+
+    def detect_addons_status(
+        self,
+        models_dir: Path | None = None,
+        *,
+        refresh: bool = False,
+    ) -> dict[str, Any]:
+        """Inspect optional v0.4.1 addons: Hissyfilter, Audio Encoder, Stems, and binary version."""
+        target = (models_dir or self.paths.models_dir).expanduser().resolve()
+        ae_root = target / "audio-encoder"
+        audio_cpp_root = target / "audio.cpp"
+        ver = self.binary_version()
+        engine_env = os.environ.get("ACEMUSIC_AUDIOCPP_SERVER", "").strip()
+        cache_key = (
+            str(target),
+            ver,
+            engine_env,
+            _dir_mtime_ns(target),
+            _dir_mtime_ns(ae_root),
+            _dir_mtime_ns(audio_cpp_root),
+        )
+        now = time.monotonic()
+        cached = self._addons_cache
+        if not refresh and cached is not None and cached[0] == cache_key and (now - cached[1]) < _ADDONS_CACHE_TTL_SECONDS:
+            return dict(cached[2])
+
+        has_hissyfilter = _has_model_artifact(
+            ae_root,
+            ("hissyfilter",),
+            direct_files=("hissyfilter/hissyfilter.safetensors",),
+        ) or _has_model_artifact(
+            target,
+            ("hissyfilter",),
+            direct_files=("hissyfilter/hissyfilter.safetensors",),
+        )
+        has_latent_encoder = _has_model_artifact(
+            ae_root,
+            ("ms2", "latent_encoder"),
+            direct_files=("ms2/ms2_latent_encoder.safetensors",),
+        ) or _has_model_artifact(
+            target,
+            ("latent_encoder", "ms2"),
+            direct_files=("ms2/ms2_latent_encoder.safetensors",),
+        )
+        has_tokenizer_adapter = _has_model_artifact(
+            ae_root,
+            ("tokenizer", "audio_tokenizer"),
+            direct_files=(
+                "tokenizer/flash-audiotok-lm-lora.safetensors",
+                "tokenizer/flash-audiotok-lm-projector.safetensors",
+            ),
+        ) or _has_model_artifact(
+            target,
+            ("audio_tokenizer",),
+        )
+        has_bf16_lm = _has_model_artifact(
+            target,
+            ("lm",),
+            direct_files=("lm/model.safetensors",),
+        )
+        has_audio_tokenizer = bool(
+            (has_tokenizer_adapter and (has_bf16_lm or not ae_root.is_dir()))
+            or (
+                not ae_root.is_dir()
+                and _has_model_artifact(
+                    target,
+                    (
+                        "audio_tokenizer",
+                        "lm",
+                        "lm-int8",
+                        "lm-int4",
+                        "lm-fp8",
+                        "lm-mxfp8",
+                        "lm-mlx-4bit",
+                        "lm-mlx-8bit",
+                    ),
+                    direct_files=("lm/model.safetensors",),
+                )
+            )
+        )
+        stems_status: dict[str, Any] = {
+            "engine_installed": False,
+            "installed_models": [],
+            "catalog": [],
+        }
+        try:
+            from .stems import get_stems_install_status
+
+            loaded = get_stems_install_status(target)
+            if isinstance(loaded, dict):
+                stems_status = loaded
+        except ImportError:
+            pass
+        except Exception:
+            pass
+
+        stems_ready = bool(
+            stems_status.get("engine_installed")
+            or stems_status.get("ready")
+            or stems_status.get("available")
+        )
+        result = {
+            "binary_version": ver,
+            "has_hissyfilter": has_hissyfilter,
+            "hissyfilter_ready": has_hissyfilter,
+            "has_latent_encoder": has_latent_encoder,
+            "has_audio_tokenizer": has_audio_tokenizer,
+            "audio_encoder_ready": bool(has_latent_encoder and has_audio_tokenizer),
+            "stems": stems_status,
+            "stems_engine_ready": stems_ready,
+            "installed_stem_models": list(stems_status.get("installed_models") or []),
+            "stem_catalog": list(stems_status.get("catalog") or []),
+        }
+        self._addons_cache = (cache_key, time.monotonic(), result)
+        return dict(result)
+
+    def install_audio_encoder(
+        self,
+        source: str = "auto",
+        progress_cb: Callable[[str], None] | None = None,
+    ) -> dict[str, Any]:
+        """Download and configure the v0.4.1 Audio Encoder & Hissyfilter weights."""
+        args = [
+            "setup",
+            "--audio-encoder",
+            "--models",
+            str(self.paths.models_dir),
+            "--source",
+            source,
+        ]
+        msg = f"Installing Audio Encoder & Hissyfilter ({source}) into {self.paths.models_dir} ..."
+        if progress_cb:
+            progress_cb(msg)
+        else:
+            print(f"[deploy] {msg}", file=sys.stderr, flush=True)
+        self.run_native(args, capture=False, check=True)
+        self.invalidate_addons_cache()
+        return self.detect_addons_status(refresh=True)
 
     def detect_models_status(self, models_dir: Path | None = None) -> dict[str, Any]:
         target = (models_dir or self.paths.models_dir).expanduser().resolve()
@@ -285,7 +568,12 @@ class AceMusicManager:
             "ready": len(lm_variants) > 0 and has_dit and has_decoder,
         }
 
-    def build_env(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+    def build_env(
+        self,
+        extra: dict[str, str] | None = None,
+        *,
+        include_detected_python: bool = True,
+    ) -> dict[str, str]:
         env = os.environ.copy()
         cache_dir = self.paths.root / ".cache"
         triton_cache = cache_dir / "triton"
@@ -305,9 +593,19 @@ class AceMusicManager:
         )
         if not is_windows() and not shutil.which("nvcc") and "VLLM_USE_FLASHINFER_SAMPLER" not in env:
             env["VLLM_USE_FLASHINFER_SAMPLER"] = "0"
-        runtime_py = self.detect_runtime_python()
-        if runtime_py is not None and "ACEMUSIC_PYTHON" not in env:
-            env["ACEMUSIC_PYTHON"] = str(runtime_py)
+        if include_detected_python and "ACEMUSIC_PYTHON" not in env:
+            runtime_py = self.detect_runtime_python()
+            if runtime_py is not None:
+                env["ACEMUSIC_PYTHON"] = str(runtime_py)
+        if "ACEMUSIC_AUDIOCPP_SERVER" not in env:
+            try:
+                from .stems import _resolve_engine_path
+
+                engine_path = _resolve_engine_path()
+                if engine_path is not None:
+                    env["ACEMUSIC_AUDIOCPP_SERVER"] = str(engine_path)
+            except Exception:
+                pass
         env["PATH"] = f"{self.paths.bin_dir}{os.pathsep}{env.get('PATH', '')}"
         if self._explicit_host:
             env["ACEMUSIC_HOST"] = self._explicit_host
@@ -392,25 +690,38 @@ class AceMusicManager:
                     f"Checksum mismatch for {asset}: expected {expected}, got {digest}"
                 )
 
-            tmp_bin = self.paths.bin_dir / f".{inner_bin}.tmp"
-            if asset.endswith(".zip"):
-                with zipfile.ZipFile(archive_path, "r") as zf:
-                    member_name = next(
-                        (n for n in zf.namelist() if Path(n).name.lower() == inner_bin.lower()),
-                        None,
-                    )
-                    if not member_name:
-                        raise AceMusicError(f"Archive missing {inner_bin}")
-                    tmp_bin.write_bytes(zf.read(member_name))
-            else:
-                with tarfile.open(archive_path, "r:gz") as tf:
-                    member = tf.getmember(inner_bin)
-                    extracted = tf.extractfile(member)
-                    if extracted is None:
-                        raise AceMusicError(f"Archive missing {inner_bin}")
-                    tmp_bin.write_bytes(extracted.read())
-                tmp_bin.chmod(0o755)
-            tmp_bin.replace(self.paths.acemusic_bin)
+            tmp_bin: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    dir=self.paths.bin_dir,
+                    prefix=f".{inner_bin}.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as bin_tf:
+                    tmp_bin = Path(bin_tf.name)
+                if asset.endswith(".zip"):
+                    with zipfile.ZipFile(archive_path, "r") as zf:
+                        member_name = next(
+                            (n for n in zf.namelist() if Path(n).name.lower() == inner_bin.lower()),
+                            None,
+                        )
+                        if not member_name:
+                            raise AceMusicError(f"Archive missing {inner_bin}")
+                        tmp_bin.write_bytes(zf.read(member_name))
+                else:
+                    with tarfile.open(archive_path, "r:gz") as tf:
+                        member = tf.getmember(inner_bin)
+                        extracted = tf.extractfile(member)
+                        if extracted is None:
+                            raise AceMusicError(f"Archive missing {inner_bin}")
+                        tmp_bin.write_bytes(extracted.read())
+                    tmp_bin.chmod(0o755)
+                tmp_bin.replace(self.paths.acemusic_bin)
+            finally:
+                if tmp_bin is not None and tmp_bin.exists():
+                    tmp_bin.unlink(missing_ok=True)
+            self._binary_version_cache = None
+            self.invalidate_addons_cache()
 
         msg = f"Installed {self.paths.acemusic_bin}"
         if progress_cb:
@@ -427,6 +738,7 @@ class AceMusicManager:
         check: bool = True,
         extra_env: dict[str, str] | None = None,
         timeout: float | None = None,
+        include_detected_python: bool = True,
     ) -> subprocess.CompletedProcess[str]:
         binary = self._ensure_binary()
         cmd = [str(binary), *args]
@@ -440,7 +752,7 @@ class AceMusicManager:
             kwargs["timeout"] = timeout
         return subprocess.run(
             cmd,
-            env=self.build_env(extra_env),
+            env=self.build_env(extra_env, include_detected_python=include_detected_python),
             text=True,
             capture_output=capture,
             check=check,
@@ -474,13 +786,23 @@ class AceMusicManager:
 
         # If mirror is set and project already unpacked, uv pip install can directly leverage mirror
         try:
-            self.run_native(args, capture=False, check=True, extra_env=extra_env)
+            self.run_native(
+                args,
+                capture=False,
+                check=True,
+                extra_env=extra_env,
+                include_detected_python=False,
+            )
         except subprocess.CalledProcessError:
             if not mirror_url:
                 raise
             # Fallback: install project extras directly from selected PyPI mirror
             uv_bin = self.paths.runtime_dir / "tools" / ("uv.exe" if is_windows() else "uv")
-            proj_dirs = sorted(self.paths.runtime_dir.glob("*/project"))
+            proj_dirs = sorted(
+                self.paths.runtime_dir.glob("*/project"),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
             py_exe = self.detect_runtime_python()
             if uv_bin.is_file() and proj_dirs and py_exe:
                 extras = "[vllm]" if is_windows() else "[pytorch,vllm]"
@@ -500,13 +822,14 @@ class AceMusicManager:
                         mirror_url,
                         f"{proj_dirs[0]}{extras}",
                     ],
-                    env=self.build_env(extra_env),
+                    env=self.build_env(extra_env, include_detected_python=False),
                     check=True,
                     **uv_kwargs,
                 )
             else:
                 raise
         broken_flag.unlink(missing_ok=True)
+        self.invalidate_addons_cache()
 
     def download_models(
         self,
@@ -913,8 +1236,8 @@ class AceMusicManager:
         resolved_output.parent.mkdir(parents=True, exist_ok=True)
 
         fmt = (audio_format or resolved_output.suffix.lstrip(".") or "mp3").lower()
-        if fmt not in ("mp3", "flac", "wav"):
-            raise AceMusicError(f"Unsupported audio format '{fmt}'. Choose mp3, flac, or wav.")
+        if fmt not in SUPPORTED_AUDIO_FORMATS:
+            raise AceMusicError(f"Unsupported audio format '{fmt}'. Choose mp3, flac, wav, or ogg.")
         if resolved_output.suffix.lower().lstrip(".") != fmt:
             resolved_output = resolved_output.with_suffix(f".{fmt}")
 
@@ -1095,6 +1418,7 @@ class AceMusicManager:
         score_semitones: int | None = None,
         score_octaves: int | None = None,
         concurrency: int | None = None,
+        hissyfilter: float | None = None,
         audio_format: str | None = None,
         auto_start: bool = True,
         save_metadata: bool = True,
@@ -1110,8 +1434,8 @@ class AceMusicManager:
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         fmt = (audio_format or output_path.suffix.lstrip(".") or "mp3").lower()
-        if fmt not in ("mp3", "flac", "wav"):
-            raise AceMusicError(f"Unsupported audio format '{fmt}'. Choose mp3, flac, or wav.")
+        if fmt not in SUPPORTED_AUDIO_FORMATS:
+            raise AceMusicError(f"Unsupported audio format '{fmt}'. Choose mp3, flac, wav, or ogg.")
         if output_path.suffix.lower().lstrip(".") != fmt:
             output_path = output_path.with_suffix(f".{fmt}")
 
@@ -1151,6 +1475,9 @@ class AceMusicManager:
                 payload["score_octaves"] = int(score_octaves)
         if concurrency is not None and int(concurrency) >= 1:
             payload["concurrency"] = min(4, int(concurrency))
+        hf = _normalize_hissyfilter(hissyfilter)
+        if hf is not None:
+            payload["hissyfilter"] = hf
 
         t0 = time.monotonic()
         created = self._http_json("POST", "/api/sessions", payload, timeout=30.0)
@@ -1218,6 +1545,7 @@ class AceMusicManager:
         *,
         abc_prefix: str | None = None,
         seed: int | None = None,
+        hissyfilter: float | None = None,
         audio_format: str = "mp3",
         target_duration: float | None = None,
         timeout: float = 900.0,
@@ -1260,8 +1588,8 @@ class AceMusicManager:
                 raise AceMusicError(f"cut_seconds must be a finite number >= 0, got {cut_seconds!r}.")
 
         fmt_req = (audio_format or "").strip().lower()
-        if fmt_req not in ("mp3", "flac", "wav"):
-            raise AceMusicError(f"Unsupported audio format '{audio_format}'. Choose mp3, flac, or wav.")
+        if fmt_req not in SUPPORTED_AUDIO_FORMATS:
+            raise AceMusicError(f"Unsupported audio format '{audio_format}'. Choose mp3, flac, wav, or ogg.")
 
         self.ensure_ready(auto_start=auto_start)
         resolved_seed = (
@@ -1278,6 +1606,9 @@ class AceMusicManager:
             if use_abc_prefix
             else {"seconds": cut_val, "seed": resolved_seed}
         )
+        hf = _normalize_hissyfilter(hissyfilter, allow_zero=True)
+        if hf is not None:
+            req_body["hissyfilter"] = hf
         resp = self._http_json(
             "POST",
             f"/api/sessions/{quoted_id}/retake",
@@ -1377,6 +1708,7 @@ class AceMusicManager:
         *,
         abc_prefix: str | None = None,
         seed: int | None = None,
+        hissyfilter: float | None = None,
         audio_format: str = "mp3",
         target_duration: float | None = None,
         timeout: float = 900.0,
@@ -1395,6 +1727,7 @@ class AceMusicManager:
             output_path=output_path,
             abc_prefix=abc_prefix,
             seed=seed,
+            hissyfilter=hissyfilter,
             audio_format=audio_format,
             target_duration=target_duration,
             timeout=timeout,
@@ -1405,6 +1738,482 @@ class AceMusicManager:
             event_cb=event_cb,
             cancel_event=cancel_event,
             extra_meta=extra_meta,
+        )
+
+    def update_song_meta(
+        self,
+        session_id: str,
+        *,
+        title: str | None = None,
+        caption: str | None = None,
+        lyrics: str | None = None,
+        timeout: float = 30.0,
+        auto_start: bool = True,
+    ) -> dict[str, Any]:
+        """Update session song metadata via POST /api/sessions/{id}/song."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        payload: dict[str, Any] = {}
+        if title is not None:
+            payload["title"] = title
+        if caption is not None:
+            payload["caption"] = caption
+        if lyrics is not None:
+            payload["lyrics"] = lyrics
+        self.ensure_ready(auto_start=auto_start)
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        return self._http_json("POST", f"/api/sessions/{quoted_id}/song", payload, timeout=timeout)
+
+    def encode_session(
+        self,
+        session_id: str,
+        *,
+        timeout: float = 600.0,
+        auto_start: bool = True,
+    ) -> dict[str, Any]:
+        """Encode an uploaded audio session into editable latent frames via POST /api/sessions/{id}/encode."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        self.ensure_ready(auto_start=auto_start)
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        return self._http_json("POST", f"/api/sessions/{quoted_id}/encode", {}, timeout=timeout)
+
+    def replace_section(
+        self,
+        session_id: str,
+        start_seconds: float,
+        end_seconds: float,
+        output_path: Path,
+        *,
+        length_seconds: float | None = None,
+        lyrics: str | None = None,
+        caption: str | None = None,
+        next_line: int | None = None,
+        seed: int | None = None,
+        hissyfilter: float | None = None,
+        audio_format: str = "mp3",
+        target_duration: float | None = None,
+        timeout: float = 900.0,
+        auto_start: bool = True,
+        save_metadata: bool = True,
+        progress_callback: Callable[[str], None] | None = None,
+        progress_cb: Callable[[str], None] | None = None,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> GenerationResult:
+        """Replace, insert, or cut a section of an existing session via POST /api/sessions/{id}/retake."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        if output_path is None:
+            raise AceMusicError("output_path is required.")
+
+        try:
+            start_val = float(start_seconds)
+            end_val = float(end_seconds)
+        except (TypeError, ValueError) as exc:
+            raise AceMusicError(f"Invalid start_seconds/end_seconds: {start_seconds!r}, {end_seconds!r}") from exc
+        if not math.isfinite(start_val) or start_val < 0.0:
+            raise AceMusicError(f"start_seconds must be a finite number >= 0, got {start_seconds!r}.")
+        if not math.isfinite(end_val) or end_val < start_val:
+            raise AceMusicError(f"end_seconds ({end_seconds!r}) must be finite and >= start_seconds ({start_seconds!r}).")
+
+        length_val: float | None = None
+        if length_seconds is not None:
+            try:
+                length_val = float(length_seconds)
+            except (TypeError, ValueError) as exc:
+                raise AceMusicError(f"Invalid length_seconds: {length_seconds!r}") from exc
+            if not math.isfinite(length_val) or length_val < 0.0:
+                raise AceMusicError(f"length_seconds must be finite and >= 0, got {length_seconds!r}.")
+
+        if start_val == end_val and (length_val is None or length_val <= 0.0):
+            raise AceMusicError(
+                "When start_seconds == end_seconds (insert mode), length_seconds must be > 0."
+            )
+
+        generating_new_frames = length_val is None or length_val > 0.0
+        if generating_new_frames and start_val <= 0.0:
+            raise AceMusicError(
+                "start_seconds must be > 0 when generating new frames (replace or insert). "
+                "Only pure cut (length_seconds=0) may start at 0s."
+            )
+
+        fmt_req = (audio_format or "").strip().lower()
+        if fmt_req not in SUPPORTED_AUDIO_FORMATS:
+            raise AceMusicError(f"Unsupported audio format '{audio_format}'. Choose mp3, flac, wav, or ogg.")
+
+        self.ensure_ready(auto_start=auto_start)
+        resolved_seed = (
+            int(seed)
+            if (seed is not None and int(seed) >= 0)
+            else random.randint(1, 2**31 - 1)
+        )
+
+        cb = progress_callback or progress_cb
+        t0 = time.monotonic()
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        req_body: dict[str, Any] = {
+            "seconds": start_val,
+            "until": end_val,
+            "seed": resolved_seed,
+        }
+        if length_val is not None:
+            req_body["length"] = length_val
+        if lyrics is not None:
+            req_body["lyrics"] = lyrics
+        if caption is not None:
+            req_body["caption"] = caption
+        if next_line is not None:
+            req_body["next_line"] = int(next_line)
+        hf = _normalize_hissyfilter(hissyfilter, allow_zero=True)
+        if hf is not None:
+            req_body["hissyfilter"] = hf
+
+        resp = self._http_json(
+            "POST",
+            f"/api/sessions/{quoted_id}/retake",
+            req_body,
+            timeout=30.0,
+        )
+        new_session_id = str(resp.get("session_id") or resp.get("id") or "").strip()
+        if not new_session_id:
+            raise AceMusicError(f"Section edit response missing session_id: {resp}")
+
+        section_edit_info = {
+            "start": start_val,
+            "end": end_val,
+            "length": length_val,
+        }
+        if cb:
+            cb(
+                f"section edit session {new_session_id[:8]} created from {clean_id[:8]} "
+                f"[{start_val:.2f}s..{end_val:.2f}s] (seed={resolved_seed})"
+            )
+        if event_cb:
+            event_cb(
+                {
+                    "stage": "created",
+                    "session_id": new_session_id,
+                    "parent_session_id": clean_id,
+                    "retake_mode": "section_edit",
+                    "section_edit": section_edit_info,
+                    "seed": resolved_seed,
+                }
+            )
+
+        saved_path, events, elapsed = self._poll_and_download_session(
+            new_session_id,
+            output_path,
+            audio_format=fmt_req,
+            timeout=timeout,
+            progress_callback=cb,
+            event_cb=event_cb,
+            cancel_event=cancel_event,
+            initial_status=str(resp.get("status") or "running"),
+            target_duration=target_duration,
+            start_time=t0,
+        )
+        plan, score_abc, actual_seed, actual_duration = self._extract_session_artifacts(
+            events,
+            initial_seed=resolved_seed,
+        )
+
+        score_path: Path | None = None
+        if score_abc:
+            score_path = saved_path.with_suffix(".abc")
+            score_path.write_text(score_abc, encoding="utf-8")
+
+        fmt = saved_path.suffix.lstrip(".").lower() or fmt_req
+        resolved_caption = str(
+            plan.get("caption")
+            or caption
+            or f"Section edit of {clean_id} [{start_val:.2f}s..{end_val:.2f}s]"
+        )
+        result = GenerationResult(
+            session_id=new_session_id,
+            output_path=saved_path,
+            audio_format=fmt,
+            elapsed_seconds=elapsed,
+            duration_seconds=actual_duration,
+            seed=actual_seed,
+            caption=resolved_caption,
+            plan=plan,
+            score_abc=score_abc,
+            score_path=score_path,
+        )
+        if save_metadata:
+            metadata_path = saved_path.with_suffix(".meta.json")
+            result.metadata_path = metadata_path
+            meta_payload = result.to_dict()
+            if extra_meta:
+                meta_payload.update(extra_meta)
+            meta_payload["parent_session_id"] = clean_id
+            meta_payload["retake_mode"] = "section_edit"
+            meta_payload["section_edit"] = section_edit_info
+            meta_payload["seed"] = actual_seed
+            meta_payload["session_id"] = new_session_id
+            metadata_path.write_text(
+                json.dumps(meta_payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+        if cb:
+            dur_str = f"{actual_duration:.1f}s" if actual_duration else "done"
+            cb(f"saved section edit {saved_path.name} ({dur_str} audio in {elapsed:.1f}s)")
+
+        return result
+
+    def rerender_session(
+        self,
+        session_id: str,
+        output_path: Path,
+        *,
+        strength: float | None = None,
+        seed: int | None = None,
+        caption: str | None = None,
+        lyrics: str | None = None,
+        hissyfilter: float | None = None,
+        audio_format: str = "mp3",
+        target_duration: float | None = None,
+        timeout: float = 900.0,
+        auto_start: bool = True,
+        save_metadata: bool = True,
+        progress_callback: Callable[[str], None] | None = None,
+        progress_cb: Callable[[str], None] | None = None,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> GenerationResult:
+        """Re-render / remaster an existing session via POST /api/sessions/{id}/retake with rerender=True."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        if output_path is None:
+            raise AceMusicError("output_path is required.")
+
+        strength_val: float | None = None
+        if strength is not None:
+            try:
+                raw_strength = float(strength)
+            except (TypeError, ValueError) as exc:
+                raise AceMusicError(f"Invalid strength value: {strength!r}") from exc
+            if not math.isfinite(raw_strength) or raw_strength <= 0.0 or raw_strength > 1.0:
+                raise AceMusicError(f"strength must be a finite number in (0.0, 1.0], got {strength!r}.")
+            strength_val = raw_strength
+
+        fmt_req = (audio_format or "").strip().lower()
+        if fmt_req not in SUPPORTED_AUDIO_FORMATS:
+            raise AceMusicError(f"Unsupported audio format '{audio_format}'. Choose mp3, flac, wav, or ogg.")
+
+        self.ensure_ready(auto_start=auto_start)
+        resolved_seed = (
+            int(seed)
+            if (seed is not None and int(seed) >= 0)
+            else random.randint(1, 2**31 - 1)
+        )
+
+        cb = progress_callback or progress_cb
+        t0 = time.monotonic()
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        req_body: dict[str, Any] = {
+            "rerender": True,
+            "seed": resolved_seed,
+        }
+        if strength_val is not None:
+            req_body["strength"] = strength_val
+        if caption is not None:
+            req_body["caption"] = caption
+        if lyrics is not None:
+            req_body["lyrics"] = lyrics
+        hf = _normalize_hissyfilter(hissyfilter, allow_zero=True)
+        if hf is not None:
+            req_body["hissyfilter"] = hf
+
+        resp = self._http_json(
+            "POST",
+            f"/api/sessions/{quoted_id}/retake",
+            req_body,
+            timeout=30.0,
+        )
+        new_session_id = str(resp.get("session_id") or resp.get("id") or "").strip()
+        if not new_session_id:
+            raise AceMusicError(f"Rerender response missing session_id: {resp}")
+
+        if cb:
+            str_txt = f" strength={strength_val:.2f}" if strength_val is not None else ""
+            cb(f"rerender session {new_session_id[:8]} created from {clean_id[:8]}{str_txt} (seed={resolved_seed})")
+        if event_cb:
+            event_cb(
+                {
+                    "stage": "created",
+                    "session_id": new_session_id,
+                    "parent_session_id": clean_id,
+                    "retake_mode": "rerender",
+                    "rerender_strength": strength_val,
+                    "seed": resolved_seed,
+                }
+            )
+
+        saved_path, events, elapsed = self._poll_and_download_session(
+            new_session_id,
+            output_path,
+            audio_format=fmt_req,
+            timeout=timeout,
+            progress_callback=cb,
+            event_cb=event_cb,
+            cancel_event=cancel_event,
+            initial_status=str(resp.get("status") or "running"),
+            target_duration=target_duration,
+            start_time=t0,
+        )
+        plan, score_abc, actual_seed, actual_duration = self._extract_session_artifacts(
+            events,
+            initial_seed=resolved_seed,
+        )
+
+        score_path: Path | None = None
+        if score_abc:
+            score_path = saved_path.with_suffix(".abc")
+            score_path.write_text(score_abc, encoding="utf-8")
+
+        fmt = saved_path.suffix.lstrip(".").lower() or fmt_req
+        resolved_caption = str(
+            plan.get("caption")
+            or caption
+            or f"Rerender of {clean_id}"
+        )
+        result = GenerationResult(
+            session_id=new_session_id,
+            output_path=saved_path,
+            audio_format=fmt,
+            elapsed_seconds=elapsed,
+            duration_seconds=actual_duration,
+            seed=actual_seed,
+            caption=resolved_caption,
+            plan=plan,
+            score_abc=score_abc,
+            score_path=score_path,
+        )
+        if save_metadata:
+            metadata_path = saved_path.with_suffix(".meta.json")
+            result.metadata_path = metadata_path
+            meta_payload = result.to_dict()
+            if extra_meta:
+                meta_payload.update(extra_meta)
+            meta_payload["parent_session_id"] = clean_id
+            meta_payload["retake_mode"] = "rerender"
+            meta_payload["rerender_strength"] = strength_val
+            meta_payload["seed"] = actual_seed
+            meta_payload["session_id"] = new_session_id
+            metadata_path.write_text(
+                json.dumps(meta_payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+        if cb:
+            dur_str = f"{actual_duration:.1f}s" if actual_duration else "done"
+            cb(f"saved rerender {saved_path.name} ({dur_str} audio in {elapsed:.1f}s)")
+
+        return result
+
+    def get_stems(
+        self,
+        session_id: str,
+        *,
+        auto_start: bool = True,
+        timeout: float = 30.0,
+    ) -> dict[str, Any]:
+        """Fetch stem separation status/list via GET /api/sessions/{id}/stems."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        self.ensure_ready(auto_start=auto_start)
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        return self._http_json("GET", f"/api/sessions/{quoted_id}/stems", timeout=timeout)
+
+    def start_stems(
+        self,
+        session_id: str,
+        *,
+        model: str | None = None,
+        auto_start: bool = True,
+        timeout: float = 60.0,
+    ) -> dict[str, Any]:
+        """Start stem separation via POST /api/sessions/{id}/stems."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        self.ensure_ready(auto_start=auto_start)
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        payload: dict[str, Any] = {"model": model} if model else {}
+        return self._http_json("POST", f"/api/sessions/{quoted_id}/stems", payload, timeout=timeout)
+
+    def cancel_stems(
+        self,
+        session_id: str,
+        *,
+        auto_start: bool = False,
+        timeout: float = 15.0,
+    ) -> dict[str, Any]:
+        """Cancel an in-progress stem separation via POST /api/sessions/{id}/stems/cancel."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        if auto_start:
+            self.ensure_ready(auto_start=True)
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        return self._http_json("POST", f"/api/sessions/{quoted_id}/stems/cancel", {}, timeout=timeout)
+
+    def download_stem(
+        self,
+        session_id: str,
+        stem_name: str,
+        output_path: Path,
+        *,
+        audio_format: str = "wav",
+        auto_start: bool = True,
+        timeout: float = 180.0,
+    ) -> Path:
+        """Download a separated stem audio file via GET /api/sessions/{id}/stems/{stem}/audio.{fmt}."""
+        clean_id = (session_id or "").strip()
+        clean_stem = (stem_name or "").strip()
+        if not clean_id or not clean_stem:
+            raise AceMusicError("session_id and stem_name must be non-empty strings.")
+        fmt = (audio_format or "wav").strip().lower()
+        if fmt not in SUPPORTED_AUDIO_FORMATS:
+            raise AceMusicError(f"Unsupported audio format '{audio_format}'. Choose mp3, flac, wav, or ogg.")
+        self.ensure_ready(auto_start=auto_start)
+        dest = Path(output_path).expanduser().resolve()
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        quoted_stem = urllib.parse.quote(clean_stem, safe="")
+        data = self._http_bytes(f"/api/sessions/{quoted_id}/stems/{quoted_stem}/audio.{fmt}", timeout=timeout)
+        dest.write_bytes(data)
+        return dest
+
+    def save_stems_mix(
+        self,
+        session_id: str,
+        tracks: list[dict[str, Any]],
+        *,
+        auto_start: bool = True,
+        timeout: float = 120.0,
+    ) -> dict[str, Any]:
+        """Save a custom stem volume mix via POST /api/sessions/{id}/stems/save."""
+        clean_id = (session_id or "").strip()
+        if not clean_id:
+            raise AceMusicError("session_id must be a non-empty string.")
+        self.ensure_ready(auto_start=auto_start)
+        quoted_id = urllib.parse.quote(clean_id, safe="")
+        return self._http_json(
+            "POST",
+            f"/api/sessions/{quoted_id}/stems/save",
+            {"tracks": tracks},
+            timeout=timeout,
         )
 
     def upload_audio(

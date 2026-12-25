@@ -325,10 +325,10 @@ class RetakeUploadCoverClientTests(unittest.TestCase):
             self.mgr.retake_session("sess_1", float("nan"), out_path)
 
     def test_retake_session_rejects_bad_audio_format_before_http(self) -> None:
-        out_path = self.tmp_dir / "bad.ogg"
+        out_path = self.tmp_dir / "bad.aac"
         with mock.patch.object(self.mgr, "ensure_ready") as ensure_mock:
             with self.assertRaises(AceMusicError) as ctx:
-                self.mgr.retake_session("orig_1", 5.0, out_path, audio_format="ogg")
+                self.mgr.retake_session("orig_1", 5.0, out_path, audio_format="aac")
         self.assertIn("Unsupported audio format", str(ctx.exception))
         ensure_mock.assert_not_called()
         self.assertEqual(len(self.state.retake_requests), 0)

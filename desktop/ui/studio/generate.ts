@@ -57,6 +57,7 @@ export async function buildGenerateRequest(
     timesignature: comp.timesignature || 4,
     language: mode === 'vocal' ? comp.language || null : null,
     format: comp.format,
+    hissyfilter: comp.hissyfilter && comp.hissyfilter > 0 ? comp.hissyfilter : undefined,
     seed: comp.seed.trim() ? Number(comp.seed) : null,
     abc: isSfx ? false : comp.abc || Boolean(score),
     sampler: engine.sampler ?? comp.sampler,

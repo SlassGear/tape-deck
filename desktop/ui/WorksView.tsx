@@ -1,10 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { Download, Heart, HeartOff, Search, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Download, FileAudio, Heart, HeartOff, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
 import { Button, SegmentedTabs, cn } from './components/ui';
 import { JobList, TakeGroup, groupByBatch, isSfxTrack, type TrackActions } from './studio/TakesPanel';
-import type { CreationMode, JobRecord, Locale, ModularComposition, PlayableItem, TrackRecord, WorksFilter } from './types';
+import type { CreationMode, EngineCapabilities, JobRecord, Locale, ModularComposition, PlayableItem, TrackRecord, WorksFilter } from './types';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+export interface EncodeUploadInput {
+  audioPath: string;
+  title?: string;
+  caption?: string;
+  lyrics?: string;
+}
 
 export interface WorksViewProps {
   tracks: TrackRecord[];
@@ -21,6 +28,8 @@ export interface WorksViewProps {
   exporting: boolean;
   onExportMany: (ids: string[]) => void;
   onDeleteMany: (ids: string[]) => void;
+  engineCapabilities?: EngineCapabilities;
+  onEncodeUpload?: (payload: EncodeUploadInput) => Promise<void>;
 }
 
 const PAGE = 40;
@@ -50,11 +59,126 @@ export function WorksView({
   exporting,
   onExportMany,
   onDeleteMany,
+  engineCapabilities,
+  onEncodeUpload,
 }: WorksViewProps): React.ReactElement {
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+
+  // External Audio Upload & Encode modal state
+  const encodeDialogRef = useRef<HTMLFormElement | null>(null);
+  const previousActiveRef = useRef<HTMLElement | null>(null);
+  const [encodeAudioPath, setEncodeAudioPath] = useState<string | null>(null);
+  const [encodeTitle, setEncodeTitle] = useState('');
+  const [encodeCaption, setEncodeCaption] = useState('');
+  const [encodeLyrics, setEncodeLyrics] = useState('');
+  const [encoding, setEncoding] = useState(false);
+  const [encodeError, setEncodeError] = useState<string | null>(null);
+
+  const encodingRef = useRef(encoding);
+  encodingRef.current = encoding;
+
+  const audioEncoderMissing = Boolean(
+    engineCapabilities && engineCapabilities.audio_encoder_ready === false,
+  );
+  const isEncodeModalOpen = Boolean(encodeAudioPath);
+
+  useEffect(() => {
+    if (!isEncodeModalOpen) return;
+    previousActiveRef.current = document.activeElement as HTMLElement | null;
+
+    const getFocusable = (): HTMLElement[] => {
+      const root = encodeDialogRef.current;
+      if (!root) return [];
+      const selector =
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      return Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(
+        el => !el.matches(':disabled') && el.offsetParent !== null,
+      );
+    };
+
+    const rafId = window.requestAnimationFrame(() => {
+      const focusables = getFocusable();
+      if (focusables.length > 0) {
+        focusables[0].focus();
+      } else {
+        encodeDialogRef.current?.focus();
+      }
+    });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !encodingRef.current) {
+        e.preventDefault();
+        setEncodeAudioPath(null);
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = getFocusable();
+        if (focusables.length === 0) {
+          e.preventDefault();
+          encodeDialogRef.current?.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        const inside = active ? Boolean(encodeDialogRef.current?.contains(active)) : false;
+        if (e.shiftKey) {
+          if (!inside || active === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!inside || active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown);
+      const prev = previousActiveRef.current;
+      previousActiveRef.current = null;
+      if (prev && prev.isConnected && typeof prev.focus === 'function') {
+        prev.focus();
+      }
+    };
+  }, [isEncodeModalOpen]);
+
+  async function handleStartEncodeUpload() {
+    const picked = await window.aceStudio.choose('audioFile');
+    if (!picked) return;
+    const baseName = picked.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || '';
+    setEncodeAudioPath(picked);
+    setEncodeTitle(baseName);
+    setEncodeCaption('');
+    setEncodeLyrics('');
+    setEncodeError(null);
+  }
+
+  async function handleConfirmEncodeUpload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!encodeAudioPath || !onEncodeUpload || encoding) return;
+    setEncoding(true);
+    setEncodeError(null);
+    try {
+      await onEncodeUpload({
+        audioPath: encodeAudioPath,
+        title: encodeTitle.trim() || undefined,
+        caption: encodeCaption.trim() || undefined,
+        lyrics: encodeLyrics.trim() || undefined,
+      });
+      setEncodeAudioPath(null);
+    } catch (err) {
+      setEncodeError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setEncoding(false);
+    }
+  }
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -103,17 +227,32 @@ export function WorksView({
               {listed.length === tracks.length ? tracks.length : `${listed.length} / ${tracks.length}`}
             </span>
           </h1>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              type="search"
-              data-testid="works-search"
-              aria-label={t('works.search')}
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder={t('works.search')}
-              className="h-8 w-64 max-w-full rounded-md border border-input bg-background pl-8 pr-2 text-xs outline-none focus:ring-2 focus:ring-ring"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            {onEncodeUpload && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="btn-encode-upload"
+                title={audioEncoderMissing ? t('works.encodeMissingWarning') : undefined}
+                onClick={() => void handleStartEncodeUpload()}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>{t('works.encodeUploadBtn')}</span>
+              </Button>
+            )}
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <input
+                type="search"
+                data-testid="works-search"
+                aria-label={t('works.search')}
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder={t('works.search')}
+                className="h-8 w-64 max-w-full rounded-md border border-input bg-background pl-8 pr-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
           </div>
         </div>
 
@@ -255,6 +394,168 @@ export function WorksView({
           </Button>
         )}
       </div>
+
+      {/* External Audio Upload & Encode Modal */}
+      {encodeAudioPath && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="encode-upload-title"
+          data-testid="encode-upload-dialog"
+        >
+          <div
+            className="fixed inset-0 bg-black/55 backdrop-blur-[1px]"
+            onClick={() => {
+              if (!encoding) setEncodeAudioPath(null);
+            }}
+            aria-hidden="true"
+          />
+          <form
+            ref={encodeDialogRef}
+            tabIndex={-1}
+            onSubmit={e => void handleConfirmEncodeUpload(e)}
+            className="daw-rack-panel daw-stage-enter relative z-10 w-full max-w-md overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl outline-none"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary text-foreground">
+                  <FileAudio className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 id="encode-upload-title" className="text-sm font-semibold text-foreground">
+                    {t('works.encodeDialogTitle')}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {t('works.encodeDialogSubtitle')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={encoding}
+                aria-label={t('retake.cancelBtn')}
+                onClick={() => {
+                  if (!encoding) setEncodeAudioPath(null);
+                }}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5 p-5 text-xs">
+              {audioEncoderMissing && (
+                <div
+                  role="status"
+                  data-testid="encode-upload-capability-warning"
+                  className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{t('works.encodeMissingWarning')}</span>
+                </div>
+              )}
+
+              <div className="rounded-lg border border-border/80 bg-muted/40 px-3 py-2">
+                <div className="text-[11px] text-muted-foreground">{t('works.encodeFileLabel')}</div>
+                <div className="mt-0.5 truncate font-mono text-xs text-foreground" title={encodeAudioPath}>
+                  {encodeAudioPath}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="encode-title-input" className="block font-medium text-foreground">
+                  {t('pro.title')}
+                </label>
+                <input
+                  id="encode-title-input"
+                  type="text"
+                  data-testid="input-encode-title"
+                  value={encodeTitle}
+                  disabled={encoding}
+                  onChange={e => setEncodeTitle(e.target.value)}
+                  placeholder={t('works.encodeTitlePlaceholder')}
+                  className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="encode-caption-input" className="block font-medium text-foreground">
+                  {t('works.encodeCaptionLabel')}
+                </label>
+                <textarea
+                  id="encode-caption-input"
+                  data-testid="input-encode-caption"
+                  rows={2}
+                  value={encodeCaption}
+                  disabled={encoding}
+                  onChange={e => setEncodeCaption(e.target.value)}
+                  placeholder={t('works.encodeCaptionPlaceholder')}
+                  className="w-full resize-y rounded-md border border-input bg-background p-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="encode-lyrics-input" className="block font-medium text-foreground">
+                  {t('works.encodeLyricsLabel')}
+                </label>
+                <textarea
+                  id="encode-lyrics-input"
+                  data-testid="input-encode-lyrics"
+                  rows={2}
+                  value={encodeLyrics}
+                  disabled={encoding}
+                  onChange={e => setEncodeLyrics(e.target.value)}
+                  placeholder={t('works.encodeLyricsPlaceholder')}
+                  className="w-full resize-y rounded-md border border-input bg-background p-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+
+              {encodeError && (
+                <div
+                  role="alert"
+                  data-testid="encode-upload-error"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{encodeError}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-border bg-muted/25 px-5 py-3.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={encoding}
+                onClick={() => setEncodeAudioPath(null)}
+              >
+                {t('retake.cancelBtn')}
+              </Button>
+              <Button
+                type="submit"
+                variant="action"
+                size="sm"
+                data-testid="btn-confirm-encode-upload"
+                disabled={encoding}
+              >
+                {encoding ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>{t('works.encodingBtn')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{t('works.encodeConfirmBtn')}</span>
+                  </>
+                )}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -67,12 +67,13 @@
 
 ---
 
-## 四、ACE-Music 上游 `v0.4.1`（2026-12-25）核查与后续升级路线
+## 四、ACE-Music 上游 `v0.4.1`（2026-12-25）核查与 V7.0 升级实测落地
 
-核查 [`ACE-Music/ACE-Music-V1-Flash`](https://github.com/ACE-Music/ACE-Music-V1-Flash)（截至 `v0.4.1`，发布于 `2026-12-25T05:34:41Z`，本地当前为 `v0.3.2`）：
+核查 [`ACE-Music/ACE-Music-V1-Flash`](https://github.com/ACE-Music/ACE-Music-V1-Flash)（`v0.4.1`，发布于 `2026-12-25T05:34:41Z`；Tape Deck V7.0 已完成全套升级接入）：
 
-1. **`lm/contract.py` 未改变**：上游 `v0.4.1` 的 `is_instrumental_lyric()` 与 `prepare_user_prompt()` 与 `v0.3.2` 完全一致，未开放纯音乐纯括号标签给 LM（属于模型训练期契约，无相关修改 PR/Issue）。
-2. **上游 `v0.4.0` → `v0.4.1` 新增 3 项高价值能力（可作为下一阶段引擎升级目标）**：
-   - **原生中间段落替换 / 插入 / 裁剪**（`acemusic/section.py`，commits `303fed90`、`47afdd34`）：基于前后 `CONTEXT` 帧 latent 与接缝两侧 `MARGIN=16` 帧重渲做 20ms 无缝融合（PyTorch/MLX），未来升级引擎后可替代离线音频拼接做无痕局部段落修补（注：仍要求前文非空，不能 0s 起换全新 `caption`）。
-   - **带 `score` 时严格保留拍号/速度/调性**（PR `#291` / Issue `#287`）：修复 `abc=true` 下 `3/4` 拍号偶发回退到 `M:4/4` 的问题，直接增强我们的 M1 ABC 骨架锁定精度。
-   - **上传音频编码后继续编辑 / 续写**（`v0.4.1` 可选 Audio Encoder）：可将外部上传音频编码为语义 Token，解锁外部音频的原生续写与局部替换。
+1. **`lm/contract.py` 未改变**：上游 `v0.4.1` 的 `is_instrumental_lyric()` 与 `prepare_user_prompt()` 与 `v0.3.2` 完全一致，未开放纯音乐纯括号标签给 LM（属于模型训练期契约，无相关修改 PR/Issue）。因此 Tape Deck 的 M1 调式动机 ABC 骨架 + Rule 9 门禁继续作为纯音乐多段结构的主力保障。
+2. **V7.0 已全量接入并经 RTX 4070 SUPER 实测验收的 `v0.4.1` 与配套能力（详见 [`docs/QA_REPORT.md`](../QA_REPORT.md) 轴 13–14）**：
+   - **原生中间段落替换 / 插入 / 裁剪**（`acemusic/section.py`，`POST /api/sessions/{id}/retake`）：实测替换 `[20s, 30s]` 耗时 `7.3s`，接缝外 `pre_corr = 1.0000` / `suf_corr = 1.0000` 样本级无损；插入 `+8s @ 24s` 耗时 `7.4s`（精确 `Δ = +8.00s`）；裁剪 `[20s, 30s]` 耗时 `4.8s`（精确 `Δ = -10.00s`）。
+   - **带 `score` 时严格保留拍号/速度/调性**（PR `#291` / Issue `#287`）：实测 `3/4` 华尔兹 ABC `M:3/4` 完整保留（`plan_timesignature = "3"`），与 OGG Vorbis 输出和 `hissyfilter`（`0..1`）联动正常。
+   - **变奏重渲（Rerender）与上传外部音频编码（Audio Encoder）**：`strength=0.35 / 0.95` 均达 QA `96.0 (S)`；外部 `59.0s` 8-bit MP3 经 `/encode` 成功编码 `1475` 帧（`59.00s`）并完成 `[10s, 18s]` 原生替换。
+   - **HTDemucs 4 轨 / 6 轨分轨混音台（`audio.cpp` `htdemucs-6s`）与纯 `ffmpeg` 轻量 MP4 导出**：`62.6s` 分离 6 轨 WAV 并完成去鼓混音导出；`waveform` / `spectrum` / `black` 720p MP4 导出仅 `2.0–5.9s`、零额外 ML 模型依赖。

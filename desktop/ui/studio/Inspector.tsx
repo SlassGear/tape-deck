@@ -5,6 +5,7 @@ import { Button, SegmentedTabs, cn } from '../components/ui';
 import { applyBlueprintToComposition } from '../modularUtils';
 import type {
   CreationMode,
+  EngineCapabilities,
   Locale,
   ModularComposition,
   ModularStage,
@@ -55,6 +56,7 @@ export interface InspectorProps {
   composition: ModularComposition;
   setComposition: SetComposition;
   catalog?: MusicianCatalog;
+  engineCapabilities?: EngineCapabilities;
   compiled: MusicianCompiledResult | null;
   locale: Locale;
   t: Translate;
@@ -412,6 +414,7 @@ function SongFields({
   composition,
   setComposition,
   catalog,
+  engineCapabilities,
   compiled,
   locale,
   t,
@@ -634,6 +637,7 @@ function SongFields({
         <AdvancedSettings
           composition={composition}
           setComposition={setComposition}
+          engineCapabilities={engineCapabilities}
           compiled={compiled}
           locale={locale}
           t={t}
@@ -713,6 +717,7 @@ export function SongBasics({
 export function AdvancedSettings({
   composition,
   setComposition,
+  engineCapabilities,
   compiled,
   locale,
   t,
@@ -723,7 +728,7 @@ export function AdvancedSettings({
   onGenerateSkeleton,
   generatingSkeleton = false,
   onNotice,
-}: Pick<InspectorProps, 'composition' | 'setComposition' | 'locale' | 't' | 'baseline' | 'changed' | 'onOpenScore' | 'onGenerateSkeleton' | 'generatingSkeleton' | 'onNotice'> & {
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 'engineCapabilities' | 'locale' | 't' | 'baseline' | 'changed' | 'onOpenScore' | 'onGenerateSkeleton' | 'generatingSkeleton' | 'onNotice'> & {
   /** Left out where nothing is compiled while editing. */
   compiled?: MusicianCompiledResult | null;
   /** Settings the page already shows somewhere else. */
@@ -732,6 +737,7 @@ export function AdvancedSettings({
   const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
   const reset = (keys: SettingKey[]) => setComposition(prev => resetSettings(prev, baseline, keys));
   const prompt = compiled?.active_prompt || '';
+  const hissyReady = Boolean(engineCapabilities?.hissyfilter_ready);
 
   function slider(key: keyof typeof RANGES, disabled: boolean) {
     const [min, max, step] = RANGES[key];
@@ -838,12 +844,28 @@ export function AdvancedSettings({
             onChange={e => edit({ format: e.target.value as ModularComposition['format'] })}
             className={INPUT}
           >
-            {['mp3', 'flac', 'wav'].map(f => (
+            {(['mp3', 'flac', 'wav', 'ogg'] as const).map(f => (
               <option key={f} value={f}>
-                {f.toUpperCase()}
+                {f === 'ogg' ? 'OGG Vorbis' : f.toUpperCase()}
               </option>
             ))}
           </select>
+        );
+      case 'hissyfilter':
+        return (
+          <input
+            type="range"
+            aria-label={t('setting.hissyfilter')}
+            data-testid="input-hissyfilter"
+            title={hissyReady ? t('hint.hissyfilter') : t('hint.hissyfilterMissing')}
+            min={0}
+            max={1}
+            step={0.05}
+            disabled={disabled || !hissyReady}
+            value={composition.hissyfilter ?? 0}
+            onChange={e => edit({ hissyfilter: Number(e.target.value) })}
+            className="w-full accent-foreground disabled:cursor-not-allowed disabled:opacity-40"
+          />
         );
       case 'sfxPost':
         return (['trimSilence', 'fadeEdges', 'normalize'] as const).map((k: keyof SfxPostOptions) => {
@@ -979,10 +1001,17 @@ export function AdvancedSettings({
                       <span className="rounded bg-selected px-1 text-[11px] font-normal text-selected-foreground">{t('pro.edited')}</span>
                     )}
                   </span>
-                  {key in RANGES && !reason && <span className="font-mono">{settingValueLabel(composition, key, t)}</span>}
+                  {(key in RANGES || key === 'hissyfilter') && !reason && (
+                    <span className="font-mono">{settingValueLabel(composition, key, t)}</span>
+                  )}
                 </div>
                 {control(key, Boolean(reason))}
-                <p className={HINT}>{t(reason || `hint.${key}`)}</p>
+                <p className={HINT}>
+                  {t(
+                    reason ||
+                      (key === 'hissyfilter' && !hissyReady ? 'hint.hissyfilterMissing' : `hint.${key}`),
+                  )}
+                </p>
                 {(reason === 'effect.temperatureFixed' || reason === 'effect.lockFixed') && (
                   <Button variant="outline" size="xs" data-testid={`btn-twin-for-${key}`} onClick={() => edit({ takeStrategy: 'twin-seeds' })}>
                     {t('pro.useTwin')}

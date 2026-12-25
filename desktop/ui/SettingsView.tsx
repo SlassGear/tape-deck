@@ -11,6 +11,7 @@ import {
   FolderOpen,
   GripVertical,
   HardDrive,
+  Layers,
   Loader2,
   PackageCheck,
   Play,
@@ -144,6 +145,8 @@ interface SettingsViewProps {
   onAutoDetect: () => Promise<void>;
   onStartService: () => Promise<void>;
   onStopService: () => Promise<void>;
+  onApplyState?: (next: AppState) => void;
+  onNotice?: (message: string) => void;
 }
 
 export function SettingsView({
@@ -159,6 +162,8 @@ export function SettingsView({
   onAutoDetect,
   onStartService,
   onStopService,
+  onApplyState,
+  onNotice,
 }: SettingsViewProps) {
   const [form, setForm] = useState<StudioSettings>(state.settings);
   const lastSyncedSettingsRef = useRef<string>(JSON.stringify(state.settings));
@@ -180,6 +185,104 @@ export function SettingsView({
   const [draggingEngineId, setDraggingEngineId] = useState<ReverseEngineId | null>(null);
   const [dragOverEngineId, setDragOverEngineId] = useState<ReverseEngineId | null>(null);
   const [dragBlockedEngineId, setDragBlockedEngineId] = useState<ReverseEngineId | null>(null);
+
+  // v0.4.1 engine addons state
+  const [upgradingEngine, setUpgradingEngine] = useState(false);
+  const [installingAudioEncoder, setInstallingAudioEncoder] = useState(false);
+  const [installingStemsModel, setInstallingStemsModel] = useState(false);
+  const [addonError, setAddonError] = useState<string | null>(null);
+
+  const engineCaps = state.engine_capabilities;
+  const installedStems = engineCaps?.installed_stem_models || [];
+  const stemsReady = Boolean(engineCaps?.stems_engine_ready && installedStems.length > 0);
+
+  const gpu = state.setup.hardware?.hardware?.gpus?.[0];
+  const rec = state.setup.hardware?.recommended;
+  const activeOps = state.jobs.find(
+    j =>
+      (j.kind === 'deploy' ||
+        j.kind === 'service' ||
+        j.kind === 'upgrade' ||
+        j.kind === 'addon' ||
+        j.kind === 'stems') &&
+      (j.status === 'running' || j.status === 'queued'),
+  );
+  const latestFailedOp = !activeOps && !state.setup.ready_to_generate
+    ? state.jobs.find(j => (j.kind === 'deploy' || j.kind === 'service') && j.status === 'failed')
+    : undefined;
+  const isWarming = !activeOps && state.setup.service_readiness === 'warming';
+  const addonBusy =
+    upgradingEngine || installingAudioEncoder || installingStemsModel || Boolean(activeOps);
+
+  async function handleUpgradeEngine() {
+    if (addonBusy) return;
+    setUpgradingEngine(true);
+    setAddonError(null);
+    try {
+      const res = await window.aceStudio.call<{ version?: string; state?: AppState }>(
+        'engine.upgrade',
+        {
+          with_audio_encoder: false,
+          pypi_mirror: form.pypi_mirror,
+          source: form.model_source,
+        },
+      );
+      if (res?.state) onApplyState?.(res.state);
+      onNotice?.(t('settings.v041UpgradeSuccess', { version: res?.version || 'v0.4.1' }));
+    } catch (err) {
+      setAddonError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUpgradingEngine(false);
+    }
+  }
+
+  async function handleInstallAudioEncoder() {
+    if (addonBusy) return;
+    setInstallingAudioEncoder(true);
+    setAddonError(null);
+    try {
+      const res = await window.aceStudio.call<{
+        addons?: {
+          audio_encoder_ready?: boolean;
+          hissyfilter_ready?: boolean;
+          [key: string]: unknown;
+        };
+        state?: AppState;
+      }>('engine.installAudioEncoder', { source: form.model_source });
+      if (res?.state) onApplyState?.(res.state);
+      const encoderReady =
+        res?.addons?.audio_encoder_ready ??
+        res?.state?.engine_capabilities?.audio_encoder_ready;
+      if (encoderReady === false) {
+        setAddonError(t('settings.missing'));
+      } else {
+        onNotice?.(t('settings.v041EncoderSuccess'));
+      }
+    } catch (err) {
+      setAddonError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstallingAudioEncoder(false);
+    }
+  }
+
+  async function handleInstallStems6s() {
+    if (addonBusy) return;
+    setInstallingStemsModel(true);
+    setAddonError(null);
+    try {
+      const res = await window.aceStudio.call<{
+        engine_installed?: boolean;
+        installed_models?: string[];
+        state?: AppState;
+      }>('stems.installModel', { model: 'htdemucs-6s', source: form.model_source });
+      if (res?.state) onApplyState?.(res.state);
+      onNotice?.(t('settings.v041StemsSuccess'));
+    } catch (err) {
+      setAddonError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstallingStemsModel(false);
+    }
+  }
 
   useEffect(() => {
     const serialized = JSON.stringify(state.settings);
@@ -220,16 +323,6 @@ export function SettingsView({
       cancelled = true;
     };
   }, [extensionsOpen, capabilities]);
-
-  const gpu = state.setup.hardware?.hardware?.gpus?.[0];
-  const rec = state.setup.hardware?.recommended;
-  const activeOps = state.jobs.find(
-    j => (j.kind === 'deploy' || j.kind === 'service') && (j.status === 'running' || j.status === 'queued')
-  );
-  const latestFailedOp = !activeOps && !state.setup.ready_to_generate
-    ? state.jobs.find(j => (j.kind === 'deploy' || j.kind === 'service') && j.status === 'failed')
-    : undefined;
-  const isWarming = !activeOps && state.setup.service_readiness === 'warming';
 
   async function refreshLogs() {
     setLoadingLogs(true);
@@ -633,6 +726,158 @@ export function SettingsView({
                   <span>{t('settings.stopService')}</span>
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* v0.4.1 Engine Extensions Card */}
+          <Card data-testid="settings-v041-addons-card">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-muted-foreground" />
+                  <span>{t('settings.v041CardTitle')}</span>
+                </span>
+                <Badge
+                  variant={engineCaps?.supports_section_edit ? 'success' : 'secondary'}
+                  className="font-mono text-[11px]"
+                >
+                  {engineCaps?.version || t('settings.missing')}
+                </Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2.5 text-xs">
+              {/* Row 1: Engine Version & Upgrade */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-muted/35 p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                    <span>{t('settings.v041EngineTitle')}</span>
+                    <Badge
+                      variant={engineCaps?.supports_section_edit ? 'success' : 'warning'}
+                      className="text-[11px]"
+                    >
+                      {engineCaps?.supports_section_edit
+                        ? engineCaps.version || t('settings.ready')
+                        : t('settings.v041UpgradeNeeded')}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {t('settings.v041EngineDesc')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-testid="btn-upgrade-engine"
+                  disabled={addonBusy}
+                  onClick={() => void handleUpgradeEngine()}
+                  className="shrink-0"
+                >
+                  {upgradingEngine ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3 w-3" />
+                  )}
+                  <span>{t(upgradingEngine ? 'settings.v041UpgradingBtn' : 'settings.v041UpgradeBtn')}</span>
+                </Button>
+              </div>
+
+              {/* Row 2: Audio Encoder & Hissyfilter */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-muted/35 p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                    <span>{t('settings.v041EncoderTitle')}</span>
+                    <Badge
+                      variant={
+                        engineCaps?.audio_encoder_ready && engineCaps?.hissyfilter_ready
+                          ? 'success'
+                          : 'warning'
+                      }
+                      className="text-[11px]"
+                    >
+                      {engineCaps?.audio_encoder_ready && engineCaps?.hissyfilter_ready
+                        ? t('settings.ready')
+                        : t('settings.missing')}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {t('settings.v041EncoderDesc')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-testid="btn-install-audio-encoder"
+                  disabled={addonBusy}
+                  onClick={() => void handleInstallAudioEncoder()}
+                  className="shrink-0"
+                >
+                  {installingAudioEncoder ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Download className="h-3 w-3" />
+                  )}
+                  <span>
+                    {t(
+                      installingAudioEncoder
+                        ? 'settings.v041InstallingBtn'
+                        : 'settings.v041InstallEncoderBtn',
+                    )}
+                  </span>
+                </Button>
+              </div>
+
+              {/* Row 3: HTDemucs Stems */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-muted/35 p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                    <Layers className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>{t('settings.v041StemsTitle')}</span>
+                    <Badge variant={stemsReady ? 'success' : 'secondary'} className="text-[11px]">
+                      {stemsReady
+                        ? installedStems.join(', ')
+                        : t('settings.missing')}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {t('settings.v041StemsDesc')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-testid="btn-settings-install-stems"
+                  disabled={addonBusy}
+                  onClick={() => void handleInstallStems6s()}
+                  className="shrink-0"
+                >
+                  {installingStemsModel ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Download className="h-3 w-3" />
+                  )}
+                  <span>
+                    {t(
+                      installingStemsModel
+                        ? 'settings.v041InstallingBtn'
+                        : 'settings.v041InstallStemsBtn',
+                    )}
+                  </span>
+                </Button>
+              </div>
+
+              {addonError && (
+                <div
+                  role="alert"
+                  data-testid="settings-v041-addon-error"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 text-[11px] text-destructive"
+                >
+                  <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{addonError}</span>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>

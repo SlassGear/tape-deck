@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import signal
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -171,6 +173,8 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if not args.quiet:
             print(f"[generate] {msg}", file=sys.stderr, flush=True)
 
+    _validate_cli_hissyfilter(args.hissyfilter)
+
     result = mgr.generate(
         caption=caption,
         output_path=output_path,
@@ -182,6 +186,7 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         seed=args.seed,
         language=args.language,
         abc=args.abc,
+        hissyfilter=args.hissyfilter,
         audio_format=fmt or "mp3",
         auto_start=not args.no_autostart,
         save_metadata=not args.no_metadata,
@@ -559,6 +564,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 if takes == 1
                 else output_path.with_name(f"{output_path.stem}_take{chr(65 + idx)}{output_path.suffix}")
             )
+            _validate_cli_hissyfilter(args.hissyfilter)
             res = mgr.generate(
                 caption=opts["caption"],
                 output_path=take_path,
@@ -579,6 +585,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 score=opts.get("score"),
                 score_semitones=opts.get("score_semitones"),
                 score_octaves=opts.get("score_octaves"),
+                hissyfilter=args.hissyfilter,
                 audio_format=fmt or "mp3",
                 auto_start=not args.no_autostart,
                 save_metadata=True,
@@ -1154,11 +1161,14 @@ def _cmd_retake(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if not args.quiet:
             print(f"[retake] {msg}", file=sys.stderr, flush=True)
 
+    _validate_cli_hissyfilter(args.hissyfilter)
+
     res = mgr.retake_session(
         args.session_id,
         args.at,
         output_path,
         seed=args.seed,
+        hissyfilter=args.hissyfilter,
         audio_format=fmt or "mp3",
         auto_start=not args.no_autostart,
         progress_callback=on_progress,
@@ -1234,6 +1244,318 @@ def _cmd_cover(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         print(f"Saved: {res.output_path} (session={res.session_id}, seed={res.seed})")
         if res.score_path:
             print(f"Score: {res.score_path}")
+    return 0
+
+
+_SAFE_STEM_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}")
+
+
+def _validate_cli_hissyfilter(value: float | None) -> float | None:
+    if value is None:
+        return None
+    if not math.isfinite(value) or value < 0.0 or value > 1.0:
+        raise AceMusicError(f"--hissyfilter must be a finite number in 0.0..1.0, got {value!r}.")
+    return value
+
+
+def _check_stems_last_attempt(st: dict[str, Any]) -> None:
+    last_attempt = st.get("last_attempt")
+    if isinstance(last_attempt, dict):
+        la_status = str(last_attempt.get("status") or "").lower()
+        la_error = str(last_attempt.get("error") or "").strip()
+        if la_status in ("failed", "error", "cancelled", "canceled", "stopped") or la_error:
+            detail = la_error or la_status or "unknown error"
+            raise AceMusicError(f"Stems separation failed ({la_status or 'error'}): {detail}")
+    elif isinstance(last_attempt, str):
+        la_low = last_attempt.strip().lower()
+        if la_low in ("failed", "error", "cancelled", "canceled", "stopped"):
+            raise AceMusicError(f"Stems separation failed ({la_low}).")
+
+
+def _read_optional_lyrics(args: argparse.Namespace) -> str | None:
+    lyrics_file = getattr(args, "lyrics_file", None)
+    if lyrics_file:
+        try:
+            if lyrics_file == "-":
+                return sys.stdin.read()
+            return Path(lyrics_file).expanduser().resolve().read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise AceMusicError(f"Failed to read lyrics file {lyrics_file!r}: {exc}") from exc
+    lyrics = getattr(args, "lyrics", None)
+    return lyrics if lyrics is not None else None
+
+
+def _cmd_replace(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    _validate_cli_hissyfilter(args.hissyfilter)
+    lyrics = _read_optional_lyrics(args)
+    fmt = args.format
+    if args.output:
+        output_path = Path(args.output)
+        if fmt is None and output_path.suffix:
+            fmt = output_path.suffix.lstrip(".").lower()
+    else:
+        fmt = fmt or "mp3"
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        short_id = _slugify(args.session_id, max_len=24)
+        output_path = mgr.paths.tracks_dir / f"{ts}_replace_{short_id}.{fmt}"
+
+    def on_progress(msg: str) -> None:
+        if not args.quiet:
+            print(f"[replace] {msg}", file=sys.stderr, flush=True)
+
+    res = mgr.replace_section(
+        args.session_id,
+        args.from_seconds,
+        args.to_seconds,
+        output_path,
+        length_seconds=args.length,
+        lyrics=lyrics,
+        caption=args.caption,
+        next_line=args.next_line,
+        seed=args.seed,
+        hissyfilter=args.hissyfilter,
+        audio_format=fmt or "mp3",
+        auto_start=not args.no_autostart,
+        progress_callback=on_progress,
+    )
+    if args.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"Saved: {res.output_path} "
+            f"(session={res.session_id}, parent={args.session_id}, range={args.from_seconds}s..{args.to_seconds}s, seed={res.seed})"
+        )
+    return 0
+
+
+def _cmd_rerender(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    _validate_cli_hissyfilter(args.hissyfilter)
+    if args.strength is not None:
+        if not math.isfinite(args.strength) or args.strength <= 0.0 or args.strength > 1.0:
+            raise AceMusicError(
+                f"--strength must be a finite number in (0.0, 1.0], got {args.strength!r}."
+            )
+    lyrics = _read_optional_lyrics(args)
+    fmt = args.format
+    if args.output:
+        output_path = Path(args.output)
+        if fmt is None and output_path.suffix:
+            fmt = output_path.suffix.lstrip(".").lower()
+    else:
+        fmt = fmt or "mp3"
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        short_id = _slugify(args.session_id, max_len=24)
+        output_path = mgr.paths.tracks_dir / f"{ts}_rerender_{short_id}.{fmt}"
+
+    def on_progress(msg: str) -> None:
+        if not args.quiet:
+            print(f"[rerender] {msg}", file=sys.stderr, flush=True)
+
+    res = mgr.rerender_session(
+        args.session_id,
+        output_path,
+        strength=args.strength,
+        seed=args.seed,
+        caption=args.caption,
+        lyrics=lyrics,
+        hissyfilter=args.hissyfilter,
+        audio_format=fmt or "mp3",
+        auto_start=not args.no_autostart,
+        progress_callback=on_progress,
+    )
+    if args.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"Saved: {res.output_path} "
+            f"(session={res.session_id}, parent={args.session_id}, strength={args.strength}, seed={res.seed})"
+        )
+    return 0
+
+
+def _cmd_encode(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    audio_path = Path(args.audio_file).expanduser().resolve()
+    lyrics = _read_optional_lyrics(args)
+    uploaded = mgr.upload_audio(audio_path, auto_start=not args.no_autostart)
+    session_id = uploaded["session_id"]
+    if args.title is not None or args.caption is not None or lyrics is not None:
+        mgr.update_song_meta(
+            session_id,
+            title=args.title,
+            caption=args.caption,
+            lyrics=lyrics,
+            auto_start=not args.no_autostart,
+        )
+    encoded = mgr.encode_session(session_id, auto_start=not args.no_autostart)
+    payload = {"session_id": session_id, "upload": uploaded, "encode": encoded}
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"Encoded {audio_path.name} -> session={session_id} "
+            f"(frames={encoded.get('frames')}, seconds={encoded.get('seconds')})"
+        )
+    return 0
+
+
+def _cmd_stems(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    if args.install:
+        try:
+            from .stems import install_stem_model
+        except ImportError as exc:
+            raise AceMusicError(f"Stems module unavailable: {exc}") from exc
+        model_id = args.model or "htdemucs-6s"
+        try:
+            res = install_stem_model(
+                mgr.paths.models_dir,
+                model_id=model_id,
+                source=args.source,
+                progress_cb=(None if args.quiet else lambda m: print(f"[stems] {m}", file=sys.stderr, flush=True)),
+            )
+        except AceMusicError:
+            raise
+        except Exception as exc:
+            raise AceMusicError(str(exc)) from exc
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(f"Installed stem model: {model_id}")
+        return 0
+
+    if args.list:
+        install_status: dict[str, Any] = {"engine_installed": False, "installed_models": [], "catalog": []}
+        try:
+            from .stems import get_stems_install_status
+
+            install_status = get_stems_install_status(mgr.paths.models_dir)
+        except ImportError:
+            pass
+        except Exception as exc:
+            raise AceMusicError(str(exc)) from exc
+        session_stems: dict[str, Any] | None = None
+        if args.session_id:
+            session_stems = mgr.get_stems(args.session_id, auto_start=not args.no_autostart)
+        payload = {"install": install_status, "session": session_stems}
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"Stems models installed: {', '.join(install_status.get('installed_models') or []) or '(none)'}")
+            if session_stems is not None:
+                print(json.dumps(session_stems, ensure_ascii=False, indent=2))
+        return 0
+
+    if not args.session_id:
+        raise AceMusicError("Provide a session_id (or use --install / --list).")
+
+    model = args.model or "htdemucs-6s"
+    mgr.start_stems(args.session_id, model=model, auto_start=not args.no_autostart)
+    deadline = time.monotonic() + 600.0
+    stem_names: list[str] = []
+    while True:
+        if time.monotonic() > deadline:
+            raise AceMusicError(f"Timed out waiting for stems separation on {args.session_id}")
+        st = mgr.get_stems(args.session_id, auto_start=False)
+        status = str(st.get("status") or "").lower()
+        if status in ("failed", "error", "cancelled", "canceled", "stopped"):
+            raise AceMusicError(f"Stems separation failed ({status}): {st.get('error', '')}")
+        if status not in ("running", "queued", "pending", "in_progress"):
+            _check_stems_last_attempt(st)
+        raw_stems = st.get("stems") or st.get("tracks") or []
+        if status in ("complete", "done", "ready") or (not status and raw_stems):
+            reported_model = str(st.get("model") or "").strip()
+            if reported_model and reported_model != model:
+                raise AceMusicError(
+                    f"Stems separation returned model {reported_model!r} instead of requested {model!r}."
+                )
+            for item in raw_stems:
+                if isinstance(item, str):
+                    stem_names.append(item)
+                elif isinstance(item, dict) and item.get("name"):
+                    stem_names.append(str(item["name"]))
+            break
+        time.sleep(0.6)
+
+    if not stem_names:
+        stem_names = (
+            ["drums", "bass", "other", "vocals"]
+            if model == "htdemucs"
+            else ["drums", "bass", "other", "vocals", "guitar", "piano"]
+        )
+
+    out_dir = (
+        Path(args.output).expanduser().resolve()
+        if args.output
+        else (mgr.paths.outputs_dir / "stems" / _slugify(args.session_id, max_len=36)).resolve()
+    )
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise AceMusicError(f"Failed to create stems output directory {out_dir}: {exc}") from exc
+
+    fmt = args.format or "wav"
+    saved: list[dict[str, str]] = []
+    resolved_out_dir = out_dir.resolve()
+    for raw_name in stem_names:
+        name = str(raw_name).strip()
+        if not _SAFE_STEM_NAME_RE.fullmatch(name):
+            raise AceMusicError(f"Invalid stem name returned by server: {raw_name!r}")
+        target = (resolved_out_dir / f"{name}.{fmt}").resolve()
+        if not target.is_relative_to(resolved_out_dir):
+            raise AceMusicError(f"Unsafe stem destination path for {raw_name!r}")
+        try:
+            dest = mgr.download_stem(
+                args.session_id,
+                name,
+                target,
+                audio_format=fmt,
+                auto_start=False,
+            )
+        except AceMusicError:
+            raise
+        except Exception as exc:
+            raise AceMusicError(str(exc)) from exc
+        saved.append({"name": name, "path": str(dest)})
+
+    payload = {"session_id": args.session_id, "model": model, "out_dir": str(out_dir), "stems": saved}
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        for item in saved:
+            print(f"Saved stem {item['name']}: {item['path']}")
+    return 0
+
+
+def _cmd_export_mp4(_mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    try:
+        from .video_export import export_track_mp4
+    except ImportError as exc:
+        raise AceMusicError(f"Video export module unavailable: {exc}") from exc
+
+    audio_path = Path(args.audio_file).expanduser().resolve()
+    if not audio_path.is_file():
+        raise AceMusicError(f"Audio file not found: {audio_path}")
+    output_path = (
+        Path(args.output).expanduser().resolve()
+        if args.output
+        else audio_path.with_suffix(".mp4")
+    )
+    try:
+        res = export_track_mp4(
+            audio_path,
+            output_path,
+            style=args.style,
+            resolution=args.resolution,
+            title=args.title or audio_path.stem,
+            subtitle=args.subtitle or "",
+        )
+    except AceMusicError:
+        raise
+    except Exception as exc:
+        raise AceMusicError(str(exc)) from exc
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print(f"Exported MP4: {res.get('video_path', output_path)} ({args.style}, {args.resolution})")
     return 0
 
 
@@ -1313,7 +1635,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument("--language", default=None, help="Vocal language code (e.g. en, zh, ja)")
     p_gen.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed")
     p_gen.add_argument("--abc", action="store_true", help="Generate ABC musical score before audio")
-    p_gen.add_argument("-f", "--format", choices=("mp3", "flac", "wav"), default=None, help="Output audio format")
+    p_gen.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0)")
+    p_gen.add_argument("-f", "--format", choices=("mp3", "flac", "wav", "ogg"), default=None, help="Output audio format")
     p_gen.add_argument("-o", "--output", default=None, help="Output file path")
     p_gen.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_gen.add_argument("--no-metadata", action="store_true", help="Do not write sidecar .meta.json")
@@ -1330,7 +1653,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_bat.add_argument("--out-dir", default=None, help="Output directory (default: outputs/showcase)")
     p_bat.add_argument("--duration", type=int, default=None, help="Override duration for all tracks")
-    p_bat.add_argument("--format", choices=("mp3", "flac", "wav"), default=None, help="Override audio format")
+    p_bat.add_argument("--format", choices=("mp3", "flac", "wav", "ogg"), default=None, help="Override audio format")
     p_bat.add_argument("--only-genre", action="append", default=None, help="Filter to specific genre_key")
     p_bat.add_argument("--skip-existing", action="store_true", help="Skip tracks whose audio file already exists")
     p_bat.add_argument("--build-review", action="store_true", help="Rebuild review/index.html after batch completes")
@@ -1410,7 +1733,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_mg.add_argument("--take-strategy", choices=("twin-seeds", "safe-vs-creative"), default="twin-seeds", help="Multi-take strategy")
     p_mg.add_argument("--sampler", choices=("midpoint", "euler", "euler16", "euler50", "ab3"), default=None)
     p_mg.add_argument("--steps", type=int, default=None)
-    p_mg.add_argument("-f", "--format", choices=("mp3", "flac", "wav"), default=None)
+    p_mg.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0)")
+    p_mg.add_argument("-f", "--format", choices=("mp3", "flac", "wav", "ogg"), default=None)
     p_mg.add_argument("-o", "--output", default=None)
     p_mg.add_argument("--no-autostart", action="store_true")
     p_mg.add_argument("--quiet", action="store_true")
@@ -1434,7 +1758,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sfx.add_argument("--seed", type=int, default=None)
     p_sfx.add_argument("--no-trim", action="store_true", help="Skip automatic leading/trailing silence trim")
     p_sfx.add_argument("--no-normalize", action="store_true", help="Skip -1 dBFS peak normalization")
-    p_sfx.add_argument("-f", "--format", choices=("wav", "mp3", "flac"), default="wav")
+    p_sfx.add_argument("-f", "--format", choices=("wav", "mp3", "flac", "ogg"), default="wav")
     p_sfx.add_argument("-o", "--output", default=None, help="Output audio path")
     p_sfx.add_argument("--no-autostart", action="store_true")
     p_sfx.add_argument("--json", action="store_true")
@@ -1547,7 +1871,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rev_style.add_argument("--generate", action="store_true", help="Generate a new track from the reversed style prompt")
     p_rev_style.add_argument("-d", "--duration", type=float, default=None, help="Target duration in seconds when using --generate")
     p_rev_style.add_argument("-o", "--output", default=None, help="Output audio path when using --generate")
-    p_rev_style.add_argument("-f", "--format", choices=("mp3", "wav", "flac"), default=None, help="Output audio format")
+    p_rev_style.add_argument("-f", "--format", choices=("mp3", "wav", "flac", "ogg"), default=None, help="Output audio format")
     p_rev_style.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed")
     p_rev_style.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_rev_style.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
@@ -1560,7 +1884,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_retake.add_argument("session_id", help="Existing ACE Music session ID to retake from")
     p_retake.add_argument("--at", type=float, required=True, help="Cut point timestamp in seconds (>= 0)")
     p_retake.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed for the new continuation")
-    p_retake.add_argument("-f", "--format", choices=("mp3", "wav", "flac"), default=None, help="Output audio format")
+    p_retake.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0)")
+    p_retake.add_argument("-f", "--format", choices=("mp3", "wav", "flac", "ogg"), default=None, help="Output audio format")
     p_retake.add_argument("-o", "--output", default=None, help="Output audio path")
     p_retake.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_retake.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
@@ -1577,11 +1902,92 @@ def build_parser() -> argparse.ArgumentParser:
     p_cover.add_argument("--octave", type=int, default=None, help="Shift transcribed vocal/melody line by octaves (-2..2)")
     p_cover.add_argument("-d", "--duration", type=float, default=None, help="Target duration in seconds")
     p_cover.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed")
-    p_cover.add_argument("-f", "--format", choices=("mp3", "wav", "flac"), default=None, help="Output audio format")
+    p_cover.add_argument("-f", "--format", choices=("mp3", "wav", "flac", "ogg"), default=None, help="Output audio format")
     p_cover.add_argument("-o", "--output", default=None, help="Output audio path")
     p_cover.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_cover.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
     p_cover.add_argument("--json", action="store_true", help="Print transcription and generation result as JSON")
+
+    # Section Replace / Insert / Cut (acemusic v0.4.1)
+    p_rep = sub.add_parser(
+        "replace",
+        help="Replace, insert, or cut a time range in an existing session (acemusic v0.4.1+)",
+    )
+    p_rep.add_argument("session_id", help="Existing ACE Music session ID")
+    p_rep.add_argument("--from", dest="from_seconds", type=float, required=True, help="Start timestamp in seconds (>= 0; > 0 when generating frames)")
+    p_rep.add_argument("--to", dest="to_seconds", type=float, required=True, help="End timestamp in seconds (>= --from)")
+    p_rep.add_argument("--length", type=float, default=None, help="Replacement length in seconds (0 to cut the range)")
+    p_rep.add_argument("--lyrics", default=None, help="Replacement lyrics text")
+    p_rep.add_argument("--lyrics-file", default=None, help="Read replacement lyrics from UTF-8 file (or '-' for stdin)")
+    p_rep.add_argument("--caption", default=None, help="Optional updated style caption")
+    p_rep.add_argument("--next-line", type=int, default=None, help="Lyrics line index where the suffix resumes")
+    p_rep.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed")
+    p_rep.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0)")
+    p_rep.add_argument("-f", "--format", choices=("mp3", "flac", "wav", "ogg"), default=None, help="Output audio format")
+    p_rep.add_argument("-o", "--output", default=None, help="Output audio path")
+    p_rep.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
+    p_rep.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
+    p_rep.add_argument("--json", action="store_true", help="Print result as JSON")
+
+    # Rerender / Remaster (acemusic v0.4.1)
+    p_rr = sub.add_parser(
+        "rerender",
+        help="Re-render / remaster an existing session with optional variation strength (acemusic v0.4.1+)",
+    )
+    p_rr.add_argument("session_id", help="Existing ACE Music session ID")
+    p_rr.add_argument("--strength", type=float, default=None, help="Rerender variation strength (0.0 < strength <= 1.0)")
+    p_rr.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed")
+    p_rr.add_argument("--caption", default=None, help="Optional updated style caption")
+    p_rr.add_argument("--lyrics", default=None, help="Optional updated lyrics text")
+    p_rr.add_argument("--lyrics-file", default=None, help="Read updated lyrics from UTF-8 file (or '-' for stdin)")
+    p_rr.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0)")
+    p_rr.add_argument("-f", "--format", choices=("mp3", "flac", "wav", "ogg"), default=None, help="Output audio format")
+    p_rr.add_argument("-o", "--output", default=None, help="Output audio path")
+    p_rr.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
+    p_rr.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
+    p_rr.add_argument("--json", action="store_true", help="Print result as JSON")
+
+    # Encode Uploaded Audio (acemusic v0.4.1)
+    p_enc = sub.add_parser(
+        "encode",
+        help="Upload and encode a local audio file into an editable ACE Music session (acemusic v0.4.1+)",
+    )
+    p_enc.add_argument("audio_file", help="Path to local audio file to upload and encode")
+    p_enc.add_argument("--title", default=None, help="Optional song title metadata")
+    p_enc.add_argument("--caption", default=None, help="Optional style caption metadata")
+    p_enc.add_argument("--lyrics", default=None, help="Optional inline lyrics metadata")
+    p_enc.add_argument("--lyrics-file", default=None, help="Read lyrics metadata from UTF-8 file (or '-' for stdin)")
+    p_enc.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
+    p_enc.add_argument("--json", action="store_true", help="Print encode result as JSON")
+
+    # Stems Separation & Model Management (acemusic v0.4.1)
+    p_st = sub.add_parser(
+        "stems",
+        help="Separate a session into stems, list stem status, or install Demucs stem models",
+    )
+    p_st.add_argument("session_id", nargs="?", default=None, help="ACE Music session ID to separate (omit for --install / --list)")
+    p_st.add_argument("--model", choices=("htdemucs", "htdemucs-6s"), default=None, help="Stem separation model (default: htdemucs-6s)")
+    p_st.add_argument("--install", action="store_true", help="Install the requested stem separation model")
+    p_st.add_argument("--list", action="store_true", help="List installed stem models and/or session stems")
+    p_st.add_argument("--source", choices=("huggingface", "modelscope", "auto"), default="huggingface", help="Download source for --install")
+    p_st.add_argument("-o", "--output", default=None, help="Output directory for downloaded stem files")
+    p_st.add_argument("-f", "--format", choices=("wav", "flac", "mp3", "ogg"), default="wav", help="Output audio format for stems")
+    p_st.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
+    p_st.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
+    p_st.add_argument("--json", action="store_true", help="Print result as JSON")
+
+    # Export Visualizer MP4
+    p_mp4 = sub.add_parser(
+        "export-mp4",
+        help="Render a visualizer MP4 video from an audio file via ffmpeg",
+    )
+    p_mp4.add_argument("audio_file", help="Input audio file path")
+    p_mp4.add_argument("-o", "--output", default=None, help="Output .mp4 file path")
+    p_mp4.add_argument("--style", choices=("waveform", "spectrum", "black"), default="waveform", help="Visualizer style")
+    p_mp4.add_argument("--resolution", choices=("1280x720", "1920x1080"), default="1280x720", help="Video resolution")
+    p_mp4.add_argument("--title", default=None, help="Optional MP4 metadata title")
+    p_mp4.add_argument("--subtitle", default=None, help="Optional MP4 metadata subtitle/comment")
+    p_mp4.add_argument("--json", action="store_true", help="Print export result as JSON")
 
     return parser
 
@@ -1651,6 +2057,16 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_retake(mgr, args)
         if args.command == "cover":
             return _cmd_cover(mgr, args)
+        if args.command == "replace":
+            return _cmd_replace(mgr, args)
+        if args.command == "rerender":
+            return _cmd_rerender(mgr, args)
+        if args.command == "encode":
+            return _cmd_encode(mgr, args)
+        if args.command == "stems":
+            return _cmd_stems(mgr, args)
+        if args.command == "export-mp4":
+            return _cmd_export_mp4(mgr, args)
         parser.print_help()
         return 2
     except AceMusicError as exc:

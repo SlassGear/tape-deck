@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { ensureZhLocale, lastGenerate, launchApp, makeTempDir, pickTheme, recordGenerate, safeCleanup } from './helpers.mjs';
@@ -855,5 +855,307 @@ test('RetakeDialog supports optional abc_prefix score retake and cleans up cut p
     const audioRetake = await app().evaluate(() => globalThis.retakeCalls.at(-1));
     expect(audioRetake).toBeTruthy();
     expect(audioRetake.abc_prefix).toBeUndefined();
+  });
+});
+
+test('v0.4.1 RetakeDialog 3-tab flow: Section Edit (Replace, Insert & Cut) and Rerender Variation', async () => {
+  await withApp('v041-edit-tabs', async ({ page, app }) => {
+    await app().evaluate(({ ipcMain }) => {
+      const original = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.replaceCalls = [];
+      globalThis.rerenderCalls = [];
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', (event, method, params) => {
+        if (method === 'track.replaceSection') globalThis.replaceCalls.push(params);
+        if (method === 'track.rerender') globalThis.rerenderCalls.push(params);
+        return original(event, method, params);
+      });
+    });
+
+    // Generate a base track with ABC score
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-toggle-abc').check();
+    await page.getByTestId('simple-prompt-input').fill('局部编辑与变奏基准曲');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    const baseTrack = await page.evaluate(async () => (await window.aceStudio.call('state')).tracks[0]);
+
+    // 1. Open RetakeDialog -> Tab 2 Section Edit -> Replace range with optional caption edit (kept even after collapsing accordion)
+    await page.getByTestId('btn-more-track-0').click();
+    await page.getByTestId(`btn-retake-track-${baseTrack.id}`).click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await expect(page.getByTestId('edit-mode-tabs')).toBeVisible();
+
+    await page.getByTestId('tab-edit-section').click();
+    await expect(page.getByTestId('section-edit-panel')).toBeVisible();
+    await page.getByTestId('section-op-replace').click();
+    await page.getByTestId('section-start-input').fill('1');
+    await page.getByTestId('section-end-input').fill('3');
+    await page.getByTestId('section-text-edit-toggle').click();
+    await page.getByTestId('section-caption-input').fill('warm electric guitar solo');
+    // Collapse accordion and verify edits are preserved on submit
+    await page.getByTestId('section-text-edit-toggle').click();
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+
+    const replaceCall = await app().evaluate(() => globalThis.replaceCalls.at(-1));
+    expect(replaceCall).toMatchObject({
+      track_id: baseTrack.id,
+      start_seconds: 1,
+      end_seconds: 3,
+      caption: 'warm electric guitar solo',
+    });
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
+
+    // 2. Open RetakeDialog on base track -> Tab 2 Section Edit -> Insert (multi-digit typing "15" produces 15, not 25)
+    await page.getByTestId('btn-more-track-1').click();
+    await page.getByTestId(`btn-retake-track-${baseTrack.id}`).click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('tab-edit-section').click();
+    await page.getByTestId('section-op-insert').click();
+    await page.getByTestId('section-start-input').fill('2');
+    const lenInput = page.getByTestId('section-length-input');
+    await lenInput.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    await lenInput.pressSequentially('15');
+    await expect(lenInput).toHaveValue('15');
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+
+    const insertCall = await app().evaluate(() => globalThis.replaceCalls.at(-1));
+    expect(insertCall).toMatchObject({
+      track_id: baseTrack.id,
+      start_seconds: 2,
+      end_seconds: 2,
+      length_seconds: 15,
+    });
+    await expect(page.getByTestId('track-card-2')).toBeVisible({ timeout: 25_000 });
+
+    // 3. Open RetakeDialog on base track -> Tab 2 Section Edit -> Cut (start >= 0, length_seconds = 0, no caption/hissyfilter leak)
+    await page.getByTestId('btn-more-track-2').click();
+    await page.getByTestId(`btn-retake-track-${baseTrack.id}`).click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('tab-edit-section').click();
+    await page.getByTestId('section-op-cut').click();
+    await page.getByTestId('section-start-input').fill('0');
+    await page.getByTestId('section-end-input').fill('2');
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+
+    const cutCall = await app().evaluate(() => globalThis.replaceCalls.at(-1));
+    expect(cutCall).toMatchObject({
+      track_id: baseTrack.id,
+      start_seconds: 0,
+      end_seconds: 2,
+      length_seconds: 0,
+    });
+    expect(cutCall.caption).toBeUndefined();
+    expect(cutCall.hissyfilter).toBeUndefined();
+    await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
+
+    // 4. Open RetakeDialog -> Tab 3 Rerender Variation -> adjust strength and submit
+    await page.getByTestId('btn-more-track-3').click();
+    await page.getByTestId(`btn-retake-track-${baseTrack.id}`).click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('tab-edit-rerender').click();
+    await expect(page.getByTestId('rerender-panel')).toBeVisible();
+    await page.getByTestId('rerender-strength-slider').fill('0.75');
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+
+    const rerenderCall = await app().evaluate(() => globalThis.rerenderCalls.at(-1));
+    expect(rerenderCall).toMatchObject({
+      track_id: baseTrack.id,
+      strength: 0.75,
+    });
+    await expect(page.getByTestId('track-card-4')).toBeVisible({ timeout: 25_000 });
+  });
+});
+
+test('v0.4.1 StemsDialog separation, solo/mute/volume mixer, and Save Mix to Works', async () => {
+  await withApp('v041-stems', async ({ page, app }) => {
+    await app().evaluate(({ ipcMain }) => {
+      const original = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.saveMixCalls = [];
+      globalThis.installStemCalls = [];
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', (event, method, params) => {
+        if (method === 'stems.saveMix') globalThis.saveMixCalls.push(params);
+        if (method === 'stems.installModel') globalThis.installStemCalls.push(params);
+        return original(event, method, params);
+      });
+    });
+
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-prompt-input').fill('分轨混音测试曲');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    const track = await page.evaluate(async () => (await window.aceStudio.call('state')).tracks[0]);
+
+    // Open StemsDialog from track menu
+    await page.getByTestId('btn-more-track-0').click();
+    await page.getByTestId(`btn-stems-track-${track.id}`).click();
+    await expect(page.getByTestId('stems-dialog')).toBeVisible();
+
+    // Deterministically test stems.installModel by switching to 4-stem (htdemucs is not pre-installed in fixture mode)
+    await page.getByTestId('stems-model-4s').click();
+    const installBtn = page.getByTestId('btn-install-stem-model');
+    await expect(installBtn).toBeVisible();
+    await installBtn.click();
+    await expect(page.getByTestId('btn-run-stems')).toBeVisible({ timeout: 10_000 });
+    const installCall = await app().evaluate(() => globalThis.installStemCalls.at(-1));
+    expect(installCall).toMatchObject({ model: 'htdemucs' });
+
+    // Switch to 6-stem model and run separation
+    await page.getByTestId('stems-model-6s').click();
+    await page.getByTestId('btn-run-stems').click();
+
+    // Verify 6 stem mixer strips render
+    const allStems = ['drums', 'bass', 'guitar', 'piano', 'vocals', 'other'];
+    await expect(page.getByTestId('stems-mixer-list')).toBeVisible({ timeout: 15_000 });
+    for (const stem of allStems) {
+      await expect(page.getByTestId(`stem-strip-${stem}`)).toBeVisible();
+    }
+
+    // Test Solo (S) + Play Mix preview toggle
+    await page.getByTestId('btn-stem-solo-drums').click();
+    await expect(page.getByTestId('btn-stem-solo-drums')).toHaveAttribute('aria-pressed', 'true');
+    const playMixBtn = page.getByTestId('btn-stems-play-mix');
+    await expect(playMixBtn).toBeEnabled();
+    await playMixBtn.click();
+    await expect(playMixBtn).toContainText('停止试听');
+    await playMixBtn.click();
+    await expect(playMixBtn).toContainText('试听混音');
+    // Un-solo drums
+    await page.getByTestId('btn-stem-solo-drums').click();
+    await expect(page.getByTestId('btn-stem-solo-drums')).toHaveAttribute('aria-pressed', 'false');
+
+    // Mute all stems -> Save Mix and Play Mix must be disabled
+    for (const stem of allStems) {
+      await page.getByTestId(`btn-stem-mute-${stem}`).click();
+    }
+    await expect(page.getByTestId('btn-save-stems-mix')).toBeDisabled();
+    await expect(playMixBtn).toBeDisabled();
+
+    // Unmute all except vocals, boost drums to 150%, save mix as new track
+    for (const stem of allStems) {
+      if (stem !== 'vocals') {
+        await page.getByTestId(`btn-stem-mute-${stem}`).click();
+      }
+    }
+    await expect(page.getByTestId('btn-stem-mute-vocals')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('btn-save-stems-mix')).toBeEnabled();
+    await page.getByTestId('slider-stem-volume-drums').fill('1.5');
+    await page.getByTestId('btn-save-stems-mix').click();
+
+    await expect(page.getByTestId('stems-dialog')).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 15_000 });
+
+    const mixCall = await app().evaluate(() => globalThis.saveMixCalls.at(-1));
+    expect(mixCall).toBeTruthy();
+    expect(mixCall.tracks.find(tr => tr.name === 'vocals')?.volume).toBe(0);
+    expect(mixCall.tracks.find(tr => tr.name === 'drums')?.volume).toBe(1.5);
+    await expect(page.getByTestId('track-card-0')).toContainText('Stem Mix');
+  });
+});
+
+test('v0.4.1 ExportVideoDialog exports MP4 (black & waveform) and shows reveal button', async () => {
+  await withApp('v041-video', async ({ page }) => {
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-prompt-input').fill('视频导出测试曲');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    const track = await page.evaluate(async () => (await window.aceStudio.call('state')).tracks[0]);
+
+    await page.getByTestId('btn-more-track-0').click();
+    await page.getByTestId(`btn-export-video-track-${track.id}`).click();
+    await expect(page.getByTestId('export-video-dialog')).toBeVisible();
+
+    // Export black style 720p
+    await page.getByTestId('video-style-black').click();
+    await page.getByTestId('video-res-720p').click();
+    await page.getByTestId('btn-confirm-export-video').click();
+
+    const resultBox = page.getByTestId('export-video-result');
+    await expect(resultBox).toBeVisible({ timeout: 15_000 });
+    await expect(resultBox).toContainText('.mp4');
+    await expect(page.getByTestId('btn-reveal-exported-video')).toBeVisible();
+
+    const mp4Path = (await resultBox.locator('p').innerText()).trim();
+    expect(existsSync(mp4Path)).toBe(true);
+
+    // Export waveform style 1080p as well
+    await page.getByTestId('video-style-waveform').click();
+    await page.getByTestId('video-res-1080p').click();
+    await page.getByTestId('btn-confirm-export-video').click();
+    await expect(resultBox).toContainText('1920x1080', { timeout: 15_000 });
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('export-video-dialog')).toBeHidden();
+  });
+});
+
+test('v0.4.1 WorksView encodeUpload, Settings addon cards, and Inspector OGG + Hissyfilter', async () => {
+  await withApp('v041-upload-settings', async ({ page, app }) => {
+    await recordGenerate(app());
+    // 1. Generate a fixture wav track so we have a valid local audio file to upload
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-prompt-input').fill('本地样本音频');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+    const sampleTrack = await page.evaluate(async () => (await window.aceStudio.call('state')).tracks[0]);
+
+    // 2. WorksView external audio upload & encode
+    await page.getByTestId('nav-works').click();
+    await expect(page.getByTestId('btn-encode-upload')).toBeVisible();
+    await app().evaluate(({ dialog }, audioPath) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [audioPath] });
+    }, sampleTrack.audio_path);
+
+    await page.getByTestId('btn-encode-upload').click();
+    await expect(page.getByTestId('encode-upload-dialog')).toBeVisible();
+    await page.getByTestId('input-encode-title').fill('外部导入的吉他小样');
+    await page.getByTestId('input-encode-caption').fill('warm acoustic fingerstyle guitar');
+    await page.getByTestId('btn-confirm-encode-upload').click();
+    await expect(page.getByTestId('encode-upload-dialog')).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByTestId('works-view')).toContainText('外部导入的吉他小样');
+
+    // 3. Settings v0.4.1 addon controls
+    await page.getByTestId('nav-settings').click();
+    const addonsCard = page.getByTestId('settings-v041-addons-card');
+    await expect(addonsCard).toBeVisible();
+
+    await page.getByTestId('btn-upgrade-engine').click();
+    await expect(page.getByTestId('banner-notice')).toContainText('0.4.1', { timeout: 10_000 });
+
+    await page.getByTestId('btn-install-audio-encoder').click();
+    await expect(page.getByTestId('banner-notice')).toContainText('Hissyfilter', { timeout: 10_000 });
+
+    await page.getByTestId('btn-settings-install-stems').click();
+    await expect(page.getByTestId('banner-notice')).toContainText('HTDemucs', { timeout: 10_000 });
+
+    // 4. Inspector OGG Vorbis format + Hissyfilter slider -> verify track.generate receives format: 'ogg' and hissyfilter: 0.35
+    await page.getByTestId('mode-switch-pro').click();
+    await page.getByTestId('input-prompt').fill('OGG 去嘶声测试曲');
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('select-advanced-format').selectOption('ogg');
+    await expect(page.getByTestId('select-advanced-format')).toHaveValue('ogg');
+    const hissySlider = page.getByTestId('input-hissyfilter');
+    await expect(hissySlider).toBeVisible();
+    await expect(hissySlider).toBeEnabled();
+    await hissySlider.fill('0.35');
+    await expect(page.getByTestId('setting-hissyfilter')).toContainText('35%');
+
+    await page.getByTestId('btn-generate').click();
+    await expect.poll(async () => (await lastGenerate(app()))?.format, { timeout: 15_000 }).toBe('ogg');
+    const genPayload = await lastGenerate(app());
+    expect(genPayload).toMatchObject({
+      format: 'ogg',
+      hissyfilter: 0.35,
+    });
   });
 });

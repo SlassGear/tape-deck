@@ -13,8 +13,10 @@ import shutil
 import signal
 import struct
 import sys
+import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
 import wave
@@ -25,7 +27,14 @@ from typing import Any, Callable
 from .abc_skeleton import generate_abc_skeleton
 from .audio_tagger import get_tagger_status, install_local_audio_tagger
 from .catalog import TemplateLibrary
-from .client import AceMusicError, AceMusicManager, ProjectPaths, windows_no_window_kwargs
+from .client import (
+    SUPPORTED_AUDIO_FORMATS,
+    AceMusicError,
+    AceMusicManager,
+    ProjectPaths,
+    _parse_semver,
+    windows_no_window_kwargs,
+)
 from .constants import APP_VERSION, DOWNLOAD_PAGE_PATH, UPDATE_SCHEMA, UPDATE_URL
 from .gpu import read_gpu_memory
 from .home_move import finish_move
@@ -105,6 +114,322 @@ def _fmt_mmss(seconds: float) -> str:
     total = max(0, int(round(float(seconds))))
     mins, secs = divmod(total, 60)
     return f"{mins}:{secs:02d}"
+
+
+_SAFE_TRACK_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_SAFE_STEM_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}")
+_ACEMUSIC_LATENT_FRAME_RATE = 25.0
+
+
+def _safe_stems_dir(outputs_dir: Path, track_id: str) -> Path:
+    if not _SAFE_TRACK_ID_RE.fullmatch(track_id):
+        raise ValueError(f"Invalid track_id: {track_id!r}")
+    stems_root = (outputs_dir / "stems").resolve()
+    stems_dir = (stems_root / track_id).resolve()
+    if not stems_dir.is_relative_to(stems_root) or stems_dir == stems_root:
+        raise ValueError(f"Unsafe stems path for track_id: {track_id!r}")
+    return stems_dir
+
+
+def _safe_stem_file(base_dir: Path, stem_name: str, ext: str = "wav") -> Path:
+    if not _SAFE_STEM_NAME_RE.fullmatch(stem_name):
+        raise ValueError(f"Invalid stem name: {stem_name!r}")
+    root_resolved = base_dir.resolve()
+    dest = (root_resolved / f"{stem_name}.{ext}").resolve()
+    if not dest.is_relative_to(root_resolved):
+        raise ValueError(f"Unsafe stem destination path for {stem_name!r}")
+    return dest
+
+
+def _check_stems_last_attempt(st: dict[str, Any]) -> None:
+    last_attempt = st.get("last_attempt")
+    if isinstance(last_attempt, dict):
+        la_status = str(last_attempt.get("status") or "").lower()
+        la_error = str(last_attempt.get("error") or "").strip()
+        if la_status in ("failed", "error", "cancelled", "canceled", "stopped") or la_error:
+            detail = la_error or la_status or "unknown error"
+            raise AceMusicError(f"Stem separation failed ({la_status or 'error'}): {detail}")
+    elif isinstance(last_attempt, str):
+        la_low = last_attempt.strip().lower()
+        if la_low in ("failed", "error", "cancelled", "canceled", "stopped"):
+            raise AceMusicError(f"Stem separation failed ({la_low}).")
+
+
+def _parse_optional_hissyfilter(raw: Any, *, preserve_zero: bool = False) -> float | None:
+    if raw in (None, ""):
+        return None
+    try:
+        val = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid hissyfilter value: {raw!r}") from exc
+    if not math.isfinite(val) or val < 0.0 or val > 1.0:
+        raise ValueError(f"hissyfilter must be a finite number in 0.0..1.0, got {raw!r}")
+    if val == 0.0:
+        return 0.0 if preserve_zero else None
+    rounded = round(val, 4)
+    return rounded if rounded > 0.0 else val
+
+
+def _default_stem_catalog(installed_models: list[str]) -> list[dict[str, Any]]:
+    installed_set = set(installed_models)
+    return [
+        {
+            "id": "htdemucs",
+            "name": "HTDemucs (4 Stems)",
+            "stems": ["drums", "bass", "other", "vocals"],
+            "installed": "htdemucs" in installed_set,
+        },
+        {
+            "id": "htdemucs-6s",
+            "name": "HTDemucs 6s (6 Stems)",
+            "stems": ["drums", "bass", "other", "vocals", "guitar", "piano"],
+            "installed": "htdemucs-6s" in installed_set,
+        },
+    ]
+
+
+def _analyze_wav_metrics(wav_path: Path) -> tuple[float, float, float]:
+    """Return (duration_seconds, peak_0_to_1, rms_0_to_1) for 16-bit or 24-bit PCM WAV files."""
+    try:
+        with wave.open(str(wav_path), "rb") as rf:
+            sr = rf.getframerate()
+            nframes = rf.getnframes()
+            sw = rf.getsampwidth()
+            nch = rf.getnchannels()
+            dur = (nframes / sr) if sr > 0 else 0.0
+            if sw not in (2, 3) or nframes <= 0 or nch <= 0:
+                return round(dur, 2), 0.5, 0.25
+            raw = rf.readframes(min(nframes, sr * 10))
+            if sw == 2:
+                count = len(raw) // 2
+                if count <= 0:
+                    return round(dur, 2), 0.0, 0.0
+                step = max(1, (count // nch) // 8000)
+                samples = struct.unpack(f"<{count}h", raw[: count * 2])
+                peak = 0.0
+                sq_sum = 0.0
+                n = 0
+                stride = step * nch
+                for idx in range(0, count, stride):
+                    for ch_off in range(nch):
+                        pos = idx + ch_off
+                        if pos >= count:
+                            break
+                        s = abs(samples[pos]) / 32768.0
+                        if s > peak:
+                            peak = s
+                        sq_sum += s * s
+                        n += 1
+                rms = math.sqrt(sq_sum / max(1, n))
+                return round(dur, 2), round(peak, 4), round(rms, 4)
+
+            # 24-bit signed little-endian PCM
+            frame_bytes = 3 * nch
+            avail_frames = len(raw) // frame_bytes
+            if avail_frames <= 0:
+                return round(dur, 2), 0.0, 0.0
+            step = max(1, avail_frames // 8000)
+            peak = 0.0
+            sq_sum = 0.0
+            n = 0
+            for f_idx in range(0, avail_frames, step):
+                base = f_idx * frame_bytes
+                for ch_off in range(nch):
+                    off = base + ch_off * 3
+                    val = int.from_bytes(raw[off : off + 3], "little", signed=True)
+                    s = abs(val) / 8388608.0
+                    if s > peak:
+                        peak = s
+                    sq_sum += s * s
+                    n += 1
+            rms = math.sqrt(sq_sum / max(1, n))
+            return round(dur, 2), round(peak, 4), round(rms, 4)
+    except Exception:
+        return 0.0, 0.5, 0.25
+
+
+def _generate_fixture_stem_wav(
+    dest: Path,
+    stem_name: str,
+    duration: float = 2.0,
+    bpm: int = 108,
+) -> tuple[float, float, float]:
+    """Synthesize a distinct short real WAV stem file for offline E2E audition & mixing."""
+    sr = 22050
+    dur = max(1.0, min(float(duration), 4.0))
+    total_frames = int(sr * dur)
+    stem_freqs = {
+        "drums": (90.0, 180.0, 0.32),
+        "bass": (110.0, 164.81, 0.30),
+        "other": (329.63, 493.88, 0.22),
+        "vocals": (440.0, 554.37, 0.26),
+        "guitar": (293.66, 369.99, 0.24),
+        "piano": (261.63, 392.00, 0.25),
+    }
+    f1, f2, amp = stem_freqs.get(stem_name, (261.63, 329.63, 0.24))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    frames = bytearray()
+    beat_hz = max(0.5, bpm / 60.0)
+    for i in range(total_frames):
+        t = i / sr
+        env = min(1.0, i / (sr * 0.02)) * min(1.0, (total_frames - i) / (sr * 0.04))
+        if stem_name == "drums":
+            beat_pos = (t * beat_hz) % 1.0
+            gate = math.exp(-beat_pos * 10.0)
+            s = amp * gate * (math.sin(2 * math.pi * f1 * t) + 0.4 * math.sin(2 * math.pi * f2 * t))
+        else:
+            mod = 0.72 + 0.28 * math.sin(2 * math.pi * (beat_hz * 0.5) * t)
+            s = amp * mod * (0.65 * math.sin(2 * math.pi * f1 * t) + 0.35 * math.sin(2 * math.pi * f2 * t))
+        val = max(-32767, min(32767, int(s * env * 28000)))
+        frames.extend(struct.pack("<hh", val, val))
+    with wave.open(str(dest), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(bytes(frames))
+    return _analyze_wav_metrics(dest)
+
+
+def _mix_wav_stems_python(stem_files: list[tuple[Path, float]], output_path: Path) -> float:
+    """Pure-Python 16-bit / 24-bit PCM WAV stem mixer fallback (zero external binary dependency)."""
+    tracks_pcm: list[tuple[list[float], float]] = []
+    sr = 22050
+    nchannels = 2
+    max_samples = 0
+    for path, raw_vol in stem_files:
+        vol = float(raw_vol)
+        if not math.isfinite(vol) or vol < 0.0 or vol > 2.0:
+            raise ValueError(f"Invalid stem volume {raw_vol!r}; expected finite value in 0.0..2.0.")
+        if vol <= 0.001:
+            continue
+        if not path.is_file():
+            raise FileNotFoundError(f"Stem audio file not found: {path}")
+        with wave.open(str(path), "rb") as rf:
+            sw = rf.getsampwidth()
+            if sw not in (2, 3):
+                raise ValueError(
+                    f"Unsupported WAV sample width ({sw * 8}-bit) in {path}; "
+                    "only 16-bit and 24-bit PCM WAV are supported."
+                )
+            sr = rf.getframerate()
+            nchannels = rf.getnchannels()
+            nframes = rf.getnframes()
+            raw = rf.readframes(nframes)
+            if sw == 2:
+                count = len(raw) // 2
+                ints = struct.unpack(f"<{count}h", raw[: count * 2])
+                samples = [v / 32768.0 for v in ints]
+            else:
+                count = len(raw) // 3
+                samples = [
+                    int.from_bytes(raw[i * 3 : i * 3 + 3], "little", signed=True) / 8388608.0
+                    for i in range(count)
+                ]
+            tracks_pcm.append((samples, vol))
+            if count > max_samples:
+                max_samples = count
+    if not tracks_pcm or max_samples <= 0:
+        raise ValueError("At least one unmuted stem (volume > 0.001) is required to mix.")
+
+    mixed = [0.0] * max_samples
+    for samples, vol in tracks_pcm:
+        for i, val in enumerate(samples):
+            mixed[i] += val * vol
+
+    peak = max((abs(v) for v in mixed), default=0.0)
+    scale = (0.95 / peak) if peak > 0.95 else 1.0
+    out_ints = [max(-32767, min(32767, int(round(v * scale * 32767.0)))) for v in mixed]
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(output_path), "wb") as wf:
+        wf.setnchannels(nchannels)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(struct.pack(f"<{len(out_ints)}h", *out_ints))
+    return round((max_samples / max(1, nchannels)) / max(1, sr), 2)
+
+
+def _generate_fixture_section_wav(
+    parent_path: Path,
+    dest: Path,
+    start_seconds: float,
+    end_seconds: float,
+    length_seconds: float | None,
+    bpm: int = 108,
+    variant: int = 0,
+    seed: int = 0,
+) -> float:
+    """Synthesize a fixture WAV representing replace, insert, or cut section edits."""
+    is_cut = length_seconds is not None and length_seconds == 0.0
+    if is_cut:
+        sr = 44100
+        nch = 2
+        if parent_path.is_file():
+            try:
+                with wave.open(str(parent_path), "rb") as rf:
+                    if rf.getsampwidth() == 2 and rf.getnchannels() in (1, 2):
+                        sr = rf.getframerate()
+                        nch = rf.getnchannels()
+                        total = rf.getnframes()
+                        f_start = min(total, max(0, int(sr * start_seconds)))
+                        f_end = min(total, max(f_start, int(sr * end_seconds)))
+                        prefix = rf.readframes(f_start)
+                        rf.setpos(f_end)
+                        suffix = rf.readframes(max(0, total - f_end))
+                        combined = prefix + suffix
+                        if combined:
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            with wave.open(str(dest), "wb") as wf:
+                                wf.setnchannels(nch)
+                                wf.setsampwidth(2)
+                                wf.setframerate(sr)
+                                wf.writeframes(combined)
+                            return round((len(combined) // (2 * nch)) / sr, 2)
+            except Exception:
+                pass
+        return _generate_fixture_wav(dest, duration=2.0, bpm=bpm, variant=variant)
+
+    cut_at = max(0.5, min(start_seconds, 2.5))
+    return _generate_fixture_retake_wav(
+        parent_path,
+        dest,
+        at_seconds=cut_at,
+        bpm=bpm,
+        variant=variant + 1,
+        seed=seed,
+    )
+
+
+def _read_stems_dir(stems_dir: Path) -> tuple[str | None, list[dict[str, Any]]]:
+    """Read cached stem metadata or discover stem audio files in outputs/stems/<track_id>/."""
+    if not stems_dir.is_dir():
+        return None, []
+    meta_file = stems_dir / "stems.json"
+    if meta_file.is_file():
+        try:
+            data = json.loads(meta_file.read_text(encoding="utf-8"))
+            stems_raw = data.get("stems") if isinstance(data, dict) else None
+            if isinstance(stems_raw, list):
+                valid = [
+                    s for s in stems_raw
+                    if isinstance(s, dict) and Path(str(s.get("audio_path") or "")).is_file()
+                ]
+                if valid:
+                    return (str(data.get("model")) if data.get("model") else None), valid
+        except Exception:
+            pass
+    found: list[dict[str, Any]] = []
+    for p in sorted(stems_dir.iterdir()):
+        if p.is_file() and p.suffix.lower() in {".wav", ".flac", ".mp3", ".ogg"}:
+            _, peak, rms = _analyze_wav_metrics(p) if p.suffix.lower() == ".wav" else (0.0, 0.5, 0.25)
+            found.append(
+                {
+                    "name": p.stem,
+                    "audio_path": str(p),
+                    "peak": peak,
+                    "rms": rms,
+                }
+            )
+    return None, found
 
 
 def _generate_fixture_retake_wav(
@@ -293,6 +618,8 @@ class StudioWorker:
         self.custom_presets: list[dict[str, Any]] = self._load_custom_presets()
 
         self._lock = threading.RLock()
+        self._engine_op_lock = threading.Lock()
+        self._active_stems_tracks: set[str] = set()
         self._shutting_down = threading.Event()
         self._shutdown_done = False
         self.jobs: list[dict[str, Any]] = []
@@ -305,6 +632,10 @@ class StudioWorker:
         self._gpu_probing = False
         self.update_info: dict[str, Any] | None = None
         self._reverse_caps_cache: tuple[float, dict[str, Any]] | None = None
+        self._fixture_engine_version: str = "fixture"
+        self._fixture_hissyfilter_ready: bool = True
+        self._fixture_audio_encoder_ready: bool = True
+        self._fixture_stem_models: list[str] = ["htdemucs-6s"]
 
         self.manager = self._build_manager()
         online_enabled = self.settings.get("online_library_enabled", True) and not fixture_mode
@@ -626,6 +957,57 @@ class StudioWorker:
             self._reverse_caps_cache = (time.monotonic(), caps)
         return caps
 
+    def _engine_capabilities(self) -> dict[str, Any]:
+        if self.fixture_mode:
+            with self._lock:
+                ver = self._fixture_engine_version
+                hf_ready = self._fixture_hissyfilter_ready
+                ae_ready = self._fixture_audio_encoder_ready
+                installed_models = list(self._fixture_stem_models)
+            catalog = _default_stem_catalog(installed_models)
+            try:
+                from .stems import get_stems_install_status
+
+                st = get_stems_install_status(self.manager.paths.models_dir)
+                if isinstance(st, dict) and isinstance(st.get("catalog"), list) and st["catalog"]:
+                    installed_set = set(installed_models)
+                    catalog = [
+                        {**dict(item), "installed": item.get("id") in installed_set}
+                        for item in st["catalog"]
+                        if isinstance(item, dict)
+                    ]
+            except Exception:
+                pass
+            return {
+                "version": ver,
+                "supports_section_edit": True,
+                "supports_rerender": True,
+                "supports_encode": True,
+                "hissyfilter_ready": hf_ready,
+                "audio_encoder_ready": ae_ready,
+                "stems_engine_ready": True,
+                "installed_stem_models": installed_models,
+                "stem_catalog": catalog,
+            }
+
+        addons = self.manager.detect_addons_status()
+        binary_ver = addons.get("binary_version")
+        parsed = _parse_semver(binary_ver)
+        v041_plus = bool(parsed is not None and parsed >= (0, 4, 1))
+        installed_models = list(addons.get("installed_stem_models") or [])
+        stem_catalog = list(addons.get("stem_catalog") or []) or _default_stem_catalog(installed_models)
+        return {
+            "version": binary_ver,
+            "supports_section_edit": v041_plus,
+            "supports_rerender": v041_plus,
+            "supports_encode": v041_plus,
+            "hissyfilter_ready": bool(addons.get("hissyfilter_ready")),
+            "audio_encoder_ready": bool(addons.get("audio_encoder_ready")),
+            "stems_engine_ready": bool(addons.get("stems_engine_ready")),
+            "installed_stem_models": installed_models,
+            "stem_catalog": stem_catalog,
+        }
+
     def state(self) -> dict[str, Any]:
         doc = self.manager.doctor()
         if self.fixture_mode:
@@ -636,6 +1018,7 @@ class StudioWorker:
         else:
             doc["fixture_mode"] = False
         doc["reverse_capabilities"] = self._get_reverse_capabilities()
+        engine_caps = self._engine_capabilities()
 
         with self._lock:
             busy = any(j["status"] in ("running", "queued") for j in self.jobs)
@@ -664,6 +1047,7 @@ class StudioWorker:
             "home_dir": str(self.home_dir),
             "busy": busy,
             "setup": doc,
+            "engine_capabilities": engine_caps,
             "settings": settings_copy,
             "jobs": jobs_copy,
             "tracks": tracks_copy,
@@ -1009,6 +1393,7 @@ class StudioWorker:
             score = str(params.get("score") or "").strip() or None
             score_semitones = int(params["score_semitones"]) if params.get("score_semitones") not in (None, "") else None
             score_octaves = int(params["score_octaves"]) if params.get("score_octaves") not in (None, "") else None
+            hissyfilter = _parse_optional_hissyfilter(params.get("hissyfilter"))
             user_direction = str(params.get("user_direction") or "").strip()
             recipe = _clean_track_recipe(params.get("recipe"))
 
@@ -1022,6 +1407,8 @@ class StudioWorker:
             fmt = str(params.get("format") or "mp3").lower()
             if self.fixture_mode:
                 fmt = "wav"
+            elif fmt not in SUPPORTED_AUDIO_FORMATS:
+                fmt = "mp3"
             genre_key = str(params.get("genre_key") or "custom")
             template_id = params.get("template_id")
 
@@ -1206,6 +1593,7 @@ class StudioWorker:
                     score_semitones=score_semitones,
                     score_octaves=score_octaves,
                     concurrency=(min(2, take_count) if (take_count > 1 and not staged_flag) else 1),
+                    hissyfilter=hissyfilter,
                     audio_format=fmt,
                     auto_start=True,
                     save_metadata=True,
@@ -1668,13 +2056,14 @@ class StudioWorker:
                     )
 
             base_seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
+            hissyfilter = _parse_optional_hissyfilter(params.get("hissyfilter"), preserve_zero=True)
             take_count_raw = params.get("take_count")
             take_count = int(take_count_raw) if take_count_raw not in (None, "") else 1
             take_count = max(1, min(2, take_count))
             fmt = str(params.get("format") or ("wav" if self.fixture_mode else "mp3")).lower()
             if self.fixture_mode:
                 fmt = "wav"
-            if fmt not in ("mp3", "flac", "wav"):
+            if fmt not in SUPPORTED_AUDIO_FORMATS:
                 fmt = "wav" if self.fixture_mode else "mp3"
 
             raw_parent_title = str(parent.get("base_title") or parent.get("title") or "Track").strip()
@@ -1849,6 +2238,7 @@ class StudioWorker:
                     "cut_seconds": at_seconds,
                     "output_path": out_path,
                     "seed": take_seed,
+                    "hissyfilter": hissyfilter,
                     "audio_format": fmt,
                     "target_duration": target_dur,
                     "progress_callback": _on_retake_progress,
@@ -1975,6 +2365,1292 @@ class StudioWorker:
             self._start_audio_job(job, cancel, _run_retake)
             return {"job_id": job["id"]}
 
+        if method == "engine.upgrade":
+            with_audio_encoder = bool(params.get("with_audio_encoder", False))
+            with self._lock:
+                pypi_mirror = str(params.get("pypi_mirror") or self.settings.get("pypi_mirror") or "tsinghua")
+                source = str(params.get("source") or self.settings.get("model_source") or "auto")
+                precision = self.settings.get("precision") or None
+                staged = bool(self.settings.get("staged", False))
+            if not self._engine_op_lock.acquire(blocking=False):
+                raise AceMusicError(
+                    "Another engine upgrade or addon installation is already in progress. Please wait."
+                )
+            try:
+                if self.fixture_mode:
+                    with self._lock:
+                        self._fixture_engine_version = "0.4.1-fixture"
+                        if with_audio_encoder:
+                            self._fixture_audio_encoder_ready = True
+                            self._fixture_hissyfilter_ready = True
+                    return {"version": "0.4.1-fixture", "state": self.state()}
+                job, _cancel = self._create_job("upgrade", "Upgrading acemusic engine")
+                try:
+                    svc = self.manager.service_status()
+                    was_running = bool(svc.get("running"))
+                    was_managed = bool(self.manager.owns_service)
+                    if was_running:
+                        self._update_job(job["id"], message="Stopping running ACE Music service before upgrade ...")
+                        self.manager.stop_service()
+
+                    self._update_job(job["id"], message="Downloading latest acemusic binary ...")
+                    self.manager.install_binary(
+                        force=True,
+                        progress_cb=lambda m: self._update_job(job["id"], message=m),
+                    )
+                    self._update_job(job["id"], message="Updating Python & GPU runtime ...")
+                    self.manager.setup_runtime(
+                        pypi_mirror=pypi_mirror,
+                        progress_cb=lambda m: self._update_job(job["id"], message=m),
+                    )
+                    if with_audio_encoder:
+                        self._update_job(job["id"], message="Installing Audio Encoder & Hissyfilter ...")
+                        self.manager.install_audio_encoder(
+                            source=source,
+                            progress_cb=lambda m: self._update_job(job["id"], message=m),
+                        )
+                    self.manager.invalidate_addons_cache()
+                    ver = self.manager.binary_version(refresh=True)
+                    if was_running:
+                        self._update_job(job["id"], message="Restarting ACE Music service ...")
+                        self.manager.start_service(
+                            precision=precision,
+                            staged=staged,
+                            managed=was_managed or True,
+                        )
+                    self._update_job(
+                        job["id"],
+                        status="complete",
+                        message=f"Engine upgraded to {ver or 'latest'}",
+                        finished_at=time.time(),
+                    )
+                    return {"version": ver, "state": self.state()}
+                except Exception as exc:
+                    self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+                    raise
+            finally:
+                self._engine_op_lock.release()
+
+        if method == "engine.installAudioEncoder":
+            with self._lock:
+                source = str(params.get("source") or self.settings.get("model_source") or "auto")
+                precision = self.settings.get("precision") or None
+                staged = bool(self.settings.get("staged", False))
+            if not self._engine_op_lock.acquire(blocking=False):
+                raise AceMusicError(
+                    "Another engine upgrade or addon installation is already in progress. Please wait."
+                )
+            try:
+                if self.fixture_mode:
+                    with self._lock:
+                        self._fixture_audio_encoder_ready = True
+                        self._fixture_hissyfilter_ready = True
+                    return {
+                        "addons": self._engine_capabilities(),
+                        "restart_required": False,
+                        "state": self.state(),
+                    }
+                job, _cancel = self._create_job("addon", "Installing Audio Encoder & Hissyfilter")
+                try:
+                    svc = self.manager.service_status()
+                    was_running = bool(svc.get("running"))
+                    was_managed = bool(self.manager.owns_service)
+                    addons = self.manager.install_audio_encoder(
+                        source=source,
+                        progress_cb=lambda m: self._update_job(job["id"], message=m),
+                    )
+                    self.manager.invalidate_addons_cache()
+                    restart_required = False
+                    if was_running:
+                        if was_managed:
+                            self._update_job(
+                                job["id"],
+                                message="Restarting ACE Music service to load Audio Encoder & Hissyfilter ...",
+                            )
+                            self.manager.stop_service()
+                            self.manager.start_service(
+                                precision=precision,
+                                staged=staged,
+                                managed=True,
+                            )
+                        else:
+                            restart_required = True
+                    self._update_job(
+                        job["id"],
+                        status="complete",
+                        message=(
+                            "Audio Encoder & Hissyfilter installed (restart external service to reload)"
+                            if restart_required
+                            else "Audio Encoder & Hissyfilter installed"
+                        ),
+                        finished_at=time.time(),
+                    )
+                    return {
+                        "addons": addons,
+                        "restart_required": restart_required,
+                        "state": self.state(),
+                    }
+                except Exception as exc:
+                    self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+                    raise
+            finally:
+                self._engine_op_lock.release()
+
+        if method == "track.replaceSection":
+            track_id = str(params.get("track_id") or "").strip()
+            if not track_id:
+                raise AceMusicError("track_id is required for track.replaceSection")
+
+            start_raw = params.get("start_seconds")
+            end_raw = params.get("end_seconds")
+            if start_raw in (None, "") or end_raw in (None, ""):
+                raise ValueError("start_seconds and end_seconds are required for track.replaceSection")
+            start_seconds = float(start_raw)
+            end_seconds = float(end_raw)
+            if not math.isfinite(start_seconds) or start_seconds < 0.0:
+                raise ValueError(f"start_seconds must be a finite number >= 0, got {start_raw!r}")
+            if not math.isfinite(end_seconds) or end_seconds < start_seconds:
+                raise ValueError(f"end_seconds ({end_raw!r}) must be finite and >= start_seconds ({start_raw!r})")
+
+            length_raw = params.get("length_seconds")
+            length_seconds: float | None = None
+            if length_raw not in (None, ""):
+                length_seconds = float(length_raw)
+                if not math.isfinite(length_seconds) or length_seconds < 0.0:
+                    raise ValueError(f"length_seconds must be finite and >= 0, got {length_raw!r}")
+
+            if start_seconds == end_seconds and (length_seconds is None or length_seconds <= 0.0):
+                raise ValueError("When start_seconds == end_seconds (insert mode), length_seconds must be > 0")
+
+            if (length_seconds is None or length_seconds > 0.0) and start_seconds <= 0.0:
+                raise ValueError("start_seconds must be > 0 when generating new frames (replace or insert)")
+
+            with self._lock:
+                parent = next((dict(t) for t in self.tracks if t.get("id") == track_id), None)
+            if parent is None:
+                raise AceMusicError(f"Track not found: {track_id}")
+            parent_session_id = str(parent.get("session_id") or "").strip()
+            if not self.fixture_mode and not parent_session_id:
+                raise AceMusicError(
+                    "Parent track does not have a session_id; section edit requires an engine session (or encode it first)."
+                )
+
+            lyrics = str(params["lyrics"]) if params.get("lyrics") is not None else None
+            caption = str(params["caption"]) if params.get("caption") is not None else None
+            next_line = int(params["next_line"]) if params.get("next_line") not in (None, "") else None
+            base_seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
+            hissyfilter = _parse_optional_hissyfilter(params.get("hissyfilter"), preserve_zero=True)
+            take_count_raw = params.get("take_count")
+            take_count = max(1, min(2, int(take_count_raw) if take_count_raw not in (None, "") else 1))
+            fmt = str(params.get("format") or ("wav" if self.fixture_mode else "mp3")).lower()
+            if self.fixture_mode:
+                fmt = "wav"
+            elif fmt not in SUPPORTED_AUDIO_FORMATS:
+                fmt = "mp3"
+
+            if length_seconds is not None and length_seconds == 0.0:
+                take_variant = "cut"
+                mode_tag = f"Cut {_fmt_mmss(start_seconds)}–{_fmt_mmss(end_seconds)}"
+            elif start_seconds == end_seconds:
+                take_variant = "insert"
+                mode_tag = f"Insert @{_fmt_mmss(start_seconds)}"
+            else:
+                take_variant = "replace"
+                mode_tag = f"Replace {_fmt_mmss(start_seconds)}–{_fmt_mmss(end_seconds)}"
+
+            section_edit_meta: dict[str, Any] = {
+                "start": round(start_seconds, 2),
+                "end": round(end_seconds, 2),
+                "length": round(length_seconds, 2) if length_seconds is not None else None,
+            }
+            raw_parent_title = str(parent.get("base_title") or parent.get("title") or "Track").strip()
+            parent_title = (
+                re.sub(
+                    r"(?:\s*(?:·\s*Take\s+[A-Z0-9]+|\((?:Retake|Score Retake|Replace|Insert|Cut|Rerender)[^)]*\)))+$",
+                    "",
+                    raw_parent_title,
+                ).strip()
+                or "Track"
+            )
+            base_edit_title = f"{parent_title} ({mode_tag})"
+            batch_id = uuid.uuid4().hex[:12]
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            labels = ["Take A", "Take B"]
+            job_label = f"{base_edit_title} (×{take_count})" if take_count > 1 else base_edit_title
+            job, cancel = self._create_job(
+                "replace_section",
+                job_label,
+                {
+                    "batch_id": batch_id,
+                    "parent_track_id": parent["id"],
+                    "take_variant": take_variant,
+                    "section_edit": section_edit_meta,
+                    "take_count": take_count,
+                },
+            )
+            recipe = parent.get("recipe")
+            parent_duration = float(parent.get("duration_seconds") or parent.get("duration") or 60.0)
+
+            def _render_section_take(idx: int) -> dict[str, Any] | None:
+                t0 = time.monotonic()
+                new_track_id = uuid.uuid4().hex[:12]
+                take_label = labels[idx] if idx < len(labels) else f"Take {idx + 1}"
+                take_seed = (
+                    (base_seed if idx == 0 else base_seed + 101 * idx)
+                    if (base_seed is not None and base_seed >= 0)
+                    else secrets.randbits(31)
+                )
+                suffix = f"_take{chr(65 + idx)}" if take_count > 1 else ""
+                filename = f"{ts}_{_slugify(parent_title)}_{take_variant}{suffix}_{new_track_id[:6]}.{fmt}"
+                out_path = self.manager.paths.tracks_dir / filename
+                take_title = base_edit_title if take_count == 1 else f"{base_edit_title} · {take_label}"
+
+                if self.fixture_mode:
+                    self._update_job(
+                        job["id"],
+                        message=f"Section {take_variant} {take_label} ({idx + 1}/{take_count}) ...",
+                        progress=_job_progress("render", start_seconds, parent_duration, take=idx + 1),
+                    )
+                    time.sleep(0.15)
+                    if cancel.is_set():
+                        return None
+                    parent_audio = Path(str(parent.get("audio_path") or ""))
+                    actual_dur = _generate_fixture_section_wav(
+                        parent_audio,
+                        out_path,
+                        start_seconds=start_seconds,
+                        end_seconds=end_seconds,
+                        length_seconds=length_seconds,
+                        bpm=int(parent.get("bpm") or 108),
+                        variant=idx,
+                        seed=take_seed,
+                    )
+                    elapsed = time.monotonic() - t0
+                    return {
+                        "id": new_track_id,
+                        "batch_id": batch_id,
+                        "take_index": idx,
+                        "take_count": take_count,
+                        "take_label": take_label,
+                        "take_variant": take_variant,
+                        "take_strategy": "section_edit",
+                        "section_edit": section_edit_meta,
+                        "creation_mode": parent.get("creation_mode") or "instrumental",
+                        "user_direction": parent.get("user_direction") or "",
+                        "parent_track_id": parent["id"],
+                        "session_id": f"fixture-section-{uuid.uuid4().hex[:8]}",
+                        "title": take_title,
+                        "base_title": base_edit_title,
+                        "prompt": caption if caption is not None else (parent.get("prompt") or ""),
+                        "lyrics": lyrics if lyrics is not None else (parent.get("lyrics") or ""),
+                        "instrumental": bool(parent.get("instrumental", True)),
+                        "genre_key": parent.get("genre_key") or "custom",
+                        "template_id": parent.get("template_id"),
+                        "audio_path": str(out_path),
+                        "filename": out_path.name,
+                        "format": "wav",
+                        "duration": round(actual_dur, 2),
+                        "duration_seconds": round(actual_dur, 2),
+                        "elapsed_seconds": round(elapsed, 2),
+                        "bpm": parent.get("bpm") or 108,
+                        "keyscale": parent.get("keyscale") or "C major",
+                        "timesignature": parent.get("timesignature") or 4,
+                        "seed": take_seed,
+                        "hissyfilter": hissyfilter,
+                        "plan": parent.get("plan") or {},
+                        "score_abc": parent.get("score_abc"),
+                        "score_path": None,
+                        "favorite": False,
+                        "created_at": datetime.now().isoformat(timespec="seconds"),
+                    }
+
+                def _on_sec_event(ev: dict[str, Any]) -> None:
+                    stage = ev.get("stage")
+                    prefix = f"[{take_label} {idx + 1}/{take_count}] " if take_count > 1 else ""
+                    if stage == "queued":
+                        self._update_job(job["id"], progress=_job_progress("queued", take=idx + 1), message=f"{prefix}Waiting for GPU queue ...")
+                    elif stage in ("planning", "score", "render"):
+                        self._update_job(job["id"], progress=_job_progress(stage, start_seconds, parent_duration, take=idx + 1, bars=ev.get("bars")))
+                    elif stage == "plan" and isinstance(ev.get("plan"), dict):
+                        self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Section plan ready ...")
+                    elif stage == "audio":
+                        rendered = float(ev.get("rendered_seconds") or 0.0)
+                        tgt = float(ev.get("target_seconds") or parent_duration)
+                        self._update_job(
+                            job["id"],
+                            progress=_job_progress("render", rendered, tgt, take=idx + 1),
+                            message=f"{prefix}Rendering section {rendered:.1f}s / {tgt:.0f}s ...",
+                        )
+
+                res = self.manager.replace_section(
+                    parent_session_id,
+                    start_seconds,
+                    end_seconds,
+                    out_path,
+                    length_seconds=length_seconds,
+                    lyrics=lyrics,
+                    caption=caption,
+                    next_line=next_line,
+                    seed=take_seed,
+                    hissyfilter=hissyfilter,
+                    audio_format=fmt,
+                    target_duration=parent_duration,
+                    progress_callback=lambda m: self._update_job(job["id"], message=m),
+                    event_cb=_on_sec_event,
+                    cancel_event=cancel,
+                    extra_meta={"parent_track_id": parent["id"], "take_variant": take_variant, "title": take_title},
+                )
+                elapsed = time.monotonic() - t0
+                res_plan = res.plan or parent.get("plan") or {}
+                return {
+                    "id": new_track_id,
+                    "batch_id": batch_id,
+                    "take_index": idx,
+                    "take_count": take_count,
+                    "take_label": take_label,
+                    "take_variant": take_variant,
+                    "take_strategy": "section_edit",
+                    "section_edit": section_edit_meta,
+                    "creation_mode": parent.get("creation_mode") or "instrumental",
+                    "user_direction": parent.get("user_direction") or "",
+                    "parent_track_id": parent["id"],
+                    "session_id": res.session_id,
+                    "title": take_title,
+                    "base_title": base_edit_title,
+                    "prompt": caption if caption is not None else (parent.get("prompt") or ""),
+                    "lyrics": lyrics if lyrics is not None else (parent.get("lyrics") or ""),
+                    "instrumental": bool(parent.get("instrumental", True)),
+                    "genre_key": parent.get("genre_key") or "custom",
+                    "template_id": parent.get("template_id"),
+                    "audio_path": str(res.output_path),
+                    "filename": res.output_path.name,
+                    "format": res.audio_format,
+                    "duration": round(float(res.duration_seconds), 2) if res.duration_seconds else parent.get("duration"),
+                    "duration_seconds": round(float(res.duration_seconds), 2) if res.duration_seconds is not None else parent.get("duration_seconds"),
+                    "elapsed_seconds": round(float(res.elapsed_seconds or elapsed), 2),
+                    "bpm": res_plan.get("bpm") or parent.get("bpm"),
+                    "keyscale": res_plan.get("keyscale") or parent.get("keyscale"),
+                    "timesignature": res_plan.get("timesignature") or parent.get("timesignature") or 4,
+                    "seed": res.seed if res.seed is not None else take_seed,
+                    "hissyfilter": hissyfilter,
+                    "plan": res_plan,
+                    "score_abc": res.score_abc if res.score_abc is not None else parent.get("score_abc"),
+                    "score_path": str(res.score_path) if res.score_path else None,
+                    "favorite": False,
+                    "created_at": datetime.now().isoformat(timespec="seconds"),
+                }
+
+            def _run_replace() -> None:
+                results: list[dict[str, Any]] = []
+                try:
+                    for idx in range(take_count):
+                        if cancel.is_set():
+                            break
+                        rec = _render_section_take(idx)
+                        if rec is None or cancel.is_set():
+                            break
+                        results.append(rec)
+                        with self._lock:
+                            insert_pos = min(len(results) - 1, len(self.tracks))
+                            self.tracks.insert(insert_pos, {**rec, "recipe": recipe} if recipe else rec)
+                            self._save_tracks()
+                    if cancel.is_set():
+                        self._update_job(job["id"], status="cancelled", error=None, message="Cancelled", result=results[0] if results else None, results=results, finished_at=time.time())
+                    else:
+                        self._update_job(job["id"], status="complete", message=f"Saved {len(results)} section edit(s)", result=results[0] if results else None, results=results, finished_at=time.time())
+                except Exception as exc:
+                    if cancel.is_set():
+                        self._update_job(job["id"], status="cancelled", error=None, message="Cancelled", result=results[0] if results else None, results=results, finished_at=time.time())
+                    else:
+                        self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+
+            self._start_audio_job(job, cancel, _run_replace)
+            return {"job_id": job["id"]}
+
+        if method == "track.rerender":
+            track_id = str(params.get("track_id") or "").strip()
+            if not track_id:
+                raise AceMusicError("track_id is required for track.rerender")
+
+            strength_raw = params.get("strength")
+            strength: float | None = None
+            if strength_raw not in (None, ""):
+                s_val = float(strength_raw)
+                if not math.isfinite(s_val) or s_val <= 0.0 or s_val > 1.0:
+                    raise ValueError(f"strength must be a finite number in (0.0, 1.0], got {strength_raw!r}")
+                strength = s_val
+
+            with self._lock:
+                parent = next((dict(t) for t in self.tracks if t.get("id") == track_id), None)
+            if parent is None:
+                raise AceMusicError(f"Track not found: {track_id}")
+            parent_session_id = str(parent.get("session_id") or "").strip()
+            if not self.fixture_mode and not parent_session_id:
+                raise AceMusicError(
+                    "Parent track does not have a session_id; rerender requires an engine session (or encode it first)."
+                )
+
+            caption = str(params["caption"]) if params.get("caption") is not None else None
+            lyrics = str(params["lyrics"]) if params.get("lyrics") is not None else None
+            base_seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
+            hissyfilter = _parse_optional_hissyfilter(params.get("hissyfilter"), preserve_zero=True)
+            take_count_raw = params.get("take_count")
+            take_count = max(1, min(2, int(take_count_raw) if take_count_raw not in (None, "") else 1))
+            fmt = str(params.get("format") or ("wav" if self.fixture_mode else "mp3")).lower()
+            if self.fixture_mode:
+                fmt = "wav"
+            elif fmt not in SUPPORTED_AUDIO_FORMATS:
+                fmt = "mp3"
+
+            raw_parent_title = str(parent.get("base_title") or parent.get("title") or "Track").strip()
+            parent_title = (
+                re.sub(
+                    r"(?:\s*(?:·\s*Take\s+[A-Z0-9]+|\((?:Retake|Score Retake|Replace|Insert|Cut|Rerender)[^)]*\)))+$",
+                    "",
+                    raw_parent_title,
+                ).strip()
+                or "Track"
+            )
+            str_label = f" {int(round(strength * 100))}%" if strength is not None else ""
+            base_rr_title = f"{parent_title} (Rerender{str_label})"
+            batch_id = uuid.uuid4().hex[:12]
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            labels = ["Take A", "Take B"]
+            job_label = f"{base_rr_title} (×{take_count})" if take_count > 1 else base_rr_title
+            job, cancel = self._create_job(
+                "rerender",
+                job_label,
+                {
+                    "batch_id": batch_id,
+                    "parent_track_id": parent["id"],
+                    "rerender_strength": strength,
+                    "take_count": take_count,
+                },
+            )
+            recipe = parent.get("recipe")
+            parent_duration = float(parent.get("duration_seconds") or parent.get("duration") or 60.0)
+
+            def _render_rerender_take(idx: int) -> dict[str, Any] | None:
+                t0 = time.monotonic()
+                new_track_id = uuid.uuid4().hex[:12]
+                take_label = labels[idx] if idx < len(labels) else f"Take {idx + 1}"
+                take_seed = (
+                    (base_seed if idx == 0 else base_seed + 101 * idx)
+                    if (base_seed is not None and base_seed >= 0)
+                    else secrets.randbits(31)
+                )
+                suffix = f"_take{chr(65 + idx)}" if take_count > 1 else ""
+                filename = f"{ts}_{_slugify(parent_title)}_rerender{suffix}_{new_track_id[:6]}.{fmt}"
+                out_path = self.manager.paths.tracks_dir / filename
+                take_title = base_rr_title if take_count == 1 else f"{base_rr_title} · {take_label}"
+
+                if self.fixture_mode:
+                    self._update_job(
+                        job["id"],
+                        message=f"Rerendering {take_label} ({idx + 1}/{take_count}) ...",
+                        progress=_job_progress("render", 0.0, parent_duration, take=idx + 1),
+                    )
+                    time.sleep(0.15)
+                    if cancel.is_set():
+                        return None
+                    actual_dur = _generate_fixture_wav(
+                        out_path,
+                        duration=min(max(1.5, parent_duration), 4.0),
+                        bpm=int(parent.get("bpm") or 108),
+                        variant=(idx + 1) % 2,
+                    )
+                    elapsed = time.monotonic() - t0
+                    return {
+                        "id": new_track_id,
+                        "batch_id": batch_id,
+                        "take_index": idx,
+                        "take_count": take_count,
+                        "take_label": take_label,
+                        "take_variant": "rerender",
+                        "take_strategy": "rerender",
+                        "rerender_strength": strength,
+                        "creation_mode": parent.get("creation_mode") or "instrumental",
+                        "user_direction": parent.get("user_direction") or "",
+                        "parent_track_id": parent["id"],
+                        "session_id": f"fixture-rerender-{uuid.uuid4().hex[:8]}",
+                        "title": take_title,
+                        "base_title": base_rr_title,
+                        "prompt": caption if caption is not None else (parent.get("prompt") or ""),
+                        "lyrics": lyrics if lyrics is not None else (parent.get("lyrics") or ""),
+                        "instrumental": bool(parent.get("instrumental", True)),
+                        "genre_key": parent.get("genre_key") or "custom",
+                        "template_id": parent.get("template_id"),
+                        "audio_path": str(out_path),
+                        "filename": out_path.name,
+                        "format": "wav",
+                        "duration": round(actual_dur, 2),
+                        "duration_seconds": round(actual_dur, 2),
+                        "elapsed_seconds": round(elapsed, 2),
+                        "bpm": parent.get("bpm") or 108,
+                        "keyscale": parent.get("keyscale") or "C major",
+                        "timesignature": parent.get("timesignature") or 4,
+                        "seed": take_seed,
+                        "hissyfilter": hissyfilter,
+                        "plan": parent.get("plan") or {},
+                        "score_abc": parent.get("score_abc"),
+                        "score_path": None,
+                        "favorite": False,
+                        "created_at": datetime.now().isoformat(timespec="seconds"),
+                    }
+
+                def _on_rr_event(ev: dict[str, Any]) -> None:
+                    stage = ev.get("stage")
+                    prefix = f"[{take_label} {idx + 1}/{take_count}] " if take_count > 1 else ""
+                    if stage == "queued":
+                        self._update_job(job["id"], progress=_job_progress("queued", take=idx + 1), message=f"{prefix}Waiting for GPU queue ...")
+                    elif stage in ("planning", "score", "render"):
+                        self._update_job(job["id"], progress=_job_progress(stage, 0.0, parent_duration, take=idx + 1, bars=ev.get("bars")))
+                    elif stage == "audio":
+                        rendered = float(ev.get("rendered_seconds") or 0.0)
+                        tgt = float(ev.get("target_seconds") or parent_duration)
+                        self._update_job(
+                            job["id"],
+                            progress=_job_progress("render", rendered, tgt, take=idx + 1),
+                            message=f"{prefix}Rerendering audio {rendered:.1f}s / {tgt:.0f}s ...",
+                        )
+
+                res = self.manager.rerender_session(
+                    parent_session_id,
+                    out_path,
+                    strength=strength,
+                    seed=take_seed,
+                    caption=caption,
+                    lyrics=lyrics,
+                    hissyfilter=hissyfilter,
+                    audio_format=fmt,
+                    target_duration=parent_duration,
+                    progress_callback=lambda m: self._update_job(job["id"], message=m),
+                    event_cb=_on_rr_event,
+                    cancel_event=cancel,
+                    extra_meta={"parent_track_id": parent["id"], "rerender_strength": strength, "title": take_title},
+                )
+                elapsed = time.monotonic() - t0
+                res_plan = res.plan or parent.get("plan") or {}
+                return {
+                    "id": new_track_id,
+                    "batch_id": batch_id,
+                    "take_index": idx,
+                    "take_count": take_count,
+                    "take_label": take_label,
+                    "take_variant": "rerender",
+                    "take_strategy": "rerender",
+                    "rerender_strength": strength,
+                    "creation_mode": parent.get("creation_mode") or "instrumental",
+                    "user_direction": parent.get("user_direction") or "",
+                    "parent_track_id": parent["id"],
+                    "session_id": res.session_id,
+                    "title": take_title,
+                    "base_title": base_rr_title,
+                    "prompt": caption if caption is not None else (parent.get("prompt") or ""),
+                    "lyrics": lyrics if lyrics is not None else (parent.get("lyrics") or ""),
+                    "instrumental": bool(parent.get("instrumental", True)),
+                    "genre_key": parent.get("genre_key") or "custom",
+                    "template_id": parent.get("template_id"),
+                    "audio_path": str(res.output_path),
+                    "filename": res.output_path.name,
+                    "format": res.audio_format,
+                    "duration": round(float(res.duration_seconds), 2) if res.duration_seconds else parent.get("duration"),
+                    "duration_seconds": round(float(res.duration_seconds), 2) if res.duration_seconds is not None else parent.get("duration_seconds"),
+                    "elapsed_seconds": round(float(res.elapsed_seconds or elapsed), 2),
+                    "bpm": res_plan.get("bpm") or parent.get("bpm"),
+                    "keyscale": res_plan.get("keyscale") or parent.get("keyscale"),
+                    "timesignature": res_plan.get("timesignature") or parent.get("timesignature") or 4,
+                    "seed": res.seed if res.seed is not None else take_seed,
+                    "hissyfilter": hissyfilter,
+                    "plan": res_plan,
+                    "score_abc": res.score_abc if res.score_abc is not None else parent.get("score_abc"),
+                    "score_path": str(res.score_path) if res.score_path else None,
+                    "favorite": False,
+                    "created_at": datetime.now().isoformat(timespec="seconds"),
+                }
+
+            def _run_rerender() -> None:
+                results: list[dict[str, Any]] = []
+                try:
+                    for idx in range(take_count):
+                        if cancel.is_set():
+                            break
+                        rec = _render_rerender_take(idx)
+                        if rec is None or cancel.is_set():
+                            break
+                        results.append(rec)
+                        with self._lock:
+                            insert_pos = min(len(results) - 1, len(self.tracks))
+                            self.tracks.insert(insert_pos, {**rec, "recipe": recipe} if recipe else rec)
+                            self._save_tracks()
+                    if cancel.is_set():
+                        self._update_job(job["id"], status="cancelled", error=None, message="Cancelled", result=results[0] if results else None, results=results, finished_at=time.time())
+                    else:
+                        self._update_job(job["id"], status="complete", message=f"Saved {len(results)} rerender(s)", result=results[0] if results else None, results=results, finished_at=time.time())
+                except Exception as exc:
+                    if cancel.is_set():
+                        self._update_job(job["id"], status="cancelled", error=None, message="Cancelled", result=results[0] if results else None, results=results, finished_at=time.time())
+                    else:
+                        self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+
+            self._start_audio_job(job, cancel, _run_rerender)
+            return {"job_id": job["id"]}
+
+        if method == "track.encodeUpload":
+            raw_path = str(params.get("audio_path") or "").strip()
+            src_path = Path(raw_path).expanduser().resolve() if raw_path else None
+            if src_path is None or not src_path.is_file():
+                raise AceMusicError(f"Audio file not found: {raw_path}")
+            title = str(params.get("title") or "").strip() or src_path.stem
+            caption = str(params.get("caption") or "").strip()
+            lyrics = str(params.get("lyrics") or "")
+
+            track_id = uuid.uuid4().hex[:12]
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            if self.fixture_mode:
+                dest_path = self.manager.paths.tracks_dir / f"{ts}_{_slugify(title)}_encoded_{track_id[:6]}.wav"
+                dur = 0.0
+                if src_path.suffix.lower() == ".wav":
+                    try:
+                        with wave.open(str(src_path), "rb") as rf:
+                            sr = rf.getframerate()
+                            nf = rf.getnframes()
+                            if sr > 0 and nf > 0:
+                                dur = round(nf / sr, 2)
+                    except Exception:
+                        dur = 0.0
+                if dur > 0.0:
+                    dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src_path, dest_path)
+                else:
+                    dur = round(_generate_fixture_wav(dest_path, duration=4.0), 2)
+                frames = int(round(dur * _ACEMUSIC_LATENT_FRAME_RATE))
+                track_dur = round(frames / _ACEMUSIC_LATENT_FRAME_RATE, 2)
+                session_id = f"fixture-enc-{uuid.uuid4().hex[:8]}"
+                enc_info = {"frames": frames, "seconds": 0.1, "session_id": session_id}
+                rec: dict[str, Any] = {
+                    "id": track_id,
+                    "session_id": session_id,
+                    "encoded": True,
+                    "encode_frames": frames,
+                    "take_index": 0,
+                    "take_count": 1,
+                    "take_label": "Encoded",
+                    "take_variant": "encoded",
+                    "take_strategy": "encode",
+                    "creation_mode": "vocal" if lyrics.strip() else "instrumental",
+                    "title": title,
+                    "base_title": title,
+                    "prompt": caption,
+                    "lyrics": lyrics,
+                    "instrumental": not bool(lyrics.strip()),
+                    "genre_key": "custom",
+                    "audio_path": str(dest_path),
+                    "filename": dest_path.name,
+                    "format": "wav",
+                    "duration": track_dur,
+                    "duration_seconds": track_dur,
+                    "elapsed_seconds": 0.1,
+                    "bpm": None,
+                    "keyscale": None,
+                    "timesignature": 4,
+                    "seed": None,
+                    "plan": {},
+                    "score_abc": None,
+                    "score_path": None,
+                    "favorite": False,
+                    "created_at": datetime.now().isoformat(timespec="seconds"),
+                }
+                with self._lock:
+                    self.tracks.insert(0, rec)
+                    self._save_tracks()
+                return {"track": rec, "encode": enc_info, "state": self.state()}
+
+            uploaded = self.manager.upload_audio(src_path)
+            session_id = uploaded["session_id"]
+            if title or caption or lyrics:
+                self.manager.update_song_meta(
+                    session_id,
+                    title=title or None,
+                    caption=caption or None,
+                    lyrics=lyrics if lyrics else None,
+                )
+            enc_info = self.manager.encode_session(session_id)
+            ext = src_path.suffix.lower() or ".wav"
+            dest_path = self.manager.paths.tracks_dir / f"{ts}_{_slugify(title)}_encoded_{track_id[:6]}{ext}"
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_path, dest_path)
+
+            dur: float | None = None
+            raw_frames = enc_info.get("frames")
+            if isinstance(raw_frames, (int, float)) and not isinstance(raw_frames, bool):
+                f_val = float(raw_frames)
+                if math.isfinite(f_val) and f_val > 0.0:
+                    dur = round(f_val / _ACEMUSIC_LATENT_FRAME_RATE, 2)
+            if dur is None:
+                for fallback_val in (uploaded.get("seconds"), uploaded.get("duration")):
+                    if fallback_val not in (None, ""):
+                        try:
+                            fv = float(fallback_val)
+                            if math.isfinite(fv) and fv > 0.0:
+                                dur = round(fv, 2)
+                                break
+                        except (TypeError, ValueError):
+                            pass
+            if dur is None:
+                try:
+                    from .video_export import _probe_audio_duration
+
+                    probed = _probe_audio_duration(dest_path)
+                    if math.isfinite(probed) and probed > 0.0:
+                        dur = round(probed, 2)
+                except Exception:
+                    pass
+
+            elapsed_enc: float | None = None
+            raw_elapsed = enc_info.get("seconds")
+            if raw_elapsed not in (None, ""):
+                try:
+                    ev = float(raw_elapsed)
+                    if math.isfinite(ev) and ev >= 0.0:
+                        elapsed_enc = round(ev, 2)
+                except (TypeError, ValueError):
+                    pass
+
+            rec = {
+                "id": track_id,
+                "session_id": session_id,
+                "encoded": True,
+                "encode_frames": enc_info.get("frames"),
+                "take_index": 0,
+                "take_count": 1,
+                "take_label": "Encoded",
+                "take_variant": "encoded",
+                "take_strategy": "encode",
+                "creation_mode": "vocal" if lyrics.strip() else "instrumental",
+                "title": title,
+                "base_title": title,
+                "prompt": caption,
+                "lyrics": lyrics,
+                "instrumental": not bool(lyrics.strip()),
+                "genre_key": "custom",
+                "audio_path": str(dest_path),
+                "filename": dest_path.name,
+                "format": ext.lstrip(".") or "wav",
+                "duration": dur,
+                "duration_seconds": dur,
+                "elapsed_seconds": elapsed_enc,
+                "bpm": None,
+                "keyscale": None,
+                "timesignature": 4,
+                "seed": None,
+                "plan": {},
+                "score_abc": None,
+                "score_path": None,
+                "favorite": False,
+                "created_at": datetime.now().isoformat(timespec="seconds"),
+            }
+            with self._lock:
+                self.tracks.insert(0, rec)
+                self._save_tracks()
+            return {"track": rec, "encode": enc_info, "state": self.state()}
+
+        if method == "track.exportVideo":
+            track_id = str(params.get("track_id") or "").strip()
+            if not track_id:
+                raise AceMusicError("track_id is required for track.exportVideo")
+            with self._lock:
+                track = next((dict(t) for t in self.tracks if t.get("id") == track_id), None)
+            if track is None:
+                raise AceMusicError(f"Track not found: {track_id}")
+            audio_path = Path(str(track.get("audio_path") or "")).expanduser().resolve()
+            if not audio_path.is_file():
+                raise AceMusicError(f"Track audio file not found: {audio_path}")
+
+            try:
+                from .video_export import SUPPORTED_RESOLUTIONS, SUPPORTED_STYLES
+            except ImportError:
+                SUPPORTED_STYLES = ("waveform", "spectrum", "black")
+                SUPPORTED_RESOLUTIONS = ("1280x720", "1920x1080")
+
+            style = str(params.get("style") or "waveform").strip() or "waveform"
+            resolution = str(params.get("resolution") or "1280x720").strip() or "1280x720"
+            if style not in SUPPORTED_STYLES:
+                raise ValueError(
+                    f"Unsupported video export style {style!r}. "
+                    f"Supported styles: {', '.join(SUPPORTED_STYLES)}."
+                )
+            if resolution not in SUPPORTED_RESOLUTIONS:
+                raise ValueError(
+                    f"Unsupported video export resolution {resolution!r}. "
+                    f"Supported resolutions: {', '.join(SUPPORTED_RESOLUTIONS)}."
+                )
+
+            raw_out = str(params.get("output_path") or "").strip()
+            if raw_out:
+                output_path = Path(raw_out).expanduser().resolve()
+            else:
+                output_path = self.manager.paths.outputs_dir / "videos" / f"{audio_path.stem}_{style}.mp4"
+            if output_path.exists() and output_path.is_dir():
+                raise ValueError(f"Output path must be a file path, not a directory: {output_path}")
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            track_title = str(track.get("title") or audio_path.stem)
+            track_subtitle = str(track.get("prompt") or "")[:96]
+            fallback_dur = float(track.get("duration_seconds") or track.get("duration") or 0.0)
+
+            try:
+                from .video_export import export_track_mp4
+
+                res = export_track_mp4(
+                    audio_path,
+                    output_path,
+                    style=style,
+                    resolution=resolution,
+                    title=track_title,
+                    subtitle=track_subtitle,
+                )
+                video_file = Path(str(res.get("video_path") or output_path))
+                return {
+                    "video_path": str(video_file),
+                    "style": str(res.get("style") or style),
+                    "resolution": str(res.get("resolution") or resolution),
+                    "duration_seconds": float(res.get("duration_seconds") or fallback_dur),
+                    "size_bytes": int(res.get("size_bytes") or (video_file.stat().st_size if video_file.is_file() else 0)),
+                }
+            except (ImportError, RuntimeError) as exc:
+                if not self.fixture_mode:
+                    raise AceMusicError(f"Video export failed: {exc}") from exc
+                # Clean offline fallback only when video_export module or ffmpeg is absent in fixture mode
+                stub_mp4 = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2mp41\x00\x00\x00\x08free"
+                output_path.write_bytes(stub_mp4)
+                return {
+                    "video_path": str(output_path),
+                    "style": style,
+                    "resolution": resolution,
+                    "duration_seconds": fallback_dur or 4.0,
+                    "size_bytes": len(stub_mp4),
+                }
+
+        if method == "stems.status":
+            track_id = str(params.get("track_id") or "").strip()
+            stems_dir: Path | None = None
+            if track_id:
+                stems_dir = _safe_stems_dir(self.manager.paths.outputs_dir, track_id)
+            if self.fixture_mode:
+                with self._lock:
+                    installed_models = list(self._fixture_stem_models)
+                status_payload: dict[str, Any] = {
+                    "engine_installed": True,
+                    "installed_models": installed_models,
+                    "catalog": _default_stem_catalog(installed_models),
+                }
+            else:
+                status_payload = {
+                    "engine_installed": False,
+                    "installed_models": [],
+                    "catalog": _default_stem_catalog([]),
+                }
+                try:
+                    from .stems import get_stems_install_status
+
+                    st = get_stems_install_status(self.manager.paths.models_dir)
+                    if isinstance(st, dict):
+                        installed_models = list(st.get("installed_models") or [])
+                        status_payload = {
+                            **st,
+                            "engine_installed": bool(st.get("engine_installed") or st.get("ready") or st.get("available")),
+                            "installed_models": installed_models,
+                            "catalog": list(st.get("catalog") or []) or _default_stem_catalog(installed_models),
+                        }
+                except ImportError:
+                    pass
+
+            stems_list: list[dict[str, Any]] = []
+            stems_model: str | None = None
+            engine_status: dict[str, Any] | None = None
+            if track_id and stems_dir is not None:
+                stems_model, stems_list = _read_stems_dir(stems_dir)
+                if not self.fixture_mode:
+                    with self._lock:
+                        tr = next((dict(t) for t in self.tracks if t.get("id") == track_id), None)
+                    sess_id = str((tr or {}).get("session_id") or "").strip()
+                    if sess_id:
+                        try:
+                            engine_status = self.manager.get_stems(sess_id, auto_start=False, timeout=5.0)
+                        except Exception:
+                            engine_status = None
+            return {
+                **status_payload,
+                "track_id": track_id or None,
+                "model": stems_model,
+                "stems": stems_list,
+                "engine_status": engine_status,
+            }
+
+        if method == "stems.installModel":
+            model_id = str(params.get("model") or "htdemucs-6s").strip() or "htdemucs-6s"
+            with self._lock:
+                source = str(params.get("source") or self.settings.get("model_source") or "huggingface")
+            if self.fixture_mode:
+                with self._lock:
+                    if model_id not in self._fixture_stem_models:
+                        self._fixture_stem_models.append(model_id)
+                    installed_models = list(self._fixture_stem_models)
+                return {
+                    "installed": True,
+                    "model": model_id,
+                    "engine_installed": True,
+                    "installed_models": installed_models,
+                    "catalog": _default_stem_catalog(installed_models),
+                    "state": self.state(),
+                }
+            job, _cancel = self._create_job("stems", f"Installing stem model {model_id}")
+            try:
+                from .stems import install_stem_model
+
+                res = install_stem_model(
+                    self.manager.paths.models_dir,
+                    model_id=model_id,
+                    source=source,
+                    progress_cb=lambda m: self._update_job(job["id"], message=m),
+                )
+                self.manager.invalidate_addons_cache()
+                self._update_job(
+                    job["id"],
+                    status="complete",
+                    message=f"Stem model {model_id} installed",
+                    finished_at=time.time(),
+                )
+                payload = dict(res) if isinstance(res, dict) else {"installed": True, "model": model_id}
+                payload["state"] = self.state()
+                return payload
+            except Exception as exc:
+                self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+                raise AceMusicError(f"Failed to install stem model {model_id}: {exc}") from exc
+
+        if method == "stems.separate":
+            track_id = str(params.get("track_id") or "").strip()
+            if not track_id:
+                raise AceMusicError("track_id is required for stems.separate")
+            stems_dir = _safe_stems_dir(self.manager.paths.outputs_dir, track_id)
+            with self._lock:
+                track = next((dict(t) for t in self.tracks if t.get("id") == track_id), None)
+            if track is None:
+                raise AceMusicError(f"Track not found: {track_id}")
+            model = str(params.get("model") or "htdemucs-6s").strip() or "htdemucs-6s"
+            again = bool(params.get("again", False))
+
+            with self._lock:
+                if track_id in self._active_stems_tracks:
+                    raise AceMusicError(f"Stem separation is already in progress for track {track_id}.")
+                self._active_stems_tracks.add(track_id)
+
+            try:
+                if not again:
+                    cached_model, cached_stems = _read_stems_dir(stems_dir)
+                    if cached_stems and (cached_model is None or cached_model == model):
+                        return {"track_id": track_id, "model": cached_model or model, "stems": cached_stems}
+
+                if self.fixture_mode:
+                    if stems_dir.is_dir():
+                        shutil.rmtree(stems_dir, ignore_errors=True)
+                    stems_dir.mkdir(parents=True, exist_ok=True)
+                    stem_names = (
+                        ["drums", "bass", "other", "vocals"]
+                        if model == "htdemucs"
+                        else ["drums", "bass", "other", "vocals", "guitar", "piano"]
+                    )
+                    bpm_val = int(track.get("bpm") or 108)
+                    stems_out: list[dict[str, Any]] = []
+                    for name in stem_names:
+                        stem_path = _safe_stem_file(stems_dir, name, "wav")
+                        _, peak, rms = _generate_fixture_stem_wav(stem_path, name, duration=2.0, bpm=bpm_val)
+                        stems_out.append(
+                            {
+                                "name": name,
+                                "audio_path": str(stem_path),
+                                "peak": peak,
+                                "rms": rms,
+                            }
+                        )
+                    (stems_dir / "stems.json").write_text(
+                        json.dumps({"track_id": track_id, "model": model, "stems": stems_out}, ensure_ascii=False, indent=2),
+                        encoding="utf-8",
+                    )
+                    return {"track_id": track_id, "model": model, "stems": stems_out}
+
+                job, cancel = self._create_job(
+                    "stems_separate",
+                    f"Separating stems ({model})",
+                    {"track_id": track_id, "model": model},
+                )
+                try:
+                    session_id = str(track.get("session_id") or "").strip()
+                    if not session_id:
+                        audio_p = Path(str(track.get("audio_path") or "")).expanduser().resolve()
+                        if not audio_p.is_file():
+                            raise AceMusicError("Track has no session_id and audio file is missing.")
+                        uploaded = self.manager.upload_audio(audio_p)
+                        session_id = uploaded["session_id"]
+                        with self._lock:
+                            for tr in self.tracks:
+                                if tr.get("id") == track_id:
+                                    tr["session_id"] = session_id
+                                    break
+                            self._save_tracks()
+
+                    self.manager.start_stems(session_id, model=model)
+                    deadline = time.monotonic() + 600.0
+                    stem_names_found: list[str] = []
+                    server_metrics: dict[str, tuple[float | None, float | None]] = {}
+                    while True:
+                        if self._shutting_down.is_set() or cancel.is_set():
+                            try:
+                                self.manager.cancel_stems(session_id)
+                            except Exception:
+                                pass
+                            self._update_job(
+                                job["id"],
+                                status="cancelled",
+                                message="Stem separation cancelled",
+                                finished_at=time.time(),
+                            )
+                            raise AceMusicError("Stem separation cancelled")
+                        if time.monotonic() > deadline:
+                            raise AceMusicError(f"Timed out waiting for stem separation on session {session_id}")
+                        st = self.manager.get_stems(session_id)
+                        state_str = str(st.get("status") or "").lower()
+                        if state_str in ("failed", "error", "cancelled", "canceled", "stopped"):
+                            raise AceMusicError(f"Stem separation ended with status '{state_str}': {st.get('error', '')}")
+                        if state_str not in ("running", "queued", "pending", "in_progress"):
+                            _check_stems_last_attempt(st)
+                        raw_stems = st.get("stems") or st.get("tracks") or []
+                        if state_str in ("complete", "done", "ready") or (not state_str and raw_stems):
+                            reported_model = str(st.get("model") or "").strip()
+                            if reported_model and reported_model != model:
+                                raise AceMusicError(
+                                    f"Stem separation returned model {reported_model!r} instead of requested {model!r}."
+                                )
+                            for item in raw_stems:
+                                if isinstance(item, str):
+                                    stem_names_found.append(item)
+                                elif isinstance(item, dict) and item.get("name"):
+                                    s_name = str(item["name"])
+                                    stem_names_found.append(s_name)
+                                    s_peak: float | None = None
+                                    s_rms: float | None = None
+                                    if item.get("peak") not in (None, ""):
+                                        try:
+                                            pv = float(item["peak"])
+                                            if math.isfinite(pv):
+                                                s_peak = round(pv, 4)
+                                        except (TypeError, ValueError):
+                                            pass
+                                    if item.get("rms") not in (None, ""):
+                                        try:
+                                            rv = float(item["rms"])
+                                            if math.isfinite(rv):
+                                                s_rms = round(rv, 4)
+                                        except (TypeError, ValueError):
+                                            pass
+                                    server_metrics[s_name] = (s_peak, s_rms)
+                            break
+                        time.sleep(0.6)
+
+                    if not stem_names_found:
+                        stem_names_found = (
+                            ["drums", "bass", "other", "vocals"]
+                            if model == "htdemucs"
+                            else ["drums", "bass", "other", "vocals", "guitar", "piano"]
+                        )
+
+                    validated_names: list[str] = []
+                    for raw_name in stem_names_found:
+                        clean_name = str(raw_name).strip()
+                        _safe_stem_file(stems_dir, clean_name, "wav")
+                        validated_names.append(clean_name)
+
+                    stems_root = stems_dir.parent
+                    stems_root.mkdir(parents=True, exist_ok=True)
+                    staging_dir = Path(
+                        tempfile.mkdtemp(dir=stems_root, prefix=f".{track_id}.staging.")
+                    )
+                    try:
+                        stems_out = []
+                        for name in validated_names:
+                            if self._shutting_down.is_set() or cancel.is_set():
+                                raise AceMusicError("Stem separation cancelled")
+                            staged_dest = _safe_stem_file(staging_dir, name, "wav")
+                            final_dest = _safe_stem_file(stems_dir, name, "wav")
+                            self.manager.download_stem(session_id, name, staged_dest, audio_format="wav")
+                            srv_peak, srv_rms = server_metrics.get(name, (None, None))
+                            if srv_peak is not None and srv_rms is not None:
+                                peak, rms = srv_peak, srv_rms
+                            else:
+                                _, calc_peak, calc_rms = _analyze_wav_metrics(staged_dest)
+                                peak = srv_peak if srv_peak is not None else calc_peak
+                                rms = srv_rms if srv_rms is not None else calc_rms
+                            stems_out.append(
+                                {
+                                    "name": name,
+                                    "audio_path": str(final_dest),
+                                    "peak": peak,
+                                    "rms": rms,
+                                }
+                            )
+                        (staging_dir / "stems.json").write_text(
+                            json.dumps({"track_id": track_id, "model": model, "stems": stems_out}, ensure_ascii=False, indent=2),
+                            encoding="utf-8",
+                        )
+                        if stems_dir.exists():
+                            shutil.rmtree(stems_dir)
+                        staging_dir.replace(stems_dir)
+                    finally:
+                        if staging_dir.exists():
+                            shutil.rmtree(staging_dir, ignore_errors=True)
+
+                    self._update_job(
+                        job["id"],
+                        status="complete",
+                        message=f"Separated {len(stems_out)} stems ({model})",
+                        finished_at=time.time(),
+                    )
+                    return {"track_id": track_id, "model": model, "stems": stems_out}
+                except Exception as exc:
+                    if not (self._shutting_down.is_set() or cancel.is_set()):
+                        self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+                    raise
+            finally:
+                with self._lock:
+                    self._active_stems_tracks.discard(track_id)
+
+        if method == "stems.saveMix":
+            track_id = str(params.get("track_id") or "").strip()
+            if not track_id:
+                raise AceMusicError("track_id is required for stems.saveMix")
+            stems_dir = _safe_stems_dir(self.manager.paths.outputs_dir, track_id)
+            raw_tracks = params.get("tracks")
+            if not isinstance(raw_tracks, list) or not raw_tracks:
+                raise AceMusicError("tracks list is required for stems.saveMix")
+            with self._lock:
+                parent = next((dict(t) for t in self.tracks if t.get("id") == track_id), None)
+            if parent is None:
+                raise AceMusicError(f"Track not found: {track_id}")
+
+            fmt = str(params.get("format") or ("wav" if self.fixture_mode else "mp3")).lower()
+            if self.fixture_mode:
+                fmt = "wav"
+            elif fmt not in SUPPORTED_AUDIO_FORMATS:
+                fmt = "mp3"
+
+            _, existing_stems = _read_stems_dir(stems_dir)
+            stem_by_name = {str(s["name"]): Path(str(s["audio_path"])) for s in existing_stems}
+
+            mix_spec: list[dict[str, Any]] = []
+            stem_files: list[tuple[Path, float]] = []
+            for entry in raw_tracks:
+                if not isinstance(entry, dict) or not entry.get("name"):
+                    continue
+                sname = str(entry["name"]).strip()
+                raw_vol = entry.get("volume", 1.0)
+                try:
+                    vol = float(raw_vol)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"Invalid stem volume for {sname!r}: {raw_vol!r}") from exc
+                if not math.isfinite(vol) or vol < 0.0 or vol > 2.0:
+                    raise ValueError(
+                        f"Stem volume for {sname!r} must be a finite number in 0.0..2.0, got {raw_vol!r}"
+                    )
+                mix_spec.append({"name": sname, "volume": round(vol, 3)})
+                if sname in stem_by_name and stem_by_name[sname].is_file():
+                    stem_files.append((stem_by_name[sname], vol))
+
+            if not mix_spec:
+                raise AceMusicError("No valid stem tracks provided for stems.saveMix")
+
+            new_track_id = uuid.uuid4().hex[:12]
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            raw_parent_title = str(parent.get("base_title") or parent.get("title") or "Track").strip()
+            parent_title = re.sub(r"\s*\(Stem Mix\)$", "", raw_parent_title).strip() or "Track"
+            mix_title = f"{parent_title} (Stem Mix)"
+            out_path = self.manager.paths.tracks_dir / f"{ts}_{_slugify(parent_title)}_stemmix_{new_track_id[:6]}.{fmt}"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+
+            dur_sec: float | None = None
+            new_session_id = parent.get("session_id")
+            if stem_files:
+                mixed_via_ffmpeg = False
+                try:
+                    from .stems import mix_stems_ffmpeg
+
+                    res_path = mix_stems_ffmpeg(stem_files, out_path, audio_format=fmt)
+                    out_path = Path(res_path)
+                    mixed_via_ffmpeg = True
+                except ImportError:
+                    mixed_via_ffmpeg = False
+                except RuntimeError:
+                    if not self.fixture_mode:
+                        raise
+                    mixed_via_ffmpeg = False
+                if not mixed_via_ffmpeg:
+                    out_path = out_path.with_suffix(".wav")
+                    fmt = "wav"
+                    dur_sec = _mix_wav_stems_python(stem_files, out_path)
+                elif out_path.suffix.lower() == ".wav":
+                    dur_sec, _, _ = _analyze_wav_metrics(out_path)
+            elif not self.fixture_mode and parent.get("session_id"):
+                saved = self.manager.save_stems_mix(str(parent["session_id"]), mix_spec)
+                new_session_id = str(saved.get("session_id") or saved.get("id") or parent["session_id"])
+                quoted = urllib.parse.quote(new_session_id, safe="")
+                audio_bytes = self.manager._http_bytes(f"/api/sessions/{quoted}/{fmt}", timeout=180.0)
+                out_path.write_bytes(audio_bytes)
+            else:
+                raise AceMusicError(f"No separated stem files found for track {track_id}. Run stems.separate first.")
+
+            if dur_sec is None:
+                dur_sec = float(parent.get("duration_seconds") or parent.get("duration") or 0.0) or None
+
+            recipe = parent.get("recipe")
+            mix_rec: dict[str, Any] = {
+                "id": new_track_id,
+                "parent_track_id": parent["id"],
+                "session_id": f"fixture-stemmix-{uuid.uuid4().hex[:8]}" if self.fixture_mode else new_session_id,
+                "take_index": 0,
+                "take_count": 1,
+                "take_label": "Stem Mix",
+                "take_variant": "stem_mix",
+                "take_strategy": "stem_mix",
+                "stem_mix": mix_spec,
+                "creation_mode": parent.get("creation_mode") or "instrumental",
+                "user_direction": parent.get("user_direction") or "",
+                "title": mix_title,
+                "base_title": mix_title,
+                "prompt": parent.get("prompt") or "",
+                "lyrics": parent.get("lyrics") or "",
+                "instrumental": bool(parent.get("instrumental", True)),
+                "genre_key": parent.get("genre_key") or "custom",
+                "template_id": parent.get("template_id"),
+                "audio_path": str(out_path),
+                "filename": out_path.name,
+                "format": out_path.suffix.lstrip(".").lower() or fmt,
+                "duration": dur_sec,
+                "duration_seconds": dur_sec,
+                "elapsed_seconds": 0.1,
+                "bpm": parent.get("bpm"),
+                "keyscale": parent.get("keyscale"),
+                "timesignature": parent.get("timesignature") or 4,
+                "seed": parent.get("seed"),
+                "plan": parent.get("plan") or {},
+                "score_abc": parent.get("score_abc"),
+                "score_path": None,
+                "favorite": False,
+                "created_at": datetime.now().isoformat(timespec="seconds"),
+            }
+            with self._lock:
+                self.tracks.insert(0, {**mix_rec, "recipe": recipe} if recipe else mix_rec)
+                self._save_tracks()
+            return {"track": mix_rec, "state": self.state()}
+
         if method == "track.recipe":
             tid = str(params.get("id") or "")
             with self._lock:
@@ -2062,6 +3738,14 @@ class StudioWorker:
                             extra.unlink(missing_ok=True)
                         except OSError as exc:
                             print(f"[delete] {extra}: {exc}", file=sys.stderr, flush=True)
+                    tr_id = str(tr.get("id") or "").strip()
+                    if tr_id and _SAFE_TRACK_ID_RE.fullmatch(tr_id):
+                        try:
+                            orphan_stems = _safe_stems_dir(self.manager.paths.outputs_dir, tr_id)
+                            if orphan_stems.is_dir():
+                                shutil.rmtree(orphan_stems, ignore_errors=True)
+                        except ValueError:
+                            pass
                 self.tracks = kept
                 self._save_tracks()
             if not_deleted and method == "track.delete":
@@ -2159,6 +3843,14 @@ def main(argv: list[str] | None = None) -> int:
 
     async_rpc_methods = frozenset({
         "track.exportMany",
+        "track.encodeUpload",
+        "track.exportVideo",
+        "engine.upgrade",
+        "engine.installAudioEncoder",
+        "stems.status",
+        "stems.installModel",
+        "stems.separate",
+        "stems.saveMix",
         "style.reverse",
         "style.installTagger",
         "style.testProvider",

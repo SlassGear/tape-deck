@@ -574,6 +574,7 @@ export function MusicianView({
             composition={composition}
             setComposition={setComposition}
             catalog={catalog}
+            engineCapabilities={state.engine_capabilities}
             compiled={compiled}
             locale={locale}
             t={t}

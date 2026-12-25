@@ -18,12 +18,13 @@ import {
 } from 'lucide-react';
 import { AboutNameplateModal, TapeDeckLoading, TapeDeckLockup } from './components/brand';
 import { Badge, Button, Menu, SegmentedTabs } from './components/ui';
-import { ReferenceTapePill, RetakeDialog } from './components/daw';
+import { ExportVideoDialog, ReferenceTapePill, RetakeDialog, StemsDialog } from './components/daw';
+import type { ReplaceSectionPayload, RerenderPayload } from './components/daw/RetakeDialog';
 import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
-import { WorksView } from './WorksView';
+import { WorksView, type EncodeUploadInput } from './WorksView';
 import { createTranslator, pickLocalized } from './i18n';
 import { libraryEntryToModular, trackToModular } from './modularUtils';
 import { MusicianView } from './studio/MusicianView';
@@ -67,6 +68,8 @@ const THEMES: Array<{ value: Preferences['theme']; labelKey: string }> = [
   { value: 'slassgear', labelKey: 'settings.themeSlassGear' },
   { value: 'system', labelKey: 'settings.themeSystem' },
 ];
+
+const SUPPORTED_EDIT_FORMATS = new Set(['mp3', 'flac', 'wav', 'ogg']);
 
 function formatMmSs(sec?: number | null): string {
   if (sec == null || !Number.isFinite(sec) || sec < 0) return '0:00';
@@ -121,6 +124,8 @@ export function App() {
   const [retakeTarget, setRetakeTarget] = useState<TrackRecord | null>(null);
   const [submittingRetake, setSubmittingRetake] = useState(false);
   const [retakeError, setRetakeError] = useState<string | null>(null);
+  const [stemsTarget, setStemsTarget] = useState<TrackRecord | null>(null);
+  const [exportVideoTarget, setExportVideoTarget] = useState<TrackRecord | null>(null);
   const reverseSeqRef = useRef(0);
 
   // Audio player state
@@ -786,6 +791,7 @@ export function App() {
     takeCount: 1 | 2;
     seed: number | null;
     abcPrefix?: string;
+    hissyfilter?: number;
   }) {
     setSubmittingRetake(true);
     setRetakeError(null);
@@ -800,6 +806,9 @@ export function App() {
       };
       if (payload.abcPrefix) {
         rpcParams.abc_prefix = payload.abcPrefix;
+      }
+      if (payload.hissyfilter && payload.hissyfilter > 0) {
+        rpcParams.hissyfilter = payload.hissyfilter;
       }
       await window.aceStudio.call<{ job_id?: string }>('track.retake', rpcParams);
       setRetakeTarget(null);
@@ -818,12 +827,119 @@ export function App() {
     }
   }
 
+  async function handleReplaceSectionSubmit(payload: ReplaceSectionPayload) {
+    setSubmittingRetake(true);
+    setRetakeError(null);
+    setError(null);
+    const targetTitle = retakeTarget?.title || 'Track';
+    try {
+      const rpcParams: Record<string, unknown> = {
+        track_id: payload.trackId,
+        start_seconds: payload.startSeconds,
+        end_seconds: payload.endSeconds,
+        take_count: payload.takeCount,
+        seed: payload.seed,
+      };
+      if (payload.lengthSeconds !== undefined) rpcParams.length_seconds = payload.lengthSeconds;
+      if (payload.lyrics !== undefined) rpcParams.lyrics = payload.lyrics;
+      if (payload.caption !== undefined) rpcParams.caption = payload.caption;
+      if (payload.hissyfilter && payload.hissyfilter > 0) rpcParams.hissyfilter = payload.hissyfilter;
+      const parentFormat = retakeTarget?.format?.toLowerCase();
+      if (parentFormat && SUPPORTED_EDIT_FORMATS.has(parentFormat)) {
+        rpcParams.format = parentFormat;
+      }
+      const res = await window.aceStudio.call<{ job_id?: string; state?: AppState }>(
+        'track.replaceSection',
+        rpcParams,
+      );
+      setRetakeTarget(null);
+      setRetakeError(null);
+      if (res?.state) applyState(res.state);
+      else await refresh();
+      showNotice(
+        t(
+          payload.op === 'cut'
+            ? 'retake.submittedCutToast'
+            : payload.op === 'insert'
+              ? 'retake.submittedInsertToast'
+              : 'retake.submittedReplaceToast',
+          {
+            start: formatMmSs(payload.startSeconds),
+            end: formatMmSs(payload.endSeconds),
+            title: targetTitle,
+          },
+        ),
+      );
+    } catch (err) {
+      setRetakeError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmittingRetake(false);
+    }
+  }
+
+  async function handleRerenderSubmit(payload: RerenderPayload) {
+    setSubmittingRetake(true);
+    setRetakeError(null);
+    setError(null);
+    const targetTitle = retakeTarget?.title || 'Track';
+    try {
+      const rpcParams: Record<string, unknown> = {
+        track_id: payload.trackId,
+        strength: payload.strength,
+        take_count: payload.takeCount,
+        seed: payload.seed,
+      };
+      if (payload.hissyfilter && payload.hissyfilter > 0) rpcParams.hissyfilter = payload.hissyfilter;
+      const parentFormat = retakeTarget?.format?.toLowerCase();
+      if (parentFormat && SUPPORTED_EDIT_FORMATS.has(parentFormat)) {
+        rpcParams.format = parentFormat;
+      }
+      const res = await window.aceStudio.call<{ job_id?: string; state?: AppState }>(
+        'track.rerender',
+        rpcParams,
+      );
+      setRetakeTarget(null);
+      setRetakeError(null);
+      if (res?.state) applyState(res.state);
+      else await refresh();
+      showNotice(
+        t('retake.submittedRerenderToast', {
+          strength: payload.strength.toFixed(2),
+          title: targetTitle,
+        }),
+      );
+    } catch (err) {
+      setRetakeError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmittingRetake(false);
+    }
+  }
+
+  async function handleEncodeUpload(payload: EncodeUploadInput) {
+    const res = await window.aceStudio.call<{ track?: TrackRecord; state?: AppState }>(
+      'track.encodeUpload',
+      {
+        audio_path: payload.audioPath,
+        title: payload.title,
+        caption: payload.caption,
+        lyrics: payload.lyrics,
+      },
+    );
+    if (res?.state) applyState(res.state);
+    else await refresh();
+    showNotice(t('works.encodeSuccessToast', { title: res?.track?.title || payload.title || '' }));
+  }
+
   const pauseMain = useCallback(() => audioRef.current?.pause(), []);
 
   const active = state?.jobs.filter(j => j.status === 'running' || j.status === 'queued') || [];
   /** Newest first in the state; here in the order they are made. */
-  const audioJobs = active.filter(j => j.kind === 'generate' || j.kind === 'retake').reverse();
-  const blocked = active.some(j => j.kind === 'deploy' || j.kind === 'service')
+  const audioJobs = active
+    .filter(j => j.kind === 'generate' || j.kind === 'retake' || j.kind === 'replace_section' || j.kind === 'rerender')
+    .reverse();
+  const blocked = active.some(
+    j => j.kind === 'deploy' || j.kind === 'service' || j.kind === 'upgrade',
+  )
     ? t('quick.engineBusy')
     : state && !state.setup.ready_to_generate && !state.setup.can_start // the worker starts an engine that is there
       ? t('quick.engineOff')
@@ -908,6 +1024,8 @@ export function App() {
     continueWithScore: track => void handleContinueWithScore(track),
     sameSeed: track => void handleContinueEditing(track, true),
     retake: handleRetakeTrack,
+    openStems: track => setStemsTarget(track),
+    exportVideo: track => setExportVideoTarget(track),
     useAsReference: track => void handleAnalyzeReferenceAudio(track.audio_path),
     viewScore: setScoreOpen,
   };
@@ -1243,6 +1361,8 @@ export function App() {
             exporting={exporting}
             onExportMany={ids => void handleExportMany(ids)}
             onDeleteMany={ids => void handleMany('track.deleteMany', { ids })}
+            engineCapabilities={state.engine_capabilities}
+            onEncodeUpload={handleEncodeUpload}
           />
         )}
 
@@ -1332,6 +1452,8 @@ export function App() {
               const next = await window.aceStudio.call<AppState>('setup.serviceStop');
               applyState(next);
             }}
+            onApplyState={applyState}
+            onNotice={showNotice}
           />
         )}
       </main>
@@ -1374,11 +1496,14 @@ export function App() {
         }}
       />
 
-      {/* Global Track Retake / Continue Dialog */}
+      {/* Global Track Retake / Section Edit / Rerender Dialog */}
       <RetakeDialog
         open={Boolean(retakeTarget)}
         track={retakeTarget}
         currentPlaybackSeconds={retakePlaybackSeconds}
+        hissyfilterReady={Boolean(state.engine_capabilities?.hissyfilter_ready)}
+        supportsSectionEdit={state.engine_capabilities?.supports_section_edit}
+        supportsRerender={state.engine_capabilities?.supports_rerender}
         lang={prefs.locale}
         t={t}
         submitting={submittingRetake}
@@ -1389,6 +1514,34 @@ export function App() {
           setRetakeError(null);
         }}
         onSubmit={handleRetakeSubmit}
+        onSubmitReplace={handleReplaceSectionSubmit}
+        onSubmitRerender={handleRerenderSubmit}
+      />
+
+      {/* HTDemucs 4/6-Stem Separation & Mixer Dialog */}
+      <StemsDialog
+        open={Boolean(stemsTarget)}
+        track={stemsTarget}
+        engineCapabilities={state.engine_capabilities}
+        modelSource={state.settings.model_source}
+        locale={prefs.locale}
+        t={t}
+        onPauseMain={pauseMain}
+        onClose={() => setStemsTarget(null)}
+        onStateUpdated={applyState}
+        onSavedMix={(nextState, title) => {
+          applyState(nextState);
+          showNotice(t('stems.savedMixToast', { title }));
+        }}
+      />
+
+      {/* Lightweight ffmpeg MP4 Video Export Dialog */}
+      <ExportVideoDialog
+        open={Boolean(exportVideoTarget)}
+        track={exportVideoTarget}
+        t={t}
+        onClose={() => setExportVideoTarget(null)}
+        onExported={res => showNotice(t('video.exportedToast', { path: res.video_path }))}
       />
       {scoreOpen && (
         <ScoreDialog
