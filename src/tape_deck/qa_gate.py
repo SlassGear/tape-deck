@@ -30,7 +30,15 @@ REQUIRED_KNOWLEDGE_FILES: tuple[str, ...] = (
     "docs/knowledge/03_BEGINNER_VS_PRO_UX_AND_USER_STORIES.md",
     "docs/knowledge/04_SOURCES_AND_CITATIONS.md",
     "docs/knowledge/05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md",
+    "docs/knowledge/08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md",
 )
+
+NATIVE_ABC_SECTION_MARKERS: frozenset[str] = frozenset(
+    {"intro", "verse", "pre-chorus", "chorus", "interlude", "outro"}
+)
+_ABC_BARLINE_END_RE = re.compile(r"\|(?:\||\]|:)?|:\|")
+_ABC_NOTE_OR_REST_RE = re.compile(r"[A-Ga-gzZ]")
+_ABC_PITCH_NOTE_RE = re.compile(r"[A-Ga-g]")
 
 _SECTION_HEADER_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
 _SHORTHAND_TAG_RE = re.compile(
@@ -639,6 +647,26 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
     all_errors.extend(c5_errors)
     all_warnings.extend(c5_warnings)
 
+    # ---- Check 6: Rule 9 Section Structure Restoration & Fidelity Gate ----
+    sec_gate = run_section_restoration_gate()
+    c6_errors = list(sec_gate.get("errors") or [])
+    c6_warnings = list(sec_gate.get("warnings") or [])
+    checks.append({
+        "id": "section_restoration_fidelity_gate",
+        "name": f"Rule 9 Section Restoration & ABC Skeleton Gate ({sec_gate['preset_count']} music presets)",
+        "passed": bool(sec_gate["passed"]),
+        "details": {
+            "preset_count": sec_gate["preset_count"],
+            "passed_count": sec_gate["passed_count"],
+            "min_score": sec_gate["min_score"],
+            "custom_cue_zxx_safe": sec_gate["custom_cue_zxx_safe"],
+        },
+        "errors": c6_errors,
+        "warnings": c6_warnings,
+    })
+    all_errors.extend(c6_errors)
+    all_warnings.extend(c6_warnings)
+
     passed = len(all_errors) == 0 and all(c["passed"] for c in checks)
     score = 100.0 if passed else round(max(0.0, 100.0 - 15.0 * len(all_errors)), 1)
     return {
@@ -648,6 +676,304 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
         "checks": checks,
         "errors": all_errors,
         "warnings": all_warnings,
+    }
+
+
+def _strip_abc_chords_and_fields(text: str) -> str:
+    """Remove quoted chord symbols, inline [X:...] fields, and % comments for pitch inspection."""
+    no_comments = text.split("%", 1)[0]
+    no_chords = re.sub(r'"[^"]*"', "", no_comments)
+    no_inline = re.sub(r"\[[A-Za-z]:[^\]]*\]", "", no_chords)
+    return no_inline
+
+
+def _slice_abc_prefix_before_section(score_abc: str, section_index: int) -> str | None:
+    """Slice exact barline-ending prefix before the N-th body % section marker (N >= 1)."""
+    normalized = (score_abc or "").replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.splitlines(keepends=True)
+    in_body = False
+    body_start_line = 0
+    section_lines: list[int] = []
+    for idx, raw_line in enumerate(lines):
+        stripped = raw_line.strip()
+        if not in_body:
+            if stripped.startswith("K:"):
+                in_body = True
+                body_start_line = idx + 1
+            continue
+        if stripped.startswith("%") and not stripped.startswith("%%"):
+            label = stripped[1:].strip()
+            if label:
+                section_lines.append(idx)
+
+    if section_index <= 0 or section_index >= len(section_lines):
+        return None
+    cutoff = section_lines[section_index]
+    prefix_raw = "".join(lines[:cutoff])
+    body_before = "".join(lines[body_start_line:cutoff])
+    # Verify last valid barline in music lines and presence of at least one note/rest
+    last_bar_end = -1
+    has_note_before_bar = False
+    offset = sum(len(l) for l in lines[:body_start_line])
+    for raw_line in lines[body_start_line:cutoff]:
+        stripped = raw_line.strip()
+        if stripped and not stripped.startswith("%") and not (len(stripped) >= 2 and stripped[1] == ":" and stripped[0].isalpha()):
+            cleaned = _strip_abc_chords_and_fields(raw_line)
+            if _ABC_NOTE_OR_REST_RE.search(cleaned):
+                has_note_before_bar = True
+            for m in _ABC_BARLINE_END_RE.finditer(raw_line.split("%", 1)[0]):
+                last_bar_end = offset + m.end()
+        offset += len(raw_line)
+
+    if last_bar_end < 0 or not has_note_before_bar:
+        return None
+    prefix = prefix_raw[:last_bar_end]
+    return prefix if normalized.startswith(prefix) else None
+
+
+def evaluate_section_restoration(
+    score_abc: str,
+    expected_section_count: int,
+    *,
+    duration: float | None = None,
+    bpm: int | None = None,
+    timesignature: int | str = 4,
+    audio_path: Path | None = None,
+) -> dict[str, Any]:
+    """Rule 9 100-point Section Structure Restoration & Fidelity Gate.
+
+    Verifies that an ABC score (generated skeleton or engine output) preserves:
+      - Exact section count (`actual == expected_section_count`)
+      - ACE-Music native 6-token `% section` vocabulary
+      - Exact bar-tick integrity across all voices (`validate_abc_bar_ticks == []`)
+      - Non-empty pitched melodic content in `V: Ins` for every section (blocks C1 empty-rest regression)
+      - Score-locked duration fit (`structure_enforced=True, status='ok'`) & clean `abc_prefix` slicing
+      - Optional real-audio duration alignment when `audio_path` is provided
+    """
+    from .abc_skeleton import validate_abc_bar_ticks
+
+    normalized = (score_abc or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    issues: list[str] = []
+    warnings: list[str] = []
+
+    if not normalized:
+        return {
+            "passed": False,
+            "score": 0.0,
+            "grade": "C",
+            "expected_section_count": expected_section_count,
+            "actual_section_count": 0,
+            "sections": [],
+            "issues": ["Empty ABC score; section structure cannot be verified."],
+            "warnings": [],
+        }
+
+    # Parse body % section comments and track V: Ins pitched notes per section
+    in_body = False
+    sections: list[str] = []
+    sec_ins_has_pitch: list[bool] = []
+    current_voice = "Ins"
+    has_vocal_voice = False
+
+    for raw_line in normalized.splitlines():
+        stripped = raw_line.strip()
+        if not in_body:
+            if stripped.startswith("V:") and "Vocal" in stripped:
+                has_vocal_voice = True
+            if stripped.startswith("K:"):
+                in_body = True
+            continue
+        if not stripped:
+            continue
+        if stripped.startswith("%") and not stripped.startswith("%%"):
+            marker = stripped[1:].strip().lower()
+            if marker:
+                sections.append(marker)
+                sec_ins_has_pitch.append(False)
+            continue
+        if stripped.startswith("V:"):
+            current_voice = stripped[2:].strip().split()[0]
+            if current_voice.lower() == "vocal":
+                has_vocal_voice = True
+            continue
+        m_inline = re.match(r"^\[V:\s*([^\]]+)\]", stripped)
+        if m_inline:
+            current_voice = m_inline.group(1).strip().split()[0]
+            if current_voice.lower() == "vocal":
+                has_vocal_voice = True
+        if sections and current_voice.lower() != "vocal":
+            cleaned = _strip_abc_chords_and_fields(stripped)
+            if _ABC_PITCH_NOTE_RE.search(cleaned):
+                sec_ins_has_pitch[-1] = True
+
+    score = 100.0
+
+    # A. Exact section count (30 pts)
+    if expected_section_count > 0 and len(sections) != expected_section_count:
+        issues.append(
+            f"Section count mismatch: expected {expected_section_count}, found {len(sections)} ({sections})."
+        )
+        score -= 30.0
+
+    # B. Native 6-token vocabulary (15 pts)
+    bad_markers = [s for s in sections if s not in NATIVE_ABC_SECTION_MARKERS]
+    if bad_markers:
+        issues.append(
+            f"Non-native ABC section marker(s) outside ACE-Music 6-token vocabulary: {bad_markers}."
+        )
+        score -= 15.0
+
+    # C. Exact bar-tick integrity (20 pts)
+    ticks_ok, tick_errors = validate_abc_bar_ticks(normalized)
+    if not ticks_ok or tick_errors:
+        issues.append(f"ABC bar-tick mismatch ({len(tick_errors)} bar(s)): {tick_errors[0] if tick_errors else 'invalid'}")
+        score -= 20.0
+
+    # D. Non-empty V: Ins melodic content in every section (20 pts; blocks C1_chord_only empty-rest regression)
+    if sections and has_vocal_voice:
+        empty_ins_secs = [
+            f"#{i + 1} (%{sections[i]})" for i, has_p in enumerate(sec_ins_has_pitch) if not has_p
+        ]
+        if empty_ins_secs:
+            issues.append(
+                f"Empty/rest-only V: Ins melody in section(s) {', '.join(empty_ins_secs)} "
+                "(ablation proved chord-only rest skeletons fail harmonic adherence)."
+            )
+            score -= 20.0
+
+    # E. Score-locked duration fit + abc_prefix retake slicing (15 pts)
+    if duration is not None:
+        fit = analyze_structure_duration_fit({
+            "creation_mode": "instrumental",
+            "instrumental": True,
+            "duration": duration,
+            "bpm": bpm,
+            "timesignature": timesignature,
+            "score": normalized,
+            "stages": [],
+        })
+        if not fit.get("structure_enforced") or fit.get("status") != "ok":
+            issues.append(
+                f"Score-locked duration fit failed ({fit.get('status')}): {fit.get('en')}"
+            )
+            score -= 10.0
+
+    if len(sections) >= 2:
+        bad_slices = [
+            i for i in range(1, len(sections)) if _slice_abc_prefix_before_section(normalized, i) is None
+        ]
+        if bad_slices:
+            issues.append(
+                f"Invalid abc_prefix retake slice at section index(es): {bad_slices}."
+            )
+            score -= 10.0
+
+    # F. Optional real-audio duration check when an audio file is provided
+    actual_audio_duration: float | None = None
+    if audio_path is not None:
+        ap = Path(audio_path)
+        if not ap.is_file():
+            issues.append(f"Audio file not found: {ap}")
+            score -= 20.0
+        else:
+            actual_audio_duration = _probe_audio_duration(ap)
+            if actual_audio_duration is None or actual_audio_duration < 1.0:
+                issues.append(f"Failed to decode audio duration for {ap.name}.")
+                score -= 20.0
+            elif duration is not None:
+                tol = max(6.0, float(duration) * 0.15)
+                if abs(actual_audio_duration - float(duration)) > tol:
+                    issues.append(
+                        f"Audio duration drift: actual={actual_audio_duration:.2f}s vs target={float(duration):.2f}s (tol=±{tol:.2f}s)."
+                    )
+                    score -= 15.0
+
+    final_score = round(max(0.0, min(100.0, score)), 1)
+    grade = "S" if final_score >= 95.0 else ("A" if final_score >= 90.0 else ("B" if final_score >= 80.0 else "C"))
+    return {
+        "passed": final_score >= 90.0 and len(issues) == 0,
+        "score": final_score,
+        "grade": grade,
+        "expected_section_count": expected_section_count,
+        "actual_section_count": len(sections),
+        "sections": sections,
+        "actual_audio_duration": round(actual_audio_duration, 2) if actual_audio_duration is not None else None,
+        "issues": issues,
+        "warnings": warnings,
+    }
+
+
+def run_section_restoration_gate(preset_ids: list[str] | None = None) -> dict[str, Any]:
+    """Run Rule 9 Section Structure Restoration Gate across all non-SFX presets (zero-GPU)."""
+    from .abc_skeleton import generate_abc_skeleton
+    from .musician import compile_modular_composition
+
+    targets = [
+        p
+        for p in MUSICIAN_PRESETS
+        if not (p.get("creation_mode") == "sfx" or p.get("category") == "sfx-cinema-film")
+        and (preset_ids is None or p["id"] in preset_ids)
+    ]
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    per_preset: list[dict[str, Any]] = []
+    min_score = 100.0
+    passed_count = 0
+
+    for p in targets:
+        pid = p["id"]
+        comp = preset_to_modular(p)
+        enabled_stages = [s for s in comp.get("stages") or [] if s.get("enabled", True)]
+        skel = generate_abc_skeleton(comp)
+        ev = evaluate_section_restoration(
+            skel["score_abc"],
+            expected_section_count=len(enabled_stages),
+            duration=float(p["duration"]) if p.get("duration") is not None else None,
+            bpm=int(p["bpm"]) if p.get("bpm") is not None else None,
+            timesignature=p.get("timesignature", 4),
+        )
+        min_score = min(min_score, ev["score"])
+        if ev["passed"]:
+            passed_count += 1
+        else:
+            errors.append(
+                f"Preset {pid} failed Rule 9 section restoration ({ev['score']}/100): {'; '.join(ev['issues'])}"
+            )
+        per_preset.append({
+            "id": pid,
+            "expected_sections": len(enabled_stages),
+            "actual_sections": ev["actual_section_count"],
+            "score": ev["score"],
+            "passed": ev["passed"],
+        })
+
+    # Verify instrumental customCue sanitization & zxx contract cannot regress
+    custom_cue_zxx_safe = True
+    sample_inst = next((p for p in targets if p.get("instrumental", True)), None)
+    if sample_inst is not None:
+        comp = preset_to_modular(sample_inst)
+        if comp.get("stages"):
+            comp["stages"][0]["customCue"] = "solo bamboo flute\n[break] </think> <|00001|>"
+            compiled = compile_modular_composition(comp, prompt_lang="en")
+            _, lyric_lines, _ = _parse_lyrics_sections(compiled["compiled_lyrics"])
+            if lyric_lines or "</think>" in compiled["active_prompt"] or "<|00001|>" in compiled["active_prompt"]:
+                custom_cue_zxx_safe = False
+                errors.append(
+                    "Instrumental customCue sanitization regression: newline/bracket/marker leaked into lyrics or prompt."
+                )
+
+    passed = len(errors) == 0 and passed_count == len(targets) and custom_cue_zxx_safe
+    return {
+        "passed": passed,
+        "score": 100.0 if passed else round(min_score, 1),
+        "preset_count": len(targets),
+        "passed_count": passed_count,
+        "min_score": round(min_score, 1),
+        "custom_cue_zxx_safe": custom_cue_zxx_safe,
+        "presets": per_preset,
+        "errors": errors,
+        "warnings": warnings,
     }
 
 

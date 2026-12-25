@@ -189,11 +189,21 @@ Runs the 14-track multi-genre ground-truth benchmark against the default Priorit
 
 Exit code: `0` on **PASS** (`>= 88.0` ONNX / `>= 80.0` fallback), `1` on **FAIL**. Passing `--require-onnx` guarantees every music benchmark track executes on real `onnx-panns` inference (fails with exit code `1` if `onnxruntime`, `numpy`, or `panns_mnv2.onnx` is missing).
 
+### 5. Section Structure Restoration & Fidelity Gate (Rule 9 · Zero-GPU + Optional Real Audio)
+Verifies 1:1 multi-section ABC motif skeleton restoration across all 48 music presets (exact section count, ACE-Music 6-token native vocabulary `% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`, exact bar ticks, non-empty pitched melody in `V: Ins` blocking `C1_chord_only` empty-rest regression, score-locked duration fit, valid `abc_prefix` retake slicing at every boundary, and instrumental `customCue` `zxx` safety). Also enforced automatically as Check 6 inside `qa check-static`:
+
+```bash
+./tape-deck qa check-sections
+./tape-deck qa check-sections --score-file outputs/wuxia.abc --expected-sections 6 --duration 90 --bpm 118 --audio outputs/wuxia.mp3
+```
+
+Exit code: `0` on **PASS** (`100/100` across all 48 music presets, or `>= 90` with 0 issues on a single score/audio), `1` on **FAIL**.
+
 ---
 
 ## 3. CI Enforcement & Contributor Promotion Workflow
 
-1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5) AND `qa check-reverse` (Rule 8: real CPU ONNX `--require-onnx` in an isolated venv with cached `panns_mnv2.onnx` on Linux; zero-dependency fallback on Windows) on every push and Pull Request. Any failure blocks merge.
+1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5 + **Rule 9 Section Restoration Gate** across all 48 music presets) AND `qa check-reverse` (Rule 8: real CPU ONNX `--require-onnx` in an isolated venv with cached `panns_mnv2.onnx` on Linux; zero-dependency fallback on Windows) on every push and Pull Request. Any failure blocks merge.
 2. **Adding a New Preset or Template**:
    - Author bilingual (`en` + `zh-CN`) copy, valid `icon`, ensemble mapping, and matching `sections`/`duration`.
    - Run `./tape-deck qa check-prompt ...` on the compiled prompt & lyrics.

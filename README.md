@@ -138,10 +138,11 @@ The command is `tape-deck` (or `./tape-deck` from a source checkout).
 ./tape-deck gen --preset lofi-chill --ambient -d 45 --seed 42 -o outputs/tracks/lofi.flac
 ./tape-deck gen "Warm jazz piano trio, brushed drums, instrumental" --bpm 92 --key "B♭ major" --abc -o outputs/tracks/jazz.mp3
 
-# Musician Mode (54 presets, 17 modes/scales, bilingual prompt compiler, structured generation, 100-pt QA)
+# Musician Mode (54 presets, 17 modes/scales, bilingual prompt compiler, ABC motif skeleton lock, 100-pt QA)
 ./tape-deck musician presets
 ./tape-deck musician compile --preset 08-lofi-tokyo-rain --bpm 72 --key "D minor" --lang en --json
-./tape-deck musician gen --preset 51-nordic-viking-ritual --lock-plan -o outputs/tracks/nordic.mp3
+./tape-deck musician skeleton --preset 46-guofeng-wuxia-jianghu -o outputs/tracks/wuxia_skeleton.abc
+./tape-deck musician gen --preset 46-guofeng-wuxia-jianghu --skeleton --lock-plan -o outputs/tracks/wuxia.mp3
 
 # Fast Film & Cinema SFX (auto silence trim + fade + -1 dBFS normalize)
 ./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav
@@ -151,8 +152,9 @@ The command is `tape-deck` (or `./tape-deck` from a source checkout).
 ./tape-deck retake <session_id> --at 18.0 --seed 2026 -o outputs/tracks/retake.mp3
 ./tape-deck cover melody.wav "8-bit chiptune adventure synth" --transpose 2 -o outputs/tracks/cover.mp3
 
-# Zero-GPU static QA admission gate & prompt linter
+# Zero-GPU static QA admission gate (Rules 1-5 & Rule 9 Section Restoration), prompt linter & Rule 9 check
 ./tape-deck qa check-static
+./tape-deck qa check-sections
 ./tape-deck qa check-prompt "Warm lo-fi beats, dusty Rhodes piano, 78 BPM" -d 90
 ./tape-deck qa check-case --id 01-8bit-bgm-generic --json
 ```
@@ -194,7 +196,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | QA Tier / Gate | Measured Score | Pass Rate | Highlights & Enforcement |
 | --- | ---: | ---: | --- |
 | **Overall Composite Score** | **97.60 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
-| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **54 / 54** | 7 categories · 10 ensembles · 17 modes (9 ethnic/non-standard) · 0 conflicts (`qa check-static`) |
+| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **54 / 54** | 7 categories · 10 ensembles · 17 modes (9 ethnic/non-standard) · 0 conflicts · **Rule 9 Section Restoration 48/48** (`qa check-static`) |
 | **Tier 2 · 12-Axis Control Ablations** | **96.38 / 100 (S)** | **12 / 12** | Instruments, motifs, modes, dynamics, tempo/meter, bilingual/vocals, Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales & V6.6 ABC motif-skeleton multi-section control |
 | **Tier 3 · All 54 Presets Real GPU Audio** | **96.43 / 100 (S)** | **54 / 54** | 48 full-form music + 6 Film SFX · min **92.2 (A)** · all `>= 90.0` (Rule 6) |
 | **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |

@@ -456,14 +456,51 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             print(f"\n[Section Cues / Lyrics]\n{compiled['compiled_lyrics']}")
         return 0
 
+    if action == "skeleton":
+        from .abc_skeleton import generate_abc_skeleton
+        from .musician import preset_to_modular
+
+        base = PRESET_BY_ID.get(args.preset) if args.preset else MUSICIAN_PRESETS[0]
+        if not base:
+            raise AceMusicError(f"Unknown musician preset '{args.preset}'")
+        recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
+        comp = preset_to_modular(recipe)
+        skel = generate_abc_skeleton(comp)
+        if args.output:
+            out_path = Path(args.output).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(skel["score_abc"], encoding="utf-8")
+        if args.json:
+            print(json.dumps(skel, ensure_ascii=False, indent=2))
+        else:
+            if args.output:
+                print(
+                    f"Saved ABC skeleton ({skel['total_bars']} bars, {len(skel['sections'])} sections, "
+                    f"{skel['abc_key']} @ {skel['bpm']} BPM) -> {args.output}"
+                )
+            else:
+                print(skel["score_abc"])
+        return 0
+
     if action == "compile":
         base = PRESET_BY_ID.get(args.preset) if args.preset else MUSICIAN_PRESETS[0]
         if not base:
             raise AceMusicError(f"Unknown musician preset '{args.preset}'")
         recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
+        skeleton_info: dict[str, Any] | None = None
+        if getattr(args, "skeleton", False) and not recipe.get("score"):
+            from .abc_skeleton import generate_abc_skeleton
+            from .musician import preset_to_modular
+
+            skeleton_info = generate_abc_skeleton(preset_to_modular(recipe))
+            recipe["score"] = skeleton_info["score_abc"]
+            recipe["abc"] = True
         compiled = compile_musician_recipe(recipe, prompt_lang=args.lang)
         if args.json:
-            print(json.dumps({"recipe": recipe, "compiled": compiled}, ensure_ascii=False, indent=2))
+            payload: dict[str, Any] = {"recipe": recipe, "compiled": compiled}
+            if skeleton_info is not None:
+                payload["skeleton"] = skeleton_info
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
         else:
             print(compiled["active_prompt"])
         return 0
@@ -473,6 +510,13 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if not base:
             raise AceMusicError(f"Unknown musician preset '{args.preset}'")
         recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
+        if getattr(args, "skeleton", False) and not recipe.get("score"):
+            from .abc_skeleton import generate_abc_skeleton
+            from .musician import preset_to_modular
+
+            skel = generate_abc_skeleton(preset_to_modular(recipe))
+            recipe["score"] = skel["score_abc"]
+            recipe["abc"] = True
         compiled = compile_musician_recipe(recipe, prompt_lang=args.lang)
         opts = compiled["engine_options"]
         if args.lyrics:
@@ -719,6 +763,46 @@ def _cmd_qa(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 print(f"  LINT:  {iss}")
             for iss in ev.get("issues") or []:
                 print(f"  AUDIO: {iss}")
+        return 0 if result["passed"] else 1
+
+    if action == "check-sections":
+        from .qa_gate import evaluate_section_restoration, run_section_restoration_gate
+
+        if getattr(args, "score_file", None):
+            score_text = Path(args.score_file).expanduser().resolve().read_text(encoding="utf-8")
+            audio_p = Path(args.audio).expanduser().resolve() if getattr(args, "audio", None) else None
+            result = evaluate_section_restoration(
+                score_text,
+                expected_section_count=int(args.expected_sections or 0),
+                duration=args.duration,
+                bpm=args.bpm,
+                timesignature=args.meter or 4,
+                audio_path=audio_p,
+            )
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                status = "PASS" if result["passed"] else "FAIL"
+                print(
+                    f"[QA Section Restoration] {status} — {result['score']}/100 ({result['grade']}) "
+                    f"| sections={result['actual_section_count']}/{result['expected_section_count']} {result['sections']}"
+                )
+                for iss in result["issues"]:
+                    print(f"  ISSUE: {iss}")
+            return 0 if result["passed"] else 1
+
+        preset_ids = [s.strip() for s in args.presets.split(",") if s.strip()] if getattr(args, "presets", None) else None
+        result = run_section_restoration_gate(preset_ids=preset_ids)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            status = "PASS" if result["passed"] else "FAIL"
+            print(
+                f"[QA Section Restoration Gate] {status} — {result['passed_count']}/{result['preset_count']} presets "
+                f"(min={result['min_score']}/100, zxx_safe={result['custom_cue_zxx_safe']})"
+            )
+            for err in result["errors"]:
+                print(f"  ERROR: {err}")
         return 0 if result["passed"] else 1
 
     if action == "check-reverse":
@@ -1304,6 +1388,16 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--mixing", default=None, help="Comma-separated mixing/post-production tags")
         sp.add_argument("--lock-plan", action="store_true", help="Lock compiled prompt via plan_caption")
         sp.add_argument("--abc", action="store_true", help="Also generate ABC musical score")
+        sp.add_argument(
+            "--skeleton",
+            action="store_true",
+            help="Auto-generate a mode-aware multi-section ABC motif skeleton and lock it as --score",
+        )
+
+    p_msk = mus_sub.add_parser("skeleton", help="Generate a mode-aware multi-section ABC motif skeleton for a preset")
+    _add_recipe_flags(p_msk)
+    p_msk.add_argument("-o", "--output", default=None, help="Optional .abc file path to write the skeleton")
+    p_msk.add_argument("--json", action="store_true")
 
     p_mc = mus_sub.add_parser("compile", help="Compile a preset + structured overrides into bilingual prompt & options")
     _add_recipe_flags(p_mc)
@@ -1368,6 +1462,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_qc.add_argument("--audio", default=None, help="Optional explicit audio file path to evaluate")
     p_qc.add_argument("--generate", action="store_true", help="Generate audio on local GPU before evaluating")
     p_qc.add_argument("--json", action="store_true")
+
+    p_qsec = qa_sub.add_parser(
+        "check-sections",
+        help="Run Rule 9 Section Structure Restoration Gate across all 48 music presets or a specific ABC score/audio",
+    )
+    p_qsec.add_argument("--presets", default=None, help="Optional comma-separated preset IDs (default: all 48 music presets)")
+    p_qsec.add_argument("--score-file", default=None, help="Optional path to an .abc score file to verify")
+    p_qsec.add_argument("--expected-sections", type=int, default=0, help="Expected number of sections for --score-file")
+    p_qsec.add_argument("-d", "--duration", type=float, default=None, help="Target duration in seconds for --score-file")
+    p_qsec.add_argument("--bpm", type=int, default=None, help="Target BPM for --score-file")
+    p_qsec.add_argument("--meter", type=int, default=4, help="Beats per bar (3, 4, 6) for --score-file")
+    p_qsec.add_argument("--audio", default=None, help="Optional audio file path to verify duration against --score-file")
+    p_qsec.add_argument("--json", action="store_true")
 
     p_qr = qa_sub.add_parser(
         "check-reverse",

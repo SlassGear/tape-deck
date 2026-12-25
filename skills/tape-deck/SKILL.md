@@ -63,18 +63,20 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 - **Verified 3-layer structural contract (`acemusic/lm/contract.py`)**:
   - Instrumental bracket-only tags (`[Intro - Solo Guzheng]`) collapse to `[Instrumental]` in the LM and pass only to the DiT (`dit_language == "zxx"`) as **timbre/texture hints** — they do **not** control LM macro section count.
   - **Never** put `...` or filler characters under instrumental tags (breaks `dit_language() == "zxx"` and risks hallucinated vocals).
-  - **True structural control levers**: (a) **Vocal mode** with real sung lyrics, (b) **`caption` dynamic arc + `--lock-plan` (`plan_caption`)**, and (c) **explicit ABC `--score` injection** (bypasses LM Stage 2).
+  - **True structural control levers**: (a) **Vocal mode** with real sung lyrics, (b) **`caption` dynamic arc + `--lock-plan` (`plan_caption`)**, and (c) **mode-aware ABC motif skeleton lock** (`./tape-deck musician gen --preset <id> --skeleton --lock-plan` or `./tape-deck musician skeleton --preset <id>`, bypassing LM Stage 2; see `docs/knowledge/08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md`).
 
 ### Step 4 — Generate Audio, Film SFX, Style Reverse, or Retake
 
 ```bash
-# Music generation
+# Music generation (add --skeleton to lock exact multi-section instrumental form via ABC motif skeleton)
 ./tape-deck musician gen \
-  --preset 08-lofi-tokyo-rain \
-  --bpm 72 --key "D minor" --duration 30 --seed 7202 \
-  --lock-plan \
-  -o outputs/tracks/tokyo_rain_custom.mp3 \
+  --preset 46-guofeng-wuxia-jianghu \
+  --skeleton --lock-plan \
+  -o outputs/tracks/wuxia_locked.mp3 \
   --json
+
+# Inspect or save the standalone ABC motif skeleton
+./tape-deck musician skeleton --preset 46-guofeng-wuxia-jianghu -o outputs/tracks/wuxia_skeleton.abc
 
 # Film & Cinema SFX (1.0s-10.0s with automatic silence trim & -1 dBFS normalize)
 ./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav --json

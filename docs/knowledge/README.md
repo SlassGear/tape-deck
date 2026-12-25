@@ -15,6 +15,7 @@
 | **[05 · 外部音频分析、音乐理解与乐谱反推模型选型指南](05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md)** | 三层互补音频理解架构（Layer 1 零依赖本地 MIR 声学剖析 / Layer 2 OpenAI 兼容 `input_audio` 多模态 Audio LLM 选型与 12 GB 显存部署 / Layer 3 `m-a-p/SheetSage2` 音频转谱与旋律保真翻唱）及 Hybrid MIR + LLM 混合融合最佳实践 | 进阶创作者、系统架构师、本地部署与算法工程师 |
 | **[06 · 风格逆向调试实战经验、避坑清单与后续演进参考](06_STYLE_REVERSE_DEBUGGING_LESSONS_AND_ROADMAP.md)** | 基于 6 首《铲子骑士》OST 与 Synthwave / CityPop v1→v2 / Funk 真机闭环实测沉淀的 5 大 MIR 避坑铁律（子串误匹配、BPM 次谐波折叠、干声 Funk vs 芯片、关系大小调漂移、显式 `drumless`）与解决「循环单一 / 乐器截断」的 4 项关键突破 | 算法调优者、编曲创作者、产品与交互设计师 |
 | **[07 · 东亚古风、北欧维京古民谣、地域民族音乐与非标调式实战指南](07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md)** | 校准“维京味音乐”专业术语（Dark Nordic Ritual Neo-Folk / Nordic Skaldic Folk），系统梳理中国五声/七声（宫商徵羽）、日本传统音阶（平调子/都节/琉球）、多利亚空五度持续音与丝路希贾兹调式的半音公式、兼容 `keyscale` 硬锚点配对法与 9 套直出预设 | 国风/和风/影视游戏配乐师、世界民乐创作者 |
+| **[08 · 纯音乐多段曲式控制实证、五方案消融与上游 `v0.4.1` 调研记录](08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md)** | 完整记录 `acemusic/lm/contract.py` 纯括号折叠为 `[Instrumental]` 的源码根因、144 份历史 ABC 乐谱与 8-bit V4/V5 关联统计、RTX 4070 SUPER 五方案消融（M1 调式动机 ABC 骨架 vs M2/M3 分段拼接 vs M4 `abc_prefix` 重做）及上游 `ACE-Music v0.4.1` 能力核查 | 核心开发者、作曲创作者、QA 与架构评审 |
 
 ---
 
@@ -43,4 +44,4 @@
 ## 与代码库的同步关系
 
 - **桌面端知识弹窗 / API 数据源**：[`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 中的 `get_knowledge_payload()` 导出与本目录完全对齐的双语（`zh-CN` / `en`）JSON 结构（版本 `5.0`）。
-- **静态与声学 QA 验收**：详见 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md) 与最新实测报告 [`docs/QA_REPORT.md`](../QA_REPORT.md)（42 预设全员通过，综合分 98.21/100）。
+- **静态与声学 QA 验收**：详见 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md) 与最新实测报告 [`docs/QA_REPORT.md`](../QA_REPORT.md)（54 预设全员通过，12 维控制力，综合分 97.60/100）。

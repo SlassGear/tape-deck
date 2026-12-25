@@ -677,5 +677,47 @@ class WorkerAbcSkeletonAndRetakeRpcTests(unittest.TestCase):
             worker.shutdown()
 
 
+class CliMusicianSkeletonTests(unittest.TestCase):
+    def test_cli_musician_skeleton_and_compile_with_skeleton(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+        from tape_deck.cli import main as cli_main
+
+        with tempfile.TemporaryDirectory(prefix="tape-deck-cli-skel-") as tmp:
+            out_abc = Path(tmp) / "wuxia.abc"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cli_main([
+                    "musician", "skeleton",
+                    "--preset", "46-guofeng-wuxia-jianghu",
+                    "-o", str(out_abc),
+                    "--json",
+                ])
+            self.assertEqual(rc, 0)
+            data = json.loads(buf.getvalue())
+            self.assertEqual(data["abc_key"], "Dm")
+            self.assertEqual(len(data["sections"]), 6)
+            self.assertTrue(out_abc.is_file())
+            self.assertEqual(out_abc.read_text(encoding="utf-8"), data["score_abc"])
+            ticks_ok, tick_errs = validate_abc_bar_ticks(data["score_abc"])
+            self.assertTrue(ticks_ok, tick_errs)
+
+            buf2 = io.StringIO()
+            with redirect_stdout(buf2):
+                rc2 = cli_main([
+                    "musician", "compile",
+                    "--preset", "46-guofeng-wuxia-jianghu",
+                    "--skeleton",
+                    "--json",
+                ])
+            self.assertEqual(rc2, 0)
+            comp_out = json.loads(buf2.getvalue())
+            eng = comp_out["compiled"]["engine_options"]
+            self.assertTrue(eng["abc"])
+            self.assertIn("% intro", eng["score"])
+            self.assertIn("% outro", eng["score"])
+            self.assertEqual(len(comp_out["skeleton"]["sections"]), 6)
+
+
 if __name__ == "__main__":
     unittest.main()

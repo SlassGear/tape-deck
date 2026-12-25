@@ -22,7 +22,8 @@ After adding or updating **any** music style, non-standard scale/mode, preset, g
 Run them with `TAPE_DECK_HOME` set (the Makefile sets it to the checkout): without it, the CLI moves a real `~/.ace-music-studio` to `~/.tape-deck`.
 
 - Python strict suite: `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v`
-- Static QA gate: `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-static --root .`
+- Static QA gate (Rules 1–5 & Rule 9 Section Restoration): `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-static --root .`
+- Section Restoration QA gate (Rule 9 standalone / single ABC + audio): `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-sections`
 - Reverse & Instrument QA gate (Rule 8): `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-reverse --root .` (add `--require-onnx` when `panns_mnv2.onnx` + `onnxruntime` are installed)
 - Desktop build & E2E: `npm --prefix desktop run build && npm --prefix desktop test`
 

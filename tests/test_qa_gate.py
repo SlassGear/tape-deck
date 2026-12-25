@@ -372,6 +372,7 @@ class StaticHardGateTests(unittest.TestCase):
                 "preset_lyrics_and_sfx_rules",
                 "showcase_catalog_integrity",
                 "default_prompt_lint_pass",
+                "section_restoration_fidelity_gate",
             ],
         )
 
