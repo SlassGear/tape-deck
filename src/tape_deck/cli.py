@@ -323,6 +323,7 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         getattr(args, "sampler", None),
         getattr(args, "steps", None),
         is_sfx=False,
+        quality=getattr(args, "quality", None),
     )
     loop_mode = bool(getattr(args, "loop_mode", False))
     raw_pen = getattr(args, "penalty", None)
@@ -811,10 +812,19 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         import secrets as _secrets
 
         eff_hissyfilter = _resolve_cli_hissyfilter(mgr, args.hissyfilter, is_sfx=is_sfx_recipe)
+        raw_quality = getattr(args, "quality", None)
         if args.sampler:
-            eff_sampler, eff_steps = resolve_sampler_and_steps(args.sampler, args.steps, is_sfx=is_sfx_recipe)
+            eff_sampler, eff_steps = resolve_sampler_and_steps(
+                args.sampler, args.steps, is_sfx=is_sfx_recipe, quality=raw_quality
+            )
+        elif raw_quality:
+            eff_sampler, eff_steps = resolve_sampler_and_steps(
+                None, args.steps, is_sfx=is_sfx_recipe, quality=raw_quality
+            )
         elif args.steps is not None:
-            eff_sampler, eff_steps = resolve_sampler_and_steps(opts.get("sampler"), args.steps, is_sfx=is_sfx_recipe)
+            eff_sampler, eff_steps = resolve_sampler_and_steps(
+                opts.get("sampler"), args.steps, is_sfx=is_sfx_recipe
+            )
         else:
             eff_sampler, eff_steps = resolve_sampler_and_steps(
                 opts.get("sampler"), opts.get("steps"), is_sfx=is_sfx_recipe
@@ -2102,8 +2112,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
         help="Generate ABC musical score before audio (default: enabled; use --no-abc to disable)",
     )
-    p_gen.add_argument("--sampler", choices=("midpoint", "euler", "euler16", "euler50", "ab3"), default=None, help="DiT ODE solver (default: euler50)")
-    p_gen.add_argument("--steps", type=int, default=None, help="DiT ODE step count (default: 50 for euler50, 16 for midpoint, 15 for ab3)")
+    p_gen.add_argument(
+        "--quality",
+        choices=("fast", "default", "high"),
+        default=None,
+        help="Generation quality tier: fast (ab3/15), default (midpoint/16), high (euler50/50); explicit --sampler/--steps take precedence",
+    )
+    p_gen.add_argument("--sampler", choices=("midpoint", "euler", "euler16", "euler50", "ab3"), default=None, help="DiT ODE solver (default: midpoint)")
+    p_gen.add_argument("--steps", type=int, default=None, help="DiT ODE step count (default: 16 for midpoint, 15 for ab3, 50 for euler50)")
     p_gen.add_argument("--penalty", type=float, default=None, help="Loop-vs-variety repetition penalty (1.00-1.60, default: 1.25)")
     p_gen.add_argument("--loop-mode", action="store_true", help="Optimize for seamless BGM looping (lowers default penalty to 1.05)")
     p_gen.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0; default 0.25 when installed, 0 to disable)")
@@ -2228,16 +2244,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_mg.add_argument("--takes", type=int, choices=(1, 2, 4), default=1, help="Number of candidate takes to generate (1, 2, or 4)")
     p_mg.add_argument("--take-strategy", choices=("twin-seeds", "safe-vs-creative"), default="twin-seeds", help="Multi-take strategy")
     p_mg.add_argument(
+        "--quality",
+        choices=("fast", "default", "high"),
+        default=None,
+        help="Generation quality tier: fast (ab3/15), default (midpoint/16), high (euler50/50); explicit --sampler/--steps take precedence",
+    )
+    p_mg.add_argument(
         "--sampler",
         choices=("midpoint", "euler", "euler16", "euler50", "ab3"),
         default=None,
-        help="DiT ODE solver (default: euler50 for music, midpoint for SFX)",
+        help="DiT ODE solver (default: midpoint for music & SFX)",
     )
     p_mg.add_argument(
         "--steps",
         type=int,
         default=None,
-        help="DiT ODE step count (default: 50 for euler50, 16 for midpoint, 15 for ab3)",
+        help="DiT ODE step count (default: 16 for midpoint, 15 for ab3, 50 for euler50)",
     )
     p_mg.add_argument(
         "--hissyfilter",

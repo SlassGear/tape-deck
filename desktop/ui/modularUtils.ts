@@ -23,9 +23,9 @@ export function makeUid(prefix = 'blk'): string {
 }
 
 export const SAMPLER_DEFAULT_STEPS: Record<string, number> = {
-  euler50: 50,
   midpoint: 16,
   ab3: 15,
+  euler50: 50,
   euler16: 16,
 };
 
@@ -73,8 +73,8 @@ export function createEmptyComposition(): ModularComposition {
     musicTemperature: 1.0,
     loopPenalty: 1.25,
     cfgScale: 1.0,
-    sampler: 'euler50',
-    steps: 50,
+    sampler: 'midpoint',
+    steps: 16,
     score: '',
     scoreSemitones: 0,
     scoreOctaves: 0,
@@ -200,11 +200,12 @@ export function presetToModular(
   const cmode: CreationMode =
     preset.creation_mode || (preset.instrumental ? 'instrumental' : 'vocal');
   const isSfx = cmode === 'sfx';
-  const sampler = isSfx ? 'midpoint' : (preset.sampler || 'euler50');
-  const steps = isSfx ? 16 : (preset.steps ?? SAMPLER_DEFAULT_STEPS[sampler] ?? 50);
+  const sampler = isSfx ? 'midpoint' : (preset.sampler || 'midpoint');
+  const steps = isSfx ? 16 : (preset.steps ?? SAMPLER_DEFAULT_STEPS[sampler] ?? 16);
   return {
     name: pickLocalized(preset.name, locale),
     basePresetId: preset.id,
+    baseStageCues: undefined,
     creationMode: cmode,
     icon: preset.icon || 'music',
     accent: preset.accent || '#38bdf8',
@@ -278,14 +279,15 @@ export function applyBlueprintToComposition(
   return {
     ...current,
     basePresetId: isSfx !== wasSfx ? null : current.basePresetId,
+    baseStageCues: undefined,
     creationMode: isSfx ? 'sfx' : wasSfx ? blueprint.mode : current.creationMode || blueprint.mode,
     instrumental: isSfx ? true : blueprint.mode === 'vocal' ? false : current.instrumental,
     duration: blueprint.recommended_duration,
     stages: nextStages,
     abc: isSfx ? false : wasSfx ? true : current.abc,
     lockPlanCaption: isSfx ? true : wasSfx ? false : current.lockPlanCaption,
-    sampler: isSfx ? 'midpoint' : wasSfx ? 'euler50' : current.sampler,
-    steps: isSfx ? 16 : wasSfx ? 50 : current.steps,
+    sampler: isSfx ? 'midpoint' : wasSfx ? 'midpoint' : current.sampler,
+    steps: isSfx ? 16 : wasSfx ? 16 : current.steps,
     hissyfilter: isSfx ? 0 : wasSfx ? undefined : current.hissyfilter,
     format: isSfx ? 'wav' : wasSfx ? 'mp3' : current.format,
     takeCount: isSfx ? 4 : wasSfx ? 2 : current.takeCount,
@@ -504,12 +506,19 @@ export function libraryEntryToModular(
         ? catalog?.draft_lyrics_templates?.find(tpl => tpl.id === draftTemplateId)?.lyrics || ''
         : '');
   const abc = isSfx ? false : (entry.abc ?? matchingPreset?.abc ?? true);
-  const sampler = isSfx ? 'midpoint' : (matchingPreset?.sampler || 'euler50');
-  const steps = isSfx ? 16 : (matchingPreset?.steps ?? SAMPLER_DEFAULT_STEPS[sampler] ?? 50);
+  const sampler = isSfx ? 'midpoint' : (matchingPreset?.sampler || 'midpoint');
+  const steps = isSfx ? 16 : (matchingPreset?.steps ?? SAMPLER_DEFAULT_STEPS[sampler] ?? 16);
+  const parsedStages = isSfx
+    ? [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: '', lyrics: '' }]
+    : entry.lyrics?.trim()
+      ? parseLyricsIntoStages(entry.lyrics)
+      : base.stages;
+  const parsedCues = isSfx ? [] : parsedStages.map(s => s.customCue).filter(Boolean);
   return {
     ...base,
     name: pickLocalized(entry.title, locale),
     basePresetId: presetId,
+    baseStageCues: parsedCues.length > 0 ? parsedCues : undefined,
     creationMode: isSfx ? 'sfx' : entry.instrumental ? 'instrumental' : 'vocal',
     accent: entry.accent || '#38bdf8',
     freePrompt: entry.prompt,
@@ -533,11 +542,7 @@ export function libraryEntryToModular(
     format: isSfx ? 'wav' : 'mp3',
     takeCount: isSfx ? 4 : 2,
     takeStrategy: isSfx || Boolean(matchingPreset?.lock_plan_caption) ? 'twin-seeds' : 'safe-vs-creative',
-    stages: isSfx
-      ? [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: '', lyrics: '' }]
-      : entry.lyrics?.trim()
-        ? parseLyricsIntoStages(entry.lyrics)
-        : base.stages,
+    stages: parsedStages,
   };
 }
 
@@ -576,8 +581,8 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
     seed: lockSeed && track.seed != null ? String(track.seed) : '',
     abc: isSfx ? false : true,
     lockPlanCaption: isSfx,
-    sampler: isSfx ? 'midpoint' : 'euler50',
-    steps: isSfx ? 16 : 50,
+    sampler: 'midpoint',
+    steps: 16,
     hissyfilter: isSfx ? 0 : undefined,
     score: isSfx ? '' : track.score_abc || '',
     format: safeFormat,

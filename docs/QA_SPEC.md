@@ -13,9 +13,15 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 - Every category (`7`), ensemble kit (`10`), instrument/SFX module (`142` / `140+`), motif (`14`), modal flavor (`17` standard & non-standard ethnic scales), emotion, dynamic arc, atmosphere (`25`), mixing/post FX option (`24`), structure blueprint (`9`, including `game-earworm-loop`), built-in 6-section draft lyrics template (`4` `DRAFT_LYRICS_TEMPLATES`), and preset (**`63` presets**: `57` Music + `6` Film SFX) MUST provide valid bilingual (`en` and `zh-CN`) copy, valid `DawIcon` identifiers, and zero dangling ensemble references.
 - Every preset MUST pass `validate_recipe_integrity()` with `0` errors (no contradictory drumless + real-drums or dry-chip + cathedral-reverb combinations) and maintain lossless V4 modular expansion parity (`preset_to_modular` / `compile_modular_composition`).
 - All default presets (`63/63`) MUST pass the zero-GPU prompt linter (`lint_prompt_and_recipe(...)["score"] >= 80.0`).
-- **V7.3 Quality Defaults & Music-vs-SFX Isolation Invariants**:
-  - **Music defaults**: `abc == True` across all `57/57` music presets, blank Quick Create, Worker, and CLI (CLI provides `--no-abc` to disable); default ODE solver `sampler == "euler50"` / `steps == 50` (50 NFE high-detail solver; UI sampler selector auto-syncs recommended steps); default `loop_penalty == 1.25` (Game Loop Mode `loop_mode == True` lowers default to `1.05` while preserving explicit user overrides); smart `hissyfilter == 0.25` (auto-enabled at `25%` when local `hissyfilter_ready` is true; auto-disabled when uninstalled or explicitly set to `0%`).
+- **V7.4 Quality Defaults, 3-Tier Generation Quality & Music-vs-SFX Isolation Invariants**:
+  - **Restored Default Solver & 3-Tier Generation Quality (`生成质量`)**: Both music and SFX default to the official production baseline **`sampler == "midpoint"` / `steps == 16` (32 NFE)**. Studio UI and CLI (`--quality {fast,default,high}`) expose three quality presets for music:
+    - **Fast (`快速`)**: `ab3` / `15` steps (`16 NFE`, ~2× faster drafting)
+    - **Default (`默认`)**: `midpoint` / `16` steps (`32 NFE`, balanced production baseline)
+    - **High (`高`)**: `euler50` / `50` steps (`50 NFE`, fine high-frequency detail, ~1.6× slower)
+    - Manual `sampler` / `steps` overrides remain available right below (Studio displays a `Custom` badge when deviating from the 3 presets; explicit CLI `--sampler` / `--steps` take precedence).
+  - **Retained V7.3 Music Defaults**: `abc == True` across all `57/57` music presets, blank Quick Create, Worker, and CLI (CLI provides `--no-abc` to disable); default `loop_penalty == 1.25` (Game Loop Mode `loop_mode == True` lowers default to `1.05` while preserving explicit user overrides); smart `hissyfilter == 0.25` (auto-enabled at `25%` when local `hissyfilter_ready` is true; auto-disabled when uninstalled or explicitly set to `0%`).
   - **Locked 8-Bit Chiptune Presets (`61`–`63`)**: `61-8bit-nes-pure-chip`, `62-8bit-dungeon-boss-locked`, and `63-8bit-gameboy-chiptune-locked` MUST enforce `lock_plan_caption == True`, `abc == True`, `loop_mode == True`, `loop_penalty == 1.05`, and `takeStrategy == "twin-seeds"` so every take strictly locks hardware sound-chip channels, while existing `01`–`04` retro presets remain untouched (`lock_plan_caption == False`).
+  - **V7.4 Showcase Prompt Purity**: Applying any offline showcase entry (`01`–`64`) MUST preserve unmodified showcase prompts verbatim via `baseStageCues`, duplicate-progression guard (no repeated `Organic arrangement progression`), and CJK-in-EN guard (no Chinese stage notes spliced into English prompts; e.g., `01-8bit-bgm-ambient` remains `327 / 327` chars with zero bloat).
 - Canonical documentation & knowledge base files MUST exist and remain non-empty:
   - `docs/QA_SPEC.md`
   - `docs/knowledge/README.md`
@@ -33,9 +39,10 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
   1. **Instrumental bracket-only `[Stage]` tags** (no sung lines): the LM collapses the entire `# Lyric` block to `[Instrumental]` and plans macro section count/boundaries itself from `caption`, `duration`, and `bpm`; raw bracket tags pass only to the DiT (`dit_language == "zxx"`) as acoustic timbre/texture hints.
   2. **Never insert `...` or placeholder characters under instrumental tags**: non-bracket lines break `dit_language() == "zxx"` and risk unwanted vocal hallucinations.
   3. **True structural control levers**: (a) **Vocal mode** with real sung lyrics (LM preserves tags, normalizes to `% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`, and respects bar budget), (b) **`caption` dynamic arc + `plan_caption`**, and (c) **explicit ABC `score` injection** (bypasses LM Stage 2).
-- Every music preset, prompt template, and showcase MUST satisfy `analyze_structure_duration_fit(...)["status"] == "ok"`:
-  - **Vocal mode (`creation_mode == "vocal"`) and explicit ABC `score`-locked compositions (`structure_enforced == True`)**: target duration MUST match enabled section count / lyric density / score bar budget so the LM neither rushes/truncates late bridges/choruses nor loops aimlessly in empty space.
-  - **Plain `instrumental` mode without an explicit `score` (`structure_enforced == False`)**: enforces basic music duration bounds (`12.0 <= duration <= 600.0`, rejecting `music_too_short` / `too_long`) without falsely failing on bracket-tag `stage_cnt`. The blueprint table below serves as a hard fit rubric for vocal/score-locked compositions and as a soft pacing/caption-arc guide for plain instrumentals:
+- Every music preset, prompt template, and showcase MUST satisfy `analyze_structure_duration_fit(...)` under the **V7.4 3-Tier Duration-Structure Adaptation (`severity: "ok" | "advisory" | "warning"`)**:
+  - **Strict Tier (`structure_enforced == True`, `severity == "warning"` on mismatch)**: Applies to **vocal songs (`creation_mode == "vocal"`)**, **explicit ABC `score`-locked compositions**, AND **Method ② (`vocal-score-transfer` with `draftLyrics`)**. Target duration MUST match enabled section count / lyric density / score bar budget (`status == "ok"`, `severity == "ok"`); out-of-range durations hard-fail linting (`score -= 25`). In Studio, clicking any built-in 6-section draft lyrics template auto-syncs out-of-range duration (`< 75s` or `> 140s`) to `recommended_duration` (`100–105s`, Undo-supported, leaving `Auto` untouched).
+  - **Soft Advisory Tier (`structure_enforced == False`, `severity == "advisory"` on mismatch)**: Applies to **Method ① plain `instrumental` mode without an explicit `score`**. Enforces basic music duration bounds (`12.0 <= duration <= 600.0`, rejecting `music_too_short` / `too_long`) while surfacing non-blocking arrangement density advisories (`severity == "advisory"`, zero lint score deduction and never inflating warning counts) plus 1-click 「同步推荐时长」 & 「套用推荐蓝图」 helpers in Studio. Game Loop Mode (`loop_mode == True`) uses a generous **`30–95s`** window.
+  - The blueprint table below serves as a hard fit rubric for Strict-tier compositions (vocal, locked ABC, Method ② with `draftLyrics`) and as a soft pacing/density advisory rubric for Method ① plain instrumentals:
 
 | Mode / Form Archetype | Enabled Sections | Target Duration Window | Blueprint ID |
 | --- | --- | --- | --- |
@@ -49,8 +56,8 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 
 - Hard rejection triggers:
   - Music mode with `duration < 12.0s` (`music_too_short`) or `duration > 600.0s` (`too_long`).
-  - **Vocal or explicit ABC `score`-locked** dense layout crammed into an overly short duration (`too_short_for_structure`, e.g., 10 vocal sections in `30s`).
-  - **Vocal or explicit ABC `score`-locked** sparse layout stretched across an excessively long duration (`too_long_for_structure`, e.g., 2–3 vocal sections in `150s`).
+  - **Strict-tier (vocal, explicit ABC `score`-locked, or Method ② `vocal-score-transfer` with `draftLyrics`)** dense layout crammed into an overly short duration (`too_short_for_structure`, `severity == "warning"`, e.g., 10 vocal sections in `30s`).
+  - **Strict-tier (vocal, explicit ABC `score`-locked, or Method ② `vocal-score-transfer` with `draftLyrics`)** sparse layout stretched across an excessively long duration (`too_long_for_structure`, `severity == "warning"`, e.g., 2–3 vocal sections in `150s`).
   - BPM (when specified for music) outside `[40, 240]`.
 
 ---
@@ -67,12 +74,12 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 
 ---
 
-### Rule 4 — Film & Cinema SFX Hard Discipline & V7.3 Strict Isolation
-- Every Film & Cinema SFX preset (`category == "sfx-cinema-film"` or `creation_mode == "sfx"`) MUST enforce strict isolation from V7.3 music defaults (preserving Rule 6 broadband acoustics and 10× SFX speed):
+### Rule 4 — Film & Cinema SFX Hard Discipline & V7.3/V7.4 Strict Isolation
+- Every Film & Cinema SFX preset (`category == "sfx-cinema-film"` or `creation_mode == "sfx"`) MUST enforce strict isolation from V7.3/V7.4 music defaults and `--quality` tiers (preserving Rule 6 broadband acoustics and 10× SFX speed):
   - `creation_mode == "sfx"`
   - `abc == False` across all `6/6` SFX presets (never invoke ABC musical notation on non-musical sound effects)
   - `plan_caption_prompt == True` (`lock_plan_caption == True` so the planner does not invent a song)
-  - `sampler == "midpoint"`, `steps == 16`, `loop_penalty == 1.2`, and `hissyfilter == 0` (off — preserves broadband noise, transients, and explosions)
+  - `sampler == "midpoint"`, `steps == 16` (unaffected by music `--quality` tiers), `loop_penalty == 1.2`, and `hissyfilter == 0` (off — preserves broadband noise, transients, and explosions)
   - `1.0 <= duration <= 10.0` seconds (hard ceiling `10.0s`, minimum `1.0s`)
   - `bpm is None`, `keyscale` empty/`None`, and no singing `lyrics`
 - **No Unnegated Melody / Song Words**: SFX prompts MUST NOT include melodic or song-structure terms (`melody`, `melodic`, `chorus`, `verse`, `song`, `ballad`, `chord progression`, `singing`, `vocal`, `drum groove`, `hip-hop beat`, `symphony`, etc.) **unless explicitly negated** (e.g., `no melody`, `no musical melody`, `without melody`, `zero music melody`, `no rhythm loop`).

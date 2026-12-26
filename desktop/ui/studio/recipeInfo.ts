@@ -193,22 +193,145 @@ export function countAbcBars(abc: string | null | undefined): number {
 }
 
 /**
- * Only show structure-vs-duration warnings when sections are actually enforced
- * (Vocal mode or locked ABC score). Hard duration limits (e.g. <12s music or >10s SFX) still show.
+ * Show structure-vs-duration guidance whenever the backend flags an advisory or warning.
+ * Both Method 1 arrangement-density tips (`advisory`) and enforced mismatches (`warning`) are honest and actionable.
  */
 export function visibleStructureHealth(
-  composition: ModularComposition,
+  _composition: ModularComposition,
   health?: StructureHealth,
 ): StructureHealth | undefined {
   if (!health || health.status === 'ok') return undefined;
-  const isInstrumental = creationModeOf(composition) === 'instrumental';
-  const hasLockedScore = Boolean((composition.score || '').trim());
-  const isStageCountWarning =
-    health.status === 'too_long_for_structure' || health.status === 'too_short_for_structure';
-  if (isStageCountWarning && (health.structure_enforced === false || (isInstrumental && !hasLockedScore))) {
-    return undefined;
-  }
   return health;
+}
+
+export function isAdvisoryStructureHealth(health?: StructureHealth): boolean {
+  return Boolean(health && health.status !== 'ok' && health.severity === 'advisory');
+}
+
+export interface QuickDurationFit {
+  status: 'too_short' | 'too_long';
+  sections: number;
+  min: number;
+  max: number;
+  recommendedDuration: number;
+}
+
+/** Match Python's round-half-to-even so 5s rounding stays 1:1 with backend `catalog_v4.py`. */
+function roundHalfToEven(n: number): number {
+  const floor = Math.floor(n);
+  if (Math.abs(n - floor - 0.5) < 1e-9) {
+    return floor % 2 === 0 ? floor : floor + 1;
+  }
+  return Math.round(n);
+}
+
+/**
+ * Lightweight local structure-duration check for Quick Create when Vocal lyrics or Method 2 draft lyrics
+ * are present with an explicit duration. Zero RPC overhead; mirrors backend `analyze_structure_duration_fit`.
+ */
+export function quickDurationFit(composition: ModularComposition): QuickDurationFit | null {
+  const dur = composition.duration;
+  if (dur === null || !Number.isFinite(dur)) return null;
+  if ((composition.score || '').trim()) return null;
+
+  const mode = creationModeOf(composition);
+  if (mode === 'sfx') return null;
+
+  let stageCnt = 0;
+  let recMin: number;
+  let recMax: number;
+  let recommendedDuration: number;
+
+  if (mode === 'vocal') {
+    const enabled = composition.stages.filter(s => s.enabled !== false);
+    let lyricLines = 0;
+    for (const s of enabled) {
+      lyricLines += s.lyrics
+        .split('\n')
+        .filter(line => line.trim().length > 0).length;
+    }
+    if (lyricLines === 0) return null;
+    stageCnt = enabled.length;
+
+    if (stageCnt <= 2) {
+      recMin = 15;
+      recMax = 50;
+    } else if (stageCnt <= 4) {
+      recMin = 25;
+      recMax = 65;
+    } else if (stageCnt <= 6) {
+      recMin = 55;
+      recMax = 130;
+    } else if (stageCnt <= 8) {
+      recMin = 80;
+      recMax = 165;
+    } else {
+      recMin = 100;
+      recMax = 220;
+    }
+
+    if (lyricLines >= 20) {
+      recMin = Math.max(recMin, 95);
+      recMax = Math.max(recMax, 180);
+    } else if (lyricLines > 0 && lyricLines <= 10 && stageCnt <= 4) {
+      recMax = Math.min(recMax, 65);
+    }
+
+    recommendedDuration = roundHalfToEven((recMin + recMax) / 2 / 5) * 5;
+  } else if (composition.instrumentalStrategy === 'vocal-score-transfer') {
+    const draft = (composition.draftLyrics || '').trim();
+    if (!draft) return null;
+    const lines = draft.split('\n').map(l => l.trim()).filter(Boolean);
+    let draftHeaders = 0;
+    let lyricLines = 0;
+    for (const line of lines) {
+      if (line.startsWith('[') && line.endsWith(']') && line.length > 2) draftHeaders += 1;
+      else lyricLines += 1;
+    }
+    if (draftHeaders === 0 && lyricLines === 0) return null;
+    const effDraftStages =
+      draftHeaders > 0 ? draftHeaders : Math.max(2, Math.min(8, Math.floor((lyricLines + 3) / 4)));
+    stageCnt = effDraftStages;
+
+    if (effDraftStages <= 2) {
+      recMin = 25;
+      recMax = 60;
+    } else if (effDraftStages <= 4) {
+      recMin = 50;
+      recMax = 100;
+    } else if (effDraftStages <= 6) {
+      recMin = 75;
+      recMax = 130;
+    } else if (effDraftStages <= 8) {
+      recMin = 95;
+      recMax = 165;
+    } else {
+      recMin = 110;
+      recMax = 210;
+    }
+
+    if (lyricLines >= 12) {
+      recMin = Math.max(recMin, 85);
+      recMax = Math.max(recMax, 135);
+    } else if (lyricLines > 0 && lyricLines <= 6 && effDraftStages <= 4) {
+      recMax = Math.min(recMax, 75);
+    }
+
+    recommendedDuration = Math.max(
+      recMin,
+      Math.min(recMax, roundHalfToEven((recMin * 0.65 + recMax * 0.35) / 5) * 5),
+    );
+  } else {
+    return null;
+  }
+
+  if (dur < recMin - 10) {
+    return { status: 'too_short', sections: stageCnt, min: recMin, max: recMax, recommendedDuration };
+  }
+  if (dur > recMax + 15) {
+    return { status: 'too_long', sections: stageCnt, min: recMin, max: recMax, recommendedDuration };
+  }
+  return null;
 }
 
 export function formatClock(sec?: number | null): string {

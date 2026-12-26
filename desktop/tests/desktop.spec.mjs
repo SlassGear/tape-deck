@@ -253,13 +253,14 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
     await page.getByTestId('advanced-engine-collapsible').click();
 
-    // Length and structure that do not fit: plain instrumental stays quiet; vocal mode flags it and fixes with one click
+    // Length and structure that do not fit: instrumental does not show bottom warning badge; vocal flags warning and fixes with one click
     await page.getByTestId('btn-dur-auto').click();
     await expect(page.getByTestId('lcd-duration')).toContainText('自动');
     await page.getByTestId('btn-dur-300').click();
-    await expect(page.getByTestId('structure-health-bar')).toBeHidden();
+    await expect(page.getByTestId('btn-show-warnings')).toBeHidden();
     await page.getByTestId('btn-mode-vocal').click();
     await expect(page.getByTestId('structure-health-bar')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('structure-health-bar')).toHaveAttribute('data-severity', 'warning');
     await expect(page.getByTestId('btn-show-warnings')).toBeVisible();
     await page.getByTestId('btn-apply-suggested-blueprint').click();
     await expect(page.getByTestId('structure-health-bar')).toBeHidden({ timeout: 10_000 });
@@ -615,11 +616,11 @@ test('Musician: each readout leads to its one input, and changed settings can be
     await page.getByTestId('btn-changed-settings').click();
     await expect(page.getByTestId('changed-settings')).toBeInViewport();
     await page.getByTestId('reset-steps').click();
-    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('50');
+    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('16');
     await page.getByTestId('btn-generate').click();
     await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
     const sent = await lastGenerate(app);
-    expect(sent).toMatchObject({ bpm: 96, steps: 50, format: 'flac', take_count: 4, take_strategy: 'twin-seeds' });
+    expect(sent).toMatchObject({ bpm: 96, steps: 16, format: 'flac', take_count: 4, take_strategy: 'twin-seeds' });
 
     await page.getByTestId('btn-reset-advanced').click();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();

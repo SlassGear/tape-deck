@@ -50,6 +50,8 @@ export interface TimelineProps {
   draftLyricsTemplates?: DraftLyricsTemplate[];
   onOpenScore?: () => void;
   onClearLockedScore?: () => void;
+  onReplaced?: (message: string) => void;
+  onNotice?: (message: string) => void;
 }
 
 const FALLBACK_DRAFT_LYRICS_TEMPLATES: DraftLyricsTemplate[] = [
@@ -110,6 +112,8 @@ export function Timeline({
   draftLyricsTemplates,
   onOpenScore,
   onClearLockedScore,
+  onReplaced,
+  onNotice,
 }: TimelineProps): React.ReactElement {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [over, setOver] = useState<Over | null>(null);
@@ -334,6 +338,35 @@ export function Timeline({
     [hasLockedScore, lockedSections.length, composition.score],
   );
 
+  function applyDraftTemplate(tpl: DraftLyricsTemplate) {
+    const rec = tpl.recommended_duration;
+    const willSync =
+      typeof rec === 'number' &&
+      rec > 0 &&
+      composition.duration !== null &&
+      (composition.duration < 75 || composition.duration > 140);
+    setComposition(
+      prev => {
+        const shouldSync =
+          typeof rec === 'number' &&
+          rec > 0 &&
+          prev.duration !== null &&
+          (prev.duration < 75 || prev.duration > 140);
+        return {
+          ...prev,
+          draftLyrics: tpl.lyrics,
+          ...(shouldSync ? { duration: rec } : {}),
+        };
+      },
+      { merge: false },
+    );
+    if (willSync) {
+      const msg = t('timeline.draftDurationSynced', { sec: rec });
+      if (onReplaced) onReplaced(msg);
+      else onNotice?.(msg);
+    }
+  }
+
   return (
     <div ref={rootRef} className="relative select-none space-y-3" data-testid="musician-timeline" data-dragging={item?.kind}>
       {/* Whole song */}
@@ -533,12 +566,7 @@ export function Timeline({
                     onChange={e => {
                       const id = e.target.value;
                       const tpl = templates.find(item => item.id === id);
-                      if (tpl) {
-                        setComposition(prev => ({
-                          ...prev,
-                          draftLyrics: tpl.lyrics,
-                        }));
-                      }
+                      if (tpl) applyDraftTemplate(tpl);
                     }}
                     className="h-7 max-w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
                   >
@@ -571,12 +599,7 @@ export function Timeline({
                         variant="outline"
                         size="xs"
                         data-testid="btn-quick-fill-draft-lyrics"
-                        onClick={() =>
-                          setComposition(prev => ({
-                            ...prev,
-                            draftLyrics: templates[0].lyrics,
-                          }))
-                        }
+                        onClick={() => applyDraftTemplate(templates[0])}
                       >
                         <span>{t('timeline.draftLyricsQuickFill')}</span>
                       </Button>
@@ -593,12 +616,7 @@ export function Timeline({
                         type="button"
                         data-testid={`btn-draft-tpl-${tpl.id}`}
                         aria-pressed={active}
-                        onClick={() => {
-                          setComposition(prev => ({
-                            ...prev,
-                            draftLyrics: tpl.lyrics,
-                          }));
-                        }}
+                        onClick={() => applyDraftTemplate(tpl)}
                         title={pickLocalized(tpl.summary, locale)}
                         className={cn(
                           'rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',

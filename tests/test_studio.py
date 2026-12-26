@@ -978,7 +978,7 @@ class MusicianModeTests(unittest.TestCase):
             )
             self.assertTrue(lr["passed"], f"Preset {p['id']} failed modular lint: {lr}")
 
-        # 4. analyze_structure_duration_fit: plain instrumental w/o score never falsely warns on stage_cnt
+        # 4. analyze_structure_duration_fit: plain instrumental w/o score emits soft density advisory (structure_enforced=False)
         inst_120_3 = analyze_structure_duration_fit({
             "creationMode": "instrumental",
             "duration": 120,
@@ -988,7 +988,8 @@ class MusicianModeTests(unittest.TestCase):
                 {"tag": "Outro", "enabled": True, "lyrics": ""},
             ],
         })
-        self.assertEqual(inst_120_3["status"], "ok")
+        self.assertEqual(inst_120_3["status"], "too_long_for_structure")
+        self.assertEqual(inst_120_3["severity"], "advisory")
         self.assertFalse(inst_120_3["structure_enforced"])
 
         inst_30_6 = analyze_structure_duration_fit({
@@ -996,7 +997,8 @@ class MusicianModeTests(unittest.TestCase):
             "duration": 30,
             "stages": [{"tag": f"Stage {i}", "enabled": True, "lyrics": ""} for i in range(1, 7)],
         })
-        self.assertEqual(inst_30_6["status"], "ok")
+        self.assertEqual(inst_30_6["status"], "too_short_for_structure")
+        self.assertEqual(inst_30_6["severity"], "advisory")
         self.assertFalse(inst_30_6["structure_enforced"])
 
         inst_auto = analyze_structure_duration_fit({

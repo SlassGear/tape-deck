@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { parseAbcSections, recipeChanges } from '../ui/studio/recipeInfo.ts';
+import {
+  isAdvisoryStructureHealth,
+  parseAbcSections,
+  quickDurationFit,
+  recipeChanges,
+  visibleStructureHealth,
+} from '../ui/studio/recipeInfo.ts';
 import {
   applyBlueprintToComposition,
   createEmptyComposition,
@@ -7,11 +13,19 @@ import {
   presetToModular,
   trackToModular,
 } from '../ui/modularUtils.ts';
-import { emptyComposition, quickStyle } from '../ui/studio/compositionOps.ts';
+import {
+  clearStyle,
+  emptyComposition,
+  normalizeComposition,
+  quickStyle,
+  setLyrics,
+} from '../ui/studio/compositionOps.ts';
 import { applyReverseStyle } from '../ui/studio/reverseOps.ts';
 import {
+  QUALITY_TIERS,
   SAMPLER_DEFAULT_STEPS,
   changedSettings,
+  qualityTierOf,
   resetSettings,
   resolveEffectiveHissyfilter,
   settingValueLabel,
@@ -251,20 +265,20 @@ test.describe('modularUtils V7.2 regression unit tests', () => {
     expect(comp.loopMode).toBe(true);
     expect(comp.loopPenalty).toBe(1.05);
     expect(comp.abc).toBe(true);
-    expect(comp.sampler).toBe('euler50');
-    expect(comp.steps).toBe(50);
+    expect(comp.sampler).toBe('midpoint');
+    expect(comp.steps).toBe(16);
     expect(comp.hissyfilter).toBeUndefined();
   });
 });
 
-test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
+test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure health unit tests', () => {
   const t = (key) => key;
 
-  test('createEmptyComposition vs emptyComposition(sfx) defaults are cleanly isolated', () => {
+  test('createEmptyComposition vs emptyComposition(sfx) defaults are cleanly isolated with midpoint/16 baseline', () => {
     const music = createEmptyComposition();
     expect(music.abc).toBe(true);
-    expect(music.sampler).toBe('euler50');
-    expect(music.steps).toBe(50);
+    expect(music.sampler).toBe('midpoint');
+    expect(music.steps).toBe(16);
     expect(music.loopPenalty).toBe(1.25);
     expect(music.hissyfilter).toBeUndefined();
     expect(music.lockPlanCaption).toBe(false);
@@ -278,7 +292,21 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
     expect(sfx.lockPlanCaption).toBe(true);
   });
 
-  test('applyBlueprintToComposition isolates SFX and restores music quality defaults on return', () => {
+  test('QUALITY_TIERS and qualityTierOf classify fast/default/high/custom accurately', () => {
+    expect(QUALITY_TIERS).toEqual({
+      fast: { sampler: 'ab3', steps: 15 },
+      default: { sampler: 'midpoint', steps: 16 },
+      high: { sampler: 'euler50', steps: 50 },
+    });
+    expect(qualityTierOf('ab3', 15)).toBe('fast');
+    expect(qualityTierOf('midpoint', 16)).toBe('default');
+    expect(qualityTierOf('euler50', 50)).toBe('high');
+    expect(qualityTierOf('midpoint', 32)).toBe('custom');
+    expect(qualityTierOf('euler16', 16)).toBe('custom');
+    expect(qualityTierOf('euler50', 30)).toBe('custom');
+  });
+
+  test('applyBlueprintToComposition isolates SFX and restores music midpoint/16 defaults on return', () => {
     const music = createEmptyComposition();
     const toSfx = applyBlueprintToComposition(music, {
       id: 'sfx-oneshot',
@@ -314,14 +342,14 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
     });
     expect(backToMusic.creationMode).toBe('instrumental');
     expect(backToMusic.abc).toBe(true);
-    expect(backToMusic.sampler).toBe('euler50');
-    expect(backToMusic.steps).toBe(50);
+    expect(backToMusic.sampler).toBe('midpoint');
+    expect(backToMusic.steps).toBe(16);
     expect(backToMusic.loopPenalty).toBe(1.25);
     expect(backToMusic.hissyfilter).toBeUndefined();
     expect(backToMusic.lockPlanCaption).toBe(false);
   });
 
-  test('presetToModular and libraryEntryToModular preserve lock_plan_caption and V7.3 defaults', () => {
+  test('presetToModular and libraryEntryToModular preserve lock_plan_caption, midpoint/16 defaults, and baseStageCues', () => {
     const lockedPreset = {
       id: '61-8bit-nes-pure-chip',
       category: 'game-retro',
@@ -350,10 +378,11 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
     const fromPreset = presetToModular(lockedPreset, undefined, 'en');
     expect(fromPreset.abc).toBe(true);
     expect(fromPreset.lockPlanCaption).toBe(true);
-    expect(fromPreset.sampler).toBe('euler50');
-    expect(fromPreset.steps).toBe(50);
+    expect(fromPreset.sampler).toBe('midpoint');
+    expect(fromPreset.steps).toBe(16);
     expect(fromPreset.loopPenalty).toBe(1.05);
     expect(fromPreset.hissyfilter).toBeUndefined();
+    expect(fromPreset.baseStageCues).toBeUndefined();
 
     const catalog = {
       count: 1,
@@ -381,7 +410,7 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
         variant: 'custom',
         tags: [],
         prompt: 'Authentic NES 2A03 chiptune',
-        lyrics: '',
+        lyrics: '[Intro - square wave arpeggio]\n\n[Main Theme - full 2A03 groove]\n\n[Outro - clean fade]',
         instrumental: true,
         duration: 60,
         author: 'SG-03',
@@ -395,10 +424,85 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
     );
     expect(fromLib.abc).toBe(true);
     expect(fromLib.lockPlanCaption).toBe(true);
-    expect(fromLib.sampler).toBe('euler50');
-    expect(fromLib.steps).toBe(50);
+    expect(fromLib.sampler).toBe('midpoint');
+    expect(fromLib.steps).toBe(16);
     expect(fromLib.loopPenalty).toBe(1.05);
     expect(fromLib.hissyfilter).toBeUndefined();
+    expect(fromLib.baseStageCues).toEqual([
+      'square wave arpeggio',
+      'full 2A03 groove',
+      'clean fade',
+    ]);
+
+    // Replacing stages via blueprint or clearStyle clears baseStageCues
+    const afterBp = applyBlueprintToComposition(fromLib, {
+      id: 'epic-cinematic',
+      mode: 'instrumental',
+      icon: 'crown',
+      accent: '#fff',
+      name: { 'zh-CN': '史诗', en: 'Epic' },
+      summary: { 'zh-CN': '', en: '' },
+      recommended_duration: 90,
+      min_duration: 60,
+      max_duration: 120,
+      stages: [{ tag: 'Intro', cue: 'solo strings', lyrics: '' }],
+    });
+    expect(afterBp.baseStageCues).toBeUndefined();
+    expect(clearStyle(fromLib).baseStageCues).toBeUndefined();
+    expect(setLyrics(fromLib, '[Verse 1]\nHello world').baseStageCues).toBeUndefined();
+
+    // withStyle (via quickStyle) clears baseStageCues when existing vocal stages replace incoming style stages
+    const vocalWithLyrics = setLyrics(emptyComposition('vocal'), '[Verse 1]\nExisting line');
+    expect(quickStyle(vocalWithLyrics, fromLib, catalog, 'en').baseStageCues).toBeUndefined();
+
+    // SFX showcase entry never sets baseStageCues
+    const sfxFromLib = libraryEntryToModular(
+      {
+        id: '40-sfx-cinema-boom',
+        revision: 1,
+        kind: 'showcase',
+        genre_index: 40,
+        genre_key: 'sfx-cinema-film',
+        genre: { 'zh-CN': '音效', en: 'SFX' },
+        title: { 'zh-CN': '电影重击', en: 'Cinema Boom' },
+        summary: { 'zh-CN': '', en: '' },
+        accent: '#f59e0b',
+        variant: 'sfx',
+        tags: [],
+        prompt: 'Massive trailer sub-bass impact',
+        lyrics: '[SFX Impact - heavy boom]',
+        instrumental: true,
+        duration: 3,
+        author: 'SG-03',
+        license: 'MIT',
+        source: 'bundled',
+        audio_ready: true,
+        preset_id: '40-sfx-cinema-boom',
+      },
+      'en',
+      catalog,
+    );
+    expect(sfxFromLib.creationMode).toBe('sfx');
+    expect(sfxFromLib.baseStageCues).toBeUndefined();
+
+    // normalizeComposition preserves valid string baseStageCues and sanitizes malformed input
+    expect(normalizeComposition(fromLib).baseStageCues).toEqual([
+      'square wave arpeggio',
+      'full 2A03 groove',
+      'clean fade',
+    ]);
+    expect(
+      normalizeComposition({
+        ...fromLib,
+        baseStageCues: ['valid cue', 42, null, undefined, { bad: true }, 'second cue'],
+      }).baseStageCues,
+    ).toEqual(['valid cue', 'second cue']);
+    expect(
+      normalizeComposition({
+        ...fromLib,
+        baseStageCues: 'not-an-array',
+      }).baseStageCues,
+    ).toBeUndefined();
   });
 
   test('smart hissyfilter 25% default causes zero false changed settings and resets cleanly', () => {
@@ -427,7 +531,7 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
     expect(changedSettings(sfx, settingsBaseline(sfx, undefined, 'en'), true)).toEqual([]);
   });
 
-  test('applyReverseStyle preserves V7.3 music & SFX defaults cleanly', () => {
+  test('applyReverseStyle preserves V7.4 music & SFX defaults cleanly', () => {
     const musicResult = {
       source_path: '/tmp/ref.mp3',
       filename: 'ref-piano.mp3',
@@ -447,8 +551,8 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
     );
     expect(musicComp.creationMode).toBe('instrumental');
     expect(musicComp.abc).toBe(true);
-    expect(musicComp.sampler).toBe('euler50');
-    expect(musicComp.steps).toBe(50);
+    expect(musicComp.sampler).toBe('midpoint');
+    expect(musicComp.steps).toBe(16);
     expect(musicComp.hissyfilter).toBeUndefined();
     expect(musicComp.loopPenalty).toBe(1.25);
 
@@ -492,20 +596,20 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
     expect(withoutReady.find(c => c.id === 'hissyfilter')).toBeUndefined();
   });
 
-  test('resetSettings syncs steps when resetting sampler unless user overrode steps manually', () => {
-    expect(SAMPLER_DEFAULT_STEPS).toEqual({ euler50: 50, midpoint: 16, ab3: 15, euler16: 16 });
+  test('resetSettings syncs steps when resetting sampler to midpoint/16 unless user overrode steps manually', () => {
+    expect(SAMPLER_DEFAULT_STEPS).toEqual({ midpoint: 16, ab3: 15, euler50: 50, euler16: 16 });
     const baseline = emptyComposition('instrumental');
-    const switched = { ...baseline, sampler: 'midpoint', steps: 16 };
-    expect(changedSettings(switched, baseline, true)).toEqual(['sampler', 'steps']);
+    const switchedHigh = { ...baseline, sampler: 'euler50', steps: 50 };
+    expect(changedSettings(switchedHigh, baseline, true)).toEqual(['sampler', 'steps']);
 
-    const synced = resetSettings(switched, baseline, ['sampler']);
-    expect(synced.sampler).toBe('euler50');
-    expect(synced.steps).toBe(50);
+    const synced = resetSettings(switchedHigh, baseline, ['sampler']);
+    expect(synced.sampler).toBe('midpoint');
+    expect(synced.steps).toBe(16);
     expect(changedSettings(synced, baseline, true)).toEqual([]);
 
-    const manualSteps = { ...baseline, sampler: 'midpoint', steps: 32 };
+    const manualSteps = { ...baseline, sampler: 'euler50', steps: 32 };
     const keptManual = resetSettings(manualSteps, baseline, ['sampler']);
-    expect(keptManual.sampler).toBe('euler50');
+    expect(keptManual.sampler).toBe('midpoint');
     expect(keptManual.steps).toBe(32);
   });
 
@@ -535,8 +639,8 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
     expect(musicComp.format).toBe('mp3');
     expect(musicComp.takeCount).toBe(2);
     expect(musicComp.takeStrategy).toBe('safe-vs-creative');
-    expect(musicComp.sampler).toBe('euler50');
-    expect(musicComp.steps).toBe(50);
+    expect(musicComp.sampler).toBe('midpoint');
+    expect(musicComp.steps).toBe(16);
     expect(musicComp.hissyfilter).toBeUndefined();
     expect(changedSettings(musicComp, settingsBaseline(musicComp, undefined, 'en'), true)).toEqual([]);
   });
@@ -565,13 +669,13 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
       abc: true,
       lock_plan_caption: true,
       loop_mode: true,
-      sampler: 'midpoint',
+      sampler: 'euler50',
       sections: [],
     };
     const fromPreset = presetToModular(lockedPreset, undefined, 'en');
     expect(fromPreset.takeStrategy).toBe('twin-seeds');
-    expect(fromPreset.sampler).toBe('midpoint');
-    expect(fromPreset.steps).toBe(16);
+    expect(fromPreset.sampler).toBe('euler50');
+    expect(fromPreset.steps).toBe(50);
 
     const catalog = {
       count: 1,
@@ -612,13 +716,165 @@ test.describe('V7.3 quality defaults & smart hissyfilter unit tests', () => {
       catalog,
     );
     expect(fromLib.takeStrategy).toBe('twin-seeds');
-    expect(fromLib.sampler).toBe('midpoint');
-    expect(fromLib.steps).toBe(16);
+    expect(fromLib.sampler).toBe('euler50');
+    expect(fromLib.steps).toBe(50);
 
     const quickDefault = emptyComposition('instrumental');
     expect(quickDefault.takeStrategy).toBe('safe-vs-creative');
     const quickLoaded = quickStyle(quickDefault, fromPreset, catalog, 'en');
     expect(quickLoaded.lockPlanCaption).toBe(true);
     expect(quickLoaded.takeStrategy).toBe('twin-seeds');
+  });
+
+  test('visibleStructureHealth surfaces both advisory and warning while hiding ok; quickDurationFit detects vocal & Method 2 mismatches', () => {
+    const inst = emptyComposition('instrumental');
+    expect(
+      visibleStructureHealth(inst, {
+        status: 'ok',
+        severity: 'ok',
+        recommended_min: 55,
+        recommended_max: 130,
+        recommended_duration: 90,
+        suggested_blueprint_id: 'cinematic-epic',
+        'zh-CN': 'ok',
+        en: 'ok',
+      }),
+    ).toBeUndefined();
+
+    const advisory = {
+      status: 'too_short_for_structure',
+      severity: 'advisory',
+      structure_enforced: false,
+      recommended_min: 55,
+      recommended_max: 130,
+      recommended_duration: 75,
+      suggested_blueprint_id: 'game-bgm-loop',
+      'zh-CN': '编排较密',
+      en: 'Dense arrangement',
+    };
+    expect(visibleStructureHealth(inst, advisory)).toEqual(advisory);
+    expect(isAdvisoryStructureHealth(advisory)).toBe(true);
+
+    const warning = {
+      status: 'too_short_for_structure',
+      severity: 'warning',
+      structure_enforced: true,
+      recommended_min: 85,
+      recommended_max: 130,
+      recommended_duration: 100,
+      suggested_blueprint_id: 'cinematic-epic',
+      'zh-CN': '时长偏短',
+      en: 'Too short',
+    };
+    expect(visibleStructureHealth(inst, warning)).toEqual(warning);
+    expect(isAdvisoryStructureHealth(warning)).toBe(false);
+
+    // Quick Create duration fit: silent on empty vocal or organic-arc, flags cramped Method 2 & vocal lyrics
+    expect(quickDurationFit(inst)).toBeNull();
+    const vocalEmpty = emptyComposition('vocal');
+    expect(quickDurationFit({ ...vocalEmpty, duration: 30 })).toBeNull();
+
+    const method2Short = {
+      ...inst,
+      instrumentalStrategy: 'vocal-score-transfer',
+      duration: 45,
+      draftLyrics:
+        '[Intro]\n\n[Verse 1]\nLine 1\nLine 2\nLine 3\nLine 4\n[Chorus 1]\nLine 5\nLine 6\nLine 7\nLine 8\n[Bridge]\nLine 9\nLine 10\nLine 11\n[Final Chorus]\nLine 12\nLine 13\nLine 14\nLine 15\n[Outro]',
+    };
+    const fitShort = quickDurationFit(method2Short);
+    expect(fitShort).toEqual({
+      status: 'too_short',
+      sections: 6,
+      min: 85,
+      max: 135,
+      recommendedDuration: 100,
+    });
+    expect(quickDurationFit({ ...method2Short, duration: null })).toBeNull();
+    expect(quickDurationFit({ ...method2Short, duration: 105 })).toBeNull();
+
+    // Method 2 1:1 backend parity: 4-section draft (8 lines) -> 50..100s, ok at 90s, too_long at 120s
+    const method2FourSec = {
+      ...inst,
+      instrumentalStrategy: 'vocal-score-transfer',
+      draftLyrics:
+        '[Intro]\n[Verse 1]\nL1\nL2\nL3\nL4\n[Chorus 1]\nL5\nL6\nL7\nL8\n[Outro]',
+    };
+    expect(quickDurationFit({ ...method2FourSec, duration: 90 })).toBeNull();
+    expect(quickDurationFit({ ...method2FourSec, duration: 120 })).toEqual({
+      status: 'too_long',
+      sections: 4,
+      min: 50,
+      max: 100,
+      recommendedDuration: 70,
+    });
+
+    // Method 2 12-line threshold on 4-section draft promotes range to 85..135s / 100s
+    const method2TwelveLines = {
+      ...inst,
+      instrumentalStrategy: 'vocal-score-transfer',
+      draftLyrics:
+        '[Intro]\n[Verse 1]\nL1\nL2\nL3\nL4\nL5\nL6\n[Chorus 1]\nL7\nL8\nL9\nL10\nL11\nL12\n[Outro]',
+    };
+    expect(quickDurationFit({ ...method2TwelveLines, duration: 60 })).toEqual({
+      status: 'too_short',
+      sections: 4,
+      min: 85,
+      max: 135,
+      recommendedDuration: 100,
+    });
+    expect(quickDurationFit({ ...method2TwelveLines, duration: 160 })).toEqual({
+      status: 'too_long',
+      sections: 4,
+      min: 85,
+      max: 135,
+      recommendedDuration: 100,
+    });
+
+    // Method 2 headerless draft estimates stages = clamp(2..8, floor((lines+3)/4)) and ignores empty []
+    const method2Headerless8 = {
+      ...inst,
+      instrumentalStrategy: 'vocal-score-transfer',
+      draftLyrics: '[]\nL1\nL2\nL3\nL4\nL5\nL6\nL7',
+    };
+    // 8 non-header lines ("[]" counts as non-header just like backend len(ln) > 2 guard) -> floor((8+3)/4) = 2 stages -> 25..60s / 35s
+    expect(quickDurationFit({ ...method2Headerless8, duration: 90 })).toEqual({
+      status: 'too_long',
+      sections: 2,
+      min: 25,
+      max: 60,
+      recommendedDuration: 35,
+    });
+
+    // Method 2 20-line draft (headerless or 6-section) -> 85..135s / 100s and warns too_long at 160s
+    const twentyLines = Array.from({ length: 20 }, (_, i) => `Line ${i + 1}`).join('\n');
+    const method2TwentyLines = {
+      ...inst,
+      instrumentalStrategy: 'vocal-score-transfer',
+      draftLyrics: twentyLines,
+    };
+    expect(quickDurationFit({ ...method2TwentyLines, duration: 50 })).toEqual({
+      status: 'too_short',
+      sections: 5,
+      min: 85,
+      max: 135,
+      recommendedDuration: 100,
+    });
+    expect(quickDurationFit({ ...method2TwentyLines, duration: 160 })).toEqual({
+      status: 'too_long',
+      sections: 5,
+      min: 85,
+      max: 135,
+      recommendedDuration: 100,
+    });
+
+    // Vocal too_long branch (2-stage vocal draft at 90s -> 15..50s / 30s)
+    const vocalShortLyrics = setLyrics(vocalEmpty, '[Verse 1]\nLine 1\nLine 2\n[Outro]\nLine 3');
+    expect(quickDurationFit({ ...vocalShortLyrics, duration: 90 })).toEqual({
+      status: 'too_long',
+      sections: 2,
+      min: 15,
+      max: 50,
+      recommendedDuration: 30,
+    });
   });
 });

@@ -1,6 +1,6 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-26T11:50:00+08:00",
+  "updated_at": "2026-12-26T13:15:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB) + audio.cpp HTDemucs-6s",
   "overall_score": 97.76,
@@ -361,6 +361,131 @@
         }
       }
     ]
+  },
+  "v74_duration_adapt_and_quality_tiers_verification": {
+    "engine_version": "0.4.1",
+    "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB)",
+    "gpu_verified": true,
+    "default_solver_restored": {
+      "sampler": "midpoint",
+      "steps": 16,
+      "nfe": 32
+    },
+    "quality_tiers": {
+      "fast": {"sampler": "ab3", "steps": 15, "nfe": 16},
+      "default": {"sampler": "midpoint", "steps": 16, "nfe": 32},
+      "high": {"sampler": "euler50", "steps": 50, "nfe": 50}
+    },
+    "retained_v73_music_defaults": {
+      "abc": true,
+      "loop_penalty": 1.25,
+      "loop_mode_penalty": 1.05,
+      "hissyfilter_smart_default": 0.25,
+      "cli_disable_abc_flag": "--no-abc",
+      "cli_quality_flag": "--quality {fast,default,high}"
+    },
+    "sfx_isolation_defaults": {
+      "abc": false,
+      "sampler": "midpoint",
+      "steps": 16,
+      "loop_penalty": 1.2,
+      "hissyfilter": 0.0,
+      "lock_plan_caption": true
+    },
+    "showcase_prompt_purity": {
+      "guards": ["baseStageCues", "duplicate_progression_guard", "cjk_in_en_guard"],
+      "verified_showcase": "01-8bit-bgm-ambient",
+      "prompt_len": 327,
+      "expected_len": 327,
+      "zero_bloat": true
+    },
+    "duration_structure_adaptation": {
+      "severities": ["ok", "advisory", "warning"],
+      "strict_modes": ["vocal", "locked_abc_score", "method2_vocal_score_transfer_with_draft_lyrics"],
+      "template_auto_sync_out_of_range_s": [75, 140],
+      "template_auto_sync_target_s": [100, 105],
+      "soft_advisory_modes": ["method1_plain_instrumental"],
+      "game_loop_window_s": [30, 95]
+    },
+    "verified_count": 2,
+    "passed_count": 2,
+    "average_score": 96.5,
+    "cases": {
+      "case1_showcase_8bit": {
+        "showcase_id": "01-8bit-bgm-ambient",
+        "prompt_len": 327,
+        "zero_bloat": true,
+        "sampler": "midpoint",
+        "steps": 16,
+        "elapsed_seconds": 38.61,
+        "duration_seconds": 60.0,
+        "abc_chars": 1267,
+        "qa": {
+          "total_score": 95.6,
+          "grade": "S",
+          "passed": true,
+          "kind": "music",
+          "breakdown": {
+            "plan_adherence": 30.0,
+            "audio_fidelity": 25.0,
+            "semantic_alignment": 20.6,
+            "acoustic_profile": 20.0
+          },
+          "metrics": {
+            "rms_dbfs": -17.85,
+            "crest_db": 16.94,
+            "clipped_ratio": 0.0,
+            "stereo_width": 0.1622,
+            "onset_density_hz": 3.77,
+            "spectral_centroid_hz": 1108.0,
+            "scale_chroma_energy": 0.8409
+          },
+          "issues": []
+        }
+      },
+      "case2_method2_anthem": {
+        "preset_id": "56-guofeng-battle-anthem",
+        "form_method": "vocal-score-transfer",
+        "structure_health": {
+          "status": "ok",
+          "severity": "ok",
+          "structure_enforced": true,
+          "recommended_min": 85,
+          "recommended_max": 135,
+          "recommended_duration": 100,
+          "suggested_blueprint_id": "cinematic-epic",
+          "zh-CN": "曲式结构与时长匹配良好（写谱草稿 6 段（15 行） · 适配 85–135s）",
+          "en": "Structure & duration well matched (6 draft-lyric sections (15 lines) · ideal 85–135s)"
+        },
+        "sampler": "midpoint",
+        "steps": 16,
+        "render_seconds": 47.12,
+        "duration_seconds": 99.84,
+        "abc_chars": 1714,
+        "qa": {
+          "total_score": 97.4,
+          "grade": "S",
+          "passed": true,
+          "kind": "music",
+          "breakdown": {
+            "plan_adherence": 30.0,
+            "audio_fidelity": 25.0,
+            "semantic_alignment": 22.4,
+            "acoustic_profile": 20.0
+          },
+          "metrics": {
+            "rms_dbfs": -19.89,
+            "crest_db": 17.97,
+            "clipped_ratio": 0.0,
+            "stereo_width": 0.3489,
+            "onset_density_hz": 3.56,
+            "spectral_centroid_hz": 2400.7,
+            "scale_chroma_energy": 0.782
+          },
+          "issues": []
+        }
+      }
+    }
   },
   "desktop_capabilities": {
     "counted_in_overall": false,

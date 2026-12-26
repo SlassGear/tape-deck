@@ -184,7 +184,7 @@ class PromptLinterTests(unittest.TestCase):
         self.assertEqual(res_scored["metrics"]["structure_fit"]["status"], "too_short_for_structure")
         self.assertTrue(res_scored["metrics"]["structure_fit"]["structure_enforced"])
 
-        # 3. Plain instrumental WITHOUT explicit score does NOT falsely fail on stage_cnt mismatch
+        # 3. Plain instrumental WITHOUT explicit score emits soft advisory (never falsely fails lint!)
         res_inst_dense = lint_prompt_and_recipe(
             "Cinematic epic symphony orchestra with sweeping strings, heroic French horns, and booming timpani, instrumental.",
             lyrics=ten_bracket_only,
@@ -193,8 +193,14 @@ class PromptLinterTests(unittest.TestCase):
             bpm=110,
         )
         self.assertTrue(res_inst_dense["passed"], res_inst_dense)
+        self.assertEqual(res_inst_dense["score"], 100.0)
         self.assertEqual(res_inst_dense["issues"], [])
-        self.assertEqual(res_inst_dense["metrics"]["structure_fit"]["status"], "ok")
+        self.assertTrue(
+            any("Arrangement density advisory" in w for w in res_inst_dense["warnings"]),
+            res_inst_dense["warnings"],
+        )
+        self.assertEqual(res_inst_dense["metrics"]["structure_fit"]["status"], "too_short_for_structure")
+        self.assertEqual(res_inst_dense["metrics"]["structure_fit"]["severity"], "advisory")
         self.assertFalse(res_inst_dense["metrics"]["structure_fit"]["structure_enforced"])
 
         res_inst_sparse = lint_prompt_and_recipe(
@@ -205,8 +211,14 @@ class PromptLinterTests(unittest.TestCase):
             bpm=110,
         )
         self.assertTrue(res_inst_sparse["passed"], res_inst_sparse)
+        self.assertEqual(res_inst_sparse["score"], 100.0)
         self.assertEqual(res_inst_sparse["issues"], [])
-        self.assertEqual(res_inst_sparse["metrics"]["structure_fit"]["status"], "ok")
+        self.assertTrue(
+            any("Arrangement density advisory" in w for w in res_inst_sparse["warnings"]),
+            res_inst_sparse["warnings"],
+        )
+        self.assertEqual(res_inst_sparse["metrics"]["structure_fit"]["status"], "too_long_for_structure")
+        self.assertEqual(res_inst_sparse["metrics"]["structure_fit"]["severity"], "advisory")
         self.assertFalse(res_inst_sparse["metrics"]["structure_fit"]["structure_enforced"])
 
         # 4. Plain instrumental STILL rejects <12s (music_too_short)

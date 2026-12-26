@@ -3,9 +3,9 @@
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（`acemusic v0.4.1`，本地 RTX 4070 SUPER GPU 实测）+ 内置 CPU 听音模型 `PANNs MobileNetV2 ONNX (~20 MB)` + `audio.cpp` `HTDemucs-6s`
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)（含 Rule 1–10）
 - **结构化基准快照**：[`docs/qa_benchmark_summary.json`](qa_benchmark_summary.json)（同步展示于根目录 [`README.md#benchmarks`](../README.md#benchmarks)）
-- **生成时间**：`2026-12-26 11:50:00`
+- **生成时间**：`2026-12-26 13:15:00`
 - **项目综合验收得分**：**97.76 / 100**（门槛 ≥ 90 分：**通过 PASS**）
-- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（142 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · 37 首离线实测音频案例 / 43 条目录项 · Rule 9 段落与转谱契约 57/57 · V7.3 音乐/SFX 质量默认隔离 · 0 冲突）
+- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（142 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · 37 首离线实测音频案例 / 43 条目录项 · Rule 9 段落与转谱契约 57/57 · V7.4 `midpoint/16` 默认 + 三档质量 + 音乐/SFX 隔离 + 案例提示词零污染 + 三级时长适配 · 0 冲突）
 - **Tier 2 · 16 维控制力专项打分（含 V6.1–V6.6、V7.0 `acemusic v0.4.1` 编辑/分轨/MP4、V7.1 自然编排走向与 V7.2 Score-Only 极速写谱转纯器乐 / 实时 QA / 多轨时间轴）**：**96.51 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1** + 轴 11 **93.8** + 轴 12 **94.8** + 轴 13 **96.0** + 轴 14 **97.5** + 轴 15 **96.5** + 轴 16 **97.6**，通过率 **16/16**）
 - **Tier 3 · 63 预设实测音频均分（57 音乐 + 6 影视 SFX）**：**96.77 / 100**（最低分 92.2，通过率 **63/63**；含 V7.3 新增 3 套锁词 8-bit 芯片预设 `61`–`63` 全员 **100.0 S**）
 
@@ -18,7 +18,7 @@
 | Bilingual & Link Integrity (142 instruments, 14 motifs, 17 standard & ethnic modes, 24 FX, 25 atmospheres, 4 Draft Lyrics Templates) | **PASS** |
 | 63 Presets Compilation, Icons & Zero Conflict Guard (57 Music + 6 Film SFX) | **PASS** |
 | 63 Presets V4 Modular Expansion & Structure-Duration Fit (9 Blueprints 含 `game-earworm-loop`, 7 Families, 7 Combos) | **PASS** |
-| V7.3 Quality Defaults & Music-vs-SFX Isolation (Music: `abc=True` 57/57, `euler50/50`, `penalty=1.25`, smart `hissyfilter=0.25`; SFX: `abc=False` 6/6, `midpoint/16`, `penalty=1.2`, `hissyfilter=0`, `lock_plan_caption=True`; Locked 8-Bit `61`–`63` vs Untouched `01`–`04`) | **PASS** |
+| V7.4 Quality Tiers, Retained V7.3 Isolation, Showcase Purity & 3-Tier Duration Adaptation (Default `midpoint/16` + 3-tier `fast: ab3/15` / `default: midpoint/16` / `high: euler50/50`; Music `abc=True` 57/57, `penalty=1.25`, smart `hissyfilter=0.25`; SFX `abc=False` 6/6, `midpoint/16`, `penalty=1.2`, `hissyfilter=0`, `lock_plan_caption=True`; Locked 8-Bit `61`–`63` vs Untouched `01`–`04`; Showcase zero-bloat guards; `severity: ok \| advisory \| warning`) | **PASS** |
 | 37 Verified Offline Audio Showcases SHA-256 + `ffprobe` Duration Match (43 Total Entries, 10× V7.2 320 kbps MP3) | **PASS** |
 | Rule 9 Section Restoration, Draft Lyrics Templates & `transfer_vocal_to_ins()` Round-Trip Gate (57/57 Music Presets) | **PASS** |
 
@@ -127,7 +127,15 @@
 
 > **V7.2 离线 320 kbps 案例库同步扩充（27 → 37 首实测音频，总计 43 条目录项）**：除上述 6 首新预设（`55`–`60`，均分 **98.13 S**）原版 320 kbps MP3 归档外，同期归档 4 首跨风格 6 段示范案例（附完整 `score_abc`、`stage_markers` 与预计算 QA）——`61-citypop-6stage-organic`（**95.3 S**，105.0s，方法①）、`62-8bit-adventure-6stage`（**99.7 S**，89.06s，方法①）、`63-wuxia-6stage-vocal2ins`（**97.3 S**，104.04s，方法② 搬运 139 音符/50 和弦）、`64-synthwave-6stage-vocal2ins`（**93.8 A**，104.95s，方法② 搬运 136 音符/52 和弦）；全部 10 首 V7.2 案例均分 **97.49 (S)**。
 >
-> **V7.3 品质默认参数升级（音乐与 SFX 严格隔离）+ 3 套锁词 8-bit 芯片预设 RTX 4070 SUPER 真机验收**：音乐全局默认升级为 **`euler50 / 50`**（50 NFE 高精度积分，切换求解器自动同步推荐步数）、**`abc = True`**（全部 57 首音乐预设 + 空白创作 + Worker + CLI，CLI 新增 `--no-abc`）、**`loop_penalty = 1.25`**（游戏循环模式仍降为 `1.05` 且尊重用户显式覆盖）、智能 **`hissyfilter = 0.25`**（本机已装 Hissyfilter 时自动开启 25%，未装或用户显式设为 `0%` 时关闭）；**影视 SFX 严格隔离**维持 `abc = False`、`midpoint / 16`、`loop_penalty = 1.2`、`hissyfilter = 0`、`lock_plan_caption = True`。原有 `01`–`04` 复古预设保持 `lock_plan_caption = False` 不受改动；新增 3 套纯硬件锁词 8-bit 循环预设（`61`–`63`，`lock_plan_caption = True` + `twin-seeds`）在完整 V7.3 默认参数下 RTX 4070 SUPER 真机实测 **3/3 全员满分 `100.0 / 100 (S)`**（`clipped_ratio = 0.0`、`issues = []`），推动 63 预设均分升至 **`96.77 / 100`**，项目综合分升至 **`97.76 / 100`**。
+> **V7.3 品质默认参数与 3 套锁词 8-bit 芯片预设 RTX 4070 SUPER 真机验收（历史基线）**：音乐路径确立 **`abc = True`**（全部 57 首音乐预设 + 空白创作 + Worker + CLI，CLI 新增 `--no-abc`）、**`loop_penalty = 1.25`**（游戏循环模式降为 `1.05` 且尊重用户显式覆盖）、智能 **`hissyfilter = 0.25`**（本机已装 Hissyfilter 时自动开启 25%，未装或用户显式设为 `0%` 时关闭）；**影视 SFX 严格隔离**维持 `abc = False`、`midpoint / 16`、`loop_penalty = 1.2`、`hissyfilter = 0`、`lock_plan_caption = True`。原有 `01`–`04` 复古预设保持 `lock_plan_caption = False` 不受改动；新增 3 套纯硬件锁词 8-bit 循环预设（`61`–`63`，`lock_plan_caption = True` + `twin-seeds`）在 `euler50 / 50`（V7.4 高质量档）下 RTX 4070 SUPER 真机实测 **3/3 全员满分 `100.0 / 100 (S)`**（`clipped_ratio = 0.0`、`issues = []`），推动 63 预设均分升至 **`96.77 / 100`**，项目综合分升至 **`97.76 / 100`**。
+>
+> **V7.4 默认求解器回调 `midpoint / 16` + 三档生成质量、案例提示词纯度恢复 & 三级时长-曲式适配 RTX 4070 SUPER 真机验收**：
+> - **默认求解器与三档生成质量（`生成质量` / CLI `--quality {fast,default,high}`）**：音乐与 SFX 统一恢复官方均衡生产默认 **`midpoint / 16`（32 NFE）**，并新增三档质量选择器——**快速（`fast`）** `ab3 / 15`（16 NFE，草稿提速 ~2×）、**默认（`default`）** `midpoint / 16`（32 NFE，速度与质量均衡）、**高（`high`）** `euler50 / 50`（50 NFE，高频细节更细腻，约 1.6× 耗时）；下方保留手动 `sampler / steps` 覆盖（偏离三档时自动显示 `Custom` 徽标）。同时完整保留 V7.3 全部音乐默认项（`abc = True`、`loop_penalty = 1.25` / Loop `1.05`、智能 `hissyfilter = 0.25`）与 SFX 严格隔离。
+> - **离线案例提示词纯度恢复**：通过 `baseStageCues`、防重复 `Organic arrangement progression` 守卫与防中英混拼（CJK-in-EN）守卫，套用全部离线案例（`01`–`64`）不再膨胀或混入中文阶段词，未修改案例保持 100% 原文一致（`01-8bit-bgm-ambient`：`327 / 327` 字符，零膨胀）。
+> - **三级时长-曲式适配升级（`severity: ok | advisory | warning`）**：**严格档（`structure_enforced=True, severity="warning"`）** 覆盖人声歌曲、锁谱 ABC 与 **方法②（`vocal-score-transfer` 含 `draftLyrics`）**——点击内置 6 段草稿词模板时自动将越界时长（`<75s` 或 `>140s`）同步至 `recommended_duration`（`100–105s`，支持单步撤销且不改写 `Auto`）；**温和提示档（`structure_enforced=False, severity="advisory"`）** 恢复方法①纯器乐的密度建议与一键「同步推荐时长」/「套用推荐蓝图」，不阻断校验也不推高警告计数；游戏循环模式（`loop_mode=True`）提供宽松 `30–95s` 适配窗口。
+> - **RTX 4070 SUPER 真机双案例验证**：
+>   - **Case 1（`01-8bit-bgm-ambient` 案例原样套用 + `midpoint/16` 默认档）**：提示词 `327 / 327` 字符（零膨胀），GPU 耗时 **`38.61s`** → 产出 `60.0s` 音频 + `1267` 字符 ABC → **`95.6 / 100 (S)`**（`plan_adherence=30.0 / audio_fidelity=25.0 / semantic_alignment=20.6 / acoustic_profile=20.0`，`rms=-17.85 dBFS / crest=16.94 dB / clipped=0.0 / W=0.1622 / onset=3.77 Hz / cent=1108.0 Hz / chroma=84.1%`，`issues=[]`）。
+>   - **Case 2（`56-guofeng-battle-anthem` 方法② Score-Only + `structure_enforced=True` + `midpoint/16` 默认档）**：结构健康校验 `status=ok / severity=ok / recommended=85–135s (rec 100s)`，渲染耗时 **`47.12s`** → 产出 `99.84s` 音频 + `1714` 字符 ABC → **`97.4 / 100 (S)`**（`plan_adherence=30.0 / audio_fidelity=25.0 / semantic_alignment=22.4 / acoustic_profile=20.0`，`rms=-19.89 dBFS / crest=17.97 dB / clipped=0.0 / W=0.3489 / onset=3.56 Hz / cent=2400.7 Hz / chroma=78.2%`，`issues=[]`）。项目综合基准稳定维持 **`97.76 / 100 (S)`**。
 
 ## 四、双语试听与回归命令
 

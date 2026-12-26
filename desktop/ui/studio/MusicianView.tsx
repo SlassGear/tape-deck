@@ -62,7 +62,7 @@ import {
   type Selection,
   type Translate,
 } from './musicianModel';
-import { visibleStructureHealth } from './recipeInfo';
+import { isAdvisoryStructureHealth, visibleStructureHealth } from './recipeInfo';
 import { SavePresetDialog, type CustomPresetData } from './SavePresetDialog';
 import { changedSettings, settingsBaseline } from './settingsMeta';
 import { Timeline } from './Timeline';
@@ -235,7 +235,7 @@ export function MusicianView({
   const hissyReady = Boolean(state.engine_capabilities?.hissyfilter_ready);
   const changed = changedSettings(composition, baseline, hissyReady);
   const health = visibleStructureHealth(composition, compiled?.structure_health);
-  const warnings = (compiled?.warnings?.length || 0) + (health ? 1 : 0);
+  const warnings = (compiled?.warnings?.length || 0) + (health && !isAdvisoryStructureHealth(health) ? 1 : 0);
   const lane = laneOfSelection(composition, selection);
   const { item } = drag;
 
@@ -551,6 +551,8 @@ export function MusicianView({
               draftLyricsTemplates={catalog?.draft_lyrics_templates}
               onOpenScore={onOpenScore}
               onClearLockedScore={handleClearLockedScore}
+              onReplaced={onReplaced}
+              onNotice={onNotice}
             />
             <div ref={takesRef}>{takes}</div>
           </div>

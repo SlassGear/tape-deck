@@ -1702,47 +1702,88 @@ test('V7.2 Native TrackTimelineView, QA Scorecard, Dual-Method Form UX, Library 
   });
 });
 
-test('V7.3 Quality Defaults: ABC on, euler50/50 + sampler-step sync, loopPenalty 1.25, smart Hissyfilter 25%, SFX isolation & locked 8-bit preset', async () => {
-  await withApp('v73-quality-defaults', async ({ page, app }) => {
+test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast/default/high/custom, smart Hissyfilter 25%, SFX isolation & locked 8-bit preset', async () => {
+  await withApp('v74-quality-defaults', async ({ page, app }) => {
     await recordGenerate(app());
 
-    // 1. Fresh music composition in Quick Create: ABC checked by default, 0 changed settings
+    // 1. Fresh music composition in Quick Create: ABC checked by default, 0 changed settings, 3-tier selector in More Settings
     await expect(page.getByTestId('simple-toggle-abc')).toBeChecked();
     await expect(page.getByTestId('quick-carried-settings')).toBeHidden();
+    await page.getByTestId('btn-quick-more').click();
+    const quickTierSelector = page.getByTestId('quality-tier-selector');
+    await expect(quickTierSelector).toBeVisible();
+    await expect(quickTierSelector.locator('[role="group"]')).toHaveCount(1);
+    await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('quality-tier-custom')).toBeHidden();
 
-    // Switch to Pro Studio: 0 changed settings, euler50 / 50, loopPenalty 1.25, hissyfilter 25% (fixture hissyfilter_ready: true)
+    // Switching tiers inside Quick Create "More settings" updates sampler/steps and hides cleanly in SFX mode
+    await page.getByTestId('quality-tier-fast').click();
+    await expect(page.getByTestId('quality-tier-fast')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('ab3');
+    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('15');
+    await page.getByTestId('quality-tier-high').click();
+    await expect(page.getByTestId('quality-tier-high')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('euler50');
+    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('50');
+    await page.getByTestId('quality-tier-default').click();
+    await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByTestId('simple-mode-sfx').click();
+    await expect(quickTierSelector).toBeHidden();
+    await page.getByTestId('simple-mode-instrumental').click();
+    await expect(quickTierSelector).toBeVisible();
+    await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('btn-quick-more').click();
+
+    // Switch to Pro Studio: 0 changed settings, midpoint / 16 default, loopPenalty 1.25, hissyfilter 25% (fixture hissyfilter_ready: true)
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
     await page.getByTestId('advanced-engine-collapsible').click();
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
-    await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('euler50');
-    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('50');
+    await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('midpoint');
+    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('16');
     await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
     await expect(page.getByTestId('setting-hissyfilter')).toContainText('25%');
     await expect(page.getByTestId('input-hissyfilter')).toHaveValue('0.25');
 
-    // 2. Switching sampler dropdown auto-syncs recommended steps, and individual reset-sampler syncs steps back
+    // 2. 3-tier quality selector atomically switches sampler + steps; manual steps shows Custom badge; reset-sampler syncs back to midpoint/16
     const samplerSelect = page.getByTestId('select-advanced-sampler');
     const stepsInput = page.getByTestId('input-advanced-steps');
-    await samplerSelect.selectOption('midpoint');
-    await expect(stepsInput).toHaveValue('16');
+
+    await page.getByTestId('quality-tier-fast').click();
+    await expect(page.getByTestId('quality-tier-fast')).toHaveAttribute('aria-pressed', 'true');
+    await expect(samplerSelect).toHaveValue('ab3');
+    await expect(stepsInput).toHaveValue('15');
     await expect(page.getByTestId('changed-settings')).toBeVisible();
-    await page.getByTestId('reset-sampler').click();
+
+    await page.getByTestId('quality-tier-high').click();
+    await expect(page.getByTestId('quality-tier-high')).toHaveAttribute('aria-pressed', 'true');
     await expect(samplerSelect).toHaveValue('euler50');
     await expect(stepsInput).toHaveValue('50');
-    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
 
-    await samplerSelect.selectOption('ab3');
-    await expect(stepsInput).toHaveValue('15');
-    await samplerSelect.selectOption('euler16');
+    await page.getByTestId('reset-sampler').click();
+    await expect(samplerSelect).toHaveValue('midpoint');
     await expect(stepsInput).toHaveValue('16');
-    await samplerSelect.selectOption('euler50');
-    await expect(stepsInput).toHaveValue('50');
+    await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
 
-    // 3. Switching to SFX isolates defaults (abc: false, midpoint/16, loopPenalty 1.20, hissyfilter 0% disabled + SFX hint)
+    // Manual override steps -> 32 shows quality-tier-custom badge
+    await stepsInput.fill('32');
+    await expect(page.getByTestId('quality-tier-custom')).toBeVisible();
+    await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'false');
+
+    await page.getByTestId('quality-tier-default').click();
+    await expect(page.getByTestId('quality-tier-custom')).toBeHidden();
+    await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
+    await expect(samplerSelect).toHaveValue('midpoint');
+    await expect(stepsInput).toHaveValue('16');
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+
+    // 3. Switching to SFX isolates defaults (abc: false, midpoint/16, loopPenalty 1.20, hissyfilter 0% disabled, quality selector hidden)
     await page.getByTestId('btn-mode-sfx').click();
     await expect(page.getByTestId('setting-group-score')).toBeHidden();
+    await expect(page.getByTestId('quality-tier-selector')).toBeHidden();
     await expect(samplerSelect).toHaveValue('midpoint');
     await expect(stepsInput).toHaveValue('16');
     await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.20');
@@ -1768,8 +1809,10 @@ test('V7.3 Quality Defaults: ABC on, euler50/50 + sampler-step sync, loopPenalty
     // Switching back to Instrumental restores music quality defaults cleanly
     await page.getByTestId('btn-mode-instrumental').click();
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
-    await expect(samplerSelect).toHaveValue('euler50');
-    await expect(stepsInput).toHaveValue('50');
+    await expect(page.getByTestId('quality-tier-selector')).toBeVisible();
+    await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
+    await expect(samplerSelect).toHaveValue('midpoint');
+    await expect(stepsInput).toHaveValue('16');
     await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
     await expect(page.getByTestId('setting-hissyfilter')).toContainText('25%');
     await expect(page.getByTestId('input-hissyfilter')).toBeEnabled();
@@ -1789,7 +1832,7 @@ test('V7.3 Quality Defaults: ABC on, euler50/50 + sampler-step sync, loopPenalty
     await expect(page.getByTestId('btn-toggle-loop-mode')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
 
-    // Default 2-take generation for 61-8bit-nes-pure-chip preserves twin-seeds + plan_caption_prompt: true
+    // Default 2-take generation for 61-8bit-nes-pure-chip preserves twin-seeds + plan_caption_prompt: true + midpoint/16
     await page.getByTestId('btn-generate').click();
     await expect(page.getByTestId('track-card-2')).toBeVisible({ timeout: 25_000 });
     const lockedPresetPayload = await lastGenerate(app());
@@ -1798,14 +1841,14 @@ test('V7.3 Quality Defaults: ABC on, euler50/50 + sampler-step sync, loopPenalty
       take_strategy: 'twin-seeds',
       plan_caption_prompt: true,
       abc: true,
-      sampler: 'euler50',
-      steps: 50,
+      sampler: 'midpoint',
+      steps: 16,
       hissyfilter: 0.25,
     });
 
     // 5. Dragging hissyfilter slider to 0% explicitly sends hissyfilter: 0 (does NOT auto-revert to 0.25) and Reset restores 25%
     await page.getByTestId('studio-takes-1').click();
-    await page.getByTestId('input-prompt').fill('V7.3 去嘶声显式关闭验证');
+    await page.getByTestId('input-prompt').fill('V7.4 去嘶声显式关闭验证');
     const hissySlider = page.getByTestId('input-hissyfilter');
     await hissySlider.fill('0');
     await expect(page.getByTestId('setting-hissyfilter')).toContainText('0%');
@@ -1816,8 +1859,8 @@ test('V7.3 Quality Defaults: ABC on, euler50/50 + sampler-step sync, loopPenalty
     const disabledPayload = await lastGenerate(app());
     expect(disabledPayload).toMatchObject({
       abc: true,
-      sampler: 'euler50',
-      steps: 50,
+      sampler: 'midpoint',
+      steps: 16,
       hissyfilter: 0,
     });
     expect(await hissySlider.inputValue()).toBe('0');
@@ -1831,8 +1874,8 @@ test('V7.3 Quality Defaults: ABC on, euler50/50 + sampler-step sync, loopPenalty
     const defaultPayload = await lastGenerate(app());
     expect(defaultPayload).toMatchObject({
       abc: true,
-      sampler: 'euler50',
-      steps: 50,
+      sampler: 'midpoint',
+      steps: 16,
       hissyfilter: 0.25,
     });
 
@@ -1897,5 +1940,114 @@ test('V7.3 Quality Defaults: ABC on, euler50/50 + sampler-step sync, loopPenalty
     await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
     expect(await app().evaluate(() => globalThis.v73RerenderCalls.at(-1)?.hissyfilter)).toBe(0);
     await expect(page.getByTestId('track-card-8')).toBeVisible({ timeout: 25_000 });
+
+    // 7. track.generate payload carries ab3/15 for Fast tier and euler50/50 for High tier
+    await recordGenerate(app());
+    await page.getByTestId('quality-tier-fast').click();
+    await page.getByTestId('btn-generate').click();
+    await expect(page.getByTestId('track-card-9')).toBeVisible({ timeout: 25_000 });
+    expect(await lastGenerate(app())).toMatchObject({
+      sampler: 'ab3',
+      steps: 15,
+    });
+
+    await page.getByTestId('quality-tier-high').click();
+    await page.getByTestId('btn-generate').click();
+    await expect(page.getByTestId('track-card-10')).toBeVisible({ timeout: 25_000 });
+    expect(await lastGenerate(app())).toMatchObject({
+      sampler: 'euler50',
+      steps: 50,
+    });
+  });
+});
+
+test('V7.4 Duration-Structure Fit UI: Method 1 advisory, loopMode tolerance, Method 2 warning & template auto-sync, Quick Create fit bar', async () => {
+  await withApp('v74-duration-fit', async ({ page }) => {
+    // 1. Quick Create: Vocal lyrics template at 30s shows compact quick-duration-fit-bar with 1-click sync
+    await page.getByTestId('simple-mode-vocal').click();
+    await page.getByTestId('btn-simple-lyrics-template').click();
+    await expect(page.getByTestId('quick-duration-fit-bar')).toBeHidden();
+    await page.getByTestId('simple-duration-30').click();
+    await expect(page.getByTestId('quick-duration-fit-bar')).toBeVisible();
+    await page.getByTestId('btn-quick-sync-duration').click();
+    await expect(page.getByTestId('quick-duration-fit-bar')).toBeHidden();
+
+    // 2. Pro Studio Method 1 (6 stages at 30s): advisory card visible, bottom warning badge stays hidden
+    await page.getByTestId('mode-switch-pro').click();
+    await page.getByTestId('btn-mode-instrumental').click();
+    await page.getByTestId('btn-dur-30').click();
+    const healthBar = page.getByTestId('structure-health-bar');
+    await expect(healthBar).toBeVisible({ timeout: 10_000 });
+    await expect(healthBar).toHaveAttribute('data-severity', 'advisory');
+    await expect(page.getByTestId('btn-show-warnings')).toBeHidden();
+    await expect(page.getByTestId('btn-sync-recommended-duration')).toBeVisible();
+
+    // Loop mode at 50s stays within loop tolerance window -> health bar hidden
+    await page.getByTestId('input-duration').fill('50');
+    await page.getByTestId('input-duration').blur();
+    await page.getByTestId('btn-toggle-loop-mode').click();
+    await expect(healthBar).toBeHidden({ timeout: 10_000 });
+    await page.getByTestId('btn-toggle-loop-mode').click();
+
+    // 3. Method 2 (vocal-score-transfer): clicking built-in 6-section template auto-syncs 45s -> 100s with 1-click atomic Undo
+    await page.getByTestId('input-duration').fill('45');
+    await page.getByTestId('input-duration').blur();
+    await expect(page.getByTestId('lcd-duration')).toContainText('45s');
+    await page.getByTestId('strategy-tab-transfer').click();
+    await page.getByTestId('btn-draft-tpl-guofeng-battle-6').click();
+    await expect(page.getByTestId('lcd-duration')).toContainText('100s');
+    await expect(page.getByTestId('input-draft-lyrics')).not.toHaveValue('');
+    await expect(healthBar).toBeHidden({ timeout: 10_000 });
+
+    // Toast Undo atomically reverts both draftLyrics AND synced duration back to 45s
+    await expect(page.getByTestId('btn-notice-undo')).toBeVisible();
+    await page.getByTestId('btn-notice-undo').click();
+    await expect(page.getByTestId('lcd-duration')).toContainText('45s');
+    await expect(page.getByTestId('input-draft-lyrics')).toHaveValue('');
+
+    // In-range duration (90s) is preserved without overwriting when applying a Method 2 template
+    await page.getByTestId('input-duration').fill('90');
+    await page.getByTestId('input-duration').blur();
+    await expect(page.getByTestId('lcd-duration')).toContainText('90s');
+    await page.getByTestId('btn-draft-tpl-guofeng-battle-6').click();
+    await expect(page.getByTestId('lcd-duration')).toContainText('90s');
+    await expect(page.getByTestId('input-draft-lyrics')).not.toHaveValue('');
+
+    // Lowering duration back to 45s with 6-section draft lyrics surfaces warning-severity health bar + bottom warning badge
+    await page.getByTestId('input-duration').fill('45');
+    await page.getByTestId('input-duration').blur();
+    await expect(healthBar).toBeVisible({ timeout: 10_000 });
+    await expect(healthBar).toHaveAttribute('data-severity', 'warning');
+    await expect(page.getByTestId('btn-show-warnings')).toBeVisible();
+    await expect(page.getByTestId('btn-apply-suggested-blueprint')).toBeHidden();
+    await page.getByTestId('btn-sync-recommended-duration').click();
+    await expect(healthBar).toBeHidden({ timeout: 10_000 });
+
+    // Auto duration (null) is preserved when clicking a Method 2 template
+    await page.getByTestId('btn-dur-auto').click();
+    await expect(page.getByTestId('lcd-duration')).toContainText('自动');
+    await page.getByTestId('btn-draft-tpl-guofeng-wuxia-6').click();
+    await expect(page.getByTestId('lcd-duration')).toContainText('自动');
+
+    // 4. Showcase apply clean compiled prompt: untouched baseStageCues not appended; edited stage cue appended
+    await page.getByTestId('nav-library').click();
+    await page.getByTestId('btn-use-template-01-8bit-bgm-generic').click();
+    await page.getByTestId('mode-switch-pro').click();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    const compiledPrompt = page.getByTestId('musician-compiled-prompt');
+    await expect(compiledPrompt).toContainText('Classic upbeat 8-bit chiptune', { timeout: 10_000 });
+    await expect(compiledPrompt).not.toContainText('crisp NES square-wave pickup');
+    await expect(compiledPrompt).not.toContainText('clean loop turnaround');
+    await expect(page.getByTestId('timeline-arrangement-arc')).toBeHidden();
+
+    // Editing a stage cue appends ONLY that edited cue to the compiled prompt
+    await page.getByTestId('stage-header-0').click();
+    await page.getByTestId('input-stage-cue').fill('soaring chiptune solo intro');
+    await expect(page.getByTestId('timeline-arrangement-arc')).toContainText('soaring chiptune solo intro', {
+      timeout: 10_000,
+    });
+    await page.getByTestId('select-song').click();
+    await expect(compiledPrompt).toContainText('soaring chiptune solo intro', { timeout: 10_000 });
+    await expect(compiledPrompt).not.toContainText('clean loop turnaround');
   });
 });

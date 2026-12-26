@@ -926,16 +926,35 @@ def _estimate_abc_score_bars(score_text: str) -> int:
     return max(voice_bars.values(), default=0)
 
 
+def _parse_draft_lyrics_counts(draft_lyrics: str) -> tuple[int, int]:
+    """Count [Section] headers and non-empty singable lyric lines in Method 2 draft lyrics."""
+    section_cnt = 0
+    lyric_lines = 0
+    for raw_ln in draft_lyrics.splitlines():
+        ln = raw_ln.strip()
+        if not ln:
+            continue
+        if ln.startswith("[") and ln.endswith("]") and len(ln) > 2:
+            section_cnt += 1
+        else:
+            lyric_lines += 1
+    return section_cnt, lyric_lines
+
+
 def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
     """Diagnose whether target duration aligns with creation mode & structure enforcement.
 
-    In ACE-Music-V1-Flash (acemusic/lm/contract.py), instrumental bracket-only stage
-    tags collapse to `[Instrumental]` in the LM and only reach DiT as `zxx` acoustic
-    timbre/texture hints. Section-count fit is therefore strictly enforced only when:
-      1. `creation_mode == "vocal"` (real sung lyrics preserved to the LM), or
-      2. an explicit ABC `score` is supplied (`structure_enforced=True`).
-    Plain instrumental compositions without an explicit `score` (`structure_enforced=False`)
-    only validate basic music duration bounds (`12s <= duration <= 600s`).
+    Returns a dict including `"severity": "ok" | "advisory" | "warning"` across 3 tiers:
+      1. Strict (`structure_enforced=True`, `severity="warning"` on mismatch):
+         - `creation_mode == "vocal"` (real sung lyrics preserved to the LM),
+         - explicit ABC `score` supplied (`has_score=True`), or
+         - Method 2 (`instrumentalStrategy == "vocal-score-transfer"` / `form_method == "vocal-score-transfer"`)
+           with non-empty `draftLyrics` / `draft_lyrics` (Step 1 writes a full vocal ABC score).
+      2. Soft Advisory (`structure_enforced=False`, `severity="advisory"` on density mismatch):
+         - Plain instrumental Method 1 without locked score: validates hard bounds (`12..600s`,
+           `severity="warning"`) and provides non-blocking arrangement density guidance (with a
+           generous `30–95s` window when `loopMode` / `loop_mode` is enabled).
+      3. SFX: validates `<= 12s` (`sfx_too_long` with `severity="warning"`, otherwise `"ok"`).
     """
     raw_mode = str(comp.get("creationMode") or comp.get("creation_mode") or "").strip().lower()
     if raw_mode not in ("instrumental", "vocal", "sfx"):
@@ -960,6 +979,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
         if dur is not None and dur > 12.0:
             return {
                 "status": "sfx_too_long",
+                "severity": "warning",
                 "structure_enforced": False,
                 "recommended_min": rec_min,
                 "recommended_max": rec_max,
@@ -970,6 +990,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
             }
         return {
             "status": "ok",
+            "severity": "ok",
             "structure_enforced": False,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
@@ -980,7 +1001,27 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
         }
 
     # Music modes (instrumental / vocal)
-    structure_enforced = (raw_mode == "vocal") or has_score
+    inst_strategy = str(
+        comp.get("instrumentalStrategy")
+        or comp.get("instrumental_strategy")
+        or comp.get("form_method")
+        or ""
+    ).strip().lower()
+    draft_lyrics_text = str(comp.get("draftLyrics") or comp.get("draft_lyrics") or "").strip()
+    draft_stage_cnt, draft_lyric_lines = (
+        _parse_draft_lyrics_counts(draft_lyrics_text) if draft_lyrics_text else (0, 0)
+    )
+    is_method2 = (
+        raw_mode == "instrumental"
+        and inst_strategy == "vocal-score-transfer"
+        and draft_lyric_lines > 0
+        and not has_score
+    )
+    loop_mode = bool(
+        comp.get("loopMode") if comp.get("loopMode") is not None else comp.get("loop_mode", False)
+    )
+
+    structure_enforced = (raw_mode == "vocal") or has_score or is_method2
 
     score_bars = _estimate_abc_score_bars(score_text) if has_score else 0
     use_score_bars = has_score and score_bars > 0
@@ -1010,6 +1051,38 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
     elif has_score and stage_cnt == 0:
         rec_min, rec_max, rec_dur = 15, 180, 90
         suggested_bp = "cinematic-epic"
+    elif is_method2:
+        eff_draft_stages = (
+            draft_stage_cnt
+            if draft_stage_cnt > 0
+            else max(2, min(8, (draft_lyric_lines + 3) // 4))
+        )
+        if eff_draft_stages <= 2:
+            rec_min, rec_max = 25, 60
+            suggested_bp = "game-bgm-loop"
+        elif eff_draft_stages <= 4:
+            rec_min, rec_max = 50, 100
+            suggested_bp = "game-bgm-loop"
+        elif eff_draft_stages <= 6:
+            rec_min, rec_max = 75, 130
+            suggested_bp = "cinematic-epic"
+        elif eff_draft_stages <= 8:
+            rec_min, rec_max = 95, 165
+            suggested_bp = "rock-anime-op"
+        else:
+            rec_min, rec_max = 110, 210
+            suggested_bp = "cinematic-epic"
+
+        if draft_lyric_lines >= 12:
+            rec_min = max(rec_min, 85)
+            rec_max = max(rec_max, 135)
+        elif 0 < draft_lyric_lines <= 6 and eff_draft_stages <= 4:
+            rec_max = min(rec_max, 75)
+
+        rec_dur = max(
+            rec_min,
+            min(rec_max, int(round((rec_min * 0.65 + rec_max * 0.35) / 5.0) * 5)),
+        )
     else:
         if stage_cnt <= 2:
             rec_min, rec_max = 15, 50
@@ -1035,26 +1108,28 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
 
         rec_dur = int(round((rec_min + rec_max) / 2.0 / 5.0) * 5)
 
-    # Plain instrumental mode WITHOUT explicit ABC score: do NOT enforce fake stage_cnt bounds
+    # Plain instrumental Method 1 (WITHOUT explicit ABC score and WITHOUT Method 2 draft lyrics)
     if not structure_enforced:
         if dur is None:
             return {
                 "status": "ok",
+                "severity": "ok",
                 "structure_enforced": False,
-                "recommended_min": 15,
-                "recommended_max": 180,
-                "recommended_duration": rec_dur,
-                "suggested_blueprint_id": suggested_bp,
-                "zh-CN": "自动时长模式：纯音乐模式下模型将自动规划时长与宏观段落（仅人声歌词或显式 ABC 总谱会绑定段落结构）",
-                "en": "Auto duration: in instrumental mode the model plans duration and macro sections automatically (only vocal lyrics or an explicit ABC score binds section structure)",
+                "recommended_min": 30 if loop_mode else 15,
+                "recommended_max": 95 if loop_mode else 180,
+                "recommended_duration": 55 if loop_mode else rec_dur,
+                "suggested_blueprint_id": "game-earworm-loop" if loop_mode else suggested_bp,
+                "zh-CN": "自动时长模式：纯音乐模式下模型将自动规划时长与宏观段落（仅人声歌词、方式 ② 写谱转器乐或显式 ABC 总谱会硬绑定段落结构）",
+                "en": "Auto duration: in instrumental mode the model plans duration and macro sections automatically (only vocal lyrics, Method 2 vocal-to-score transfer, or an explicit ABC score hard-binds section structure)",
             }
         if dur < 12.0:
             return {
                 "status": "music_too_short",
+                "severity": "warning",
                 "structure_enforced": False,
-                "recommended_min": 15,
-                "recommended_max": 180,
-                "recommended_duration": rec_dur,
+                "recommended_min": 30 if loop_mode else 15,
+                "recommended_max": 95 if loop_mode else 180,
+                "recommended_duration": 45 if loop_mode else rec_dur,
                 "suggested_blueprint_id": "sfx-oneshot",
                 "zh-CN": f"当前时长仅 {dur:.1f}s；若要制作短音效建议切换到「影视音效 SFX」模式，或将音乐拉长至 15s+。",
                 "en": f"Duration is only {dur:.1f}s; switch to Film SFX mode for sound effects or extend music to 15s+.",
@@ -1062,6 +1137,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
         if dur > 600.0:
             return {
                 "status": "too_long",
+                "severity": "warning",
                 "structure_enforced": False,
                 "recommended_min": 15,
                 "recommended_max": 600,
@@ -1070,24 +1146,101 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
                 "zh-CN": f"目标时长 {int(dur)}s 超出 600s 引擎上限；请将音乐时长控制在 12–600s 内。",
                 "en": f"Target duration {int(dur)}s exceeds the 600s engine maximum; keep music length within 12–600s.",
             }
+
+        # Game loop mode uses a dedicated generous 30-95s window (advisory only outside <25s / >110s)
+        if loop_mode:
+            if dur < 25.0:
+                return {
+                    "status": "too_short_for_structure",
+                    "severity": "advisory",
+                    "structure_enforced": False,
+                    "recommended_min": 30,
+                    "recommended_max": 95,
+                    "recommended_duration": 45,
+                    "suggested_blueprint_id": "game-earworm-loop",
+                    "zh-CN": f"循环编排建议：游戏循环 BGM 目标仅 {int(dur)}s 偏短（推荐 30–95s），动机尚未充分展开便要衔接循环；建议同步至 45s。",
+                    "en": f"Loop arrangement advisory: {int(dur)}s is tight for a seamless game BGM loop (ideal 30–95s); consider syncing to 45s so the main hook can breathe.",
+                }
+            if dur > 110.0:
+                return {
+                    "status": "too_long_for_structure",
+                    "severity": "advisory",
+                    "structure_enforced": False,
+                    "recommended_min": 30,
+                    "recommended_max": 95,
+                    "recommended_duration": 60,
+                    "suggested_blueprint_id": "game-earworm-loop",
+                    "zh-CN": f"循环编排建议：游戏循环 BGM 目标 {int(dur)}s 偏长（推荐 30–95s），易削弱洗脑循环凝聚力；建议同步至 60s 或套用游戏循环蓝图。",
+                    "en": f"Loop arrangement advisory: {int(dur)}s is long for a tight earworm game loop (ideal 30–95s); consider syncing to 60s or applying the game-loop blueprint.",
+                }
+            return {
+                "status": "ok",
+                "severity": "ok",
+                "structure_enforced": False,
+                "recommended_min": 30,
+                "recommended_max": 95,
+                "recommended_duration": int(round(dur)),
+                "suggested_blueprint_id": "game-earworm-loop",
+                "zh-CN": f"游戏循环 BGM 时长匹配良好（{int(round(dur))}s · 适配 30–95s 循环区间）",
+                "en": f"Game BGM loop duration well matched ({int(round(dur))}s · ideal 30–95s loop window)",
+            }
+
+        # Standard Method 1 instrumental: soft arrangement density advisory when stage count strongly mismatches duration
+        if stage_cnt > 0:
+            if dur > rec_max + 20:
+                if stage_cnt >= 6:
+                    bp_target = "rock-anime-op"
+                else:
+                    bp_target = "cinematic-epic" if dur >= 115 else "game-bgm-loop"
+                return {
+                    "status": "too_long_for_structure",
+                    "severity": "advisory",
+                    "structure_enforced": False,
+                    "recommended_min": rec_min,
+                    "recommended_max": rec_max,
+                    "recommended_duration": rec_dur,
+                    "suggested_blueprint_id": bp_target,
+                    "zh-CN": f"编排密度建议：目标 {int(dur)}s 但仅配置了 {stage_cnt} 个阶段（纯音乐阶段用于引导编排演进密度而非硬锁 LM 段数），后半段可能偏单调；建议同步推荐时长（{rec_dur}s）或套用多段曲式蓝图。",
+                    "en": f"Arrangement density advisory: {int(dur)}s target has only {stage_cnt} stages (instrumental stages guide arrangement density rather than hard-locking LM section count), which may feel sparse; consider syncing to {rec_dur}s or applying a fuller blueprint.",
+                }
+            if dur < rec_min - 15:
+                return {
+                    "status": "too_short_for_structure",
+                    "severity": "advisory",
+                    "structure_enforced": False,
+                    "recommended_min": rec_min,
+                    "recommended_max": rec_max,
+                    "recommended_duration": rec_dur,
+                    "suggested_blueprint_id": "short-clip",
+                    "zh-CN": f"编排密度建议：当前 {stage_cnt} 个阶段提示塞入 {int(dur)}s 偏紧凑（纯音乐阶段用于引导编排演进密度而非硬锁 LM 段数）；建议拉长至 {rec_dur}s 或切换短片蓝图。",
+                    "en": f"Arrangement density advisory: {stage_cnt} stage cues packed into {int(dur)}s is crowded (instrumental stages guide arrangement density rather than hard-locking LM section count); consider extending to {rec_dur}s or switching to a compact blueprint.",
+                }
+
         return {
             "status": "ok",
+            "severity": "ok",
             "structure_enforced": False,
-            "recommended_min": 15,
-            "recommended_max": 600,
+            "recommended_min": rec_min if stage_cnt > 0 else 15,
+            "recommended_max": rec_max if stage_cnt > 0 else 600,
             "recommended_duration": int(round(dur)),
             "suggested_blueprint_id": suggested_bp,
-            "zh-CN": f"纯音乐时长有效（{int(round(dur))}s）；段落标签仅作音色/织体参考，宏观曲式由模型按提示词动态弧线与时长自动规划",
-            "en": f"Instrumental duration valid ({int(round(dur))}s); stage tags act as timbre/texture hints while macro structure is planned by the model from caption arc and duration",
+            "zh-CN": f"纯音乐时长与编排密度匹配良好（{int(round(dur))}s）；段落标签用于引导织体与编排演进密度",
+            "en": f"Instrumental duration & arrangement density well matched ({int(round(dur))}s); stage tags guide texture and arrangement progression",
         }
 
-    # Vocal mode OR explicit ABC score locked: enforce structure-to-duration fit
+    # Strict tier: Vocal mode OR explicit ABC score locked OR Method 2 vocal-score-transfer with draftLyrics
     if use_score_bars:
         unit_zh = f"{score_bars} 小节"
         unit_en = f"{score_bars} bars"
     elif has_score and stage_cnt == 0:
         unit_zh = "已锁定总谱"
         unit_en = "locked ABC score"
+    elif is_method2:
+        eff_ds = draft_stage_cnt if draft_stage_cnt > 0 else max(2, min(8, (draft_lyric_lines + 3) // 4))
+        unit_zh = f"写谱草稿 {eff_ds} 段（{draft_lyric_lines} 行）"
+        sec_word = "section" if eff_ds == 1 else "sections"
+        line_word = "line" if draft_lyric_lines == 1 else "lines"
+        unit_en = f"{eff_ds} draft-lyric {sec_word} ({draft_lyric_lines} {line_word})"
     else:
         unit_zh = f"{stage_cnt} 个段落"
         unit_en = f"{stage_cnt} stages"
@@ -1096,6 +1249,9 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
         if raw_mode == "vocal" and not use_score_bars:
             zh_msg = f"自动时长模式：人声模式下模型将依据当前 {stage_cnt} 个段落与歌词自动规划时长（预计 {rec_min}–{rec_max}s）"
             en_msg = f"Auto duration: in vocal mode the model will plan length from your {stage_cnt} lyric sections (~{rec_min}–{rec_max}s)"
+        elif is_method2:
+            zh_msg = f"自动时长模式：方式 ② 写谱转纯器乐将依据 {unit_zh} 自动规划总谱时长（预计 {rec_min}–{rec_max}s）"
+            en_msg = f"Auto duration: Method 2 vocal-to-score transfer will plan score length from {unit_en} (~{rec_min}–{rec_max}s)"
         elif use_score_bars:
             zh_msg = f"自动时长模式：已锁定 ABC 总谱（{score_bars} 小节），模型将依据乐谱结构自动规划时长（预计 {rec_min}–{rec_max}s）"
             en_msg = f"Auto duration: ABC score is locked ({score_bars} bars); the model will follow your score structure (~{rec_min}–{rec_max}s)"
@@ -1104,6 +1260,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
             en_msg = f"Auto duration: ABC score is locked; the model will follow your score structure (~{rec_min}–{rec_max}s)"
         return {
             "status": "ok",
+            "severity": "ok",
             "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
@@ -1116,6 +1273,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
     if dur < 12.0:
         return {
             "status": "music_too_short",
+            "severity": "warning",
             "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
@@ -1128,6 +1286,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
     if dur > 600.0:
         return {
             "status": "too_long",
+            "severity": "warning",
             "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": min(600, rec_max),
@@ -1142,11 +1301,15 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
         if use_score_bars:
             zh_msg = f"时长与总谱失配：目标 {int(dur)}s 但已锁定乐谱仅 {unit_zh}（适合 {rec_min}–{rec_max}s），后半段易重复空转。建议缩短时长或扩充乐谱小节数。"
             en_msg = f"Duration/score mismatch: {int(dur)}s target with only {unit_en} (fits {rec_min}–{rec_max}s). Shorten duration or expand the ABC score."
+        elif is_method2:
+            zh_msg = f"方式 ② 草稿时长失配：目标 {int(dur)}s 远超 {unit_zh} 的推荐区间（{rec_min}–{rec_max}s），写谱后半段易拉长空转。建议同步推荐时长（{rec_dur}s）或扩充草稿段落。"
+            en_msg = f"Method 2 draft mismatch: {int(dur)}s target exceeds {unit_en} (fits {rec_min}–{rec_max}s), risking stretched trailing bars. Sync to {rec_dur}s or expand draft lyrics."
         else:
             zh_msg = f"时长与桥段失配：目标 {int(dur)}s 但仅规划了 {unit_zh}（适合 {rec_min}–{rec_max}s），后半段易重复空转。建议一键套用双副歌/完整曲式蓝图。"
             en_msg = f"Duration/structure mismatch: {int(dur)}s target with only {unit_en} (fits {rec_min}–{rec_max}s). Expand to a full multi-section blueprint."
         return {
             "status": "too_long_for_structure",
+            "severity": "warning",
             "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
@@ -1160,11 +1323,15 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
         if use_score_bars:
             zh_msg = f"总谱小节偏密：当前 {unit_zh} 建议 {rec_min}–{rec_max}s，设定 {int(dur)}s 可能导致后段乐谱被截断。"
             en_msg = f"Dense score: {unit_en} fit {rec_min}–{rec_max}s; {int(dur)}s may rush or truncate later bars."
+        elif is_method2:
+            zh_msg = f"方式 ② 草稿偏密：当前 {unit_zh} 建议 {rec_min}–{rec_max}s，设定 {int(dur)}s 可能导致 Step 1 写谱后半段副歌/尾声被截断；建议同步推荐时长（{rec_dur}s）。"
+            en_msg = f"Dense Method 2 draft: {unit_en} fit {rec_min}–{rec_max}s; {int(dur)}s may rush or truncate Step 1 score sections. Sync to {rec_dur}s."
         else:
             zh_msg = f"段落偏密：当前 {unit_zh} 建议 {rec_min}–{rec_max}s，设定 {int(dur)}s 可能导致后段桥段/副歌被截断。"
             en_msg = f"Dense structure: {unit_en} fit {rec_min}–{rec_max}s; {int(dur)}s may rush or truncate later Chorus/Bridge."
         return {
             "status": "too_short_for_structure",
+            "severity": "warning",
             "structure_enforced": True,
             "recommended_min": rec_min,
             "recommended_max": rec_max,
@@ -1176,6 +1343,7 @@ def analyze_structure_duration_fit(comp: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "status": "ok",
+        "severity": "ok",
         "structure_enforced": True,
         "recommended_min": rec_min,
         "recommended_max": rec_max,

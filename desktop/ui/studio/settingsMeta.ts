@@ -4,6 +4,22 @@ import { creationModeOf, emptyComposition } from './compositionOps';
 
 export { SAMPLER_DEFAULT_STEPS };
 
+export const QUALITY_TIERS = {
+  fast: { sampler: 'ab3', steps: 15 },
+  default: { sampler: 'midpoint', steps: 16 },
+  high: { sampler: 'euler50', steps: 50 },
+} as const;
+
+export type QualityTier = 'fast' | 'default' | 'high' | 'custom';
+
+export function qualityTierOf(sampler: string, steps: number): QualityTier {
+  const normalized = (sampler || '').trim().toLowerCase();
+  if (normalized === QUALITY_TIERS.fast.sampler && steps === QUALITY_TIERS.fast.steps) return 'fast';
+  if (normalized === QUALITY_TIERS.default.sampler && steps === QUALITY_TIERS.default.steps) return 'default';
+  if (normalized === QUALITY_TIERS.high.sampler && steps === QUALITY_TIERS.high.steps) return 'high';
+  return 'custom';
+}
+
 /** The four groups of advanced settings, most used first. Every advanced setting lives in exactly one of them. */
 export type SettingGroup = 'takes' | 'render' | 'score' | 'prompt';
 export const SETTING_GROUPS: SettingGroup[] = ['takes', 'score', 'render', 'prompt'];

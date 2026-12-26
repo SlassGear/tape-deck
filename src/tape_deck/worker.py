@@ -42,6 +42,7 @@ from .constants import (
     DEFAULT_MUSIC_LOOP_PENALTY,
     DEFAULT_SFX_LOOP_PENALTY,
     DOWNLOAD_PAGE_PATH,
+    QUALITY_PRESETS,
     UPDATE_SCHEMA,
     UPDATE_URL,
     resolve_sampler_and_steps,
@@ -1533,9 +1534,16 @@ class StudioWorker:
             abc = False if is_sfx else (True if raw_abc is None else bool(raw_abc))
             plan_caption = str(params.get("plan_caption") or "").strip() or (prompt if is_sfx else None)
             plan_caption_prompt = True if is_sfx else bool(params.get("plan_caption_prompt", False))
+            raw_quality = str(params.get("quality") or "").strip().lower() or None
+            if raw_quality is not None and raw_quality not in QUALITY_PRESETS:
+                raise AceMusicError(
+                    f"Unsupported quality tier: {raw_quality!r} (expected one of: fast, default, high)"
+                )
             raw_sampler = str(params.get("sampler") or "").strip() or None
             raw_steps = int(params["steps"]) if params.get("steps") not in (None, "") else None
-            sampler, steps = resolve_sampler_and_steps(raw_sampler, raw_steps, is_sfx=is_sfx)
+            sampler, steps = resolve_sampler_and_steps(
+                raw_sampler, raw_steps, is_sfx=is_sfx, quality=raw_quality
+            )
             sampling = params.get("sampling") if isinstance(params.get("sampling"), dict) else None
             cfg_scale = float(params["cfg_scale"]) if params.get("cfg_scale") not in (None, "") else None
             score = None if is_sfx else (str(params.get("score") or "").strip() or None)

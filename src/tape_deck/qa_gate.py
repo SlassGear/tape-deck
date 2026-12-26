@@ -398,12 +398,21 @@ def lint_prompt_and_recipe(
                 }
                 structure_fit = analyze_structure_duration_fit(comp)
                 if structure_fit["status"] != "ok":
-                    issues.append(f"Structure/duration mismatch ({structure_fit['status']}): {structure_fit['en']}")
-                    suggestions.append(
-                        f"Target {structure_fit['recommended_min']}–{structure_fit['recommended_max']}s "
-                        f"(or adjust section count / blueprint '{structure_fit['suggested_blueprint_id']}')."
-                    )
-                    score -= 25.0
+                    if structure_fit.get("severity") == "advisory":
+                        warnings.append(
+                            f"Arrangement density advisory ({structure_fit['status']}): {structure_fit['en']}"
+                        )
+                        suggestions.append(
+                            f"Target {structure_fit['recommended_min']}–{structure_fit['recommended_max']}s "
+                            f"(or adjust section count / blueprint '{structure_fit['suggested_blueprint_id']}')."
+                        )
+                    else:
+                        issues.append(f"Structure/duration mismatch ({structure_fit['status']}): {structure_fit['en']}")
+                        suggestions.append(
+                            f"Target {structure_fit['recommended_min']}–{structure_fit['recommended_max']}s "
+                            f"(or adjust section count / blueprint '{structure_fit['suggested_blueprint_id']}')."
+                        )
+                        score -= 25.0
 
     # 4. BPM bounds check (music modes)
     if mode != "sfx" and bpm is not None:

@@ -30,11 +30,13 @@ import {
 } from './compositionOps';
 import { LYRICS_TEMPLATES } from './quickContent';
 import { SECTION_TYPES, SONG, laneName, sectionLabel, type Selection, type Translate } from './musicianModel';
-import { blockLabel, keyLabel, visibleStructureHealth } from './recipeInfo';
+import { blockLabel, isAdvisoryStructureHealth, keyLabel, visibleStructureHealth } from './recipeInfo';
 import {
+  QUALITY_TIERS,
   SAMPLER_DEFAULT_STEPS,
   SETTINGS,
   SETTING_GROUPS,
+  qualityTierOf,
   resetSettings,
   resolveEffectiveHissyfilter,
   settingIgnoredReason,
@@ -83,9 +85,9 @@ const INPUT =
 const AREA =
   'w-full resize-y rounded-md border border-input bg-background p-2 text-xs leading-relaxed outline-none focus:ring-2 focus:ring-ring disabled:opacity-50';
 const PILL =
-  'rounded-md border border-input px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer';
+  'rounded-md border border-input px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const HINT = 'text-[11px] leading-snug text-muted-foreground';
-const SAMPLERS = ['euler50', 'midpoint', 'ab3', 'euler16'];
+const SAMPLERS = ['midpoint', 'ab3', 'euler50', 'euler16'];
 const RANGES = {
   musicTemperature: [0.5, 1.45, 0.05],
   loopPenalty: [1, 1.55, 0.05],
@@ -112,9 +114,13 @@ function NumberInput({
   onChange: (value: number | null) => void;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'min' | 'max' | 'step'>): React.ReactElement {
   const [draft, setDraft] = useState(value === null ? '' : String(value));
-  useEffect(() => {
-    setDraft(prev => ((prev === '' ? null : Number(prev)) === value ? prev : value === null ? '' : String(value)));
-  }, [value]);
+  const [prevValue, setPrevValue] = useState(value);
+  if (!Object.is(value, prevValue)) {
+    setPrevValue(value);
+    if ((draft === '' ? null : Number(draft)) !== value) {
+      setDraft(value === null ? '' : String(value));
+    }
+  }
   return (
     <input
       {...rest}
@@ -127,14 +133,20 @@ function NumberInput({
         setDraft(e.target.value);
         const n = Number(e.target.value);
         if (e.target.value === '') onChange(null);
-        else if (n >= min && n <= max) onChange(n);
+        else if (Number.isFinite(n) && n >= min && n <= max) onChange(n);
       }}
-      onBlur={() => {
-        if (draft === '') {
+      onBlur={e => {
+        const raw = e.currentTarget.value;
+        if (raw === '') {
           setDraft(value === null ? '' : String(value));
           return;
         }
-        const n = Math.max(min, Math.min(max, Number(draft)));
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed)) {
+          setDraft(value === null ? '' : String(value));
+          return;
+        }
+        const n = Math.max(min, Math.min(max, parsed));
         setDraft(String(n));
         if (n !== value) onChange(n);
       }}
@@ -518,39 +530,53 @@ function SongFields({
           />
           <span className="text-xs text-muted-foreground">{t('pro.seconds')}</span>
         </div>
-        {health && (
-          <div
-            data-testid="structure-health-bar"
-            data-field={warnings.length ? undefined : 'warnings'}
-            tabIndex={-1}
-            className="space-y-2 rounded-lg border border-warning/35 bg-warning/10 p-2.5 text-xs text-warning-foreground"
-          >
-            <p>{health[locale]}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {blueprint && !hasLockedScore && (
+        {health && (() => {
+          const isAdvisory = isAdvisoryStructureHealth(health);
+          const isTransfer =
+            mode === 'instrumental' && composition.instrumentalStrategy === 'vocal-score-transfer';
+          return (
+            <div
+              data-testid="structure-health-bar"
+              data-severity={isAdvisory ? 'advisory' : 'warning'}
+              data-field={!isAdvisory && warnings.length === 0 ? 'warnings' : undefined}
+              tabIndex={-1}
+              className={cn(
+                'space-y-2 rounded-lg border p-2.5 text-xs',
+                isAdvisory
+                  ? 'border-border bg-muted/50 text-foreground'
+                  : 'border-warning/35 bg-warning/10 text-warning-foreground',
+              )}
+            >
+              {isAdvisory && (
+                <p className="font-medium text-foreground">{t('structure.advisoryTitle')}</p>
+              )}
+              <p>{health[locale]}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {blueprint && !hasLockedScore && !isTransfer && (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    data-testid="btn-apply-suggested-blueprint"
+                    onClick={() => {
+                      setComposition(prev => applyBlueprintToComposition(prev, blueprint));
+                      onReplaced(t('pro.blueprintApplied', { name: blueprint.name[locale] }));
+                    }}
+                  >
+                    {t('studio.applyBlueprint')}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="xs"
-                  data-testid="btn-apply-suggested-blueprint"
-                  onClick={() => {
-                    setComposition(prev => applyBlueprintToComposition(prev, blueprint));
-                    onReplaced(t('pro.blueprintApplied', { name: blueprint.name[locale] }));
-                  }}
+                  data-testid="btn-sync-recommended-duration"
+                  onClick={() => edit({ duration: health.recommended_duration })}
                 >
-                  {t('studio.applyBlueprint')}
+                  {t('studio.syncRecDuration', { sec: health.recommended_duration })}
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                size="xs"
-                data-testid="btn-sync-recommended-duration"
-                onClick={() => edit({ duration: health.recommended_duration })}
-              >
-                {t('studio.syncRecDuration', { sec: health.recommended_duration })}
-              </Button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </Field>
 
       {mode === 'vocal' && (
@@ -1009,6 +1035,48 @@ export function AdvancedSettings({
         return (
           <section key={group} data-testid={`setting-group-${group}`} className="space-y-3">
             <h3 className="border-b border-border pb-1 text-xs font-semibold text-muted-foreground">{t(`pro.group.${group}`)}</h3>
+            {group === 'render' && creationModeOf(composition) !== 'sfx' && (() => {
+              const activeTier = qualityTierOf(composition.sampler, composition.steps);
+              const tiers: Array<{ id: keyof typeof QUALITY_TIERS; spec: string }> = [
+                { id: 'fast', spec: 'ab3 · 15' },
+                { id: 'default', spec: 'midpoint · 16' },
+                { id: 'high', spec: 'euler50 · 50' },
+              ];
+              return (
+                <div data-testid="quality-tier-selector" className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium">{t('setting.qualityTier')}</span>
+                    {activeTier === 'custom' && (
+                      <span
+                        data-testid="quality-tier-custom"
+                        className="rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground"
+                      >
+                        {t('quality.custom')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('setting.qualityTier')}>
+                    {tiers.map(({ id, spec }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        data-testid={`quality-tier-${id}`}
+                        aria-pressed={activeTier === id}
+                        onClick={() => edit({ ...QUALITY_TIERS[id] })}
+                        className={cn(
+                          PILL,
+                          'flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 font-sans text-center',
+                        )}
+                      >
+                        <span className="text-xs font-medium leading-tight">{t(`quality.${id}`)}</span>
+                        <span className="font-mono text-[10px]">{spec}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className={HINT}>{t('hint.qualityTier')}</p>
+                </div>
+              );
+            })()}
             {shown.map(({ key, reason }) => {
               const isSfxHissy = key === 'hissyfilter' && creationModeOf(composition) === 'sfx';
               const isHissyMuted = isSfxHissy || (key === 'hissyfilter' && !hissyReady);

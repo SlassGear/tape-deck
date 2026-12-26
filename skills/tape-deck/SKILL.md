@@ -57,10 +57,14 @@ Override any musical dimension with CLI flags (`--ensemble`, `--mode`, `--motif`
 ```
 Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero `error` conflicts), and `compiled.engine_options` match the user's musical intent.
 
-**Control rules (source-verified for ACE-Music-V1-Flash & V7.3 Quality Defaults):**
-- **V7.3 Music Quality Defaults (strictly isolated from SFX)**:
-  - **Music (`gen` / `musician gen`)**: defaults to `--sampler euler50 --steps 50` (50 NFE high-detail solver), `--abc` enabled by default across all 57 music presets + blank + Worker + CLI (pass `--no-abc` to disable for fast drafts), `--penalty 1.25` (`--loop-mode` lowers default to `1.05` while preserving explicit `--penalty` overrides), and smart `--hissyfilter 0.25` (auto-enabled at 25% when local `hissyfilter_ready` is true; auto-disabled when uninstalled or explicitly set to `0`).
-  - **Film & Cinema SFX (`sfx` / SFX presets)**: strictly isolated to `midpoint / 16`, `abc = False`, `loop_penalty = 1.2`, `hissyfilter = 0` (preserves broadband noise/explosions), and `lock_plan_caption = True`.
+**Control rules (source-verified for ACE-Music-V1-Flash & V7.4 Quality Tiers / Defaults):**
+- **V7.4 3-Tier Generation Quality (`midpoint/16` Default) & Music-vs-SFX Isolation**:
+  - **Music (`gen` / `musician gen`)**: defaults to the balanced official production solver **`--sampler midpoint --steps 16` (32 NFE)**, with a 3-tier **`--quality {fast,default,high}`** selector (`fast`: `ab3 / 15` 16 NFE ~2× faster drafting, `default`: `midpoint / 16` 32 NFE, `high`: `euler50 / 50` 50 NFE fine high-frequency detail ~1.6× slower; explicit `--sampler`/`--steps` always take precedence, and Studio displays a `Custom` badge when deviating). Retained V7.3 music defaults: `--abc` enabled by default across all 57 music presets + blank + Worker + CLI (pass `--no-abc` to disable), `--penalty 1.25` (`--loop-mode` lowers default to `1.05` while preserving explicit `--penalty` overrides), and smart `--hissyfilter 0.25` (auto-enabled at 25% when local `hissyfilter_ready` is true; auto-disabled when uninstalled or explicitly set to `0`).
+  - **Film & Cinema SFX (`sfx` / SFX presets)**: strictly isolated to `midpoint / 16` (unaffected by `--quality`), `abc = False`, `loop_penalty = 1.2`, `hissyfilter = 0` (preserves broadband noise/explosions), and `lock_plan_caption = True`.
+- **V7.4 3-Tier Duration-Structure Adaptation (`severity: ok | advisory | warning`) & Showcase Purity**:
+  - **Strict (`structure_enforced=True, severity="warning"`)**: Vocal songs, locked ABC scores, and **Method ② (`vocal-score-transfer` with `draftLyrics`)** enforce section-to-duration fit (Studio auto-syncs `<75s`/`>140s` durations to `100–105s` with Undo when clicking built-in 6-section templates, leaving `Auto` untouched).
+  - **Soft Advisory (`structure_enforced=False, severity="advisory"`)**: Method ① plain instrumental surfaces non-blocking density advisories + 1-click duration/blueprint sync; Game Loop Mode (`--loop-mode`) uses a generous `30–95s` window.
+  - **Showcase Prompt Purity**: Applying unmodified offline showcases (`01`–`64`) preserves prompts verbatim (`baseStageCues`, duplicate-progression guard, CJK-in-EN guard — zero bloat).
 - Always pass `--bpm`, `--key`, `--meter`, and `-d/--duration` as explicit flags so they hard-inject into the engine's YAML Plan.
 - Default `--duration` to `30` (1 single 30.72s DiT window, zero splice seam) or `60–135` for full structured BGM / vocal songs.
 - Pass `--lock-plan` (`plan_caption_prompt=true`) whenever exact mixing, reverb, dynamic arc, or niche instrument phrasing must remain verbatim in the DiT conditioning.
@@ -76,21 +80,22 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 ### Step 4 — Generate Audio, Film SFX, Style Reverse, or Retake
 
 ```bash
-# Music generation — Method 1 (Organic Stage-Arc; V7.3 defaults: euler50/50, --abc on, --penalty 1.25, smart hissyfilter 0.25)
+# Music generation — Method 1 (Organic Stage-Arc; V7.4 defaults: midpoint/16, --abc on, --penalty 1.25, smart hissyfilter 0.25)
 ./tape-deck musician gen \
   --preset 46-guofeng-wuxia-jianghu \
   --lock-plan \
   -o outputs/tracks/wuxia.mp3 \
   --json
 
-# V7.3 Locked-Caption 8-Bit Hardware Chiptune Loop (61-63: lock_plan_caption=True, abc=True, loop_mode=True, penalty=1.05)
+# High-detail music generation (--quality high -> euler50/50, 50 NFE) on Locked-Caption 8-Bit Hardware Chiptune Loop (61-63)
 ./tape-deck musician gen \
   --preset 61-8bit-nes-pure-chip \
+  --quality high \
   -o outputs/tracks/nes_pure_chip.mp3 \
   --json
 
-# Fast draft music generation (explicitly disable ABC with --no-abc and switch to ab3/15)
-./tape-deck gen "Warm lo-fi Rhodes study beats" --no-abc --sampler ab3 --steps 15 -d 30 -o outputs/tracks/draft.mp3
+# Fast draft music generation (--quality fast -> ab3/15, 16 NFE, ~2x faster; add --no-abc for fastest draft)
+./tape-deck gen "Warm lo-fi Rhodes study beats" --quality fast --no-abc -d 30 -o outputs/tracks/draft.mp3
 
 # Method 1 + Game Loop Mode (loop_penalty=1.05, seamless no-fade loop)
 ./tape-deck musician gen \

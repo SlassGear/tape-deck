@@ -18,15 +18,21 @@ DEFAULT_RELEASE_BASE = (
 )
 DEFAULT_PORT = 23765
 
-# V7.3 Quality Defaults (Music vs SFX)
-DEFAULT_MUSIC_SAMPLER = "euler50"
-DEFAULT_MUSIC_STEPS = 50
+# V7.4 Quality Defaults & 3-Tier Quality Presets (Music vs SFX)
+DEFAULT_MUSIC_SAMPLER = "midpoint"
+DEFAULT_MUSIC_STEPS = 16
 DEFAULT_SFX_SAMPLER = "midpoint"
 DEFAULT_SFX_STEPS = 16
 DEFAULT_MUSIC_LOOP_PENALTY = 1.25
 DEFAULT_LOOP_MODE_PENALTY = 1.05
 DEFAULT_SFX_LOOP_PENALTY = 1.2
 DEFAULT_MUSIC_HISSYFILTER = 0.25
+
+QUALITY_PRESETS: dict[str, tuple[str, int]] = {
+    "fast": ("ab3", 15),
+    "default": ("midpoint", 16),
+    "high": ("euler50", 50),
+}
 
 SAMPLER_DEFAULT_STEPS: dict[str, int] = {
     "euler50": 50,
@@ -37,25 +43,44 @@ SAMPLER_DEFAULT_STEPS: dict[str, int] = {
 }
 
 
+def resolve_quality_preset(quality: str | None) -> tuple[str | None, int | None]:
+    """Resolve a named quality tier ('fast' | 'default' | 'high') to (sampler, steps)."""
+    key = str(quality or "").strip().lower()
+    if key in QUALITY_PRESETS:
+        return QUALITY_PRESETS[key]
+    return None, None
+
+
 def resolve_sampler_and_steps(
     sampler: str | None,
     steps: int | str | None,
     *,
     is_sfx: bool = False,
+    quality: str | None = None,
 ) -> tuple[str, int]:
-    """Resolve effective (sampler, steps) using V7.3 defaults.
+    """Resolve effective (sampler, steps) using V7.4 defaults & 3-tier quality presets.
 
-    - Music default: euler50 / 50
-    - SFX default: midpoint / 16
+    - Music default: midpoint / 16 (production baseline; 32 NFE)
+    - SFX default: midpoint / 16 (quality tier does not override SFX)
+    - Quality presets (music): fast -> ab3/15, default -> midpoint/16, high -> euler50/50
     - Explicit sampler without steps picks that sampler's recommended step count
       (euler50 -> 50, ab3 -> 15, midpoint/euler16/euler -> 16).
-    - Explicit sampler and/or steps are always respected.
+    - Explicit sampler and/or steps always override quality presets and defaults.
     """
-    eff_sampler = (str(sampler).strip() if sampler is not None else "") or (
+    q_sampler, q_steps = (None, None) if is_sfx else resolve_quality_preset(quality)
+    raw_sampler = (str(sampler).strip() if sampler is not None else "") or None
+    eff_sampler = raw_sampler or q_sampler or (
         DEFAULT_SFX_SAMPLER if is_sfx else DEFAULT_MUSIC_SAMPLER
     )
     if steps not in (None, ""):
         eff_steps = int(steps)
+    elif raw_sampler:
+        eff_steps = SAMPLER_DEFAULT_STEPS.get(
+            raw_sampler.lower(),
+            DEFAULT_SFX_STEPS if is_sfx else DEFAULT_MUSIC_STEPS,
+        )
+    elif q_steps is not None:
+        eff_steps = q_steps
     else:
         eff_steps = SAMPLER_DEFAULT_STEPS.get(
             eff_sampler.lower(),

@@ -130,8 +130,8 @@ class TestV73PresetsAndCatalog(unittest.TestCase):
             self.assertIs(opts["abc"], True)
             self.assertIs(opts["plan_caption_prompt"], True)
             self.assertEqual(opts["plan_caption"], compiled["prompt_en"])
-            self.assertEqual(opts["sampler"], "euler50")
-            self.assertEqual(opts["steps"], 50)
+            self.assertEqual(opts["sampler"], "midpoint")
+            self.assertEqual(opts["steps"], 16)
             self.assertAlmostEqual(opts["sampling"]["music"]["penalty"], 1.05)
             self.assertAlmostEqual(opts["sampling"]["music"]["temperature"], spec["music_temperature"])
 
@@ -140,8 +140,8 @@ class TestV73PresetsAndCatalog(unittest.TestCase):
             self.assertIs(mod["lockPlanCaption"], True)
             self.assertIs(mod["loopMode"], True)
             self.assertAlmostEqual(mod["loopPenalty"], 1.05)
-            self.assertEqual(mod["sampler"], "euler50")
-            self.assertEqual(mod["steps"], 50)
+            self.assertEqual(mod["sampler"], "midpoint")
+            self.assertEqual(mod["steps"], 16)
 
             lint = lint_prompt_and_recipe(
                 compiled["prompt_en"],
@@ -158,14 +158,14 @@ class TestV73PresetsAndCatalog(unittest.TestCase):
 
 class TestV73CompilerDefaults(unittest.TestCase):
     def test_resolve_sampler_and_steps(self) -> None:
-        self.assertEqual(resolve_sampler_and_steps(None, None, is_sfx=False), ("euler50", 50))
+        self.assertEqual(resolve_sampler_and_steps(None, None, is_sfx=False), ("midpoint", 16))
         self.assertEqual(resolve_sampler_and_steps(None, None, is_sfx=True), ("midpoint", 16))
         self.assertEqual(resolve_sampler_and_steps("midpoint", None, is_sfx=False), ("midpoint", 16))
         self.assertEqual(resolve_sampler_and_steps("ab3", None, is_sfx=False), ("ab3", 15))
         self.assertEqual(resolve_sampler_and_steps("euler16", None, is_sfx=False), ("euler16", 16))
         self.assertEqual(resolve_sampler_and_steps("euler50", None, is_sfx=True), ("euler50", 50))
         self.assertEqual(resolve_sampler_and_steps("midpoint", 24, is_sfx=False), ("midpoint", 24))
-        self.assertEqual(resolve_sampler_and_steps(None, 32, is_sfx=False), ("euler50", 32))
+        self.assertEqual(resolve_sampler_and_steps(None, 32, is_sfx=False), ("midpoint", 32))
 
     def test_compile_musician_recipe_music_vs_sfx_defaults(self) -> None:
         # Minimal music recipe with no abc / sampler / steps / loop_penalty specified
@@ -179,8 +179,8 @@ class TestV73CompilerDefaults(unittest.TestCase):
         }
         opts = compile_musician_recipe(music_recipe)["engine_options"]
         self.assertIs(opts["abc"], True)
-        self.assertEqual(opts["sampler"], "euler50")
-        self.assertEqual(opts["steps"], 50)
+        self.assertEqual(opts["sampler"], "midpoint")
+        self.assertEqual(opts["steps"], 16)
         self.assertAlmostEqual(opts["sampling"]["music"]["penalty"], 1.25)
 
         # Explicit overrides respected
@@ -211,8 +211,8 @@ class TestV73CompilerDefaults(unittest.TestCase):
         music_comp = {"freePrompt": "Bright studio piano piece", "duration": 60}
         m_opts = compile_modular_composition(music_comp)["engine_options"]
         self.assertIs(m_opts["abc"], True)
-        self.assertEqual(m_opts["sampler"], "euler50")
-        self.assertEqual(m_opts["steps"], 50)
+        self.assertEqual(m_opts["sampler"], "midpoint")
+        self.assertEqual(m_opts["steps"], 16)
         self.assertAlmostEqual(m_opts["sampling"]["music"]["penalty"], 1.25)
 
         # Loop mode lowering & explicit preservation
@@ -280,11 +280,11 @@ class TestV73WorkerDefaults(unittest.TestCase):
         return captured[0]
 
     def test_worker_music_defaults_and_hissyfilter_matrix(self) -> None:
-        # 1. Music + hissyfilter_ready=True + omitted params -> abc=True, euler50/50, penalty=1.25, hissyfilter=0.25
+        # 1. Music + hissyfilter_ready=True + omitted params -> abc=True, midpoint/16, penalty=1.25, hissyfilter=0.25
         kw = self._run_worker_generate({}, hissyfilter_ready=True)
         self.assertIs(kw["abc"], True)
-        self.assertEqual(kw["sampler"], "euler50")
-        self.assertEqual(kw["steps"], 50)
+        self.assertEqual(kw["sampler"], "midpoint")
+        self.assertEqual(kw["steps"], 16)
         self.assertAlmostEqual(kw["sampling"]["music"]["penalty"], 1.25)
         self.assertAlmostEqual(kw["hissyfilter"], 0.25)
 
@@ -383,8 +383,8 @@ class TestV73CliDefaults(unittest.TestCase):
         # Default music generate with hissyfilter installed
         kw = self._run_cli(["gen", "Warm Rhodes jazz trio"], hissyfilter_ready=True)
         self.assertIs(kw["abc"], True)
-        self.assertEqual(kw["sampler"], "euler50")
-        self.assertEqual(kw["steps"], 50)
+        self.assertEqual(kw["sampler"], "midpoint")
+        self.assertEqual(kw["steps"], 16)
         self.assertAlmostEqual(kw["sampling"]["music"]["penalty"], 1.25)
         self.assertAlmostEqual(kw["hissyfilter"], 0.25)
 
@@ -407,13 +407,13 @@ class TestV73CliDefaults(unittest.TestCase):
         # Default music preset
         kw = self._run_cli(["musician", "gen", "--preset", "01-8bit-virtuoso"], hissyfilter_ready=True)
         self.assertIs(kw["abc"], True)
-        self.assertEqual(kw["sampler"], "euler50")
-        self.assertEqual(kw["steps"], 50)
+        self.assertEqual(kw["sampler"], "midpoint")
+        self.assertEqual(kw["steps"], 16)
         self.assertAlmostEqual(kw["sampling"]["music"]["penalty"], 1.25)
         self.assertAlmostEqual(kw["hissyfilter"], 0.25)
         self.assertIs(kw["plan_caption_prompt"], False)
 
-        # --no-abc overrides preset abc=True; --sampler ab3 picks steps=15 (NOT 50!); --hissyfilter 0 disables
+        # --no-abc overrides preset abc=True; --sampler ab3 picks steps=15; --hissyfilter 0 disables
         kw_ov = self._run_cli(
             ["musician", "gen", "--preset", "01-8bit-virtuoso", "--no-abc", "--sampler", "ab3", "--hissyfilter", "0"],
             hissyfilter_ready=True,
@@ -423,12 +423,12 @@ class TestV73CliDefaults(unittest.TestCase):
         self.assertEqual(kw_ov["steps"], 15)
         self.assertIsNone(kw_ov["hissyfilter"])
 
-        # New locked 8-bit preset 61 compiles with lock_plan_caption=True, abc=True, loop_penalty=1.05, euler50/50
+        # New locked 8-bit preset 61 compiles with lock_plan_caption=True, abc=True, loop_penalty=1.05, midpoint/16
         kw_61 = self._run_cli(["musician", "gen", "--preset", "61-8bit-nes-pure-chip"], hissyfilter_ready=True)
         self.assertIs(kw_61["abc"], True)
         self.assertIs(kw_61["plan_caption_prompt"], True)
-        self.assertEqual(kw_61["sampler"], "euler50")
-        self.assertEqual(kw_61["steps"], 50)
+        self.assertEqual(kw_61["sampler"], "midpoint")
+        self.assertEqual(kw_61["steps"], 16)
         self.assertAlmostEqual(kw_61["sampling"]["music"]["penalty"], 1.05)
 
         # SFX preset via musician gen keeps abc=False, midpoint/16, hissyfilter=None even with --abc
@@ -861,7 +861,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                 ),
                 mock.patch.object(AceMusicManager, "generate", autospec=True, side_effect=fake_generate),
             ):
-                # musician gen --steps 32 without --sampler -> euler50 / 32
+                # musician gen --steps 32 without --sampler -> midpoint / 32
                 buf = io.StringIO()
                 with redirect_stdout(buf):
                     rc = cli_main(
@@ -875,7 +875,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                         ]
                     )
                 self.assertEqual(rc, 0)
-                self.assertEqual(captured[-1]["sampler"], "euler50")
+                self.assertEqual(captured[-1]["sampler"], "midpoint")
                 self.assertEqual(captured[-1]["steps"], 32)
 
                 # musician gen --recipe-json '{"abc": false}' disables abc cleanly
@@ -967,10 +967,10 @@ class TestV73ReviewRegressions(unittest.TestCase):
 
     # 8. compile_modular_composition() "engine" globalBlock & apply_recipe_overrides() overriding sampler without steps
     def test_engine_block_and_recipe_overrides_sampler_without_steps_resets_steps(self) -> None:
-        # Modular composition built from preset (carries sampler="euler50", steps=50) + engine block overriding sampler="ab3"
+        # Modular composition built from preset (carries sampler="midpoint", steps=16) + engine block overriding sampler="ab3"
         comp = preset_to_modular(PRESET_BY_ID["01-8bit-virtuoso"])
-        self.assertEqual(comp["sampler"], "euler50")
-        self.assertEqual(comp["steps"], 50)
+        self.assertEqual(comp["sampler"], "midpoint")
+        self.assertEqual(comp["steps"], 16)
         comp["globalBlocks"].append(
             {
                 "uid": "blk-eng-ab3",

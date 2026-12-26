@@ -644,7 +644,8 @@ export interface StarterCombo {
 }
 
 export interface StructureHealth {
-  status: 'ok' | 'too_long_for_structure' | 'too_short_for_structure' | 'sfx_too_long' | 'music_too_short';
+  status: 'ok' | 'too_long_for_structure' | 'too_short_for_structure' | 'sfx_too_long' | 'music_too_short' | 'too_long';
+  severity?: 'ok' | 'advisory' | 'warning';
   structure_enforced?: boolean;
   recommended_min: number;
   recommended_max: number;
@@ -887,6 +888,8 @@ export interface ModularComposition {
   keepVocalReference?: boolean;
   /** Seamless game-BGM / earworm loop mode. */
   loopMode?: boolean;
+  /** Original stage cues from an applied showcase entry so untouched cues are not re-appended as progression. */
+  baseStageCues?: string[];
 }
 
 export interface CustomModularPreset {

@@ -92,6 +92,9 @@ export function normalizeComposition(raw: ModularComposition): ModularCompositio
   return {
     ...base,
     ...raw,
+    baseStageCues: Array.isArray(raw.baseStageCues)
+      ? raw.baseStageCues.filter((c): c is string => typeof c === 'string')
+      : undefined,
     globalBlocks: Array.isArray(raw.globalBlocks) ? raw.globalBlocks : [],
     stages:
       Array.isArray(raw.stages) && raw.stages.length > 0
@@ -240,6 +243,7 @@ export function clearStyle(comp: ModularComposition): ModularComposition {
   const fresh = emptyComposition(mode);
   return {
     ...fresh,
+    baseStageCues: undefined,
     freePrompt: comp.freePrompt,
     autoPrompt: comp.autoPrompt,
     duration: comp.duration,
@@ -293,7 +297,7 @@ function withStyle(
   if (mode === 'vocal' && sameFamily) {
     next = { ...switchCreationMode(next, 'vocal', locale), language: comp.language || next.language };
     if (comp.stages.some(s => s.lyrics.trim())) {
-      next = { ...next, stages: comp.stages.map(s => ({ ...s, blocks: [] })) };
+      next = { ...next, baseStageCues: undefined, stages: comp.stages.map(s => ({ ...s, blocks: [] })) };
     }
   }
   const written = comp.freePrompt.trim();
@@ -503,7 +507,7 @@ export function setLyrics(comp: ModularComposition, text: string): ModularCompos
       ? { ...stage, id: old.id, enabled: old.enabled, blocks: old.blocks }
       : stage;
   });
-  return { ...comp, creationMode: 'vocal', instrumental: false, stages };
+  return { ...comp, baseStageCues: undefined, creationMode: 'vocal', instrumental: false, stages };
 }
 
 export function importLyrics(

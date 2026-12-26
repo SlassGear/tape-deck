@@ -46,7 +46,7 @@ import {
 import { LYRICS_TEMPLATES, SURPRISE_PROMPTS, pickDiverseShowcases } from './quickContent';
 import { GenerateButton } from './GenerateBar';
 import { AdvancedSettings, SongBasics } from './Inspector';
-import { compositionSummary, keyLabel } from './recipeInfo';
+import { compositionSummary, keyLabel, quickDurationFit } from './recipeInfo';
 import { changedSettings, settingsBaseline, type SettingKey } from './settingsMeta';
 import { StyleBrowser } from './StyleBrowser';
 import { TakeControls } from './TakeControls';
@@ -152,6 +152,7 @@ export function QuickView({
   const changed = changedSettings(composition, baseline, hissyReady);
   const carried = changed.filter(key => !SHOWN_ELSEWHERE.includes(key));
   const hasScore = Boolean(composition.score.trim());
+  const quickFit = useMemo(() => quickDurationFit(composition), [composition]);
 
   const examples = useMemo(() => pickDiverseShowcases(state.library.entries), [state.library.entries]);
 
@@ -418,6 +419,32 @@ export function QuickView({
                 </Button>
               ))}
             </div>
+            {quickFit && (
+              <div
+                data-testid="quick-duration-fit-bar"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground"
+              >
+                <span>
+                  {t(
+                    quickFit.status === 'too_short' ? 'quick.durationTooShort' : 'quick.durationTooLong',
+                    {
+                      dur: composition.duration ?? 0,
+                      sections: quickFit.sections,
+                      min: quickFit.min,
+                      max: quickFit.max,
+                    },
+                  )}
+                </span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  data-testid="btn-quick-sync-duration"
+                  onClick={() => setComposition(prev => ({ ...prev, duration: quickFit.recommendedDuration }))}
+                >
+                  {t('studio.syncRecDuration', { sec: quickFit.recommendedDuration })}
+                </Button>
+              </div>
+            )}
 
             {/* Style: one line once chosen; the choices until then, or while looking for another */}
             {styled && (

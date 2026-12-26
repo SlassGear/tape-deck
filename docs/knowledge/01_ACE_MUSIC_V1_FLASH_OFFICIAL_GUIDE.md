@@ -51,26 +51,26 @@ DiT 阶段通过数值 ODE 求解器在时间 $t \in [0, 1]$ 上积分速度场 
 
 | 求解器 (`sampler`) | 数值阶数与算法 | 默认步数 (`steps`) | 精确 NFE 公式与次数 | 实测特点与推荐场景 |
 | --- | --- | --- | --- | --- |
-| **`midpoint`**（上游引擎默认 / SFX 默认） | 2 阶显式中点法（Runge-Kutta 2nd order） | `16` | `2 × steps` = **32 NFE** | **稳定性高、速度均衡**；在每步中点额外评估一次斜率，有效抑制相位伪影与瞬态发糊，是上游 `acemusic` 默认求解器，也是 Tape Deck 影视 SFX 模式的隔离默认值 |
-| **`ab3`** | 3 阶 Adams-Bashforth 多步法 | `15`（`default_steps=15`） | `steps + 1` = **16 NFE**（第 0 步用 2-eval midpoint 启动，第 1..14 步每步 1 eval） | **约 2× 速度提升**（NFE 减半）且保持高保真；第 0 步以 2 次评估的中点法启动以建立初始斜率，第 1..14 步复用历史导数仅需每步 1 次评估（`2 + 14 = 16 NFE`），非常适合快速创意试听、批量抽卡与实时工作流 |
+| **`midpoint`**（上游引擎默认 / Tape Deck V7.4 默认档 & SFX 默认） | 2 阶显式中点法（Runge-Kutta 2nd order） | `16` | `2 × steps` = **32 NFE** | **稳定性高、速度均衡（Tape Deck V7.4 音乐默认档 `default` & 影视 SFX 隔离默认）**；在每步中点额外评估一次斜率，有效抑制相位伪影与瞬态发糊，兼顾出曲效率与录音棚级成品率 |
+| **`ab3`**（Tape Deck V7.4 快速档 `fast`） | 3 阶 Adams-Bashforth 多步法 | `15`（`default_steps=15`） | `steps + 1` = **16 NFE**（第 0 步用 2-eval midpoint 启动，第 1..14 步每步 1 eval） | **约 2× 速度提升（Tape Deck V7.4 快速档 `fast`）**且保持高保真；第 0 步以 2 次评估的中点法启动以建立初始斜率，第 1..14 步复用历史导数仅需每步 1 次评估（`2 + 14 = 16 NFE`），非常适合快速创意试听、批量抽卡与实时工作流 |
 | **`euler`**（别名） | 1 阶前向欧拉法（可自定义步数别名） | 依 `--steps`（默认同 `euler16` / `euler50` 族） | `steps` = **`steps` NFE** | 1 阶欧拉求解器的通用别名，便于按自定义 `steps` 进行消融实验或与 `euler16` / `euler50` 预设档位对照 |
 | **`euler16`** | 1 阶前向欧拉法（快速档） | `16` | `steps` = **16 NFE** | **极速草稿预览**；结构与旋律走向可靠，但极高频空气感与复杂混响尾音略逊于 `ab3` / `midpoint` |
-| **`euler50`**（Tape Deck V7.3 音乐默认） | 1 阶前向欧拉法（精细档） | `50` | `steps` = **50 NFE** | **高密度细分积分（Tape Deck V7.3 音乐默认）**；耗时约为 `midpoint` 的 1.5–2×，显著提升管弦泛音、人声细节、芯片瞬态与混响衰减清晰度，桌面端切换求解器下拉框会自动同步推荐步数 |
+| **`euler50`**（Tape Deck V7.4 高质量档 `high`） | 1 阶前向欧拉法（精细档） | `50` | `steps` = **50 NFE** | **高密度细分积分（Tape Deck V7.4 高质量档 `high`，曾为 V7.3 默认）**；耗时约为 `midpoint` 的 ~1.6×，显著提升管弦泛音、人声细节、芯片瞬态与混响衰减清晰度，桌面端可通过「生成质量：高」或手动求解器下拉框一键启用 |
 
-### 上游引擎默认参数 vs Tape Deck V7.3 工作室生产默认参数（音乐与 SFX 严格隔离）
+### 上游引擎默认参数 vs Tape Deck V7.4 工作室三档质量与默认参数（音乐与 SFX 严格隔离）
 
-上游 `ACE-Music-V1-Flash` / `acemusic` 面向通用基准测试提供偏快的引擎默认参数；**Tape Deck V7.3** 在音乐创作路径中升级为更高成品率的「工作室生产默认值」，同时将影视 SFX 严格隔离在上游高速宽频配置上以防宽频噪声被误伤：
+上游 `ACE-Music-V1-Flash` / `acemusic` 以 `midpoint / 16`（32 NFE）为均衡生产基准；**Tape Deck V7.4** 在音乐创作路径中恢复 **`midpoint / 16`** 作为开箱默认，并提供 **三档生成质量（`--quality {fast,default,high}`：快速 `ab3/15`、默认 `midpoint/16`、高 `euler50/50`，支持下方手动覆盖显示 `Custom`）**，同时完整保留 V7.3 音乐品质默认项并将影视 SFX 严格隔离在高速宽频配置上：
 
-| 参数维度 | 上游 `acemusic` 引擎默认 | Tape Deck V7.3 **音乐模式默认** | Tape Deck V7.3 **影视 SFX 模式（严格隔离）** |
+| 参数维度 | 上游 `acemusic` 引擎默认 | Tape Deck V7.4 **音乐模式默认（含三档质量）** | Tape Deck V7.4 **影视 SFX 模式（严格隔离）** |
 | --- | :---: | :---: | :---: |
-| **`sampler / steps`** | `midpoint / 16` (32 NFE) | **`euler50 / 50`** (50 NFE 高精度) | **`midpoint / 16`** (32 NFE，守护宽频瞬态) |
+| **`sampler / steps`（三档质量）** | `midpoint / 16` (32 NFE) | 默认 **`midpoint / 16`** (`default`, 32 NFE)；可选 **`fast`** (`ab3/15`, 16 NFE) / **`high`** (`euler50/50`, 50 NFE) 或手动 `Custom` 覆盖 | **`midpoint / 16`** (32 NFE，不受 `--quality` 影响，守护宽频瞬态) |
 | **`abc`（先写总谱）** | `False`（需显式开启） | **`True`**（全部 57 首音乐预设 + 空白 + Worker + CLI；CLI 可 `--no-abc` 关闭） | **`False`**（全部 6 套 SFX 预设，杜绝乐音并提速 ~10×） |
 | **`music.penalty` (`loop_penalty`)** | `1.2` | **`1.25`**（开启 Game Loop Mode 时降为 **`1.05`**，尊重显式覆盖） | **`1.2`** |
 | **`hissyfilter`** | `0`（关闭） | **智能 `0.25`**（检测到本机已安装时自动开 `25%`；未安装或显式设 `0%` 时关闭） | **`0`**（强制关闭，保留爆破/风声/拟音高频宽带噪声） |
 | **`lock_plan_caption`** | `False` | 按预设决定（原有 `01`–`04` 为 `False`；新增锁词 8-bit `61`–`63` 为 `True`） | **`True`**（防止 LM 把音效改写成歌曲） |
 
 > **选型黄金法则**：
-> - **Tape Deck V7.3 音乐开箱即用**：默认 `euler50 / 50` + `abc = True` + `loop_penalty = 1.25` + 智能 `hissyfilter = 0.25` 兼顾旋律结构与精细高频质感；若需更快预览或大批量抽卡，可切换为 `ab3`（16 NFE）或 `midpoint`（32 NFE）并在 CLI 中加 `--no-abc`。
+> - **Tape Deck V7.4 音乐开箱即用**：默认 **`midpoint / 16`（默认档）** + `abc = True` + `loop_penalty = 1.25` + 智能 `hissyfilter = 0.25` 在速度与音质之间取得最佳平衡；需要 ~2× 极速草稿试听时切到 **快速档（`--quality fast` → `ab3 / 15`）**（可配 `--no-abc`），追求极致管弦泛音/高频细节与终版母带时切到 **高档（`--quality high` → `euler50 / 50`）**。
 > - **影视 SFX**：始终保持隔离默认（`midpoint / 16` + `abc = False` + `hissyfilter = 0` + `lock_plan_caption = True`）。
 > - **蒸馏权重 `cfg_scale` 提示**：Flash 权重默认 `cfg_scale=1.0`。微调至 `1.1–1.5` 可略微增强局部风格贴合，但超过 `2.0` 容易导致高频金属味、压缩感过重或声学过饱和。
 
