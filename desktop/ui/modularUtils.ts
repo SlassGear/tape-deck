@@ -22,6 +22,13 @@ export function makeUid(prefix = 'blk'): string {
   return `${prefix}-${Date.now().toString(36)}-${_uidCounter}`;
 }
 
+export const SAMPLER_DEFAULT_STEPS: Record<string, number> = {
+  euler50: 50,
+  midpoint: 16,
+  ab3: 15,
+  euler16: 16,
+};
+
 export const BLOCK_KIND_COLORS: Record<BlockKind, string> = {
   ensemble: '#22c55e',
   instrument: '#38bdf8',
@@ -61,17 +68,18 @@ export function createEmptyComposition(): ModularComposition {
     vocalStyle: '',
     language: '',
     seed: '',
-    abc: false,
+    abc: true,
     lockPlanCaption: false,
     musicTemperature: 1.0,
-    loopPenalty: 1.2,
+    loopPenalty: 1.25,
     cfgScale: 1.0,
-    sampler: 'midpoint',
-    steps: 16,
+    sampler: 'euler50',
+    steps: 50,
     score: '',
     scoreSemitones: 0,
     scoreOctaves: 0,
     format: 'mp3',
+    hissyfilter: undefined,
     takeCount: 2,
     takeStrategy: 'safe-vs-creative',
     sfxPost: { trimSilence: true, fadeEdges: true, normalize: true },
@@ -192,6 +200,8 @@ export function presetToModular(
   const cmode: CreationMode =
     preset.creation_mode || (preset.instrumental ? 'instrumental' : 'vocal');
   const isSfx = cmode === 'sfx';
+  const sampler = isSfx ? 'midpoint' : (preset.sampler || 'euler50');
+  const steps = isSfx ? 16 : (preset.steps ?? SAMPLER_DEFAULT_STEPS[sampler] ?? 50);
   return {
     name: pickLocalized(preset.name, locale),
     basePresetId: preset.id,
@@ -212,19 +222,20 @@ export function presetToModular(
     vocalStyle: preset.vocal_style?.en || preset.vocal_style?.['zh-CN'] || '',
     language: isSfx ? '' : preset.language || '',
     seed: preset.seed ? String(preset.seed) : '',
-    abc: isSfx ? false : Boolean(preset.abc),
+    abc: isSfx ? false : (preset.abc ?? true),
     lockPlanCaption: isSfx ? true : Boolean(preset.lock_plan_caption),
     musicTemperature: preset.music_temperature ?? 1.0,
-    loopPenalty: preset.loop_penalty ?? (preset.loop_mode ? 1.05 : 1.2),
+    loopPenalty: preset.loop_penalty ?? (preset.loop_mode ? 1.05 : isSfx ? 1.2 : 1.25),
     cfgScale: preset.cfg_scale ?? 1.0,
-    sampler: 'midpoint',
-    steps: 16,
+    sampler,
+    steps,
     score: preset.score || '',
     scoreSemitones: preset.score_semitones || 0,
     scoreOctaves: preset.score_octaves || 0,
     format: isSfx ? 'wav' : 'mp3',
+    hissyfilter: isSfx ? 0 : undefined,
     takeCount: isSfx ? 4 : 2,
-    takeStrategy: isSfx ? 'twin-seeds' : 'safe-vs-creative',
+    takeStrategy: isSfx || Boolean(preset.lock_plan_caption) ? 'twin-seeds' : 'safe-vs-creative',
     sfxPost: { trimSilence: true, fadeEdges: true, normalize: true },
     instrumentalStrategy: isSfx
       ? 'organic-arc'
@@ -246,6 +257,7 @@ export function applyBlueprintToComposition(
   blueprint: StructureBlueprint
 ): ModularComposition {
   const isSfx = blueprint.mode === 'sfx';
+  const wasSfx = (current.creationMode || (current.instrumental ? 'instrumental' : 'vocal')) === 'sfx';
   const prevByTag = new Map<string, ModularStage>();
   for (const s of current.stages) {
     const key = s.tag.trim().toLowerCase();
@@ -265,22 +277,29 @@ export function applyBlueprintToComposition(
   const isLoopBlueprint = blueprint.id === 'game-earworm-loop';
   return {
     ...current,
-    creationMode: isSfx ? 'sfx' : current.creationMode === 'sfx' ? blueprint.mode : current.creationMode || blueprint.mode,
+    basePresetId: isSfx !== wasSfx ? null : current.basePresetId,
+    creationMode: isSfx ? 'sfx' : wasSfx ? blueprint.mode : current.creationMode || blueprint.mode,
     instrumental: isSfx ? true : blueprint.mode === 'vocal' ? false : current.instrumental,
     duration: blueprint.recommended_duration,
     stages: nextStages,
-    abc: isSfx ? false : current.abc,
-    lockPlanCaption: isSfx ? true : current.lockPlanCaption,
-    format: isSfx ? 'wav' : current.format,
-    takeCount: isSfx ? 4 : current.takeCount,
+    abc: isSfx ? false : wasSfx ? true : current.abc,
+    lockPlanCaption: isSfx ? true : wasSfx ? false : current.lockPlanCaption,
+    sampler: isSfx ? 'midpoint' : wasSfx ? 'euler50' : current.sampler,
+    steps: isSfx ? 16 : wasSfx ? 50 : current.steps,
+    hissyfilter: isSfx ? 0 : wasSfx ? undefined : current.hissyfilter,
+    format: isSfx ? 'wav' : wasSfx ? 'mp3' : current.format,
+    takeCount: isSfx ? 4 : wasSfx ? 2 : current.takeCount,
+    takeStrategy: isSfx ? 'twin-seeds' : wasSfx ? 'safe-vs-creative' : current.takeStrategy,
     bpm: isSfx ? null : current.bpm,
     keyscale: isSfx ? '' : current.keyscale,
     loopMode: isSfx ? false : isLoopBlueprint,
-    loopPenalty: isLoopBlueprint
-      ? 1.05
-      : current.loopPenalty === 1.05
-        ? 1.2
-        : current.loopPenalty,
+    loopPenalty: isSfx
+      ? 1.2
+      : isLoopBlueprint
+        ? 1.05
+        : wasSfx || current.loopPenalty === 1.05
+          ? 1.25
+          : current.loopPenalty,
     instrumentalStrategy: isLoopBlueprint ? 'organic-arc' : current.instrumentalStrategy,
   };
 }
@@ -475,7 +494,7 @@ export function libraryEntryToModular(
       ? false
       : Boolean(entry.loop_mode || entry.default_loop || matchingPreset?.loop_mode);
   const loopPenalty =
-    entry.loop_penalty ?? matchingPreset?.loop_penalty ?? (loopMode ? 1.05 : base.loopPenalty);
+    entry.loop_penalty ?? matchingPreset?.loop_penalty ?? (loopMode ? 1.05 : isSfx ? 1.2 : 1.25);
   const draftTemplateId = entry.draft_lyrics_template_id || matchingPreset?.draft_lyrics_template_id;
   const draftLyrics = isSfx
     ? ''
@@ -484,14 +503,9 @@ export function libraryEntryToModular(
       (draftTemplateId
         ? catalog?.draft_lyrics_templates?.find(tpl => tpl.id === draftTemplateId)?.lyrics || ''
         : '');
-  const abc = isSfx
-    ? false
-    : Boolean(
-        entry.abc ||
-          matchingPreset?.abc ||
-          instrumentalStrategy === 'vocal-score-transfer' ||
-          (entry.score_abc && entry.score_abc.trim()),
-      );
+  const abc = isSfx ? false : (entry.abc ?? matchingPreset?.abc ?? true);
+  const sampler = isSfx ? 'midpoint' : (matchingPreset?.sampler || 'euler50');
+  const steps = isSfx ? 16 : (matchingPreset?.steps ?? SAMPLER_DEFAULT_STEPS[sampler] ?? 50);
   return {
     ...base,
     name: pickLocalized(entry.title, locale),
@@ -507,7 +521,10 @@ export function libraryEntryToModular(
     instrumental: isSfx ? true : entry.instrumental,
     language: isSfx || entry.instrumental ? '' : isZh ? 'zh' : 'en',
     abc,
-    lockPlanCaption: isSfx,
+    lockPlanCaption: isSfx ? true : Boolean(matchingPreset?.lock_plan_caption),
+    sampler,
+    steps,
+    hissyfilter: isSfx ? 0 : undefined,
     loopMode,
     loopPenalty,
     instrumentalStrategy,
@@ -515,6 +532,7 @@ export function libraryEntryToModular(
     keepVocalReference: isSfx ? false : Boolean(matchingPreset?.keep_vocal_reference),
     format: isSfx ? 'wav' : 'mp3',
     takeCount: isSfx ? 4 : 2,
+    takeStrategy: isSfx || Boolean(matchingPreset?.lock_plan_caption) ? 'twin-seeds' : 'safe-vs-creative',
     stages: isSfx
       ? [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: '', lyrics: '' }]
       : entry.lyrics?.trim()
@@ -556,8 +574,11 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
     instrumental: isSfx ? true : track.instrumental,
     language: isSfx || track.instrumental ? '' : validLang,
     seed: lockSeed && track.seed != null ? String(track.seed) : '',
-    abc: isSfx ? false : Boolean(track.score_abc),
+    abc: isSfx ? false : true,
     lockPlanCaption: isSfx,
+    sampler: isSfx ? 'midpoint' : 'euler50',
+    steps: isSfx ? 16 : 50,
+    hissyfilter: isSfx ? 0 : undefined,
     score: isSfx ? '' : track.score_abc || '',
     format: safeFormat,
     takeCount: isSfx ? 4 : 2,
@@ -565,7 +586,7 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
     instrumentalStrategy:
       !isSfx && track.form_method === 'vocal-score-transfer' ? 'vocal-score-transfer' : 'organic-arc',
     loopMode: isSfx ? false : Boolean(track.loop_mode),
-    loopPenalty: !isSfx && track.loop_mode ? 1.05 : base.loopPenalty,
+    loopPenalty: isSfx ? 1.2 : track.loop_mode ? 1.05 : 1.25,
     stages: isSfx
       ? [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: '', lyrics: '' }]
       : track.lyrics?.trim()

@@ -615,11 +615,11 @@ test('Musician: each readout leads to its one input, and changed settings can be
     await page.getByTestId('btn-changed-settings').click();
     await expect(page.getByTestId('changed-settings')).toBeInViewport();
     await page.getByTestId('reset-steps').click();
-    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('16');
+    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('50');
     await page.getByTestId('btn-generate').click();
     await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
     const sent = await lastGenerate(app);
-    expect(sent).toMatchObject({ bpm: 96, steps: 16, format: 'flac', take_count: 4, take_strategy: 'twin-seeds' });
+    expect(sent).toMatchObject({ bpm: 96, steps: 50, format: 'flac', take_count: 4, take_strategy: 'twin-seeds' });
 
     await page.getByTestId('btn-reset-advanced').click();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();

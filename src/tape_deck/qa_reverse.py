@@ -76,7 +76,7 @@ REVERSE_BENCHMARK_CASES: list[dict[str, Any]] = [
         "gt_bpm": 128,
         "gt_key": "C major",
         "expected_categories": ["game-retro"],
-        "expected_preset_ids": ["01-8bit-virtuoso", "02-8bit-twilight-town", "03-8bit-boss-battle", "04-16bit-snes-fantasy"],
+        "expected_preset_ids": ["01-8bit-virtuoso", "02-8bit-twilight-town", "03-8bit-boss-battle", "04-16bit-snes-fantasy", "61-8bit-nes-pure-chip"],
         "expected_families": ["chip", "drums"],
         "allowed_families": ["chip", "drums", "bass", "synth"],
         "forbidden_families": ["sax", "woodwind", "plucked-folk"],

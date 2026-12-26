@@ -35,7 +35,17 @@ from .client import (
     _parse_semver,
     windows_no_window_kwargs,
 )
-from .constants import APP_VERSION, DOWNLOAD_PAGE_PATH, UPDATE_SCHEMA, UPDATE_URL
+from .constants import (
+    APP_VERSION,
+    DEFAULT_LOOP_MODE_PENALTY,
+    DEFAULT_MUSIC_HISSYFILTER,
+    DEFAULT_MUSIC_LOOP_PENALTY,
+    DEFAULT_SFX_LOOP_PENALTY,
+    DOWNLOAD_PAGE_PATH,
+    UPDATE_SCHEMA,
+    UPDATE_URL,
+    resolve_sampler_and_steps,
+)
 from .gpu import read_gpu_memory
 from .home_move import finish_move
 from .knowledge import get_knowledge_payload
@@ -1072,6 +1082,16 @@ class StudioWorker:
             self._reverse_caps_cache = (time.monotonic(), caps)
         return caps
 
+    def _is_hissyfilter_ready(self) -> bool:
+        if self.fixture_mode:
+            with self._lock:
+                return bool(self._fixture_hissyfilter_ready)
+        try:
+            addons = self.manager.detect_addons_status()
+            return bool(addons.get("hissyfilter_ready"))
+        except Exception:
+            return False
+
     def _engine_capabilities(self) -> dict[str, Any]:
         if self.fixture_mode:
             with self._lock:
@@ -1508,17 +1528,36 @@ class StudioWorker:
             timesignature = int(params.get("timesignature") or 4)
             base_seed = int(params["seed"]) if params.get("seed") not in (None, "") else None
             language = str(params.get("language") or "").strip() or None
-            abc = False if creation_mode == "sfx" else bool(params.get("abc", False))
-            plan_caption = str(params.get("plan_caption") or "").strip() or (prompt if creation_mode == "sfx" else None)
-            plan_caption_prompt = True if creation_mode == "sfx" else bool(params.get("plan_caption_prompt", False))
-            sampler = str(params.get("sampler") or "").strip() or None
-            steps = int(params["steps"]) if params.get("steps") not in (None, "") else None
+            is_sfx = creation_mode == "sfx"
+            raw_abc = params.get("abc")
+            abc = False if is_sfx else (True if raw_abc is None else bool(raw_abc))
+            plan_caption = str(params.get("plan_caption") or "").strip() or (prompt if is_sfx else None)
+            plan_caption_prompt = True if is_sfx else bool(params.get("plan_caption_prompt", False))
+            raw_sampler = str(params.get("sampler") or "").strip() or None
+            raw_steps = int(params["steps"]) if params.get("steps") not in (None, "") else None
+            sampler, steps = resolve_sampler_and_steps(raw_sampler, raw_steps, is_sfx=is_sfx)
             sampling = params.get("sampling") if isinstance(params.get("sampling"), dict) else None
             cfg_scale = float(params["cfg_scale"]) if params.get("cfg_scale") not in (None, "") else None
-            score = str(params.get("score") or "").strip() or None
-            score_semitones = int(params["score_semitones"]) if params.get("score_semitones") not in (None, "") else None
-            score_octaves = int(params["score_octaves"]) if params.get("score_octaves") not in (None, "") else None
-            hissyfilter = _parse_optional_hissyfilter(params.get("hissyfilter"))
+            score = None if is_sfx else (str(params.get("score") or "").strip() or None)
+            score_semitones = (
+                None
+                if is_sfx
+                else (int(params["score_semitones"]) if params.get("score_semitones") not in (None, "") else None)
+            )
+            score_octaves = (
+                None
+                if is_sfx
+                else (int(params["score_octaves"]) if params.get("score_octaves") not in (None, "") else None)
+            )
+            raw_hissy = _parse_optional_hissyfilter(params.get("hissyfilter"), preserve_zero=True)
+            if raw_hissy is None:
+                hissyfilter: float | None = (
+                    DEFAULT_MUSIC_HISSYFILTER if (not is_sfx and self._is_hissyfilter_ready()) else None
+                )
+            elif raw_hissy == 0.0:
+                hissyfilter = None
+            else:
+                hissyfilter = raw_hissy
             user_direction = str(params.get("user_direction") or "").strip()
             recipe = _clean_track_recipe(params.get("recipe"))
 
@@ -1528,12 +1567,21 @@ class StudioWorker:
             draft_lyrics = str(params.get("draft_lyrics") or "")
             keep_vocal_reference = bool(params.get("keep_vocal_reference", False))
             loop_mode = bool(params.get("loop_mode", False))
-            if loop_mode:
+            if not is_sfx:
                 sampling = json.loads(json.dumps(sampling)) if sampling else {}
-                music_sampling = sampling.setdefault("music", {})
+                if not isinstance(sampling.get("music"), dict):
+                    sampling["music"] = {}
+                music_sampling = sampling["music"]
                 cur_pen = music_sampling.get("penalty")
-                if cur_pen in (None, "") or abs(float(cur_pen) - 1.2) < 1e-6:
-                    music_sampling["penalty"] = 1.05
+                if loop_mode:
+                    if (
+                        cur_pen in (None, "")
+                        or abs(float(cur_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
+                        or abs(float(cur_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
+                    ):
+                        music_sampling["penalty"] = DEFAULT_LOOP_MODE_PENALTY
+                elif cur_pen in (None, ""):
+                    music_sampling["penalty"] = DEFAULT_MUSIC_LOOP_PENALTY
 
             use_score_transfer = (
                 creation_mode == "instrumental"
@@ -1591,20 +1639,23 @@ class StudioWorker:
                 variant_tag = "twin"
 
                 if take_count > 1 and take_strategy == "safe-vs-creative" and creation_mode != "sfx":
+                    take_sampling = take_sampling or {}
+                    if not isinstance(take_sampling.get("music"), dict):
+                        take_sampling["music"] = {}
+                    if not isinstance(take_sampling.get("plan"), dict):
+                        take_sampling["plan"] = {}
                     if idx % 2 == 0:
                         variant_tag = "safe"
                         take_plan_cap = take_plan_cap or prompt
                         take_plan_lock = True
-                        take_sampling = take_sampling or {}
-                        take_sampling.setdefault("music", {})["temperature"] = 0.85
-                        take_sampling.setdefault("plan", {})["temperature"] = 0.85
+                        take_sampling["music"]["temperature"] = 0.85
+                        take_sampling["plan"]["temperature"] = 0.85
                     else:
                         variant_tag = "creative"
                         take_plan_cap = None
                         take_plan_lock = False
-                        take_sampling = take_sampling or {}
-                        take_sampling.setdefault("music", {})["temperature"] = 1.15
-                        take_sampling.setdefault("plan", {})["temperature"] = 1.12
+                        take_sampling["music"]["temperature"] = 1.15
+                        take_sampling["plan"]["temperature"] = 1.12
 
                 return {
                     "idx": idx,

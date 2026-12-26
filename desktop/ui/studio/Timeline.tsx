@@ -427,7 +427,7 @@ export function Timeline({
                     if (next === 'vocal-score-transfer') {
                       const restoredPenalty =
                         prev.loopMode && prev.loopPenalty === 1.05
-                          ? (preLoopPenaltyRef.current ?? 1.2)
+                          ? (preLoopPenaltyRef.current ?? 1.25)
                           : prev.loopPenalty;
                       if (prev.loopMode) preLoopPenaltyRef.current = null;
                       return {
@@ -475,7 +475,7 @@ export function Timeline({
                       }
                       const restoredPenalty =
                         prev.loopPenalty === 1.05
-                          ? (preLoopPenaltyRef.current ?? 1.2)
+                          ? (preLoopPenaltyRef.current ?? 1.25)
                           : prev.loopPenalty;
                       preLoopPenaltyRef.current = null;
                       return {

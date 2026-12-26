@@ -22,6 +22,12 @@ from .catalog_v72 import (
     DRAFT_LYRICS_TEMPLATE_BY_ID,
     DRAFT_LYRICS_TEMPLATES,
 )
+from .constants import (
+    DEFAULT_LOOP_MODE_PENALTY,
+    DEFAULT_MUSIC_LOOP_PENALTY,
+    DEFAULT_SFX_LOOP_PENALTY,
+    resolve_sampler_and_steps,
+)
 
 MUSICIAN_CATEGORIES: list[dict[str, Any]] = [
     {
@@ -567,7 +573,7 @@ def _preset(
         "timesignature": timesignature,
         "duration": duration,
         "seed": seed,
-        "abc": False,
+        "abc": True,
         "lock_plan_caption": False,
         "sections": default_sections,
         "expected_profile": {
@@ -1684,6 +1690,7 @@ def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any
         recipe = apply_variation_macro(recipe, str(overrides["macro"]))
 
     for simple_key in (
+        "creation_mode", "category",
         "bpm", "keyscale", "timesignature", "duration", "seed", "language",
         "ensemble_id", "mode_flavor", "icon", "user_direction",
         "music_temperature", "loop_penalty", "cfg_scale", "sampler", "steps",
@@ -1691,6 +1698,9 @@ def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any
     ):
         if overrides.get(simple_key) is not None:
             recipe[simple_key] = overrides[simple_key]
+
+    if overrides.get("sampler") is not None and overrides.get("steps") is None:
+        recipe.pop("steps", None)
 
     for bool_key in ("instrumental", "abc", "lock_plan_caption", "loop_mode"):
         if overrides.get(bool_key) is not None:
@@ -1817,7 +1827,10 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
         en_parts.append(f"evoking {atmo_en}")
     if mixing:
         en_parts.append(f"production featuring {', '.join(mixing)}")
-    is_sfx = str(recipe.get("creation_mode") or "").lower() == "sfx"
+    is_sfx = (
+        str(recipe.get("creation_mode") or "").strip().lower() == "sfx"
+        or str(recipe.get("category") or "").strip().lower() == "sfx-cinema-film"
+    )
     if is_sfx:
         en_parts.append("sound effect only, no musical melody or rhythm loop")
     elif instrumental:
@@ -1895,6 +1908,7 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     seed = int(recipe["seed"]) if recipe.get("seed") not in (None, "") else None
     language = str(recipe.get("language") or "").strip() or None
 
+    raw_abc = recipe.get("abc")
     engine_options: dict[str, Any] = {
         "caption": active_caption,
         "lyrics": "" if is_sfx else compiled_lyrics,
@@ -1904,7 +1918,7 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
         "timesignature": timesignature,
         "seed": seed,
         "language": None if (instrumental or is_sfx) else language,
-        "abc": False if is_sfx else bool(recipe.get("abc", False)),
+        "abc": False if is_sfx else (True if raw_abc is None else bool(raw_abc)),
     }
     if lock_plan:
         engine_options["plan_caption"] = active_caption
@@ -1913,12 +1927,20 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     # High-level musical creativity / loop-vs-variety / guidance / ABC cover controls
     music_temp = recipe.get("music_temperature")
     loop_pen = recipe.get("loop_penalty")
-    if loop_mode and not is_sfx:
-        if loop_pen in (None, "") or abs(float(loop_pen) - 1.2) < 1e-6:
-            loop_pen = 1.05
+    if not is_sfx:
+        if loop_mode:
+            if (
+                loop_pen in (None, "")
+                or abs(float(loop_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
+                or abs(float(loop_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
+            ):
+                loop_pen = DEFAULT_LOOP_MODE_PENALTY
+        elif loop_pen in (None, ""):
+            loop_pen = DEFAULT_MUSIC_LOOP_PENALTY
     if music_temp not in (None, "") or loop_pen not in (None, ""):
         mt = max(0.05, min(2.0, float(music_temp if music_temp not in (None, "") else 1.0)))
-        lp = max(1.0, min(2.0, float(loop_pen if loop_pen not in (None, "") else 1.2)))
+        default_lp = DEFAULT_SFX_LOOP_PENALTY if is_sfx else DEFAULT_MUSIC_LOOP_PENALTY
+        lp = max(1.0, min(2.0, float(loop_pen if loop_pen not in (None, "") else default_lp)))
         engine_options["sampling"] = {
             "music": {"temperature": round(mt, 2), "penalty": round(lp, 2), "window": 50},
             "plan": {"temperature": round(max(0.5, min(1.4, mt)), 2)},
@@ -1926,11 +1948,14 @@ def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") 
     cfg = recipe.get("cfg_scale")
     if cfg not in (None, "") and float(cfg) > 1.0:
         engine_options["cfg_scale"] = round(max(1.0, min(20.0, float(cfg))), 2)
-    if recipe.get("sampler"):
-        engine_options["sampler"] = str(recipe["sampler"])
-    if recipe.get("steps") not in (None, ""):
-        engine_options["steps"] = int(recipe["steps"])
-    if str(recipe.get("score") or "").strip():
+    eff_sampler, eff_steps = resolve_sampler_and_steps(
+        recipe.get("sampler"),
+        recipe.get("steps"),
+        is_sfx=is_sfx,
+    )
+    engine_options["sampler"] = eff_sampler
+    engine_options["steps"] = eff_steps
+    if not is_sfx and str(recipe.get("score") or "").strip():
         engine_options["score"] = str(recipe["score"]).strip()
         engine_options["abc"] = True
         if recipe.get("score_semitones") not in (None, ""):
@@ -2013,7 +2038,11 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
 
     style = preset.get("style") or {}
     vocal = preset.get("vocal_style") or {}
-    cmode = str(preset.get("creation_mode") or ("instrumental" if preset.get("instrumental", True) else "vocal"))
+    raw_cmode = str(preset.get("creation_mode") or "").strip().lower()
+    if not raw_cmode and str(preset.get("category") or "").strip().lower() == "sfx-cinema-film":
+        cmode = "sfx"
+    else:
+        cmode = raw_cmode or ("instrumental" if preset.get("instrumental", True) else "vocal")
     is_sfx = cmode == "sfx"
     dur_p = preset.get("duration")
     dur_val = round(float(dur_p), 2) if (dur_p not in (None, "") and float(dur_p) < 15.0) else (int(round(float(dur_p))) if dur_p not in (None, "") else 60)
@@ -2021,6 +2050,21 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
     draft_lyrics = str(preset.get("draft_lyrics") or "")
     if not draft_lyrics and draft_tpl_id and draft_tpl_id in DRAFT_LYRICS_TEMPLATE_BY_ID:
         draft_lyrics = str(DRAFT_LYRICS_TEMPLATE_BY_ID[draft_tpl_id].get("lyrics") or "")
+    eff_sampler, eff_steps = resolve_sampler_and_steps(
+        preset.get("sampler"),
+        preset.get("steps"),
+        is_sfx=is_sfx,
+    )
+    raw_lp = preset.get("loop_penalty")
+    eff_lp = (
+        float(raw_lp)
+        if raw_lp not in (None, "")
+        else (
+            DEFAULT_LOOP_MODE_PENALTY
+            if preset.get("loop_mode")
+            else (DEFAULT_SFX_LOOP_PENALTY if is_sfx else DEFAULT_MUSIC_LOOP_PENALTY)
+        )
+    )
     return {
         "name": str((preset.get("name") or {}).get("zh-CN") or preset.get("id") or "Custom Track"),
         "basePresetId": preset.get("id"),
@@ -2040,19 +2084,19 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
         "vocalStyle": str(vocal.get("en") or vocal.get("zh-CN") or ""),
         "language": str(preset.get("language") or ""),
         "seed": str(preset.get("seed") or ""),
-        "abc": False if is_sfx else bool(preset.get("abc", False)),
+        "abc": False if is_sfx else (True if preset.get("abc") is None else bool(preset.get("abc"))),
         "lockPlanCaption": True if is_sfx else bool(preset.get("lock_plan_caption", False)),
         "musicTemperature": float(preset.get("music_temperature") or 1.0),
-        "loopPenalty": float(preset.get("loop_penalty") or (1.05 if preset.get("loop_mode") else 1.2)),
+        "loopPenalty": eff_lp,
         "loopMode": bool(preset.get("loop_mode", False)),
         "instrumentalStrategy": str(preset.get("form_method") or "organic-arc"),
         "draftLyricsTemplateId": draft_tpl_id,
         "draftLyrics": draft_lyrics,
         "keepVocalReference": bool(preset.get("keep_vocal_reference", False)),
         "cfgScale": float(preset.get("cfg_scale") or 1.0),
-        "sampler": str(preset.get("sampler") or "midpoint"),
-        "steps": int(preset.get("steps") or 16),
-        "score": str(preset.get("score") or ""),
+        "sampler": eff_sampler,
+        "steps": eff_steps,
+        "score": "" if is_sfx else str(preset.get("score") or ""),
         "scoreSemitones": int(preset.get("score_semitones") or 0),
         "scoreOctaves": int(preset.get("score_octaves") or 0),
         "format": "wav" if is_sfx else "mp3",
@@ -2085,6 +2129,11 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     atmos_zh: list[str] = []
     mixing: list[str] = []
 
+    creation_mode = str(comp.get("creationMode") or comp.get("creation_mode") or "").strip().lower()
+    if creation_mode not in ("instrumental", "vocal", "sfx"):
+        creation_mode = "instrumental" if instrumental else "vocal"
+    is_sfx = creation_mode == "sfx"
+
     music_temp = comp.get("musicTemperature")
     loop_pen = comp.get("loopPenalty")
     loop_mode = bool(
@@ -2092,9 +2141,10 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     )
     cfg_scale = comp.get("cfgScale")
     lock_plan = bool(comp.get("lockPlanCaption", False))
-    abc = bool(comp.get("abc", False))
-    sampler = str(comp.get("sampler") or "midpoint")
-    steps = int(comp.get("steps") or 16)
+    raw_abc = comp.get("abc")
+    abc = False if is_sfx else (True if raw_abc is None else bool(raw_abc))
+    raw_sampler: str | None = str(comp.get("sampler") or "").strip() or None
+    raw_steps: int | str | None = comp.get("steps") if comp.get("steps") not in (None, "") else None
 
     for b in enabled_global:
         kind = str(b.get("kind") or "")
@@ -2144,12 +2194,14 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
                 cfg_scale = float(meta["cfgScale"])
             if "lockPlanCaption" in meta:
                 lock_plan = bool(meta["lockPlanCaption"])
-            if "abc" in meta:
+            if "abc" in meta and meta["abc"] is not None:
                 abc = bool(meta["abc"])
             if "sampler" in meta:
-                sampler = str(meta["sampler"])
-            if "steps" in meta:
-                steps = int(meta["steps"])
+                raw_sampler = str(meta["sampler"]).strip() or None
+                if "steps" not in meta or meta["steps"] in (None, ""):
+                    raw_steps = None
+            if "steps" in meta and meta["steps"] not in (None, ""):
+                raw_steps = int(meta["steps"])
 
     # Compile per-stage sections (each stage can carry its own dragged local blocks + customCue + lyrics!).
     # Note: In ACE-Music-V1-Flash (acemusic/lm/contract.py), instrumental bracket-only lyrics collapse to
@@ -2252,14 +2304,11 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     )
 
     bpm_raw = comp.get("bpm")
-    creation_mode = str(comp.get("creationMode") or comp.get("creation_mode") or "").strip().lower()
-    if creation_mode not in ("instrumental", "vocal", "sfx"):
-        creation_mode = "instrumental" if instrumental else "vocal"
-    is_sfx = creation_mode == "sfx"
     if is_sfx:
         instrumental = True
         abc = False
         lock_plan = True
+    sampler, steps = resolve_sampler_and_steps(raw_sampler, raw_steps, is_sfx=is_sfx)
     bpm = None if is_sfx else (int(bpm_raw) if bpm_raw not in (None, "") else None)
     keyscale = None if is_sfx else (str(comp.get("keyscale") or "").strip() or None)
     timesignature = int(comp.get("timesignature") or 4)
@@ -2342,7 +2391,7 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
             "cfg_scale": cfg_scale,
             "sampler": sampler,
             "steps": steps,
-            "score": str(comp.get("score") or ""),
+            "score": "" if is_sfx else str(comp.get("score") or ""),
             "score_semitones": comp.get("scoreSemitones"),
             "score_octaves": comp.get("scoreOctaves"),
             "sections": sections_compiled,
@@ -2365,13 +2414,20 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
         warnings = compiled["warnings"]
 
-    if loop_mode and not is_sfx:
-        if loop_pen in (None, "") or abs(float(loop_pen) - 1.2) < 1e-6:
-            loop_pen = 1.05
-        prompt_en, prompt_zh = _append_loop_mode_phrasing(
-            prompt_en, prompt_zh, compiled_lyrics, lock_plan=lock_plan
-        )
-        active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
+    if not is_sfx:
+        if loop_mode:
+            if (
+                loop_pen in (None, "")
+                or abs(float(loop_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
+                or abs(float(loop_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
+            ):
+                loop_pen = DEFAULT_LOOP_MODE_PENALTY
+            prompt_en, prompt_zh = _append_loop_mode_phrasing(
+                prompt_en, prompt_zh, compiled_lyrics, lock_plan=lock_plan
+            )
+            active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
+        elif loop_pen in (None, ""):
+            loop_pen = DEFAULT_MUSIC_LOOP_PENALTY
 
     engine_options: dict[str, Any] = {
         "caption": active_caption,
@@ -2391,14 +2447,15 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         engine_options["plan_caption_prompt"] = True
     if music_temp not in (None, "") or loop_pen not in (None, ""):
         mt = max(0.05, min(2.0, float(music_temp if music_temp not in (None, "") else 1.0)))
-        lp = max(1.0, min(2.0, float(loop_pen if loop_pen not in (None, "") else 1.2)))
+        default_lp = DEFAULT_SFX_LOOP_PENALTY if is_sfx else DEFAULT_MUSIC_LOOP_PENALTY
+        lp = max(1.0, min(2.0, float(loop_pen if loop_pen not in (None, "") else default_lp)))
         engine_options["sampling"] = {
             "music": {"temperature": round(mt, 2), "penalty": round(lp, 2), "window": 50},
             "plan": {"temperature": round(max(0.5, min(1.4, mt)), 2)},
         }
     if cfg_scale not in (None, "") and float(cfg_scale) > 1.0:
         engine_options["cfg_scale"] = round(max(1.0, min(20.0, float(cfg_scale))), 2)
-    if str(comp.get("score") or "").strip():
+    if not is_sfx and str(comp.get("score") or "").strip():
         engine_options["score"] = str(comp["score"]).strip()
         engine_options["abc"] = True
         if comp.get("scoreSemitones"):

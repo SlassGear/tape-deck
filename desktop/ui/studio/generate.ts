@@ -25,7 +25,12 @@ export interface GenerateRequest {
  */
 export async function buildGenerateRequest(
   comp: ModularComposition,
-  opts: { titleFrom: 'description' | 'name'; reference?: ActiveReferenceTape | null; fallbackTitle: string },
+  opts: {
+    titleFrom: 'description' | 'name';
+    reference?: ActiveReferenceTape | null;
+    fallbackTitle: string;
+    hissyfilterReady?: boolean;
+  },
 ): Promise<GenerateRequest> {
   const compiled = await compileComposition(comp);
   const engine = compiled.engine_options;
@@ -57,7 +62,7 @@ export async function buildGenerateRequest(
     timesignature: comp.timesignature || 4,
     language: mode === 'vocal' ? comp.language || null : null,
     format: comp.format,
-    hissyfilter: comp.hissyfilter && comp.hissyfilter > 0 ? comp.hissyfilter : undefined,
+    hissyfilter: !isSfx && opts.hissyfilterReady ? (comp.hissyfilter ?? 0.25) : undefined,
     seed: comp.seed.trim() ? Number(comp.seed) : null,
     abc: isSfx ? false : comp.abc || Boolean(score),
     sampler: engine.sampler ?? comp.sampler,

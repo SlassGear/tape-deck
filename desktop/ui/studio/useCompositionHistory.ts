@@ -13,7 +13,7 @@ const MERGE_MS = 900;
 /** Fields changed by typing or dragging a slider: a run of changes is one step. */
 const CONTINUOUS = new Set<keyof ModularComposition>([
   'name', 'freePrompt', 'vocalStyle', 'seed', 'score', 'bpm', 'duration', 'steps',
-  'musicTemperature', 'loopPenalty', 'cfgScale', 'scoreSemitones', 'scoreOctaves',
+  'musicTemperature', 'loopPenalty', 'cfgScale', 'hissyfilter', 'scoreSemitones', 'scoreOctaves',
 ]);
 
 interface History {

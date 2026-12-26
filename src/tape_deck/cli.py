@@ -15,7 +15,16 @@ from typing import Any
 
 from .client import AceMusicError, AceMusicManager, ProjectPaths
 from .home_move import HomeMoveError
-from .constants import APP_VERSION
+from .constants import (
+    APP_VERSION,
+    DEFAULT_LOOP_MODE_PENALTY,
+    DEFAULT_MUSIC_HISSYFILTER,
+    DEFAULT_MUSIC_LOOP_PENALTY,
+    DEFAULT_SFX_LOOP_PENALTY,
+    DEFAULT_SFX_SAMPLER,
+    DEFAULT_SFX_STEPS,
+    resolve_sampler_and_steps,
+)
 from .musician import (
     MUSICIAN_CATEGORIES,
     MUSICIAN_PRESETS,
@@ -309,7 +318,32 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if not args.quiet:
             print(f"[generate] {msg}", file=sys.stderr, flush=True)
 
-    _validate_cli_hissyfilter(args.hissyfilter)
+    eff_hissyfilter = _resolve_cli_hissyfilter(mgr, args.hissyfilter, is_sfx=False)
+    eff_sampler, eff_steps = resolve_sampler_and_steps(
+        getattr(args, "sampler", None),
+        getattr(args, "steps", None),
+        is_sfx=False,
+    )
+    loop_mode = bool(getattr(args, "loop_mode", False))
+    raw_pen = getattr(args, "penalty", None)
+    if loop_mode:
+        if (
+            raw_pen is None
+            or abs(float(raw_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
+            or abs(float(raw_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
+        ):
+            eff_pen = DEFAULT_LOOP_MODE_PENALTY
+        else:
+            eff_pen = float(raw_pen)
+    else:
+        eff_pen = float(raw_pen) if raw_pen is not None else DEFAULT_MUSIC_LOOP_PENALTY
+    gen_sampling = {
+        "music": {
+            "temperature": 1.0,
+            "penalty": round(max(1.0, min(2.0, eff_pen)), 2),
+            "window": 50,
+        }
+    }
 
     result = mgr.generate(
         caption=caption,
@@ -321,8 +355,11 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         timesignature=args.meter,
         seed=args.seed,
         language=args.language,
-        abc=args.abc,
-        hissyfilter=args.hissyfilter,
+        abc=bool(args.abc),
+        sampler=eff_sampler,
+        steps=eff_steps,
+        sampling=gen_sampling,
+        hissyfilter=eff_hissyfilter,
         audio_format=fmt or "mp3",
         auto_start=not args.no_autostart,
         save_metadata=not args.no_metadata,
@@ -411,6 +448,14 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         def on_progress(msg: str, _prefix: str = f"[{idx}/{total}]") -> None:
             print(f"  {_prefix} {msg}", file=sys.stderr, flush=True)
 
+        is_sfx = (
+            str(item.get("creation_mode") or "").strip().lower() == "sfx"
+            or str(item.get("genre_key") or "").strip().lower() == "sfx-cinema-film"
+            or str(item.get("category") or "").strip().lower() == "sfx-cinema-film"
+        )
+        raw_abc = item.get("abc")
+        item_abc = False if is_sfx else (True if raw_abc is None else bool(raw_abc))
+
         res = mgr.generate(
             caption=item["prompt"],
             output_path=out_path,
@@ -420,7 +465,7 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             keyscale=item.get("keyscale"),
             timesignature=item.get("timesignature", 4),
             seed=item.get("seed"),
-            abc=bool(item.get("abc", False)),
+            abc=item_abc,
             audio_format=fmt,
             auto_start=True,
             save_metadata=True,
@@ -558,8 +603,8 @@ def _build_musician_overrides(args: argparse.Namespace) -> dict[str, Any]:
         ov["mixing_post"] = [s.strip() for s in args.mixing.split(",") if s.strip()]
     if getattr(args, "lock_plan", False):
         ov["lock_plan_caption"] = True
-    if getattr(args, "abc", False):
-        ov["abc"] = True
+    if getattr(args, "abc", None) is not None:
+        ov["abc"] = bool(args.abc)
     return ov
 
 
@@ -632,8 +677,17 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if not base:
             raise AceMusicError(f"Unknown musician preset '{args.preset}'")
         recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
+        is_sfx_recipe = (
+            str(recipe.get("creation_mode") or "").strip().lower() == "sfx"
+            or str(recipe.get("category") or "").strip().lower() == "sfx-cinema-film"
+        )
+        if is_sfx_recipe and (getattr(args, "skeleton", False) or getattr(args, "score_file", None)):
+            raise AceMusicError(
+                "--skeleton and --score-file cannot be combined with an SFX preset/recipe "
+                "(SFX enforces abc=False with no musical score)."
+            )
         skeleton_info: dict[str, Any] | None = None
-        if getattr(args, "skeleton", False) and not recipe.get("score"):
+        if getattr(args, "skeleton", False) and not recipe.get("score") and not is_sfx_recipe:
             from .abc_skeleton import generate_abc_skeleton
             from .musician import preset_to_modular
 
@@ -665,7 +719,20 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if loop_mode:
             overrides["loop_mode"] = True
         recipe = apply_recipe_overrides(base, overrides)
-        if getattr(args, "skeleton", False) and not recipe.get("score"):
+        is_sfx_recipe = (
+            str(recipe.get("creation_mode") or "").strip().lower() == "sfx"
+            or str(recipe.get("category") or "").strip().lower() == "sfx-cinema-film"
+        )
+        if is_sfx_recipe and (
+            form_transfer
+            or getattr(args, "skeleton", False)
+            or getattr(args, "score_file", None)
+        ):
+            raise AceMusicError(
+                "--skeleton, --score-file, and --form-transfer cannot be combined with an SFX preset/recipe "
+                "(SFX enforces abc=False with no musical score)."
+            )
+        if getattr(args, "skeleton", False) and not recipe.get("score") and not is_sfx_recipe:
             from .abc_skeleton import generate_abc_skeleton
             from .musician import preset_to_modular
 
@@ -677,7 +744,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if args.lyrics:
             opts["lyrics"] = args.lyrics
             opts["language"] = args.language or recipe.get("language") or ("zh" if args.lang == "zh-CN" else "en")
-        if loop_mode:
+        if loop_mode and not is_sfx_recipe:
             lyrics_len = len(str(opts.get("lyrics") or ""))
             total_budget = 4060 - lyrics_len
             lock_plan = bool(opts.get("plan_caption_prompt", False))
@@ -701,8 +768,12 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             samp = dict(opts.get("sampling") or {})
             msamp = dict(samp.get("music") or {})
             cur_pen = msamp.get("penalty")
-            if cur_pen in (None, "") or abs(float(cur_pen) - 1.2) < 1e-6:
-                msamp["penalty"] = 1.05
+            if (
+                cur_pen in (None, "")
+                or abs(float(cur_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
+                or abs(float(cur_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
+            ):
+                msamp["penalty"] = DEFAULT_LOOP_MODE_PENALTY
             samp["music"] = msamp
             opts["sampling"] = samp
 
@@ -739,6 +810,16 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         all_results: list[dict[str, Any]] = []
         import secrets as _secrets
 
+        eff_hissyfilter = _resolve_cli_hissyfilter(mgr, args.hissyfilter, is_sfx=is_sfx_recipe)
+        if args.sampler:
+            eff_sampler, eff_steps = resolve_sampler_and_steps(args.sampler, args.steps, is_sfx=is_sfx_recipe)
+        elif args.steps is not None:
+            eff_sampler, eff_steps = resolve_sampler_and_steps(opts.get("sampler"), args.steps, is_sfx=is_sfx_recipe)
+        else:
+            eff_sampler, eff_steps = resolve_sampler_and_steps(
+                opts.get("sampler"), opts.get("steps"), is_sfx=is_sfx_recipe
+            )
+
         for idx in range(takes):
             take_seed = (base_seed if idx == 0 else base_seed + 101 * idx) if (base_seed is not None and base_seed >= 0) else _secrets.randbits(31)
             take_sampling = dict(opts.get("sampling") or {})
@@ -759,7 +840,6 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 if takes == 1
                 else output_path.with_name(f"{output_path.stem}_take{chr(65 + idx)}{output_path.suffix}")
             )
-            _validate_cli_hissyfilter(args.hissyfilter)
 
             take_caption = opts["caption"]
             take_lyrics = opts["lyrics"]
@@ -769,7 +849,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             transfer_stats: dict[str, Any] | None = None
             vocal_ref_path: str | None = None
 
-            if form_transfer and not take_score:
+            if form_transfer and not take_score and not is_sfx_recipe:
                 draft_lang = infer_draft_language(draft_lyrics_text, args.language)
                 vocal_caption = build_vocal_draft_prompt(take_caption, draft_lang)
                 if keep_vocal_ref:
@@ -787,11 +867,11 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                         seed=take_seed,
                         language=draft_lang,
                         abc=True,
-                        sampler=args.sampler or opts.get("sampler"),
-                        steps=args.steps or opts.get("steps"),
+                        sampler=eff_sampler,
+                        steps=eff_steps,
                         sampling=take_sampling or None,
                         cfg_scale=opts.get("cfg_scale"),
-                        hissyfilter=args.hissyfilter,
+                        hissyfilter=eff_hissyfilter,
                         audio_format=fmt or "mp3",
                         auto_start=not args.no_autostart,
                         save_metadata=True,
@@ -855,21 +935,21 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 abc=take_abc,
                 plan_caption=take_plan_cap,
                 plan_caption_prompt=take_plan_lock,
-                sampler=args.sampler or opts.get("sampler"),
-                steps=args.steps or opts.get("steps"),
+                sampler=eff_sampler,
+                steps=eff_steps,
                 sampling=take_sampling or None,
                 cfg_scale=opts.get("cfg_scale"),
                 score=take_score,
                 score_semitones=opts.get("score_semitones"),
                 score_octaves=opts.get("score_octaves"),
-                hissyfilter=args.hissyfilter,
+                hissyfilter=eff_hissyfilter,
                 audio_format=fmt or "mp3",
                 auto_start=not args.no_autostart,
                 save_metadata=True,
                 progress_cb=(None if args.quiet else lambda m, _i=idx: print(f"[musician take {chr(65 + _i)}] {m}", file=sys.stderr, flush=True)),
             )
             res_dict = res.to_dict()
-            res_dict["loop_mode"] = loop_mode
+            res_dict["loop_mode"] = bool(recipe.get("loop_mode", False))
             if form_transfer and transfer_stats is not None:
                 res_dict["form_method"] = "vocal-score-transfer"
                 res_dict["transfer_stats"] = transfer_stats
@@ -980,6 +1060,8 @@ def _cmd_sfx(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             abc=False,
             plan_caption=caption,
             plan_caption_prompt=True,
+            sampler=DEFAULT_SFX_SAMPLER,
+            steps=DEFAULT_SFX_STEPS,
             audio_format=fmt,
             auto_start=not args.no_autostart,
             save_metadata=True,
@@ -1570,6 +1652,29 @@ def _validate_cli_hissyfilter(value: float | None) -> float | None:
     return value
 
 
+def _resolve_cli_hissyfilter(
+    mgr: AceMusicManager,
+    raw_value: float | None,
+    *,
+    is_sfx: bool = False,
+) -> float | None:
+    """Resolve CLI --hissyfilter with V7.3 smart 0.25 default for music when installed."""
+    if raw_value is not None:
+        val = _validate_cli_hissyfilter(raw_value)
+        if val is None or val == 0.0:
+            return None
+        return val
+    if is_sfx:
+        return None
+    try:
+        addons = mgr.detect_addons_status()
+        if addons.get("hissyfilter_ready"):
+            return DEFAULT_MUSIC_HISSYFILTER
+    except Exception:
+        pass
+    return None
+
+
 def _check_stems_last_attempt(st: dict[str, Any]) -> None:
     last_attempt = st.get("last_attempt")
     if isinstance(last_attempt, dict):
@@ -1991,8 +2096,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument("--lyrics-file", default=None, help="Read lyrics from UTF-8 file (or `-` for stdin)")
     p_gen.add_argument("--language", default=None, help="Vocal language code (e.g. en, zh, ja)")
     p_gen.add_argument("--seed", type=int, default=None, help="Deterministic sampling seed")
-    p_gen.add_argument("--abc", action="store_true", help="Generate ABC musical score before audio")
-    p_gen.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0)")
+    p_gen.add_argument(
+        "--abc",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Generate ABC musical score before audio (default: enabled; use --no-abc to disable)",
+    )
+    p_gen.add_argument("--sampler", choices=("midpoint", "euler", "euler16", "euler50", "ab3"), default=None, help="DiT ODE solver (default: euler50)")
+    p_gen.add_argument("--steps", type=int, default=None, help="DiT ODE step count (default: 50 for euler50, 16 for midpoint, 15 for ab3)")
+    p_gen.add_argument("--penalty", type=float, default=None, help="Loop-vs-variety repetition penalty (1.00-1.60, default: 1.25)")
+    p_gen.add_argument("--loop-mode", action="store_true", help="Optimize for seamless BGM looping (lowers default penalty to 1.05)")
+    p_gen.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0; default 0.25 when installed, 0 to disable)")
     p_gen.add_argument("-f", "--format", choices=("mp3", "flac", "wav", "ogg"), default=None, help="Output audio format")
     p_gen.add_argument("-o", "--output", default=None, help="Output file path")
     p_gen.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
@@ -2053,7 +2167,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--direction", default=None, help="User custom story/scene/instrument twist fused into preset")
         sp.add_argument("--macro", choices=("dark-boss", "cozy-healing", "epic-cinema", "night-lofi"), default=None, help="Apply quick Variation Macro")
         sp.add_argument("--temp", type=float, default=None, help="Music creativity temperature (0.50-1.50, default 1.0)")
-        sp.add_argument("--penalty", type=float, default=None, help="Loop-vs-variety repetition penalty (1.00-1.60, default 1.2)")
+        sp.add_argument("--penalty", type=float, default=None, help="Loop-vs-variety repetition penalty (1.00-1.60, default 1.25)")
         sp.add_argument("--cfg", type=float, default=None, help="DiT guidance cfg_scale (1.0-10.0, default 1.0)")
         sp.add_argument("--score-file", default=None, help="Path to ABC score file for melody adaptation / cover")
         sp.add_argument("--transpose", type=int, default=None, help="Transpose ABC score by semitones (-12..12)")
@@ -2067,7 +2181,12 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--atmosphere", default=None)
         sp.add_argument("--mixing", default=None, help="Comma-separated mixing/post-production tags")
         sp.add_argument("--lock-plan", action="store_true", help="Lock compiled prompt via plan_caption")
-        sp.add_argument("--abc", action="store_true", help="Also generate ABC musical score")
+        sp.add_argument(
+            "--abc",
+            action=argparse.BooleanOptionalAction,
+            default=None,
+            help="Enable/disable ABC musical score generation (default: enabled for music, off for SFX; use --no-abc to disable)",
+        )
         sp.add_argument(
             "--skeleton",
             action="store_true",
@@ -2108,9 +2227,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_mg.add_argument("--takes", type=int, choices=(1, 2, 4), default=1, help="Number of candidate takes to generate (1, 2, or 4)")
     p_mg.add_argument("--take-strategy", choices=("twin-seeds", "safe-vs-creative"), default="twin-seeds", help="Multi-take strategy")
-    p_mg.add_argument("--sampler", choices=("midpoint", "euler", "euler16", "euler50", "ab3"), default=None)
-    p_mg.add_argument("--steps", type=int, default=None)
-    p_mg.add_argument("--hissyfilter", type=float, default=None, help="Post-decode hiss reduction strength (0.0-1.0)")
+    p_mg.add_argument(
+        "--sampler",
+        choices=("midpoint", "euler", "euler16", "euler50", "ab3"),
+        default=None,
+        help="DiT ODE solver (default: euler50 for music, midpoint for SFX)",
+    )
+    p_mg.add_argument(
+        "--steps",
+        type=int,
+        default=None,
+        help="DiT ODE step count (default: 50 for euler50, 16 for midpoint, 15 for ab3)",
+    )
+    p_mg.add_argument(
+        "--hissyfilter",
+        type=float,
+        default=None,
+        help="Post-decode hiss reduction strength (0.0-1.0; default 0.25 for music when installed, 0 to disable)",
+    )
     p_mg.add_argument("-f", "--format", choices=("mp3", "flac", "wav", "ogg"), default=None)
     p_mg.add_argument("-o", "--output", default=None)
     p_mg.add_argument("--no-autostart", action="store_true")

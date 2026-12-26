@@ -3,11 +3,11 @@
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（`acemusic v0.4.1`，本地 RTX 4070 SUPER GPU 实测）+ 内置 CPU 听音模型 `PANNs MobileNetV2 ONNX (~20 MB)` + `audio.cpp` `HTDemucs-6s`
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)（含 Rule 1–10）
 - **结构化基准快照**：[`docs/qa_benchmark_summary.json`](qa_benchmark_summary.json)（同步展示于根目录 [`README.md#benchmarks`](../README.md#benchmarks)）
-- **生成时间**：`2026-12-25 23:55:00`
-- **项目综合验收得分**：**97.71 / 100**（门槛 ≥ 90 分：**通过 PASS**）
-- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（127 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · 37 首离线实测音频案例 / 43 条目录项 · Rule 9 段落与转谱契约 54/54 · 0 冲突）
+- **生成时间**：`2026-12-26 11:50:00`
+- **项目综合验收得分**：**97.76 / 100**（门槛 ≥ 90 分：**通过 PASS**）
+- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（142 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · 37 首离线实测音频案例 / 43 条目录项 · Rule 9 段落与转谱契约 57/57 · V7.3 音乐/SFX 质量默认隔离 · 0 冲突）
 - **Tier 2 · 16 维控制力专项打分（含 V6.1–V6.6、V7.0 `acemusic v0.4.1` 编辑/分轨/MP4、V7.1 自然编排走向与 V7.2 Score-Only 极速写谱转纯器乐 / 实时 QA / 多轨时间轴）**：**96.51 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1** + 轴 11 **93.8** + 轴 12 **94.8** + 轴 13 **96.0** + 轴 14 **97.5** + 轴 15 **96.5** + 轴 16 **97.6**，通过率 **16/16**）
-- **Tier 3 · 60 预设实测音频均分（54 音乐 + 6 影视 SFX）**：**96.61 / 100**（最低分 92.2，通过率 **60/60**）
+- **Tier 3 · 63 预设实测音频均分（57 音乐 + 6 影视 SFX）**：**96.77 / 100**（最低分 92.2，通过率 **63/63**；含 V7.3 新增 3 套锁词 8-bit 芯片预设 `61`–`63` 全员 **100.0 S**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
 
@@ -15,11 +15,12 @@
 | --- | --- |
 | 7 Categories + Icons + Default Ensembles | **PASS** |
 | 10 Ensemble Racks × 5-Channel Native Coverage (含 `nordic-world-folk` 北欧与世界民族乐团) | **PASS** |
-| Bilingual & Link Integrity (127 instruments, 14 motifs, 17 standard & ethnic modes, 24 FX, 4 Draft Lyrics Templates) | **PASS** |
-| 60 Presets Compilation, Icons & Zero Conflict Guard (54 Music + 6 Film SFX) | **PASS** |
-| 60 Presets V4 Modular Expansion & Structure-Duration Fit (9 Blueprints 含 `game-earworm-loop`, 7 Families, 7 Combos) | **PASS** |
+| Bilingual & Link Integrity (142 instruments, 14 motifs, 17 standard & ethnic modes, 24 FX, 25 atmospheres, 4 Draft Lyrics Templates) | **PASS** |
+| 63 Presets Compilation, Icons & Zero Conflict Guard (57 Music + 6 Film SFX) | **PASS** |
+| 63 Presets V4 Modular Expansion & Structure-Duration Fit (9 Blueprints 含 `game-earworm-loop`, 7 Families, 7 Combos) | **PASS** |
+| V7.3 Quality Defaults & Music-vs-SFX Isolation (Music: `abc=True` 57/57, `euler50/50`, `penalty=1.25`, smart `hissyfilter=0.25`; SFX: `abc=False` 6/6, `midpoint/16`, `penalty=1.2`, `hissyfilter=0`, `lock_plan_caption=True`; Locked 8-Bit `61`–`63` vs Untouched `01`–`04`) | **PASS** |
 | 37 Verified Offline Audio Showcases SHA-256 + `ffprobe` Duration Match (43 Total Entries, 10× V7.2 320 kbps MP3) | **PASS** |
-| Rule 9 Section Restoration, Draft Lyrics Templates & `transfer_vocal_to_ins()` Round-Trip Gate (54/54 Music Presets) | **PASS** |
+| Rule 9 Section Restoration, Draft Lyrics Templates & `transfer_vocal_to_ins()` Round-Trip Gate (57/57 Music Presets) | **PASS** |
 
 ## 二、Tier 2：提示词、非标调式与 V6/V7 音频/乐谱/分轨驱动 16 维控制力打分矩阵
 
@@ -56,7 +57,7 @@
 | V7.1 自然阶段编排走向预览 & 乐谱一键 `Vocal → Ins` 转纯音乐（2026-12-25，RTX 4070 SUPER 真机 + 35/35 E2E） | **PASS** | **95.0** | ① 自然阶段编排时间轴 **35/35**：移除主横幅机械 6 段骨架推销按钮，将拖拽的阶段乐器与提示实时编译为自然中英编排走向并直观预览（`timeline-arrangement-arc`），机械骨架降级至检查器高级实验草稿；② `ScoreDialog` 一键 `Vocal → Ins` 转纯音乐 **35/35**：查看态/编辑态一键将人声旋律移至 `V: Ins` 并保留和弦、自动清洗人声预设风格词并切为纯音乐，支持单步 `Ctrl+Z` 撤销与竞态防护；③ 真机闭环与对比度 **25/30**：RTX 4070 SUPER 真机自然编排 **97.6 (S)**、`Vocal → Ins` 转纯音乐 **96.2 (S)**（58 音符/21 和弦/0 时长漂移），3 主题对比度全过 AA/AAA |
 | V7.2 双路线纯器乐、原生 4 主题多轨时间轴 `TrackTimelineView` & 实时 QA 评分卡（2026-12-25，RTX 4070 SUPER 真机 + 4 主题 Playwright E2E） | **PASS** | **96.0** | ① 双路线曲式工具链 **30/30**：方法① 自然阶段编排走向 + Game Loop 开关（`game-earworm-loop`, `loop_penalty=1.05`）与方法② Score-Only 极速写谱转纯器乐（`11.45s` 写谱 + `4.12ms` 转谱 + 可选 `keep_vocal_reference` 同时间戳 A/B）+ 4 套内置 6 段 `DRAFT_LYRICS_TEMPLATES`；② 原生 4 主题同步多轨时间轴 `TrackTimelineView` **30/30**：波形拖动 + 播放头 + 轨 A（实际 ABC 段落/小节/和弦）+ 轨 B（计划阶段）+ 循环/A-B 切换，Light / Dark / System / SlassGear 4 主题语义 Token 与 WCAG AA 对比度全过；③ Rule 10 实时 QA 评分卡与 37 首离线案例 **30/30**：generate/retake/replace/rerender/saveMix 自动后置打分 + `track.evaluateQa` RPC，10 首 V7.2 320 kbps MP3 案例预计算 QA 全数上线；④ 覆盖范围 **6/10**：桌面端 E2E 跑在演示固件态，Score-Only 与 10 首 V7.2 案例音频均已在 RTX 4070 SUPER 真机独立全量实测验收 |
 
-## 三、Tier 3：60 种预设实测质检明细（54 音乐 + 6 影视 SFX）
+## 三、Tier 3：63 种预设实测质检明细（57 音乐 + 6 影视 SFX）
 
 | # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/时长 | 工程/声能 | 语义/频谱 | 声学/包络 | 实测特征 (RMS / 质心 / 宽场 / Onset) |
 | --- | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
@@ -120,8 +121,13 @@
 | 58 | `58-guofeng-wuxia-action-loop` | 侠客闯关 · 动作武侠洗脑循环 | `guofeng-folk-ensemble` | 128 / D minor (`chinese-shang`) | 49.87s | **96.9** | S | 30.0 | 25.0 | 21.9 | 20.0 | -19.17 dBFS / 1515.5 Hz / W=0.2144 / 3.21 Hz · 音阶聚焦 **55.5%** · Loop (`p=1.05`) |
 | 59 | `59-guofeng-boss-demon-loop` | 魔尊降临 · 国风高燃 Boss 战循环 | `guofeng-folk-ensemble` | 144 / D minor (`chinese-shang`) | 54.79s | **99.7** | S | 30.0 | 25.0 | 24.7 | 20.0 | -18.92 dBFS / 2142.1 Hz / W=0.3532 / 3.98 Hz · 音阶聚焦 **65.0%** · Loop (`p=1.05`) |
 | 60 | `60-symphonic-rock-boss-loop` | 终焉试炼 · 交响摇滚管风琴 Boss 战循环 | `symphony-orchestra` | 150 / E minor (`phrygian`) | 55.03s | **97.3** | S | 30.0 | 25.0 | 22.3 | 20.0 | -19.40 dBFS / 2846.6 Hz / W=0.3160 / 5.23 Hz · 音阶聚焦 **66.2%** · Loop (`p=1.05`) |
+| 61 | `61-8bit-nes-pure-chip` | 8-bit 纯血红白机 · 锁词芯片 (NES 2A03) | `nes-2a03-chip` | 136 / C major (`ionian`) | 59.08s | **100.0** | S | 30.0 | 25.0 | 25.0 | 20.0 | -18.91 dBFS / 1655.5 Hz / W=0.0267 / 3.40 Hz · 音阶聚焦 **64.3%** · ABC `997` 字符 · `lock_plan_caption` + V7.3 (`euler50/50`, `hissy=0.25`, `p=1.05`, `39.48s` GPU) |
+| 62 | `62-8bit-dungeon-boss-locked` | 8-bit 恶魔城 Boss 战 · 锁词芯片 | `nes-2a03-chip` | 156 / D minor (`harmonic-minor`) | 70.00s | **100.0** | S | 30.0 | 25.0 | 25.0 | 20.0 | -18.78 dBFS / 3307.7 Hz / W=0.1660 / 4.21 Hz · 音阶聚焦 **65.9%** · ABC `1526` 字符 · `lock_plan_caption` + V7.3 (`euler50/50`, `hissy=0.25`, `p=1.05`, `47.48s` GPU) |
+| 63 | `63-8bit-gameboy-chiptune-locked` | 8-bit 掌机梦境 · 锁词四声道 (Game Boy) | `nes-2a03-chip` | 118 / G major (`lydian`) | 54.08s | **100.0** | S | 30.0 | 25.0 | 25.0 | 20.0 | -18.07 dBFS / 2319.4 Hz / W=0.0105 / 3.10 Hz · 音阶聚焦 **90.6%** · ABC `844` 字符 · `lock_plan_caption` + V7.3 (`euler50/50`, `hissy=0.25`, `p=1.05`, `36.19s` GPU) |
 
 > **V7.2 离线 320 kbps 案例库同步扩充（27 → 37 首实测音频，总计 43 条目录项）**：除上述 6 首新预设（`55`–`60`，均分 **98.13 S**）原版 320 kbps MP3 归档外，同期归档 4 首跨风格 6 段示范案例（附完整 `score_abc`、`stage_markers` 与预计算 QA）——`61-citypop-6stage-organic`（**95.3 S**，105.0s，方法①）、`62-8bit-adventure-6stage`（**99.7 S**，89.06s，方法①）、`63-wuxia-6stage-vocal2ins`（**97.3 S**，104.04s，方法② 搬运 139 音符/50 和弦）、`64-synthwave-6stage-vocal2ins`（**93.8 A**，104.95s，方法② 搬运 136 音符/52 和弦）；全部 10 首 V7.2 案例均分 **97.49 (S)**。
+>
+> **V7.3 品质默认参数升级（音乐与 SFX 严格隔离）+ 3 套锁词 8-bit 芯片预设 RTX 4070 SUPER 真机验收**：音乐全局默认升级为 **`euler50 / 50`**（50 NFE 高精度积分，切换求解器自动同步推荐步数）、**`abc = True`**（全部 57 首音乐预设 + 空白创作 + Worker + CLI，CLI 新增 `--no-abc`）、**`loop_penalty = 1.25`**（游戏循环模式仍降为 `1.05` 且尊重用户显式覆盖）、智能 **`hissyfilter = 0.25`**（本机已装 Hissyfilter 时自动开启 25%，未装或用户显式设为 `0%` 时关闭）；**影视 SFX 严格隔离**维持 `abc = False`、`midpoint / 16`、`loop_penalty = 1.2`、`hissyfilter = 0`、`lock_plan_caption = True`。原有 `01`–`04` 复古预设保持 `lock_plan_caption = False` 不受改动；新增 3 套纯硬件锁词 8-bit 循环预设（`61`–`63`，`lock_plan_caption = True` + `twin-seeds`）在完整 V7.3 默认参数下 RTX 4070 SUPER 真机实测 **3/3 全员满分 `100.0 / 100 (S)`**（`clipped_ratio = 0.0`、`issues = []`），推动 63 预设均分升至 **`96.77 / 100`**，项目综合分升至 **`97.76 / 100`**。
 
 ## 四、双语试听与回归命令
 

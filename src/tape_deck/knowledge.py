@@ -456,34 +456,40 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
         {
             "key": "sampler",
             "label": {"zh-CN": "DiT ODE 求解器 (Sampler)", "en": "DiT Flow-Matching Solver"},
-            "default_val": "midpoint",
-            "range": "midpoint / ab3 / euler / euler16 / euler50",
+            "default_val": {
+                "zh-CN": "euler50（音乐默认）/ midpoint（SFX 默认）",
+                "en": "euler50 (music default) / midpoint (SFX default)",
+            },
+            "range": "euler50 / midpoint / ab3 / euler / euler16",
             "beginner_visible": False,
             "effect": {
-                "zh-CN": "midpoint（2阶中点，2×steps=32 NFE，默认最稳）；ab3（3阶Adams-Bashforth，default_steps=15，第0步2次中点启动+后续14步各1次=16 NFE，约2×提速且高保真）；euler（1阶欧拉通用别名，NFE=steps）；euler16（16 NFE 极速草稿）；euler50（50 NFE 细腻精修）。",
-                "en": "midpoint (2nd-order, 2*steps=32 NFE, highest stability); ab3 (3rd-order Adams-Bashforth, default_steps=15, 2-eval midpoint startup on step 0 + 1 eval/step on steps 1..14 = 16 NFE, ~2x faster high fidelity); euler (1st-order Euler alias, NFE=steps); euler16 (16 NFE fast draft); euler50 (50 NFE detailed master).",
+                "zh-CN": "euler50（50 NFE 细腻精修，V7.3 音乐默认）；midpoint（2阶中点，2×steps=32 NFE，V7.3 SFX 默认）；ab3（3阶 Adams-Bashforth，default_steps=15，第0步2次中点启动+后续14步各1次=16 NFE，约2×提速且高保真）；euler（1阶欧拉通用别名，NFE=steps）；euler16（16 NFE 极速草稿）。",
+                "en": "euler50 (50 NFE detailed master, V7.3 music default); midpoint (2nd-order, 2*steps=32 NFE, V7.3 SFX default); ab3 (3rd-order Adams-Bashforth, default_steps=15, 2-eval midpoint startup on step 0 + 1 eval/step on steps 1..14 = 16 NFE, ~2x faster high fidelity); euler (1st-order Euler alias, NFE=steps); euler16 (16 NFE fast draft).",
             },
             "tip": {
-                "zh-CN": "快速抽卡与试听强烈推荐 ab3（NFE 减半、提速约 2 倍）；正式母带与复杂交响保持默认 midpoint，需要自定义 1 阶步数可用 euler，极简独奏精修可用 euler50。",
-                "en": "Use ab3 for ~2x faster creative iteration with high fidelity; use default midpoint for reliable masters, euler for custom 1st-order step counts, or euler50 for ultra-fine decay detail.",
+                "zh-CN": "V7.3 音乐默认采用 euler50（50 步）以获得更细腻的泛音与高频衰减；影视 SFX 保持 midpoint（16 步）；快速抽卡与试听推荐切换 ab3（15 步 / 16 NFE，约 2× 提速）。",
+                "en": "V7.3 defaults to euler50 (50 steps) for music for cleaner overtones and fine decay, keeps midpoint (16 steps) for Film SFX, and recommends ab3 (15 steps / 16 NFE) for ~2x faster high-fidelity iteration.",
             },
         },
         {
             "key": "steps",
             "label": {"zh-CN": "求解步数 (Steps)", "en": "Solver Steps"},
-            "default_val": "16 (midpoint) / 15 (ab3)",
+            "default_val": {
+                "zh-CN": "50（euler50 音乐默认）/ 16（midpoint / SFX）/ 15（ab3）",
+                "en": "50 (euler50 music default) / 16 (midpoint / SFX) / 15 (ab3)",
+            },
             "range": {
-                "zh-CN": "12 – 50（对应不同 NFE）",
-                "en": "12 – 50 (NFE varies by solver)",
+                "zh-CN": "12 – 50（随求解器自动联动默认步数）",
+                "en": "12 – 50 (auto-linked per solver)",
             },
             "beginner_visible": False,
             "effect": {
-                "zh-CN": "与求解器共同决定实际 DiT 前向次数（NFE）：midpoint 为 2×steps，ab3 为 steps+1，euler / euler16 / euler50 为 steps。",
-                "en": "Combined with the solver to determine exact DiT evaluations (NFE): 2*steps for midpoint, steps+1 for ab3, steps for euler / euler16 / euler50.",
+                "zh-CN": "与求解器共同决定实际 DiT 前向次数（NFE）：euler50 / euler16 / euler 为 steps（音乐默认 50），midpoint 为 2×steps（SFX 默认 16 步 = 32 NFE），ab3 为 steps+1（默认 15 步 = 16 NFE）。",
+                "en": "Combined with the solver to determine exact DiT evaluations (NFE): steps for euler50 / euler16 / euler (music default 50), 2*steps for midpoint (SFX default 16 = 32 NFE), and steps+1 for ab3 (default 15 = 16 NFE).",
             },
             "tip": {
-                "zh-CN": "绝大多数场景沿用各求解器默认步数即可，无需盲目拉高步数浪费显存时间。",
-                "en": "Stick to each solver's calibrated default steps unless conducting targeted quality ablations.",
+                "zh-CN": "切换求解器时不显式指定 steps 会自动匹配推荐步数（euler50→50、midpoint→16、ab3→15），无需手动反复换算。",
+                "en": "Omitting steps when switching solvers automatically picks the calibrated step count (euler50->50, midpoint->16, ab3->15).",
             },
         },
         {
@@ -529,18 +535,18 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "key": "abc",
             "label": {"zh-CN": "ABC 总谱规划 (ABC Notation)", "en": "ABC Notation Stage"},
             "default_val": {
-                "zh-CN": "Auto（长曲可选 True / SFX 强制 False）",
-                "en": "Auto (Optional True for songs / Forced False for SFX)",
+                "zh-CN": "True（V7.3 音乐默认）/ False（SFX 强制关闭）",
+                "en": "True (V7.3 music default) / False (forced off for SFX)",
             },
             "range": "True / False",
             "beginner_visible": False,
             "effect": {
-                "zh-CN": "开启后 LM 先输出 ABC 文本总谱再生成 25 tok/s 音乐 Token，可导出 .abc 并在二次生成时传入 score + score_semitones 移调；显式 False 则跳过该阶段。",
-                "en": "Generates an explicit ABC notation score before 25 tok/s music tokens so you can export .abc and pass score + score_semitones on a second pass to transpose; explicit False skips the stage.",
+                "zh-CN": "V7.3 起所有音乐生成默认开启 ABC 总谱规划：LM 先输出 ABC 文本总谱再生成 25 tok/s 音乐 Token，可显著提升宏观结构稳定度并导出 .abc 供二次移调/续写；显式设 False 或 CLI `--no-abc` 可跳过该阶段。",
+                "en": "Enabled by default for all music in V7.3: the LM writes an explicit ABC notation score before 25 tok/s music tokens for stronger macro form and .abc export/transposition; pass explicit False or CLI `--no-abc` to skip.",
             },
             "tip": {
-                "zh-CN": "影视 SFX 必须显式设 abc=False，提速约 10 倍（RTX 4070 SUPER 上 2.5–5.5s 音效仅需约 3.7–4.5s）且杜绝多余旋律。",
-                "en": "Always set explicit abc=False for Film SFX (~10x faster: 2.5–5.5s renders in ~3.7–4.5s on RTX 4070 SUPER) and to avoid unwanted musical pitch.",
+                "zh-CN": "影视 SFX 始终强制 abc=False（提速约 10 倍且杜绝多余旋律）；若音乐快速草稿想省去总谱阶段可显式关闭。",
+                "en": "Film SFX always enforces abc=False (~10x faster and prevents unwanted musical pitch); disable explicitly only when sketching fast music drafts.",
             },
         },
         {
@@ -582,16 +588,55 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
         {
             "key": "sampling_music",
             "label": {"zh-CN": "音乐 Token 采样 (Music Sampling)", "en": "Music Token Sampling"},
-            "default_val": "temp=1.0, top_k=100, top_p=0.95, pen=1.2, win=50",
-            "range": "temp 0.80–1.15 / penalty 1.10–1.30",
+            "default_val": {
+                "zh-CN": "temp=1.0, pen=1.25（常规）/ 1.05（循环）/ 1.2（SFX）, win=50",
+                "en": "temp=1.0, pen=1.25 (music) / 1.05 (loop mode) / 1.2 (SFX), win=50",
+            },
+            "range": "temp 0.80–1.15 / penalty 1.00–1.60",
             "beginner_visible": False,
             "effect": {
-                "zh-CN": "控制 25 tok/s 语义音乐 Token 的创意发散度与局部重复抑制（window=50 即 2 秒滑动窗）。",
-                "en": "Controls creativity and local repetition suppression for 25 tokens/sec semantic music tokens (window=50 equals 2 seconds).",
+                "zh-CN": "控制 25 tok/s 语义音乐 Token 的创意发散度与局部重复抑制（window=50 即 2 秒滑动窗）。V7.3 默认音乐 penalty 提升至 1.25 以减少死循环复读。",
+                "en": "Controls creativity and local repetition suppression for 25 tokens/sec semantic music tokens (window=50 equals 2 seconds). V7.3 raises the default music penalty to 1.25 to curb stuck loops.",
             },
             "tip": {
-                "zh-CN": "稳态游戏循环 BGM 可降 temp 至 0.85–0.92；即兴爵士/实验电子可升至 1.05–1.15；保持 penalty ≥ 1.15 防鬼畜复读。",
-                "en": "Lower temp to 0.85–0.92 for steady game loops, raise to 1.05–1.15 for jazz/experimental ideas, and keep penalty >= 1.15 to prevent loops.",
+                "zh-CN": "稳态游戏循环 BGM 开启循环模式自动降至 1.05（并可降 temp 至 0.85–0.92）；常规乐曲保持 1.25 即可兼顾流畅与段落推进。",
+                "en": "Enable loop mode for steady game BGM (auto-lowers penalty to 1.05, optionally pair with temp 0.85–0.92); keep 1.25 for non-loop tracks.",
+            },
+        },
+        {
+            "key": "loop_penalty",
+            "label": {"zh-CN": "重复惩罚 (Loop Penalty)", "en": "Repetition / Loop Penalty"},
+            "default_val": {
+                "zh-CN": "1.25（常规音乐默认）/ 1.05（循环模式）",
+                "en": "1.25 (music default) / 1.05 (loop mode)",
+            },
+            "range": "1.00 – 1.60 (SFX 保持引擎默认 1.20)",
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "映射到 sampling.music.penalty，控制 2 秒窗口内乐句重复与推进之间的平衡：越高越不易鬼畜复读，越低越容易稳定循环。",
+                "en": "Maps to sampling.music.penalty, balancing phrase progression against repetition over a 2-second window: higher suppresses stuck loops, lower favors steady ostinato looping.",
+            },
+            "tip": {
+                "zh-CN": "常规作品沿用 V7.3 默认 1.25；无缝游戏循环 BGM 开启 --loop-mode 自动降至 1.05（若手动指定如 1.30 或 1.00 则始终保留显式值）。",
+                "en": "Keep V7.3 default 1.25 for full songs; turn on --loop-mode to auto-lower to 1.05 for seamless game BGM (explicit values like 1.30 or 1.00 are always preserved).",
+            },
+        },
+        {
+            "key": "hissyfilter",
+            "label": {"zh-CN": "高频底噪清理 (HissyFilter)", "en": "Post-Decode HissyFilter"},
+            "default_val": {
+                "zh-CN": "0.25（已安装权重时音乐自动开启）/ 0 关闭 / SFX 不自动开启",
+                "en": "0.25 (auto for music when installed) / 0 to disable / off by default for SFX",
+            },
+            "range": "0.0 – 1.0",
+            "beginner_visible": False,
+            "effect": {
+                "zh-CN": "解码后神经高频去嘶声滤波，可明显减少合成器与弦乐中的解码器高频颗粒嘶声。V7.3 在检测到 HissyFilter 权重就绪时对音乐默认施加温和的 0.25。",
+                "en": "Post-decode neural de-hiss filter that cleans decoder high-frequency hiss in synths and strings. In V7.3, music automatically applies a gentle 0.25 when HissyFilter weights are installed.",
+            },
+            "tip": {
+                "zh-CN": "未安装权重时自动回落为关闭；如需保留原始 Lo-fi 磁带底噪或彻底跳过，显式传 0（`--hissyfilter 0`）；影视 SFX 默认不启用以免削弱高频瞬间细节。",
+                "en": "Falls back cleanly to off when weights are absent; pass explicit 0 (`--hissyfilter 0`) to preserve raw lo-fi hiss, and keep it off by default for Film SFX transients.",
             },
         },
         {

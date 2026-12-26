@@ -207,6 +207,12 @@ export function MusicianView({
   }, [composition]);
 
   useEffect(() => {
+    if (!(composition.score || '').trim()) {
+      skeletonAutoEnabledAbcRef.current = false;
+    }
+  }, [composition.score]);
+
+  useEffect(() => {
     if (!showScore) return;
     focusField('score');
     onScoreShown();
@@ -226,7 +232,8 @@ export function MusicianView({
     () => settingsBaseline(composition, catalog, locale),
     [composition.basePresetId, mode, catalog, locale],
   );
-  const changed = changedSettings(composition, baseline);
+  const hissyReady = Boolean(state.engine_capabilities?.hissyfilter_ready);
+  const changed = changedSettings(composition, baseline, hissyReady);
   const health = visibleStructureHealth(composition, compiled?.structure_health);
   const warnings = (compiled?.warnings?.length || 0) + (health ? 1 : 0);
   const lane = laneOfSelection(composition, selection);

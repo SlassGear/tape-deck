@@ -148,7 +148,8 @@ export function QuickView({
     () => settingsBaseline(composition, catalog, locale),
     [composition.basePresetId, mode, catalog, locale],
   );
-  const changed = changedSettings(composition, baseline);
+  const hissyReady = Boolean(state.engine_capabilities?.hissyfilter_ready);
+  const changed = changedSettings(composition, baseline, hissyReady);
   const carried = changed.filter(key => !SHOWN_ELSEWHERE.includes(key));
   const hasScore = Boolean(composition.score.trim());
 

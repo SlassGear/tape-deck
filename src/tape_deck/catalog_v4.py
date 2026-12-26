@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from .catalog_v72 import GAME_EARWORM_LOOP_BLUEPRINT, apply_v72_catalog_upgrades
+from .catalog_v73 import apply_v73_catalog_upgrades
 from .catalog_world_folk import apply_world_folk_catalog_upgrades
 
 INSTRUMENT_FAMILIES: list[dict[str, Any]] = [
@@ -1254,6 +1255,13 @@ def apply_v4_catalog_upgrades(
 
     # Append V7.2 High-Energy Guofeng Battle, Earworm Game Loops & Symphonic Boss Presets (55–60)
     apply_v72_catalog_upgrades(
+        palettes=palettes,
+        presets=presets,
+        preset_by_id=preset_by_id,
+    )
+
+    # Append V7.3 Dedicated Locked-Caption 8-Bit Chiptune Presets (61–63)
+    apply_v73_catalog_upgrades(
         palettes=palettes,
         presets=presets,
         preset_by_id=preset_by_id,

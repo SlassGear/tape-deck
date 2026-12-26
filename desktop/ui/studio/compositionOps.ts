@@ -71,6 +71,11 @@ export function emptyComposition(mode: CreationMode = 'instrumental'): ModularCo
       ...base,
       creationMode: 'sfx',
       duration: 4,
+      abc: false,
+      sampler: 'midpoint',
+      steps: 16,
+      loopPenalty: 1.2,
+      hissyfilter: 0,
       lockPlanCaption: true,
       format: 'wav',
       takeCount: 4,
@@ -269,7 +274,11 @@ export function quickStyle(
   const next = withStyle(comp, style, catalog, locale);
   // Sound effects are made another way: nothing of a song goes with them, or the other way round.
   if (creationModeOf(next) === 'sfx' || creationModeOf(comp) === 'sfx') return next;
-  return { ...next, ...howToMake(comp) };
+  const kept = howToMake(comp);
+  if (next.lockPlanCaption) {
+    return { ...next, ...kept, takeStrategy: 'twin-seeds' };
+  }
+  return { ...next, ...kept };
 }
 
 function withStyle(

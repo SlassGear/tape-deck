@@ -1,9 +1,9 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-25T23:55:00+08:00",
+  "updated_at": "2026-12-26T11:50:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB) + audio.cpp HTDemucs-6s",
-  "overall_score": 97.71,
+  "overall_score": 97.76,
   "overall_passed": true,
   "tiers": {
     "tier1_static_audit": {
@@ -11,13 +11,13 @@
       "passed": true,
       "categories": 7,
       "ensembles": 10,
-      "instruments": 127,
+      "instruments": 142,
       "modes_and_scales": 17,
       "nonstandard_ethnic_scales": 9,
       "structure_blueprints": 9,
       "draft_lyrics_templates": 4,
-      "presets": 60,
-      "music_presets": 54,
+      "presets": 63,
+      "music_presets": 57,
       "sfx_presets": 6,
       "audio_showcases": 37,
       "catalog_entries": 43,
@@ -47,11 +47,11 @@
       ]
     },
     "tier3_presets_audio": {
-      "average_score": 96.61,
+      "average_score": 96.77,
       "min_score": 92.2,
-      "passed_count": 60,
-      "total_presets": 60,
-      "music_presets": 54,
+      "passed_count": 63,
+      "total_presets": 63,
+      "music_presets": 57,
       "sfx_presets": 6,
       "audio_showcases": 37,
       "structure_blueprints": 9,
@@ -73,6 +73,11 @@
         {"id": "58-guofeng-wuxia-action-loop", "form_method": "organic-arc", "loop_mode": true, "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 128, "duration_s": 49.87, "score": 96.9, "grade": "S", "scale_chroma_energy": 0.5548},
         {"id": "59-guofeng-boss-demon-loop", "form_method": "organic-arc", "loop_mode": true, "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 144, "duration_s": 54.79, "score": 99.7, "grade": "S", "scale_chroma_energy": 0.6495},
         {"id": "60-symphonic-rock-boss-loop", "form_method": "organic-arc", "loop_mode": true, "mode_flavor": "phrygian", "keyscale": "E minor", "bpm": 150, "duration_s": 55.03, "score": 97.3, "grade": "S", "scale_chroma_energy": 0.6618}
+      ],
+      "v73_locked_8bit_presets": [
+        {"id": "61-8bit-nes-pure-chip", "form_method": "organic-arc", "loop_mode": true, "lock_plan_caption": true, "abc": true, "sampler": "euler50", "steps": 50, "loop_penalty": 1.05, "hissyfilter": 0.25, "take_strategy": "twin-seeds", "mode_flavor": "ionian", "keyscale": "C major", "bpm": 136, "duration_s": 59.08, "elapsed_s": 39.48, "abc_chars": 997, "score": 100.0, "grade": "S", "stereo_width": 0.0267, "onset_density_hz": 3.4, "scale_chroma_energy": 0.6429, "clipped_ratio": 0.0},
+        {"id": "62-8bit-dungeon-boss-locked", "form_method": "organic-arc", "loop_mode": true, "lock_plan_caption": true, "abc": true, "sampler": "euler50", "steps": 50, "loop_penalty": 1.05, "hissyfilter": 0.25, "take_strategy": "twin-seeds", "mode_flavor": "harmonic-minor", "keyscale": "D minor", "bpm": 156, "duration_s": 70.0, "elapsed_s": 47.48, "abc_chars": 1526, "score": 100.0, "grade": "S", "stereo_width": 0.166, "onset_density_hz": 4.21, "scale_chroma_energy": 0.6594, "clipped_ratio": 0.0},
+        {"id": "63-8bit-gameboy-chiptune-locked", "form_method": "organic-arc", "loop_mode": true, "lock_plan_caption": true, "abc": true, "sampler": "euler50", "steps": 50, "loop_penalty": 1.05, "hissyfilter": 0.25, "take_strategy": "twin-seeds", "mode_flavor": "lydian", "keyscale": "G major", "bpm": 118, "duration_s": 54.08, "elapsed_s": 36.19, "abc_chars": 844, "score": 100.0, "grade": "S", "stereo_width": 0.0105, "onset_density_hz": 3.1, "scale_chroma_energy": 0.9055, "clipped_ratio": 0.0}
       ],
       "v72_featured_showcases_320kbps": {
         "count": 10,
@@ -212,6 +217,150 @@
       },
       "issues": []
     }
+  },
+  "v73_quality_defaults_and_locked_8bit_verification": {
+    "engine_version": "0.4.1",
+    "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB)",
+    "gpu_verified": true,
+    "hissyfilter_ready": true,
+    "hissyfilter_applied": 0.25,
+    "total_presets": 63,
+    "music_presets": 57,
+    "sfx_presets": 6,
+    "music_defaults": {
+      "abc": true,
+      "sampler": "euler50",
+      "steps": 50,
+      "loop_penalty": 1.25,
+      "loop_mode_penalty": 1.05,
+      "hissyfilter_smart_default": 0.25,
+      "cli_disable_abc_flag": "--no-abc"
+    },
+    "sfx_isolation_defaults": {
+      "abc": false,
+      "sampler": "midpoint",
+      "steps": 16,
+      "loop_penalty": 1.2,
+      "hissyfilter": 0.0,
+      "lock_plan_caption": true
+    },
+    "existing_retro_presets_01_04_lock_plan_caption": false,
+    "verified_count": 3,
+    "passed_count": 3,
+    "average_score": 100.0,
+    "presets": [
+      {
+        "preset_id": "61-8bit-nes-pure-chip",
+        "bpm": 136,
+        "keyscale": "C major",
+        "target_duration_s": 60,
+        "duration_s": 59.08,
+        "elapsed_s": 39.48,
+        "abc_chars": 997,
+        "has_abc": true,
+        "plan_caption_locked": true,
+        "sampler": "euler50",
+        "steps": 50,
+        "loop_penalty": 1.05,
+        "hissyfilter": 0.25,
+        "take_strategy": "twin-seeds",
+        "qa": {
+          "total_score": 100.0,
+          "grade": "S",
+          "passed": true,
+          "breakdown": {
+            "plan_adherence": 30.0,
+            "audio_fidelity": 25.0,
+            "semantic_alignment": 25.0,
+            "acoustic_profile": 20.0
+          },
+          "metrics": {
+            "rms_dbfs": -18.91,
+            "crest_db": 18.48,
+            "clipped_ratio": 0.0,
+            "stereo_width": 0.0267,
+            "onset_density_hz": 3.4,
+            "spectral_centroid_hz": 1655.5,
+            "scale_chroma_energy": 0.6429
+          },
+          "issues": []
+        }
+      },
+      {
+        "preset_id": "62-8bit-dungeon-boss-locked",
+        "bpm": 156,
+        "keyscale": "D minor",
+        "target_duration_s": 70,
+        "duration_s": 70.0,
+        "elapsed_s": 47.48,
+        "abc_chars": 1526,
+        "has_abc": true,
+        "plan_caption_locked": true,
+        "sampler": "euler50",
+        "steps": 50,
+        "loop_penalty": 1.05,
+        "hissyfilter": 0.25,
+        "take_strategy": "twin-seeds",
+        "qa": {
+          "total_score": 100.0,
+          "grade": "S",
+          "passed": true,
+          "breakdown": {
+            "plan_adherence": 30.0,
+            "audio_fidelity": 25.0,
+            "semantic_alignment": 25.0,
+            "acoustic_profile": 20.0
+          },
+          "metrics": {
+            "rms_dbfs": -18.78,
+            "crest_db": 16.72,
+            "clipped_ratio": 0.0,
+            "stereo_width": 0.166,
+            "onset_density_hz": 4.21,
+            "spectral_centroid_hz": 3307.7,
+            "scale_chroma_energy": 0.6594
+          },
+          "issues": []
+        }
+      },
+      {
+        "preset_id": "63-8bit-gameboy-chiptune-locked",
+        "bpm": 118,
+        "keyscale": "G major",
+        "target_duration_s": 55,
+        "duration_s": 54.08,
+        "elapsed_s": 36.19,
+        "abc_chars": 844,
+        "has_abc": true,
+        "plan_caption_locked": true,
+        "sampler": "euler50",
+        "steps": 50,
+        "loop_penalty": 1.05,
+        "hissyfilter": 0.25,
+        "take_strategy": "twin-seeds",
+        "qa": {
+          "total_score": 100.0,
+          "grade": "S",
+          "passed": true,
+          "breakdown": {
+            "plan_adherence": 30.0,
+            "audio_fidelity": 25.0,
+            "semantic_alignment": 25.0,
+            "acoustic_profile": 20.0
+          },
+          "metrics": {
+            "rms_dbfs": -18.07,
+            "crest_db": 15.32,
+            "clipped_ratio": 0.0,
+            "stereo_width": 0.0105,
+            "onset_density_hz": 3.1,
+            "spectral_centroid_hz": 2319.4,
+            "scale_chroma_energy": 0.9055
+          },
+          "issues": []
+        }
+      }
+    ]
   },
   "desktop_capabilities": {
     "counted_in_overall": false,

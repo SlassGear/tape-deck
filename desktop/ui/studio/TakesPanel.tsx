@@ -69,6 +69,7 @@ export interface TakesPanelProps {
   playerDuration?: number;
   loop?: boolean;
   onToggleLoop?: () => void;
+  hissyReady?: boolean;
   locale: Locale;
   t: Translate;
   actions: TrackActions;
@@ -203,6 +204,7 @@ export function TakesPanel({
   playerDuration = 0,
   loop = false,
   onToggleLoop,
+  hissyReady = false,
   locale,
   t,
   actions,
@@ -284,6 +286,7 @@ export function TakesPanel({
             playerDuration={playerDuration}
             loop={loop}
             onToggleLoop={onToggleLoop}
+            hissyReady={hissyReady}
             allTracks={tracks}
             locale={locale}
             t={t}
@@ -309,6 +312,7 @@ export interface GroupProps {
   playerDuration?: number;
   loop?: boolean;
   onToggleLoop?: () => void;
+  hissyReady?: boolean;
   allTracks?: TrackRecord[];
   locale: Locale;
   t: Translate;
@@ -369,6 +373,7 @@ function TakeRow({
   playerDuration = 0,
   loop = false,
   onToggleLoop,
+  hissyReady = false,
   allTracks,
   locale,
   t,
@@ -638,6 +643,7 @@ function TakeRow({
           playerDuration={playerDuration}
           loop={loop}
           onToggleLoop={onToggleLoop}
+          hissyReady={hissyReady}
           allTracks={allTracks}
           locale={locale}
           t={t}
@@ -658,6 +664,7 @@ function TakeDetails({
   playerDuration,
   loop,
   onToggleLoop,
+  hissyReady = false,
   allTracks,
   locale,
   t,
@@ -672,6 +679,7 @@ function TakeDetails({
   playerDuration: number;
   loop: boolean;
   onToggleLoop?: () => void;
+  hissyReady?: boolean;
   allTracks?: TrackRecord[];
   locale: Locale;
   t: Translate;
@@ -691,7 +699,7 @@ function TakeDetails({
   }, [track.id, track.has_recipe]);
 
   const text = (track.user_direction || track.prompt || '').trim();
-  const changes = recipe && recipe !== 'loading' ? recipeChanges(recipe.composition, composition, locale, t) : [];
+  const changes = recipe && recipe !== 'loading' ? recipeChanges(recipe.composition, composition, locale, t, hissyReady) : [];
   const planCaption = (track.plan?.caption || '').trim();
   const showPlanCaption = Boolean(planCaption && planCaption.toLowerCase() !== text.toLowerCase());
   const isPlainInstrumentalNoScore = Boolean(track.instrumental && !track.score_abc && !isSfxTrack(track));

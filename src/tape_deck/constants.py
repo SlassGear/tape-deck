@@ -18,6 +18,51 @@ DEFAULT_RELEASE_BASE = (
 )
 DEFAULT_PORT = 23765
 
+# V7.3 Quality Defaults (Music vs SFX)
+DEFAULT_MUSIC_SAMPLER = "euler50"
+DEFAULT_MUSIC_STEPS = 50
+DEFAULT_SFX_SAMPLER = "midpoint"
+DEFAULT_SFX_STEPS = 16
+DEFAULT_MUSIC_LOOP_PENALTY = 1.25
+DEFAULT_LOOP_MODE_PENALTY = 1.05
+DEFAULT_SFX_LOOP_PENALTY = 1.2
+DEFAULT_MUSIC_HISSYFILTER = 0.25
+
+SAMPLER_DEFAULT_STEPS: dict[str, int] = {
+    "euler50": 50,
+    "midpoint": 16,
+    "ab3": 15,
+    "euler16": 16,
+    "euler": 16,
+}
+
+
+def resolve_sampler_and_steps(
+    sampler: str | None,
+    steps: int | str | None,
+    *,
+    is_sfx: bool = False,
+) -> tuple[str, int]:
+    """Resolve effective (sampler, steps) using V7.3 defaults.
+
+    - Music default: euler50 / 50
+    - SFX default: midpoint / 16
+    - Explicit sampler without steps picks that sampler's recommended step count
+      (euler50 -> 50, ab3 -> 15, midpoint/euler16/euler -> 16).
+    - Explicit sampler and/or steps are always respected.
+    """
+    eff_sampler = (str(sampler).strip() if sampler is not None else "") or (
+        DEFAULT_SFX_SAMPLER if is_sfx else DEFAULT_MUSIC_SAMPLER
+    )
+    if steps not in (None, ""):
+        eff_steps = int(steps)
+    else:
+        eff_steps = SAMPLER_DEFAULT_STEPS.get(
+            eff_sampler.lower(),
+            DEFAULT_SFX_STEPS if is_sfx else DEFAULT_MUSIC_STEPS,
+        )
+    return eff_sampler, eff_steps
+
 # Online Prompt Templates & Showcase Library (hosted on slassgear.com)
 LIBRARY_ORIGIN = (os.environ.get("TAPE_DECK_LIBRARY_ORIGIN") or "https://slassgear.com").rstrip("/")
 LIBRARY_INDEX_PATH = "/music/library/index.json"

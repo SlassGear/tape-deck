@@ -764,6 +764,7 @@ export function App() {
         titleFrom: !from && prefs.studioMode === 'simple' ? 'description' : 'name',
         reference: from ? from.reference : activeReference,
         fallbackTitle: t('takes.untitled'),
+        hissyfilterReady: Boolean(state?.engine_capabilities?.hissyfilter_ready),
       });
       applyState(await window.aceStudio.call<AppState>('track.generate', payload));
       showNotice(t(audioJobs.length > 0 ? 'takes.queued' : 'takes.started', { title }));
@@ -1045,7 +1046,7 @@ export function App() {
       if (payload.abcPrefix) {
         rpcParams.abc_prefix = payload.abcPrefix;
       }
-      if (payload.hissyfilter && payload.hissyfilter > 0) {
+      if (payload.hissyfilter !== undefined) {
         rpcParams.hissyfilter = payload.hissyfilter;
       }
       await window.aceStudio.call<{ job_id?: string }>('track.retake', rpcParams);
@@ -1081,7 +1082,7 @@ export function App() {
       if (payload.lengthSeconds !== undefined) rpcParams.length_seconds = payload.lengthSeconds;
       if (payload.lyrics !== undefined) rpcParams.lyrics = payload.lyrics;
       if (payload.caption !== undefined) rpcParams.caption = payload.caption;
-      if (payload.hissyfilter && payload.hissyfilter > 0) rpcParams.hissyfilter = payload.hissyfilter;
+      if (payload.hissyfilter !== undefined) rpcParams.hissyfilter = payload.hissyfilter;
       const parentFormat = retakeTarget?.format?.toLowerCase();
       if (parentFormat && SUPPORTED_EDIT_FORMATS.has(parentFormat)) {
         rpcParams.format = parentFormat;
@@ -1127,7 +1128,7 @@ export function App() {
         take_count: payload.takeCount,
         seed: payload.seed,
       };
-      if (payload.hissyfilter && payload.hissyfilter > 0) rpcParams.hissyfilter = payload.hissyfilter;
+      if (payload.hissyfilter !== undefined) rpcParams.hissyfilter = payload.hissyfilter;
       const parentFormat = retakeTarget?.format?.toLowerCase();
       if (parentFormat && SUPPORTED_EDIT_FORMATS.has(parentFormat)) {
         rpcParams.format = parentFormat;
@@ -1281,6 +1282,7 @@ export function App() {
       playerDuration={duration}
       loop={loop}
       onToggleLoop={handleToggleLoop}
+      hissyReady={Boolean(state.engine_capabilities?.hissyfilter_ready)}
       locale={prefs.locale}
       t={t}
       actions={trackActions}
@@ -1610,6 +1612,7 @@ export function App() {
             onExportMany={ids => void handleExportMany(ids)}
             onDeleteMany={ids => void handleMany('track.deleteMany', { ids })}
             engineCapabilities={state.engine_capabilities}
+            hissyReady={Boolean(state.engine_capabilities?.hissyfilter_ready)}
             onEncodeUpload={handleEncodeUpload}
           />
         )}

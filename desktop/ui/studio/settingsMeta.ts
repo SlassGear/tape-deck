@@ -1,6 +1,8 @@
-import { presetToModular } from '../modularUtils';
+import { SAMPLER_DEFAULT_STEPS, presetToModular } from '../modularUtils';
 import type { Locale, ModularComposition, MusicianCatalog } from '../types';
 import { creationModeOf, emptyComposition } from './compositionOps';
+
+export { SAMPLER_DEFAULT_STEPS };
 
 /** The four groups of advanced settings, most used first. Every advanced setting lives in exactly one of them. */
 export type SettingGroup = 'takes' | 'render' | 'score' | 'prompt';
@@ -57,9 +59,15 @@ export function settingsBaseline(
   return { ...(creationModeOf(base) === mode ? base : emptyComposition(mode)), seed: '', promptLang: 'en' };
 }
 
-function valueOf(comp: ModularComposition, key: SettingKey): string {
+/** Effective hissyfilter strength: 0 for SFX or uninstalled addon; otherwise explicit value or smart default 0.25. */
+export function resolveEffectiveHissyfilter(comp: ModularComposition, hissyReady: boolean): number {
+  if (creationModeOf(comp) === 'sfx' || !hissyReady) return 0;
+  return comp.hissyfilter ?? 0.25;
+}
+
+function valueOf(comp: ModularComposition, key: SettingKey, hissyReady = false): string {
   if (key === 'promptLang') return comp.promptLang || 'en';
-  if (key === 'hissyfilter') return String(comp.hissyfilter ?? 0);
+  if (key === 'hissyfilter') return String(resolveEffectiveHissyfilter(comp, hissyReady));
   if (key === 'sfxPost') {
     const p = comp.sfxPost;
     return `${p?.trimSilence ?? true}/${p?.fadeEdges ?? true}/${p?.normalize ?? true}`;
@@ -86,9 +94,13 @@ export function settingIgnoredReason(comp: ModularComposition, key: SettingKey):
   return null;
 }
 
-export function changedSettings(comp: ModularComposition, baseline: ModularComposition): SettingKey[] {
+export function changedSettings(
+  comp: ModularComposition,
+  baseline: ModularComposition,
+  hissyReady = false,
+): SettingKey[] {
   return SETTINGS.map(s => s.key).filter(
-    key => valueOf(comp, key) !== valueOf(baseline, key) && settingIgnoredReason(comp, key) === null,
+    key => valueOf(comp, key, hissyReady) !== valueOf(baseline, key, hissyReady) && settingIgnoredReason(comp, key) === null,
   );
 }
 
@@ -97,12 +109,25 @@ export function resetSettings(
   baseline: ModularComposition,
   keys: SettingKey[] = SETTINGS.map(s => s.key),
 ): ModularComposition {
-  return { ...comp, ...Object.fromEntries(keys.map(key => [key, baseline[key]])) } as ModularComposition;
+  const next = { ...comp, ...Object.fromEntries(keys.map(key => [key, baseline[key]])) } as ModularComposition;
+  if (
+    keys.includes('sampler') &&
+    !keys.includes('steps') &&
+    comp.steps === SAMPLER_DEFAULT_STEPS[comp.sampler]
+  ) {
+    next.steps = baseline.steps;
+  }
+  return next;
 }
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
-export function settingValueLabel(comp: ModularComposition, key: SettingKey, t: Translate): string {
+export function settingValueLabel(
+  comp: ModularComposition,
+  key: SettingKey,
+  t: Translate,
+  hissyReady = false,
+): string {
   switch (key) {
     case 'takeCount':
       return `×${comp.takeCount}`;
@@ -116,7 +141,7 @@ export function settingValueLabel(comp: ModularComposition, key: SettingKey, t: 
     case 'format':
       return comp.format === 'ogg' ? 'OGG' : comp.format.toUpperCase();
     case 'hissyfilter':
-      return `${Math.round((comp.hissyfilter ?? 0) * 100)}%`;
+      return `${Math.round(resolveEffectiveHissyfilter(comp, hissyReady) * 100)}%`;
     case 'seed':
       return comp.seed.trim() ? `#${comp.seed.trim()}` : t('setting.random');
     case 'score':

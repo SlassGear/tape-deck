@@ -32,9 +32,11 @@ import { LYRICS_TEMPLATES } from './quickContent';
 import { SECTION_TYPES, SONG, laneName, sectionLabel, type Selection, type Translate } from './musicianModel';
 import { blockLabel, keyLabel, visibleStructureHealth } from './recipeInfo';
 import {
+  SAMPLER_DEFAULT_STEPS,
   SETTINGS,
   SETTING_GROUPS,
   resetSettings,
+  resolveEffectiveHissyfilter,
   settingIgnoredReason,
   settingValueLabel,
   type SettingKey,
@@ -83,7 +85,7 @@ const AREA =
 const PILL =
   'rounded-md border border-input px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer';
 const HINT = 'text-[11px] leading-snug text-muted-foreground';
-const SAMPLERS = ['midpoint', 'ab3', 'euler16', 'euler50'];
+const SAMPLERS = ['euler50', 'midpoint', 'ab3', 'euler16'];
 const RANGES = {
   musicTemperature: [0.5, 1.45, 0.05],
   loopPenalty: [1, 1.55, 0.05],
@@ -812,7 +814,10 @@ export function AdvancedSettings({
             aria-label={t('setting.sampler')}
             data-testid="select-advanced-sampler"
             value={composition.sampler}
-            onChange={e => edit({ sampler: e.target.value })}
+            onChange={e => {
+              const sampler = e.target.value;
+              edit({ sampler, steps: SAMPLER_DEFAULT_STEPS[sampler] ?? composition.steps });
+            }}
             className={INPUT}
           >
             {SAMPLERS.map(s => (
@@ -857,12 +862,18 @@ export function AdvancedSettings({
             type="range"
             aria-label={t('setting.hissyfilter')}
             data-testid="input-hissyfilter"
-            title={hissyReady ? t('hint.hissyfilter') : t('hint.hissyfilterMissing')}
+            title={
+              creationModeOf(composition) === 'sfx'
+                ? t('effect.sfxIgnores')
+                : hissyReady
+                  ? t('hint.hissyfilter')
+                  : t('hint.hissyfilterMissing')
+            }
             min={0}
             max={1}
             step={0.05}
-            disabled={disabled || !hissyReady}
-            value={composition.hissyfilter ?? 0}
+            disabled={disabled || !hissyReady || creationModeOf(composition) === 'sfx'}
+            value={resolveEffectiveHissyfilter(composition, hissyReady)}
             onChange={e => edit({ hissyfilter: Number(e.target.value) })}
             className="w-full accent-foreground disabled:cursor-not-allowed disabled:opacity-40"
           />
@@ -970,12 +981,12 @@ export function AdvancedSettings({
           {changed.map(key => (
             <div key={key} className="flex items-center justify-between gap-2 text-xs">
               <span className="min-w-0 truncate">
-                {t(`setting.${key}`)}: <strong>{settingValueLabel(composition, key, t)}</strong>
+                {t(`setting.${key}`)}: <strong>{settingValueLabel(composition, key, t, hissyReady)}</strong>
               </span>
               <button
                 type="button"
                 data-testid={`reset-${key}`}
-                title={`${t('setting.reset')}: ${settingValueLabel(baseline, key, t)}`}
+                title={`${t('setting.reset')}: ${settingValueLabel(baseline, key, t, hissyReady)}`}
                 aria-label={`${t('setting.reset')}: ${t(`setting.${key}`)}`}
                 onClick={() => reset([key])}
                 className="rounded p-1 text-muted-foreground hover:text-foreground cursor-pointer"
@@ -998,10 +1009,13 @@ export function AdvancedSettings({
         return (
           <section key={group} data-testid={`setting-group-${group}`} className="space-y-3">
             <h3 className="border-b border-border pb-1 text-xs font-semibold text-muted-foreground">{t(`pro.group.${group}`)}</h3>
-            {shown.map(({ key, reason }) => (
+            {shown.map(({ key, reason }) => {
+              const isSfxHissy = key === 'hissyfilter' && creationModeOf(composition) === 'sfx';
+              const isHissyMuted = isSfxHissy || (key === 'hissyfilter' && !hissyReady);
+              return (
               <div key={key} data-field={key} data-testid={`setting-${key}`} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className={cn('inline-flex items-center gap-1 font-medium', reason && 'text-muted-foreground')}>
+                  <span className={cn('inline-flex items-center gap-1 font-medium', (reason || isHissyMuted) && 'text-muted-foreground')}>
                     {key === 'seed' && <PixelSeedLock locked={Boolean(composition.seed.trim())} size={11} />}
                     {t(`setting.${key}`)}
                     {changed.includes(key) && (
@@ -1009,14 +1023,18 @@ export function AdvancedSettings({
                     )}
                   </span>
                   {(key in RANGES || key === 'hissyfilter') && !reason && (
-                    <span className="font-mono">{settingValueLabel(composition, key, t)}</span>
+                    <span className="font-mono">{settingValueLabel(composition, key, t, hissyReady)}</span>
                   )}
                 </div>
                 {control(key, Boolean(reason))}
                 <p className={HINT}>
                   {t(
                     reason ||
-                      (key === 'hissyfilter' && !hissyReady ? 'hint.hissyfilterMissing' : `hint.${key}`),
+                      (isSfxHissy
+                        ? 'effect.sfxIgnores'
+                        : key === 'hissyfilter' && !hissyReady
+                          ? 'hint.hissyfilterMissing'
+                          : `hint.${key}`),
                   )}
                 </p>
                 {(reason === 'effect.temperatureFixed' || reason === 'effect.lockFixed') && (
@@ -1025,7 +1043,8 @@ export function AdvancedSettings({
                   </Button>
                 )}
               </div>
-            ))}
+              );
+            })}
           </section>
         );
       })}

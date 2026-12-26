@@ -271,6 +271,7 @@ export function recipeChanges(
   to: ModularComposition,
   locale: Locale,
   t: Translate,
+  hissyReady = false,
 ): RecipeChange[] {
   const out: RecipeChange[] = [];
   const push = (id: string, label: string, a: string, b: string) => {
@@ -306,8 +307,8 @@ export function recipeChanges(
   }
   for (const { key } of SETTINGS) {
     if (key === 'seed') continue; // each take has its own; it is shown with the track
-    const before = settingValueLabel(from, key, t);
-    const after = settingValueLabel(to, key, t);
+    const before = settingValueLabel(from, key, t, hissyReady);
+    const after = settingValueLabel(to, key, t, hissyReady);
     push(key, t(`setting.${key}`), before, after);
   }
   return out;

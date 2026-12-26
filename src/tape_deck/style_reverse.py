@@ -1565,7 +1565,7 @@ def _match_top_presets(
         p_perc = bool(profile.get("percussive", True))
         rhythm_d = desc["rhythm"]
         if rhythm_d == "ambient":
-            s_rhy = 20.0 if (p_energy == "low" and not p_perc) else (15.0 if p_energy == "low" else 7.0)
+            s_rhy = 20.0 if (p_energy == "low" and not p_perc) else (15.0 if (p_energy == "low" or not p_perc) else 7.0)
         elif rhythm_d == "driving":
             s_rhy = 20.0 if (p_energy == "high" and p_perc) else (14.0 if (p_energy == "medium" and p_perc) else 7.0)
         else:  # mid-groove
@@ -1661,9 +1661,11 @@ def _match_top_presets(
                 # For slow/gentle mono chip ballads & pastorales, reward gentle chip presets
                 # and penalize high-energy percussive boss-battle chip presets.
                 if pure_mono_chip and rhythm_d != "driving":
-                    if (not p_perc) or p_energy != "high":
+                    if not p_perc:
                         s_timbre += 12.0
-                    elif p_energy == "high" and p_perc:
+                    elif rhythm_d == "ambient":
+                        s_timbre -= 8.0 if p_energy == "high" else 4.0
+                    elif p_energy == "high":
                         s_timbre -= 8.0
             elif cat == "game-retro":
                 s_timbre += 6.0 if pure_mono_chip else 5.0
@@ -3414,6 +3416,8 @@ def _clean_mixing_for_recipe(
             seen.add(clean.lower())
             deduped.append(clean)
 
+    if ensemble_id and ensemble_id != "nes-2a03-chip":
+        deduped = [m for m in deduped if "dry console chip" not in m.lower()]
     is_dry_chip = (ensemble_id == "nes-2a03-chip") or any("dry console chip" in m.lower() for m in deduped)
     if is_dry_chip:
         deduped = [

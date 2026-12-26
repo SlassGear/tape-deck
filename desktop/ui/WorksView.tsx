@@ -33,6 +33,7 @@ export interface WorksViewProps {
   onExportMany: (ids: string[]) => void;
   onDeleteMany: (ids: string[]) => void;
   engineCapabilities?: EngineCapabilities;
+  hissyReady?: boolean;
   onEncodeUpload?: (payload: EncodeUploadInput) => Promise<void>;
 }
 
@@ -68,6 +69,7 @@ export function WorksView({
   onExportMany,
   onDeleteMany,
   engineCapabilities,
+  hissyReady,
   onEncodeUpload,
 }: WorksViewProps): React.ReactElement {
   const [query, setQuery] = useState('');
@@ -393,6 +395,7 @@ export function WorksView({
               playerDuration={playerDuration}
               loop={loop}
               onToggleLoop={onToggleLoop}
+              hissyReady={hissyReady ?? Boolean(engineCapabilities?.hissyfilter_ready)}
               allTracks={tracks}
               locale={locale}
               t={t}

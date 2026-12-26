@@ -729,6 +729,8 @@ export interface MusicianPreset {
   music_temperature?: number;
   loop_penalty?: number;
   cfg_scale?: number;
+  sampler?: string;
+  steps?: number;
   score?: string;
   score_semitones?: number;
   score_octaves?: number;

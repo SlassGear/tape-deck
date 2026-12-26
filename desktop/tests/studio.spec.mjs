@@ -117,6 +117,9 @@ test('Quick create reaches every style and keeps the choices next to it', async 
 test('A written score can be seen, heard, edited and rendered again', async () => {
   await withApp('score', async ({ page, app }) => {
     await recordGenerate(app());
+    // V7.3 default: ABC score is enabled out of the box; uncheck first to test no-score flow.
+    await expect(page.getByTestId('simple-toggle-abc')).toBeChecked();
+    await page.getByTestId('simple-toggle-abc').uncheck();
     await page.getByTestId('simple-prompt-input').fill('雨夜钢琴');
     await page.getByTestId('btn-simple-generate').click();
     await expect(page.getByTestId('track-card-1')).toBeVisible({ timeout: 25_000 });
@@ -742,6 +745,9 @@ test('Timeline shows organic stage-arc guide without skeleton button; Inspector 
     // 2. Inspector Advanced Settings → Score exposes experimental draft button + honest hint
     await page.getByTestId('select-song').click();
     await page.getByTestId('advanced-engine-collapsible').click();
+    // V7.3 defaults abc to true; uncheck it first so we can verify skeleton auto-enables & unlock restores abc: false.
+    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await page.getByTestId('advanced-toggle-abc').uncheck();
     const skeletonBtn = page.getByTestId('btn-inspector-generate-skeleton');
     await expect(skeletonBtn).toBeVisible();
     await expect(skeletonBtn).toContainText('草稿谱（实验）');
@@ -1693,5 +1699,203 @@ test('V7.2 Native TrackTimelineView, QA Scorecard, Dual-Method Form UX, Library 
     await expect(page.getByTestId('draft-lyrics-panel')).toBeVisible();
     await expect(page.getByTestId('input-draft-lyrics')).not.toHaveValue('');
     await expect(page.getByTestId('btn-draft-tpl-guofeng-battle-6')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+test('V7.3 Quality Defaults: ABC on, euler50/50 + sampler-step sync, loopPenalty 1.25, smart Hissyfilter 25%, SFX isolation & locked 8-bit preset', async () => {
+  await withApp('v73-quality-defaults', async ({ page, app }) => {
+    await recordGenerate(app());
+
+    // 1. Fresh music composition in Quick Create: ABC checked by default, 0 changed settings
+    await expect(page.getByTestId('simple-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('quick-carried-settings')).toBeHidden();
+
+    // Switch to Pro Studio: 0 changed settings, euler50 / 50, loopPenalty 1.25, hissyfilter 25% (fixture hissyfilter_ready: true)
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await page.getByTestId('advanced-engine-collapsible').click();
+    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('euler50');
+    await expect(page.getByTestId('input-advanced-steps')).toHaveValue('50');
+    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
+    await expect(page.getByTestId('setting-hissyfilter')).toContainText('25%');
+    await expect(page.getByTestId('input-hissyfilter')).toHaveValue('0.25');
+
+    // 2. Switching sampler dropdown auto-syncs recommended steps, and individual reset-sampler syncs steps back
+    const samplerSelect = page.getByTestId('select-advanced-sampler');
+    const stepsInput = page.getByTestId('input-advanced-steps');
+    await samplerSelect.selectOption('midpoint');
+    await expect(stepsInput).toHaveValue('16');
+    await expect(page.getByTestId('changed-settings')).toBeVisible();
+    await page.getByTestId('reset-sampler').click();
+    await expect(samplerSelect).toHaveValue('euler50');
+    await expect(stepsInput).toHaveValue('50');
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+
+    await samplerSelect.selectOption('ab3');
+    await expect(stepsInput).toHaveValue('15');
+    await samplerSelect.selectOption('euler16');
+    await expect(stepsInput).toHaveValue('16');
+    await samplerSelect.selectOption('euler50');
+    await expect(stepsInput).toHaveValue('50');
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+
+    // 3. Switching to SFX isolates defaults (abc: false, midpoint/16, loopPenalty 1.20, hissyfilter 0% disabled + SFX hint)
+    await page.getByTestId('btn-mode-sfx').click();
+    await expect(page.getByTestId('setting-group-score')).toBeHidden();
+    await expect(samplerSelect).toHaveValue('midpoint');
+    await expect(stepsInput).toHaveValue('16');
+    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.20');
+    await expect(page.getByTestId('setting-hissyfilter')).toContainText('0%');
+    await expect(page.getByTestId('setting-hissyfilter')).toContainText('音效不使用这一项');
+    await expect(page.getByTestId('input-hissyfilter')).toBeDisabled();
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+
+    // Verify SFX track.generate payload explicitly isolates defaults
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('input-prompt').fill('金属重击音效测试');
+    await page.getByTestId('btn-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+    const sfxPayload = await lastGenerate(app());
+    expect(sfxPayload).toMatchObject({
+      creation_mode: 'sfx',
+      abc: false,
+      sampler: 'midpoint',
+      steps: 16,
+    });
+    expect(sfxPayload.hissyfilter).toBeUndefined();
+
+    // Switching back to Instrumental restores music quality defaults cleanly
+    await page.getByTestId('btn-mode-instrumental').click();
+    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(samplerSelect).toHaveValue('euler50');
+    await expect(stepsInput).toHaveValue('50');
+    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
+    await expect(page.getByTestId('setting-hissyfilter')).toContainText('25%');
+    await expect(page.getByTestId('input-hissyfilter')).toBeEnabled();
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+
+    // 4. Existing 01-8bit-virtuoso keeps lockPlanCaption: false (with abc: true); new 61-8bit-nes-pure-chip enables lockPlanCaption: true + twin-seeds + abc: true + loopMode: true
+    await page.getByTestId('btn-load-preset-01-8bit-virtuoso').click();
+    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('chk-lock-plan-caption')).not.toBeChecked();
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+
+    await page.getByTestId('btn-load-preset-61-8bit-nes-pure-chip').click();
+    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('chk-lock-plan-caption')).toBeEnabled();
+    await expect(page.getByTestId('chk-lock-plan-caption')).toBeChecked();
+    await expect(page.getByTestId('strategy-twin-seeds')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('btn-toggle-loop-mode')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+
+    // Default 2-take generation for 61-8bit-nes-pure-chip preserves twin-seeds + plan_caption_prompt: true
+    await page.getByTestId('btn-generate').click();
+    await expect(page.getByTestId('track-card-2')).toBeVisible({ timeout: 25_000 });
+    const lockedPresetPayload = await lastGenerate(app());
+    expect(lockedPresetPayload).toMatchObject({
+      take_count: 2,
+      take_strategy: 'twin-seeds',
+      plan_caption_prompt: true,
+      abc: true,
+      sampler: 'euler50',
+      steps: 50,
+      hissyfilter: 0.25,
+    });
+
+    // 5. Dragging hissyfilter slider to 0% explicitly sends hissyfilter: 0 (does NOT auto-revert to 0.25) and Reset restores 25%
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('input-prompt').fill('V7.3 去嘶声显式关闭验证');
+    const hissySlider = page.getByTestId('input-hissyfilter');
+    await hissySlider.fill('0');
+    await expect(page.getByTestId('setting-hissyfilter')).toContainText('0%');
+    await expect(page.getByTestId('changed-settings')).toContainText('0%');
+
+    await page.getByTestId('btn-generate').click();
+    await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
+    const disabledPayload = await lastGenerate(app());
+    expect(disabledPayload).toMatchObject({
+      abc: true,
+      sampler: 'euler50',
+      steps: 50,
+      hissyfilter: 0,
+    });
+    expect(await hissySlider.inputValue()).toBe('0');
+
+    // Resetting hissyfilter restores smart default 25% and sends hissyfilter: 0.25
+    await page.getByTestId('reset-hissyfilter').click();
+    await expect(page.getByTestId('setting-hissyfilter')).toContainText('25%');
+    await expect(hissySlider).toHaveValue('0.25');
+    await page.getByTestId('btn-generate').click();
+    await expect(page.getByTestId('track-card-4')).toBeVisible({ timeout: 25_000 });
+    const defaultPayload = await lastGenerate(app());
+    expect(defaultPayload).toMatchObject({
+      abc: true,
+      sampler: 'euler50',
+      steps: 50,
+      hissyfilter: 0.25,
+    });
+
+    // 6. RetakeDialog Hissyfilter defaults to 25% and forwards explicit 0% (hissyfilter: 0) on Retake / Section Replace / Rerender
+    await app().evaluate(({ ipcMain }) => {
+      const original = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.v73RetakeCalls = [];
+      globalThis.v73ReplaceCalls = [];
+      globalThis.v73RerenderCalls = [];
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', (event, method, params) => {
+        if (method === 'track.retake') globalThis.v73RetakeCalls.push(params);
+        if (method === 'track.replaceSection') globalThis.v73ReplaceCalls.push(params);
+        if (method === 'track.rerender') globalThis.v73RerenderCalls.push(params);
+        return original(event, method, params);
+      });
+    });
+
+    const musicTrack = await page.evaluate(async () => (await window.aceStudio.call('state')).tracks[0]);
+
+    // Default 25% on Continue Retake
+    await page.getByTestId('btn-more-track-0').click();
+    await page.getByTestId(`btn-retake-track-${musicTrack.id}`).click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    const dialogHissy = page.getByTestId('rerender-hissyfilter-slider');
+    await expect(dialogHissy).toHaveValue('0.25');
+    await expect(page.getByTestId('retake-dialog')).toContainText('25%');
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+    expect(await app().evaluate(() => globalThis.v73RetakeCalls.at(-1)?.hissyfilter)).toBe(0.25);
+    await expect(page.getByTestId('track-card-5')).toBeVisible({ timeout: 25_000 });
+
+    // Explicit 0% forwarded as hissyfilter: 0 on Continue Retake
+    await page.getByTestId('btn-more-track-1').click();
+    await page.getByTestId(`btn-retake-track-${musicTrack.id}`).click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await dialogHissy.fill('0');
+    await expect(page.getByTestId('retake-dialog')).toContainText('0%');
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+    expect(await app().evaluate(() => globalThis.v73RetakeCalls.at(-1)?.hissyfilter)).toBe(0);
+    await expect(page.getByTestId('track-card-6')).toBeVisible({ timeout: 25_000 });
+
+    // Explicit 0% forwarded as hissyfilter: 0 on Section Replace
+    await page.getByTestId('btn-more-track-2').click();
+    await page.getByTestId(`btn-retake-track-${musicTrack.id}`).click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('tab-edit-section').click();
+    await dialogHissy.fill('0');
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+    expect(await app().evaluate(() => globalThis.v73ReplaceCalls.at(-1)?.hissyfilter)).toBe(0);
+    await expect(page.getByTestId('track-card-7')).toBeVisible({ timeout: 25_000 });
+
+    // Explicit 0% forwarded as hissyfilter: 0 on Rerender
+    await page.getByTestId('btn-more-track-3').click();
+    await page.getByTestId(`btn-retake-track-${musicTrack.id}`).click();
+    await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('tab-edit-rerender').click();
+    await dialogHissy.fill('0');
+    await page.getByTestId('btn-confirm-retake').click();
+    await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
+    expect(await app().evaluate(() => globalThis.v73RerenderCalls.at(-1)?.hissyfilter)).toBe(0);
+    await expect(page.getByTestId('track-card-8')).toBeVisible({ timeout: 25_000 });
   });
 });

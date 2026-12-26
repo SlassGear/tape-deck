@@ -51,15 +51,27 @@ DiT 阶段通过数值 ODE 求解器在时间 $t \in [0, 1]$ 上积分速度场 
 
 | 求解器 (`sampler`) | 数值阶数与算法 | 默认步数 (`steps`) | 精确 NFE 公式与次数 | 实测特点与推荐场景 |
 | --- | --- | --- | --- | --- |
-| **`midpoint`**（默认） | 2 阶显式中点法（Runge-Kutta 2nd order） | `16` | `2 × steps` = **32 NFE** | **稳定性最高、音色最均衡**；在每步中点额外评估一次斜率，有效抑制相位伪影与瞬态发糊，是默认生产与质检基准 |
+| **`midpoint`**（上游引擎默认 / SFX 默认） | 2 阶显式中点法（Runge-Kutta 2nd order） | `16` | `2 × steps` = **32 NFE** | **稳定性高、速度均衡**；在每步中点额外评估一次斜率，有效抑制相位伪影与瞬态发糊，是上游 `acemusic` 默认求解器，也是 Tape Deck 影视 SFX 模式的隔离默认值 |
 | **`ab3`** | 3 阶 Adams-Bashforth 多步法 | `15`（`default_steps=15`） | `steps + 1` = **16 NFE**（第 0 步用 2-eval midpoint 启动，第 1..14 步每步 1 eval） | **约 2× 速度提升**（NFE 减半）且保持高保真；第 0 步以 2 次评估的中点法启动以建立初始斜率，第 1..14 步复用历史导数仅需每步 1 次评估（`2 + 14 = 16 NFE`），非常适合快速创意试听、批量抽卡与实时工作流 |
 | **`euler`**（别名） | 1 阶前向欧拉法（可自定义步数别名） | 依 `--steps`（默认同 `euler16` / `euler50` 族） | `steps` = **`steps` NFE** | 1 阶欧拉求解器的通用别名，便于按自定义 `steps` 进行消融实验或与 `euler16` / `euler50` 预设档位对照 |
 | **`euler16`** | 1 阶前向欧拉法（快速档） | `16` | `steps` = **16 NFE** | **极速草稿预览**；结构与旋律走向可靠，但极高频空气感与复杂混响尾音略逊于 `ab3` / `midpoint` |
-| **`euler50`** | 1 阶前向欧拉法（精细档） | `50` | `steps` = **50 NFE** | **高密度细分积分**；耗时约为默认 `midpoint` 的 1.5–2×，适合管弦乐弦乐群、极简独奏钢琴等对细腻泛音和混响衰减要求极高的定稿母带 |
+| **`euler50`**（Tape Deck V7.3 音乐默认） | 1 阶前向欧拉法（精细档） | `50` | `steps` = **50 NFE** | **高密度细分积分（Tape Deck V7.3 音乐默认）**；耗时约为 `midpoint` 的 1.5–2×，显著提升管弦泛音、人声细节、芯片瞬态与混响衰减清晰度，桌面端切换求解器下拉框会自动同步推荐步数 |
+
+### 上游引擎默认参数 vs Tape Deck V7.3 工作室生产默认参数（音乐与 SFX 严格隔离）
+
+上游 `ACE-Music-V1-Flash` / `acemusic` 面向通用基准测试提供偏快的引擎默认参数；**Tape Deck V7.3** 在音乐创作路径中升级为更高成品率的「工作室生产默认值」，同时将影视 SFX 严格隔离在上游高速宽频配置上以防宽频噪声被误伤：
+
+| 参数维度 | 上游 `acemusic` 引擎默认 | Tape Deck V7.3 **音乐模式默认** | Tape Deck V7.3 **影视 SFX 模式（严格隔离）** |
+| --- | :---: | :---: | :---: |
+| **`sampler / steps`** | `midpoint / 16` (32 NFE) | **`euler50 / 50`** (50 NFE 高精度) | **`midpoint / 16`** (32 NFE，守护宽频瞬态) |
+| **`abc`（先写总谱）** | `False`（需显式开启） | **`True`**（全部 57 首音乐预设 + 空白 + Worker + CLI；CLI 可 `--no-abc` 关闭） | **`False`**（全部 6 套 SFX 预设，杜绝乐音并提速 ~10×） |
+| **`music.penalty` (`loop_penalty`)** | `1.2` | **`1.25`**（开启 Game Loop Mode 时降为 **`1.05`**，尊重显式覆盖） | **`1.2`** |
+| **`hissyfilter`** | `0`（关闭） | **智能 `0.25`**（检测到本机已安装时自动开 `25%`；未安装或显式设 `0%` 时关闭） | **`0`**（强制关闭，保留爆破/风声/拟音高频宽带噪声） |
+| **`lock_plan_caption`** | `False` | 按预设决定（原有 `01`–`04` 为 `False`；新增锁词 8-bit `61`–`63` 为 `True`） | **`True`**（防止 LM 把音效改写成歌曲） |
 
 > **选型黄金法则**：
-> - **日常创作 / 试听 A/B 对比**：`ab3`（16 NFE，速度接近 `euler16` 但精度显著更高）或默认 `midpoint`（32 NFE）。
-> - **正式成曲 / 复杂交响与人声**：保持默认 `midpoint`（16 步 / 32 NFE），需要极致微纹理时升至 `euler50`。
+> - **Tape Deck V7.3 音乐开箱即用**：默认 `euler50 / 50` + `abc = True` + `loop_penalty = 1.25` + 智能 `hissyfilter = 0.25` 兼顾旋律结构与精细高频质感；若需更快预览或大批量抽卡，可切换为 `ab3`（16 NFE）或 `midpoint`（32 NFE）并在 CLI 中加 `--no-abc`。
+> - **影视 SFX**：始终保持隔离默认（`midpoint / 16` + `abc = False` + `hissyfilter = 0` + `lock_plan_caption = True`）。
 > - **蒸馏权重 `cfg_scale` 提示**：Flash 权重默认 `cfg_scale=1.0`。微调至 `1.1–1.5` 可略微增强局部风格贴合，但超过 `2.0` 容易导致高频金属味、压缩感过重或声学过饱和。
 
 ---
@@ -75,26 +87,27 @@ DiT 阶段通过数值 ODE 求解器在时间 $t \in [0, 1]$ 上积分速度场 
 | **`music`**（25 Hz 语义 Token） | `1.0` | `100` | `0.95` | `1.2` | `50` | 较宽词表采样赋予音乐丰富表达力；`penalty=1.2` + `window=50`（2 秒窗）抑制局部机械复读 |
 
 ### 关键调参经验
+- **Tape Deck V7.3 音乐重复惩罚默认 `1.25`（对比上游 `1.2`）**：略微抬高 `music.penalty` 至 `1.25` 可更有效抑制中后段旋律机械复读；当开启 **Game Loop Mode（`loop_mode=True`）** 时，Tape Deck 自动将其回调至 `1.05` 以鼓励游戏 BGM 主题动机循环回归（用户显式传入的覆盖值始终优先）。
 - **游戏循环 BGM / 稳态背景音乐**：将 `sampling.music.temperature` 降至 `0.85–0.92`，可明显降低中段突兀转调或失控跑偏的概率。
 - **即兴爵士 / 实验电子 / 灵感探索**：适当升至 `1.05–1.12`，并配合 「多种子抽卡」或「稳健 + 灵感」对比挑选。
-- **反复卡顿 / 鬼畜循环排障**：确保 `music.penalty ≥ 1.15`（默认 `1.2`），避免调至 `1.0` 引发语义 Token 局部重复。
+- **反复卡顿 / 鬼畜循环排障**：确保 `music.penalty ≥ 1.15`（上游默认 `1.2`，Tape Deck V7.3 音乐默认 `1.25`），避免调至 `1.0` 引发语义 Token 局部重复。
 
 ---
 
-## 四、核心隐藏利器：`plan_caption` 锁词与 `abc=False` 极速路径
+## 四、核心隐藏利器：`plan_caption` 锁词与 `abc` 开关路径
 
 ### 1. `plan_caption` + `plan_caption_prompt=True`（防 LM 改写锁词机制）
 默认情况下，Stage 1a 的 LM 会读取用户 Caption 并自行重写一段新的 `plan.caption` 传给 DiT。对于普通一句话创作这有助于“脑补细节”，但在以下两类高精度场景中会产生**语义稀释**：
-- **专业配器与混音控制**：当你已精确写出 5 声道乐器、调式色彩和特定混音工艺（如 `dry close-miked NES pulse wave`）时，LM 改写可能会删掉关键声学限定词。
+- **专业配器、硬件芯片音色与混音控制**：当你已精确写出 5 声道乐器、调式色彩和特定混音工艺（如 `NES 2A03 50% pulse-wave lead, quantized triangle bass, zero acoustic instruments`）时，LM 改写可能会把纯芯片词稀释或掺入原声乐器。Tape Deck V7.3 专门新增了 3 套锁词 8-bit 硬件芯片预设（`61-8bit-nes-pure-chip`、`62-8bit-dungeon-boss-locked`、`63-8bit-gameboy-chiptune-locked`，RTX 4070 SUPER 实测 **3/3 满分 `100.0 S`**），同时保留原有 `01`–`04` 预设为非锁词（`lock_plan_caption=False`）。
 - **影视短音效（Film SFX）**：LM 倾向把描述往“歌曲 / BGM”方向润色，导致本该是纯粹爆破或风声的 SFX 混入节拍或旋律。
 
 **解决方案**：显式传入 `plan_caption` 并设置 `plan_caption_prompt=True`（在 Studio 中即「锁定编曲计划描述 / Lock Plan Caption」开关），强制 DiT 直接消费你的精确声学词，实现 100% 语义保真。
 
-### 2. 显式 `abc=False`（跳过 ABC 乐谱阶段 · 短 SFX 10× 提速）
-ABC 记谱法（[ABC Notation v2.1](https://abcnotation.com/wiki/abc:standard:v2.1)）非常适合旋律工整、需要移调（`score_semitones`）或后期编辑乐谱的器乐与歌曲；但对于**非音高型影视音效（爆炸、风声 Whoosh、重击 Impact、能量场 Surge）**，生成 ABC 五线谱不仅无意义，反而会消耗大量 LM 自回归时间并诱导模型产生乐音。
+### 2. 默认开启 `abc=True`（音乐）vs 显式隔离 `abc=False`（影视 SFX 10× 提速）
+ABC 记谱法（[ABC Notation v2.1](https://abcnotation.com/wiki/abc:standard:v2.1)）非常适合旋律工整、需要移调（`score_semitones`）或后期编辑乐谱的器乐与歌曲，因此在 **Tape Deck V7.3 中所有音乐创作路径默认启用 `abc=True`**（CLI 可通过 `--no-abc` 显式关闭以加快草稿试听）；但对于**非音高型影视音效（爆炸、风声 Whoosh、重击 Impact、能量场 Surge）**，生成 ABC 五线谱不仅无意义，反而会消耗大量 LM 自回归时间并诱导模型产生乐音。
 
-- **实测基准（本机 RTX 4070 SUPER）**：在显式设置 `abc=False` + `plan_caption_prompt=True` 后，**2.5s–5.5s 的影视 SFX 单条渲染耗时从数十秒骤降至约 `3.7–4.5 秒`**，提速约 **10×**，且实测 6 类影视 SFX 均达到 93–100 分 QA 标准（参见 [`docs/QA_REPORT.md`](../QA_REPORT.md)）。
-- **何时开启 `abc=True`**：需要清晰可记忆主旋律、巴洛克琶音、复调结构，或准备导出 `.abc` 乐谱二次移调/重渲染时开启。
+- **实测基准（本机 RTX 4070 SUPER）**：SFX 严格隔离在 `abc=False` + `plan_caption_prompt=True` + `midpoint/16` + `hissyfilter=0` 后，**2.5s–5.5s 的影视 SFX 单条渲染耗时从数十秒骤降至约 `3.7–4.5 秒`**，提速约 **10×**，且实测 6 类影视 SFX 均达到 93–100 分 QA 标准（参见 [`docs/QA_REPORT.md`](../QA_REPORT.md)）。
+- **何时关闭 `abc`（`--no-abc`）**：仅在纯氛围铺底/自由噪声实验或追求极速草稿预览时关闭；常规旋律音乐、巴洛克琶音、复调结构与需导出 `.abc` 乐谱二次编辑/移调时保持默认的 `abc=True`。
 
 ---
 

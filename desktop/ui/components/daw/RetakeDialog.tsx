@@ -240,9 +240,16 @@ export function RetakeDialog({
   const [sectionLyrics, setSectionLyrics] = useState<string>('');
   const [sectionCaption, setSectionCaption] = useState<string>('');
 
+  const isSfxTrack = Boolean(
+    track &&
+      (track.creation_mode === 'sfx' ||
+        track.genre_key === 'sfx' ||
+        (track.genre_key || '').startsWith('sfx-')),
+  );
   // Tab 3: Rerender Variation
   const [rerenderStrength, setRerenderStrength] = useState<number>(0.5);
-  const [hissyfilter, setHissyfilter] = useState<number>(0);
+  const [hissyfilter, setHissyfilter] = useState<number | undefined>(undefined);
+  const effectiveHissyfilter = !hissyfilterReady || isSfxTrack ? 0 : (hissyfilter ?? 0.25);
 
   // Shared Take Count + Seed
   const [takeCount, setTakeCount] = useState<1 | 2>(1);
@@ -304,7 +311,7 @@ export function RetakeDialog({
     setSectionLyrics(track.lyrics || '');
     setSectionCaption(track.prompt || '');
     setRerenderStrength(0.5);
-    setHissyfilter(0);
+    setHissyfilter(undefined);
     setTakeCount(1);
     setSeedText('');
     setPreviewUnavailable(false);
@@ -503,7 +510,8 @@ export function RetakeDialog({
       parsedSeed !== null && Number.isFinite(parsedSeed) && parsedSeed >= 0
         ? parsedSeed
         : null;
-    const activeHissy = hissyfilterReady && hissyfilter > 0 ? Number(hissyfilter.toFixed(2)) : undefined;
+    const activeHissy =
+      hissyfilterReady && !isSfxTrack ? Number(effectiveHissyfilter.toFixed(2)) : undefined;
 
     if (editTab === 'section' && onSubmitReplace) {
       const parsedStart = startDraft.trim() !== '' ? Number(startDraft) : NaN;
@@ -1411,12 +1419,12 @@ export function RetakeDialog({
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <label
                     htmlFor="rerender-hissy-input"
-                    className={cn('font-medium', !hissyfilterReady && 'text-muted-foreground')}
+                    className={cn('font-medium', (!hissyfilterReady || isSfxTrack) && 'text-muted-foreground')}
                   >
                     {t('setting.hissyfilter')}
                   </label>
                   <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {Math.round(hissyfilter * 100)}%
+                    {Math.round(effectiveHissyfilter * 100)}%
                   </span>
                 </div>
                 <input
@@ -1426,14 +1434,24 @@ export function RetakeDialog({
                   min={0}
                   max={1}
                   step={0.05}
-                  disabled={!isSupported || submitting || !hissyfilterReady || tabUnsupported}
-                  title={hissyfilterReady ? t('hint.hissyfilter') : t('hint.hissyfilterMissing')}
-                  value={hissyfilter}
+                  disabled={!isSupported || submitting || !hissyfilterReady || isSfxTrack || tabUnsupported}
+                  title={
+                    isSfxTrack
+                      ? t('effect.sfxIgnores')
+                      : hissyfilterReady
+                        ? t('hint.hissyfilter')
+                        : t('hint.hissyfilterMissing')
+                  }
+                  value={effectiveHissyfilter}
                   onChange={e => setHissyfilter(Number(e.target.value))}
                   className="h-1.5 w-full cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-40"
                 />
                 <p className="text-[11px] leading-snug text-muted-foreground">
-                  {hissyfilterReady ? t('hint.hissyfilter') : t('hint.hissyfilterMissing')}
+                  {isSfxTrack
+                    ? t('effect.sfxIgnores')
+                    : hissyfilterReady
+                      ? t('hint.hissyfilter')
+                      : t('hint.hissyfilterMissing')}
                 </p>
               </div>
             </div>
