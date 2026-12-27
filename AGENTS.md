@@ -19,7 +19,7 @@ After adding or updating **any** music style, non-standard scale/mode, preset, g
 
 ## Keep in the product
 
-- The visible "ACE Music" link in the player dock: the model weights' licence requires it.
+- The clickable "ACE Music" link (`https://acemusic.ai`) in the Engine settings subtab and About nameplate modal (moved out of the player dock by explicit user request).
 - "先写乐谱" and the seed / steady strategies stay beside the generate button; never remove a feature without the user's consent.
 
 ## Verification Commands

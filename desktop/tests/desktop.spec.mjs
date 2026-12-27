@@ -572,9 +572,8 @@ test('Musician: each readout leads to its one input, and changed settings can be
     await page.getByTestId('btn-load-preset-01-8bit-virtuoso').click();
     await page.getByTestId('btn-toggle-dock').click();
     await expect(page.getByTestId('btn-generate')).toBeInViewport();
-    // The model license asks for this link where music is made.
-    await expect(page.getByTestId('link-ace-music')).toBeInViewport({ ratio: 1 });
-    await expect(page.getByTestId('link-ace-music')).toHaveText('ACE Music');
+    // ACE Music attribution lives in Settings -> Engine rather than crowding PlayerDock.
+    await expect(page.getByTestId('player-dock').getByTestId('link-ace-music')).toHaveCount(0);
 
     // Readouts, from a section, lead to the input of the whole song
     const inputs = { bpm: 'input-bpm', keyscale: 'select-key', timesignature: 'btn-meter-4', duration: 'input-duration' };
@@ -626,6 +625,12 @@ test('Musician: each readout leads to its one input, and changed settings can be
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
     await expect(page.getByTestId('studio-takes-2')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('lcd-bpm')).toContainText('96');
+
+    // Verify ACE Music attribution is cleanly visible inside Settings -> Engine subtab
+    await page.getByTestId('nav-settings').click();
+    await page.getByTestId('settings-tab-engine').click();
+    await expect(page.getByTestId('link-ace-music')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('link-ace-music')).toHaveText('ACE Music');
   } finally {
     await app.close();
     safeCleanup(root);
@@ -1080,11 +1085,12 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await expect(abcScoreInput).toHaveValue(/X:1/i, { timeout: 15_000 });
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
 
-    // 7. Verify Settings -> Drag-and-Drop Priority Pipeline Rack, Toggles, 4 API Presets & Persistence
+    // 7. Verify Settings -> Style Reverse subtab: Drag-and-Drop Priority Pipeline Rack, Toggles, 4 API Presets & Persistence
     await page.getByTestId('nav-settings').click();
     await expect(page.getByTestId('settings-view')).toBeVisible();
-    await page.getByTestId('settings-extensions-toggle').click();
+    await page.getByTestId('settings-tab-reverse').click();
     await expect(page.getByTestId('settings-extensions-panel')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden();
 
     const priorityList = page.getByTestId('reverse-priority-list');
     await expect(priorityList).toBeVisible();
@@ -1105,6 +1111,7 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     // Toggle ON Local AI CLI & Custom Audio LLM API
     await page.getByTestId('toggle-reverse-engine-local-cli').click();
     await expect(page.getByTestId('toggle-reverse-engine-local-cli')).toBeChecked();
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeVisible();
 
     await page.getByTestId('toggle-reverse-engine-openai-compatible').click();
     await expect(page.getByTestId('toggle-reverse-engine-openai-compatible')).toBeChecked();
@@ -1146,15 +1153,17 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await expect(page.getByTestId('reverse-engine-rank-local-tagger')).toContainText('#2');
     await expect(page.getByTestId('reverse-engine-rank-openai-compatible')).toContainText('#3');
 
-    // Save settings and verify priority order & toggles persist across navigation
-    const saveBtn = page.getByTestId('btn-save-settings');
+    // Save settings via Reverse tab save button -> dirty dot clears & priority order/toggles persist across navigation
+    const saveBtn = page.getByTestId('btn-save-reverse');
     await saveBtn.scrollIntoViewIfNeeded();
     await saveBtn.click();
     await expect(page.getByTestId('banner-notice')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden();
 
     await page.getByTestId('mode-switch-simple').click();
     await page.getByTestId('nav-settings').click();
-    await page.getByTestId('settings-extensions-toggle').click();
+    // localStorage remembers 'reverse' as the last chosen subtab
+    await expect(page.getByTestId('settings-tab-reverse')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('reverse-priority-list')).toBeVisible();
     await expect(page.getByTestId('reverse-engine-rank-local-cli')).toContainText('#1');
     await expect(page.getByTestId('reverse-engine-rank-local-tagger')).toContainText('#2');
@@ -1204,6 +1213,7 @@ test('US-8: SG-03 Tape Deck VI lockup, About nameplate modal, optional SlassGear
     // 3. Switch to optional SlassGear Tactical Dark theme (#14171D + #252A34 + #4ADE80)
     await page.getByTestId('nav-settings').click();
     await expect(page.getByTestId('settings-view')).toBeVisible();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('select-theme').selectOption('slassgear');
     await expect
       .poll(() =>

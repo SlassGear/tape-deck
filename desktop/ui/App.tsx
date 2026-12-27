@@ -24,6 +24,7 @@ import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
+import type { SettingsTab } from './settings/types';
 import { WorksView, type EncodeUploadInput } from './WorksView';
 import { createTranslator, pickLocalized } from './i18n';
 import { libraryEntryToModular, trackToModular } from './modularUtils';
@@ -129,7 +130,13 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [openSettingsExtensions, setOpenSettingsExtensions] = useState(false);
+  const [settingsTargetTab, setSettingsTargetTab] = useState<SettingsTab | null>(null);
+  const consumeSettingsTargetTab = useCallback(() => setSettingsTargetTab(null), []);
+
+  function openSettings(target?: SettingsTab) {
+    if (target) setSettingsTargetTab(target);
+    setTab('settings');
+  }
 
   // Song reverse, melody transcription and retake
   const [reverseResult, setReverseResult] = useState<StyleReverseResult | null>(null);
@@ -941,8 +948,7 @@ export function App() {
   }
 
   function handleOpenReverseSettings() {
-    setOpenSettingsExtensions(true);
-    setTab('settings');
+    openSettings('reverse');
   }
 
   function handlePlayReference(audioPath: string, filename: string) {
@@ -1377,7 +1383,7 @@ export function App() {
             type="button"
             data-testid="btn-engine-status"
             title={statusLabel}
-            onClick={() => setTab('settings')}
+            onClick={() => openSettings('engine')}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer ${
               engineReady
                 ? 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -1517,7 +1523,7 @@ export function App() {
                 }}
                 onCover={(next, mode) => void handleTranscribeCover(next, mode)}
                 onOpenEngineSettings={handleOpenReverseSettings}
-                onOpenSettings={() => setTab('settings')}
+                onOpenSettings={() => openSettings('engine')}
                 onNotice={showNotice}
               />
             ) : studioMode === 'simple' ? (
@@ -1544,7 +1550,7 @@ export function App() {
                 onChooseReference={() => void handleChooseReference()}
                 onOpenMusician={() => openStudio('pro')}
                 onOpenLibrary={() => setTab('library')}
-                onOpenSettings={() => setTab('settings')}
+                onOpenSettings={() => openSettings('engine')}
                 onReplaced={text => showNotice(text, true)}
                 onNotice={showNotice}
               />
@@ -1577,7 +1583,7 @@ export function App() {
                 onOpenScore={openDraftScore}
                 onSavePreset={handleSaveCustomPreset}
                 onDeletePreset={handleDeleteCustomPreset}
-                onOpenSettings={() => setTab('settings')}
+                onOpenSettings={() => openSettings('engine')}
                 onChooseReference={() => void handleChooseReference()}
                 onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
                 onReplaced={text => showNotice(text, true)}
@@ -1665,13 +1671,18 @@ export function App() {
             state={state}
             prefs={prefs}
             t={t}
-            initialOpenExtensions={openSettingsExtensions}
-            onConsumeInitialOpenExtensions={() => setOpenSettingsExtensions(false)}
+            initialTab={settingsTargetTab}
+            onConsumeInitialTab={consumeSettingsTargetTab}
             onUpdatePrefs={updatePrefs}
             onSaveSettings={async patch => {
-              const next = await window.aceStudio.call<AppState>('setup.set', patch as Record<string, unknown>);
-              applyState(next);
-              showNotice(t('settings.configSaved'));
+              try {
+                const next = await window.aceStudio.call<AppState>('setup.set', patch as Record<string, unknown>);
+                applyState(next);
+                showNotice(t('settings.configSaved'));
+              } catch (err) {
+                setError(err instanceof Error ? err.message : String(err));
+                throw err;
+              }
             }}
             onDeploy={async () => {
               const next = await window.aceStudio.call<AppState>('setup.deploy', {
@@ -1709,6 +1720,7 @@ export function App() {
             }}
             onApplyState={applyState}
             onNotice={showNotice}
+            onOpenExternal={url => window.aceStudio.openExternal(url)}
           />
         )}
       </main>
@@ -1717,7 +1729,6 @@ export function App() {
       <PlayerDock
         t={t}
         locale={prefs.locale}
-        onOpenExternal={url => window.aceStudio.openExternal(url)}
         track={state.tracks.find(tr => currentPlayable?.id === `track:${tr.id}`)}
         libraryEntry={state.library.entries.find(e => currentPlayable?.id === `lib:${e.id}`)}
         getTime={() => audioRef.current?.currentTime || 0}

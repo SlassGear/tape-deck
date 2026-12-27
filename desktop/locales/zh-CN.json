@@ -906,5 +906,25 @@
   "qa.metric.width": "宽场",
   "qa.metric.density": "密度",
   "qa.metric.modeFocus": "调式聚焦",
-  "qa.metric.centroid": "质心"
+  "qa.metric.centroid": "质心",
+
+  "settings.subtab.engine": "引擎与部署",
+  "settings.subtab.addons": "扩展与分轨",
+  "settings.subtab.reverse": "风格反推",
+  "settings.subtab.general": "外观与常规",
+  "settings.subtab.logs": "诊断与日志",
+  "settings.unsavedChanges": "有未保存的更改",
+  "settings.engineNeedsSetup": "引擎尚未就绪",
+  "settings.viewLogsBtn": "查看日志",
+  "settings.enginePoweredBy": "底层推理引擎：ACE-Music-V1-Flash",
+  "settings.generalSubtitle": "立即生效，无需手动保存。",
+  "settings.addonsSubtitle": "可选引擎升级、去嘶声编码、6 轨分离与音频扒谱扩展。",
+  "settings.reverseSubtitle": "配置并拖拽排序参考音频的风格与乐器反推引擎。",
+  "settings.sheetSageSubtitle": "可选本地音频转 ABC 扒谱引擎，用于保留原曲主旋律翻唱。",
+  "settings.diagnosticsTitle": "环境诊断摘要",
+  "settings.diagVersion": "引擎版本",
+  "settings.diagEndpoint": "服务地址",
+  "settings.diagModelsPath": "模型目录",
+  "settings.copyLogs": "复制日志",
+  "settings.logsCopied": "已复制服务日志到剪贴板"
 }

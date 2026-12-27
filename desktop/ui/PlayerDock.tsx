@@ -44,7 +44,6 @@ interface PlayerDockProps {
   onToggleLoop: () => void;
   onEvaluateQa?: (track: TrackRecord) => void;
   evaluatingQa?: boolean;
-  onOpenExternal: (url: string) => void;
 }
 
 function fmtTime(sec: number): string {
@@ -76,7 +75,6 @@ export function PlayerDock({
   onToggleLoop,
   onEvaluateQa,
   evaluatingQa = false,
-  onOpenExternal,
 }: PlayerDockProps) {
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [recipeStages, setRecipeStages] = useState<{ id: string; stages: ModularStage[] } | null>(null);
@@ -305,17 +303,6 @@ export function PlayerDock({
           aria-label="Volume"
         />
       </div>
-
-      {/* The model license asks for this link wherever music is made or played; the dock is always in view. */}
-      <button
-        type="button"
-        data-testid="link-ace-music"
-        onClick={() => onOpenExternal('https://acemusic.ai')}
-        title="https://acemusic.ai"
-        className="shrink-0 whitespace-nowrap text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground cursor-pointer"
-      >
-        ACE Music
-      </button>
       </footer>
     </div>
   );

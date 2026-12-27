@@ -906,5 +906,25 @@
   "qa.metric.width": "Width",
   "qa.metric.density": "Density",
   "qa.metric.modeFocus": "Mode Focus",
-  "qa.metric.centroid": "Centroid"
+  "qa.metric.centroid": "Centroid",
+
+  "settings.subtab.engine": "Engine & Deploy",
+  "settings.subtab.addons": "Addons & Stems",
+  "settings.subtab.reverse": "Style Reverse",
+  "settings.subtab.general": "Appearance",
+  "settings.subtab.logs": "Diagnostics & Logs",
+  "settings.unsavedChanges": "Unsaved changes",
+  "settings.engineNeedsSetup": "Engine needs setup",
+  "settings.viewLogsBtn": "View logs",
+  "settings.enginePoweredBy": "Powered by ACE-Music-V1-Flash",
+  "settings.generalSubtitle": "Applies immediately across the studio — no save needed.",
+  "settings.addonsSubtitle": "Optional engine upgrades, audio denoising, stem separation, and score transcription.",
+  "settings.reverseSubtitle": "Configure and prioritize how Tape Deck analyzes reference audio.",
+  "settings.sheetSageSubtitle": "Optional local audio-to-ABC transcription engine for melody-locked covers.",
+  "settings.diagnosticsTitle": "Environment Diagnostics",
+  "settings.diagVersion": "Engine version",
+  "settings.diagEndpoint": "Service endpoint",
+  "settings.diagModelsPath": "Models directory",
+  "settings.copyLogs": "Copy logs",
+  "settings.logsCopied": "Service logs copied to clipboard"
 }

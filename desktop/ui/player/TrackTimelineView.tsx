@@ -499,7 +499,7 @@ export function TrackTimelineView({
                   className={cn(
                     'relative flex min-w-24 flex-col gap-0.5 overflow-hidden rounded-md border px-2 py-1.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isActive
-                      ? 'border-action bg-action/5 dark:bg-action/10 text-foreground'
+                      ? 'border-action bg-card dark:bg-action/10 text-foreground'
                       : 'border-border bg-card text-foreground hover:bg-accent/60',
                   )}
                 >

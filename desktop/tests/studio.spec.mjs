@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { ensureZhLocale, lastGenerate, launchApp, makeTempDir, pickTheme, recordGenerate, safeCleanup } from './helpers.mjs';
@@ -327,8 +327,9 @@ test('Four themes: readable text, and nothing important out of reach when small 
         for (const [mode, button] of [['simple', 'btn-simple-generate'], ['pro', 'btn-generate']]) {
           await page.getByTestId(`mode-switch-${mode}`).click();
           await expect(page.getByTestId(button)).toBeInViewport({ ratio: 1 });
-          await expect(page.getByTestId('link-ace-music')).toBeInViewport({ ratio: 1 });
+          await expect(page.getByTestId('player-dock').getByTestId('link-ace-music')).toHaveCount(0);
           await expect(page.getByTestId('btn-dock-play')).toBeInViewport({ ratio: 1 });
+          await expect(page.getByTestId('player-seek')).toBeInViewport({ ratio: 1 });
         }
       };
       const pairs = [
@@ -392,6 +393,7 @@ test('Four themes: readable text, and nothing important out of reach when small 
       await press('0');
       await expect.poll(async () => Number((await zoom()).toFixed(2))).toBe(1);
       await page.getByTestId('nav-settings').click();
+      await page.getByTestId('settings-tab-general').click();
       await expect(page.getByTestId('select-zoom')).toHaveValue('1');
     },
     { width: 1024, height: 700 },
@@ -1327,8 +1329,9 @@ test('v0.4.1 WorksView encodeUpload, Settings addon cards, and Inspector OGG + H
     await expect(page.getByTestId('encode-upload-dialog')).toBeHidden({ timeout: 15_000 });
     await expect(page.getByTestId('works-view')).toContainText('外部导入的吉他小样');
 
-    // 3. Settings v0.4.1 addon controls
+    // 3. Settings v0.4.1 addon controls (Addons & Stems subtab)
     await page.getByTestId('nav-settings').click();
+    await page.getByTestId('settings-tab-addons').click();
     const addonsCard = page.getByTestId('settings-v041-addons-card');
     await expect(addonsCard).toBeVisible();
 
@@ -2049,5 +2052,278 @@ test('V7.4 Duration-Structure Fit UI: Method 1 advisory, loopMode tolerance, Met
     await page.getByTestId('select-song').click();
     await expect(compiledPrompt).toContainText('soaring chiptune solo intro', { timeout: 10_000 });
     await expect(compiledPrompt).not.toContainText('clean loop turnaround');
+  });
+});
+
+test('V7.5 Magi Dock Settings Subtabs: keyboard nav, per-tab dirty dots, contextual deep-links, logs & 3-theme contrast', async () => {
+  await withApp('v75-settings-subtabs', async ({ page }) => {
+    const tabs = ['engine', 'addons', 'reverse', 'general', 'logs'];
+
+    // Prepare a deterministic service.log so the Logs subtab auto-loads real log output
+    const logInfo = await page.evaluate(() => window.aceStudio.call('setup.logs', { tail: 20 }));
+    const logPath = logInfo?.path;
+    expect(logPath).toBeTruthy();
+    mkdirSync(path.dirname(logPath), { recursive: true });
+    writeFileSync(logPath, '[2026-12-27 10:00:00] ACE Music service warmed up (fixture)\n', 'utf8');
+
+    // 1. Open Settings -> verify all 5 subtabs exist & engine is active by default
+    await page.getByTestId('nav-settings').click();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('settings-tabs')).toBeVisible();
+    for (const id of tabs) {
+      await expect(page.getByTestId(`settings-tab-${id}`)).toBeVisible();
+    }
+    await expect(page.getByTestId('settings-tab-engine')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
+    await expect(page.getByTestId('settings-panel-addons')).toBeHidden();
+
+    // Verify link-ace-music lives in settings-panel-engine and NOT in player-dock
+    await expect(page.getByTestId('player-dock').getByTestId('link-ace-music')).toHaveCount(0);
+    const aceLink = page.getByTestId('settings-panel-engine').getByTestId('link-ace-music');
+    await expect(aceLink).toBeVisible();
+    await expect(aceLink).toHaveText('ACE Music');
+
+    // 2. Keyboard navigation: ArrowRight / ArrowLeft / End / Home, wrap-around & roving tabIndex
+    const expectRovingTabIndex = async activeId => {
+      for (const id of tabs) {
+        await expect(page.getByTestId(`settings-tab-${id}`)).toHaveAttribute(
+          'tabindex',
+          id === activeId ? '0' : '-1',
+        );
+      }
+    };
+    await expectRovingTabIndex('engine');
+
+    await page.getByTestId('settings-tab-engine').focus();
+    // Wrap-around: ArrowLeft on first tab ('engine') wraps to last tab ('logs')
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('settings-tab-logs')).toBeFocused();
+    await expect(page.getByTestId('settings-tab-logs')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-panel-logs')).toBeVisible();
+    await expectRovingTabIndex('logs');
+
+    // Wrap-around: ArrowRight on last tab ('logs') wraps to first tab ('engine')
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('settings-tab-engine')).toBeFocused();
+    await expect(page.getByTestId('settings-tab-engine')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
+    await expectRovingTabIndex('engine');
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('settings-tab-addons')).toBeFocused();
+    await expect(page.getByTestId('settings-tab-addons')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-panel-addons')).toBeVisible();
+    await expect(page.getByTestId('settings-panel-engine')).toBeHidden();
+    await expectRovingTabIndex('addons');
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('settings-tab-reverse')).toBeFocused();
+    await expect(page.getByTestId('settings-panel-reverse')).toBeVisible();
+
+    await page.keyboard.press('End');
+    await expect(page.getByTestId('settings-tab-logs')).toBeFocused();
+    await expect(page.getByTestId('settings-panel-logs')).toBeVisible();
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('settings-tab-general')).toBeFocused();
+    await expect(page.getByTestId('settings-panel-general')).toBeVisible();
+
+    await page.keyboard.press('Home');
+    await expect(page.getByTestId('settings-tab-engine')).toBeFocused();
+    await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
+
+    // 3. Per-tab dirty dot: Engine (models_dir) -> survives tab switch to General -> clears on save
+    const modelsDirInput = page.locator('#settings-models-dir');
+    const originalModelsDir = await modelsDirInput.inputValue();
+    const editedModelsDir = `${originalModelsDir || '/tmp/models'}-v75-test`;
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeHidden();
+    await modelsDirInput.fill(editedModelsDir);
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeVisible();
+
+    // Switch to general -> dot stays visible and unsaved edit is preserved
+    await page.getByTestId('settings-tab-general').click();
+    await expect(page.getByTestId('settings-panel-general')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeVisible();
+
+    // Switch back to engine -> edited value is intact; saving clears the dot
+    await page.getByTestId('settings-tab-engine').click();
+    await expect(modelsDirInput).toHaveValue(editedModelsDir);
+    await page.getByTestId('btn-save-settings').click();
+    await expect(page.getByTestId('banner-notice')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeHidden();
+
+    // Unsaved edit on engine survives btn-check-sheetsage2 on addons + simultaneous dirty dots clear together on save
+    const surviveModelsDir = `${originalModelsDir || '/tmp/models'}-survives-check`;
+    await modelsDirInput.fill(surviveModelsDir);
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeVisible();
+
+    await page.getByTestId('settings-tab-addons').click();
+    await page.getByTestId('input-sheetsage2-dir').fill('/tmp/sheetsage2-checked-v75');
+    await page.getByTestId('btn-check-sheetsage2').click();
+    await expect(page.getByTestId('sheetsage2-status-badge')).toBeVisible({ timeout: 10_000 });
+    // Wait for backend state.settings sync from cover.status to settle sheetsage2_dir
+    await expect(page.getByTestId('settings-tab-dot-addons')).toBeHidden({ timeout: 10_000 });
+    // Unsaved engine edit and dirty dot must survive backend sheetsage2_dir sync
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeVisible();
+    await page.getByTestId('settings-tab-engine').click();
+    await expect(modelsDirInput).toHaveValue(surviveModelsDir);
+
+    // Edit addons too so both engine and addons show dirty dots simultaneously, then save clears both
+    await page.getByTestId('settings-tab-addons').click();
+    await page.getByTestId('input-sheetsage2-dir').fill('/tmp/sheetsage2-v75');
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-dot-addons')).toBeVisible();
+    await page.getByTestId('btn-save-addons').click();
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByTestId('settings-tab-dot-addons')).toBeHidden({ timeout: 10_000 });
+
+    // Restore original models_dir so fixture state stays clean
+    await page.getByTestId('settings-tab-engine').click();
+    await modelsDirInput.fill(originalModelsDir);
+    await page.getByTestId('btn-save-settings').click();
+    await expect(page.getByTestId('settings-tab-dot-engine')).toBeHidden();
+
+    // Per-tab dirty dot: Reverse toggle + API key set -> rotate -> clear
+    await page.getByTestId('settings-tab-reverse').click();
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden();
+    await page.getByTestId('toggle-reverse-engine-local-cli').click();
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeVisible();
+    await page.getByTestId('btn-save-reverse').click();
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden();
+
+    // Enable openai-compatible API panel, verify whitespace-only key is not dirty, then set -> rotate -> clear API key
+    await page.getByTestId('toggle-reverse-engine-openai-compatible').click();
+    await expect(page.getByTestId('settings-api-panel')).toBeVisible();
+    await page.getByTestId('btn-save-reverse').click();
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden();
+
+    const apiKeyInput = page.getByTestId('input-reverse-api-key');
+    await apiKeyInput.fill('   ');
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden();
+
+    await apiKeyInput.fill('sk-v75-initial-secret');
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeVisible();
+    await page.getByTestId('btn-save-reverse').click();
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden({ timeout: 10_000 });
+    await expect(apiKeyInput).toHaveValue('');
+    await expect(page.getByTestId('btn-clear-reverse-api-key')).toBeVisible();
+
+    // Rotate key when style_reverse_api_key_set is already true -> clears both dirty dot and plaintext input
+    await apiKeyInput.fill('sk-v75-rotated-secret');
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeVisible();
+    await page.getByTestId('btn-save-reverse').click();
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden({ timeout: 10_000 });
+    await expect(apiKeyInput).toHaveValue('');
+    await expect(page.getByTestId('btn-clear-reverse-api-key')).toBeVisible();
+
+    // Clear saved API key
+    await page.getByTestId('btn-clear-reverse-api-key').click();
+    await expect(page.getByTestId('btn-clear-reverse-api-key')).toBeHidden({ timeout: 10_000 });
+    await expect(apiKeyInput).toHaveValue('');
+    await expect(page.getByTestId('settings-tab-dot-reverse')).toBeHidden();
+
+    // 4. Logs subtab: auto-loads logs, auto-refreshes on tab revisit, manual refresh & copy button notice
+    await page.getByTestId('settings-tab-logs').click();
+    const logsOutput = page.getByTestId('settings-logs-output');
+    await expect(logsOutput).toContainText('ACE Music service warmed up (fixture)', { timeout: 10_000 });
+
+    writeFileSync(
+      logPath,
+      '[2026-12-27 10:00:00] ACE Music service warmed up (fixture)\n[2026-12-27 10:01:00] Health check OK\n',
+      'utf8',
+    );
+    await page.getByTestId('btn-refresh-logs').click();
+    await expect(logsOutput).toContainText('Health check OK', { timeout: 10_000 });
+
+    // Switch away to General, append a fresh log line, return to Logs -> auto-refreshes without clicking refresh
+    await page.getByTestId('settings-tab-general').click();
+    writeFileSync(
+      logPath,
+      '[2026-12-27 10:00:00] ACE Music service warmed up (fixture)\n[2026-12-27 10:01:00] Health check OK\n[2026-12-27 10:02:00] Auto-refreshed on tab revisit\n',
+      'utf8',
+    );
+    await page.getByTestId('settings-tab-logs').click();
+    await expect(logsOutput).toContainText('Auto-refreshed on tab revisit', { timeout: 10_000 });
+
+    await expect(page.getByTestId('btn-copy-logs')).toBeEnabled();
+    await page.getByTestId('btn-copy-logs').click();
+    await expect(page.getByTestId('banner-notice')).toContainText('已复制服务日志到剪贴板', {
+      timeout: 10_000,
+    });
+
+    // Clicking topbar btn-engine-status while SettingsView is ALREADY mounted on 'logs' switches directly to 'engine'
+    await expect(page.getByTestId('settings-tab-logs')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('btn-engine-status').click();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-engine')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
+    await expect(page.getByTestId('settings-panel-logs')).toBeHidden();
+
+    // 5. Contextual UX deep-links + localStorage tab memory
+    // Remember 'general' first, then deep-link from ReverseView -> lands on 'reverse'
+    await page.getByTestId('settings-tab-general').click();
+    await page.getByTestId('mode-switch-reverse').click();
+    await expect(page.getByTestId('reverse-view')).toBeVisible();
+    await page.locator('[data-testid^="btn-reverse-source-"]').first().click();
+    await expect(page.getByTestId('btn-reverse-more')).toBeVisible({ timeout: 25_000 });
+    await page.getByTestId('btn-reverse-more').click();
+    await page.getByTestId('btn-reverse-open-settings').click();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-reverse')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-panel-reverse')).toBeVisible();
+
+    // Deep-link from top bar engine status pill -> lands directly on 'engine'
+    await page.getByTestId('nav-library').click();
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await page.getByTestId('btn-engine-status').click();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-engine')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
+
+    // Direct nav-settings remembers the last chosen subtab via localStorage
+    await page.getByTestId('settings-tab-addons').click();
+    await expect(page.getByTestId('settings-tab-addons')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('nav-library').click();
+    await page.getByTestId('nav-settings').click();
+    await expect(page.getByTestId('settings-tab-addons')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-panel-addons')).toBeVisible();
+
+    // 6. WCAG AA contrast (>= 4.5:1) on active & inactive settings tabs across Light, Dark, and SlassGear
+    const measureContrast = async locator =>
+      locator.evaluate(el => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parse = str => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = str;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const comp = (f, b) => [
+          Math.round(f[0] * f[3] + b[0] * (1 - f[3])),
+          Math.round(f[1] * f[3] + b[1] * (1 - f[3])),
+          Math.round(f[2] * f[3] + b[2] * (1 - f[3])),
+        ];
+        const layers = [];
+        for (let cur = el; cur; cur = cur.parentElement) {
+          const c = parse(getComputedStyle(cur).backgroundColor);
+          if (c[3] > 0) layers.unshift(c);
+          if (c[3] >= 0.999) break;
+        }
+        let rgb = [255, 255, 255];
+        for (const l of layers) rgb = comp(l, rgb);
+        return { fg: parse(getComputedStyle(el).color).slice(0, 3), bg: rgb };
+      });
+
+    for (const theme of ['light', 'dark', 'slassgear']) {
+      await pickTheme(page, theme);
+      await page.waitForTimeout(150);
+      const activeSample = await measureContrast(page.getByTestId('settings-tab-addons'));
+      const inactiveSample = await measureContrast(page.getByTestId('settings-tab-general'));
+      const activeRatio = contrast(activeSample.fg, activeSample.bg);
+      const inactiveRatio = contrast(inactiveSample.fg, inactiveSample.bg);
+      expect(activeRatio, `${theme}:active settings tab contrast ${activeRatio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+      expect(inactiveRatio, `${theme}:inactive settings tab contrast ${inactiveRatio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
