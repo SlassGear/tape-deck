@@ -17,6 +17,11 @@ After adding or updating **any** music style, non-standard scale/mode, preset, g
 - **Recorded capability & preset scorecards**: read and update `docs/QA_REPORT.md`, `docs/qa_benchmark_summary.json`, and the `README.md` Benchmark section after every music style, preset, or capability update.
 - **6-axis & non-standard scale ablation methodology**: read `docs/QA_METHODOLOGY.md` and `docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md`.
 
+## Keep in the product
+
+- The visible "ACE Music" link in the player dock: the model weights' licence requires it.
+- "先写乐谱" and the seed / steady strategies stay beside the generate button; never remove a feature without the user's consent.
+
 ## Verification Commands
 
 Run them with `TAPE_DECK_HOME` set (the Makefile sets it to the checkout): without it, the CLI moves a real `~/.ace-music-studio` to `~/.tape-deck`.
