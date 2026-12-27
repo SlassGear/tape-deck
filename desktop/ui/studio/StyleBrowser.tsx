@@ -31,6 +31,8 @@ const CARD =
 const FILTER =
   'rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
+type StyleTab = 'style' | 'all' | 'mine' | 'example';
+
 /** Arrow keys go from card to card the way the grid looks; Tab still reaches every button. */
 function moveFocus(e: React.KeyboardEvent<HTMLElement>) {
   if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
@@ -59,7 +61,8 @@ export function StyleBrowser({
   onPlayExample,
   onOpenLibrary,
 }: StyleBrowserProps): React.ReactElement {
-  const [filter, setFilter] = useState('style');
+  const [filter, setFilter] = useState<StyleTab>('style');
+  const [genre, setGenre] = useState('all');
   const [query, setQuery] = useState('');
   const searching = Boolean(query.trim());
 
@@ -69,28 +72,37 @@ export function StyleBrowser({
   );
   const customs = catalog?.custom_presets || [];
   const all = catalog?.presets || [];
+  const categories = useMemo(() => (catalog ? presetCategories(catalog, locale) : []), [catalog, locale]);
+
+  // If custom presets were deleted while viewing 'mine', fall back cleanly to 'style'.
+  const activeTab: StyleTab = filter === 'mine' && customs.length === 0 ? 'style' : filter;
 
   // A search looks everywhere: the user should not have to know which group has it.
   const presets = searching
     ? all.filter(p => presetMatches(p, query))
-    : filter === 'style'
+    : activeTab === 'style'
       ? curated
-      : filter === 'all'
-        ? all
-        : all.filter(p => p.category === filter);
-  const mine = searching ? customs.filter(p => matchesQuery(query, p.name, p.summary)) : filter === 'mine' || filter === 'all' ? customs : [];
+      : activeTab === 'all'
+        ? genre === 'all'
+          ? all
+          : all.filter(p => p.category === genre)
+        : [];
+  const mine = searching
+    ? customs.filter(p => matchesQuery(query, p.name, p.summary))
+    : activeTab === 'mine' || (activeTab === 'all' && genre === 'all')
+      ? customs
+      : [];
   const shownExamples = searching
     ? examples.filter(e => matchesQuery(query, e.title['zh-CN'], e.title.en, e.genre['zh-CN'], e.genre.en))
-    : filter === 'example'
+    : activeTab === 'example'
       ? examples
       : [];
   const nothing = !presets.length && !mine.length && !shownExamples.length;
 
-  const filters = [
+  const filters: Array<{ id: StyleTab; label: string }> = [
     { id: 'style', label: t('quick.source.style') },
-    { id: 'all', label: `${t('modules.all')} ${all.length + customs.length}` },
-    { id: 'mine', label: t('modules.mine') },
-    ...(catalog ? presetCategories(catalog, locale) : []),
+    { id: 'all', label: `${t('modules.all')} (${all.length + customs.length})` },
+    ...(customs.length > 0 ? [{ id: 'mine' as const, label: t('modules.mine') }] : []),
     { id: 'example', label: t('quick.source.example') },
   ];
 
@@ -98,41 +110,67 @@ export function StyleBrowser({
     <div className="space-y-2" data-testid="quick-style-picker">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xs font-semibold">{t('quick.style')}</h3>
-        <span className="text-[11px] text-muted-foreground">{t('quick.styleOptional')}</span>
-        <div className="relative ml-auto">
-          <Search className="pointer-events-none absolute left-2 top-2 h-3 w-3 text-muted-foreground" />
-          <input
-            type="search"
-            data-testid="quick-style-search"
-            aria-label={t('quick.styleSearch')}
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder={t('quick.styleSearch')}
-            className="h-7 w-44 rounded-md border border-input bg-background pl-6 pr-2 text-xs outline-none focus:ring-2 focus:ring-ring"
-          />
+        <div role="group" aria-label={t('quick.style')} className={cn('flex items-center gap-1', searching && 'opacity-50')}>
+          {filters.map(f => (
+            <button
+              key={f.id}
+              type="button"
+              data-testid={`quick-source-${f.id}`}
+              aria-pressed={!searching && activeTab === f.id}
+              onClick={() => {
+                setQuery('');
+                setFilter(f.id);
+                setGenre('all');
+              }}
+              className={FILTER}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
-      </div>
-      <div role="group" aria-label={t('quick.style')} className={cn('flex flex-wrap gap-1', searching && 'opacity-50')}>
-        {filters.map(f => (
-          <button
-            key={f.id}
-            type="button"
-            data-testid={`quick-source-${f.id}`}
-            aria-pressed={!searching && filter === f.id}
-            onClick={() => {
-              setQuery('');
-              setFilter(f.id);
-            }}
-            className={FILTER}
-          >
-            {f.label}
-          </button>
-        ))}
+        <div className="ml-auto flex items-center gap-1.5">
+          {categories.length > 0 && activeTab !== 'example' && activeTab !== 'mine' && (
+            <select
+              data-testid="style-genre-select"
+              aria-label={t('library.allGenres')}
+              value={searching ? 'all' : activeTab === 'all' ? genre : 'all'}
+              onChange={e => {
+                const next = e.target.value;
+                setQuery('');
+                setFilter('all');
+                setGenre(next);
+              }}
+              className={cn(
+                'h-7 max-w-36 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring',
+                searching && 'opacity-50',
+              )}
+            >
+              <option value="all">{t('library.allGenres')}</option>
+              {categories.map(c => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2 top-2 h-3 w-3 text-muted-foreground" />
+            <input
+              type="search"
+              data-testid="quick-style-search"
+              aria-label={t('quick.styleSearch')}
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder={t('quick.styleSearch')}
+              className="h-7 w-40 rounded-md border border-input bg-background pl-6 pr-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+        </div>
       </div>
 
       <div className="max-h-[38vh] overflow-y-auto p-0.5" data-testid="quick-style-grid" onKeyDown={moveFocus}>
         {nothing && (
-          <p className="py-6 text-center text-xs text-muted-foreground">{t(!searching && filter === 'mine' ? 'quick.mineEmpty' : 'modules.none')}</p>
+          <p className="py-6 text-center text-xs text-muted-foreground">{t(!searching && activeTab === 'mine' ? 'quick.mineEmpty' : 'modules.none')}</p>
         )}
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-4">
           {mine.map(p => (
@@ -154,12 +192,12 @@ export function StyleBrowser({
           ))}
           {presets.map(p => {
             const meta = curatedOf(p.id);
-            const friendly = !searching && filter === 'style' && meta;
+            const friendly = !searching && activeTab === 'style' && meta;
             const name = friendly ? (locale === 'zh-CN' ? meta.labelZh : meta.labelEn) : pickLocalized(p.name, locale);
             const isPlaying = playingId === `musician:${p.id}`;
             const chosen = selectedId === p.id;
             return (
-              <div key={p.id} className="relative min-w-0">
+              <div key={p.id} className="group relative min-w-0">
                 <button
                   type="button"
                   draggable
@@ -171,10 +209,15 @@ export function StyleBrowser({
                   onClick={() => (chosen ? onClear() : onChoose(p))}
                   className={cn(CARD, p.sample_audio_path ? 'pr-8' : undefined)}
                 >
-                  <DawIcon name={meta?.icon || p.icon} className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <DawIcon
+                    name={meta?.icon || p.icon}
+                    className={cn('h-4 w-4 shrink-0', chosen ? 'text-selected-foreground/85' : 'text-muted-foreground')}
+                  />
                   <span className="min-w-0">
                     <span className="block truncate text-xs font-medium">{name}</span>
-                    <span className="block truncate text-[11px] text-muted-foreground">{presetMeta(p, locale, t)}</span>
+                    <span className={cn('block truncate text-[11px]', chosen ? 'text-selected-foreground/85' : 'text-muted-foreground')}>
+                      {presetMeta(p, locale, t)}
+                    </span>
                   </span>
                 </button>
                 {p.sample_audio_path && catalog && (
@@ -183,7 +226,12 @@ export function StyleBrowser({
                     data-testid={`btn-play-style-${p.id}`}
                     aria-label={`${t(isPlaying ? 'takes.pause' : 'takes.play')} ${name}`}
                     onClick={() => onPlay(...presetPlayback(p, catalog, locale, t))}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted-foreground hover:text-action-text cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(
+                      'absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted-foreground hover:text-action-text transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      isPlaying
+                        ? 'opacity-100 text-action-text'
+                        : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100',
+                    )}
                   >
                     {isPlaying ? <Pause className="h-3 w-3 text-action-text" /> : <Play className="h-3 w-3" />}
                   </button>
@@ -226,7 +274,7 @@ export function StyleBrowser({
             })}
           </div>
         )}
-        {!searching && filter === 'example' && (
+        {!searching && activeTab === 'example' && (
           <Button variant="ghost" size="xs" className="mt-1" onClick={onOpenLibrary}>
             <span>{t('simple.browseAllLibrary')}</span>
             <ArrowRight className="h-3 w-3" />

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, FileMusic, Info, Plus, Repeat, Sparkles, Trash2, X } from 'lucide-react';
-import { Badge, Button, Menu, SegmentedTabs, cn } from '../components/ui';
+import { AlertTriangle, ChevronDown, FileMusic, Plus, Repeat, Sparkles, Trash2, X } from 'lucide-react';
+import { Badge, Button, InfoPopover, Menu, SegmentedTabs, cn } from '../components/ui';
 import { pickLocalized } from '../i18n';
 import { BLOCK_KIND_COLORS } from '../modularUtils';
 import type { DraftLyricsTemplate, Locale, ModularComposition, ModularStage, MusicBlock } from '../types';
@@ -117,6 +117,7 @@ export function Timeline({
 }: TimelineProps): React.ReactElement {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [over, setOver] = useState<Over | null>(null);
+  const [arcExpanded, setArcExpanded] = useState(false);
   /** Remember pre-loop loopPenalty so toggling Loop Mode OFF restores preset values (e.g. 1.25). */
   const preLoopPenaltyRef = useRef<number | null>(null);
   /** Moving something mounts it elsewhere; the keyboard focus goes along. */
@@ -414,17 +415,35 @@ export function Timeline({
       {/* Sections */}
       <div>
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <h3 className="text-xs font-semibold">{t('pro.sections')}</h3>
-            {hasLockedScore && (
-              <Badge
-                variant="secondary"
-                data-testid="timeline-score-locked-badge"
-                className="gap-1 border-selected-border bg-selected text-selected-foreground"
+            {isHintOnly && strategy === 'organic-arc' && (
+              <InfoPopover
+                label={t('info.helpLabel')}
+                testId="info-sections-hints"
+                align="left"
               >
-                <FileMusic className="h-3 w-3" />
-                <span>{t('timeline.scoreLocked')}</span>
-              </Badge>
+                {t('pro.sectionsAreHints')}
+              </InfoPopover>
+            )}
+            {hasLockedScore && (
+              <>
+                <Badge
+                  variant="secondary"
+                  data-testid="timeline-score-locked-badge"
+                  className="gap-1 border-selected-border bg-selected text-selected-foreground"
+                >
+                  <FileMusic className="h-3 w-3" />
+                  <span>{t('timeline.scoreLocked')}</span>
+                </Badge>
+                <InfoPopover
+                  label={t('info.helpLabel')}
+                  testId="timeline-locked-stage-note"
+                  align="left"
+                >
+                  {t('timeline.lockedStageCardsNote')}
+                </InfoPopover>
+              </>
             )}
           </div>
           <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -532,56 +551,45 @@ export function Timeline({
             </div>
 
             {strategy === 'organic-arc' ? (
-              <>
-                <div className="flex min-w-0 items-start gap-2">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground/80" />
-                  <span>{t('pro.sectionsAreHints')}</span>
-                </div>
-                {arrangementArc?.trim() && (
-                  <div
-                    data-testid="timeline-arrangement-arc"
-                    className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md border border-selected-border/60 bg-selected/40 px-2.5 py-1.5 text-xs text-foreground"
-                  >
-                    <span className="shrink-0 font-semibold text-selected-foreground">
-                      {t('pro.arrangementArcLabel')}
-                    </span>
-                    <span className="min-w-0 break-words leading-relaxed">{arrangementArc.trim()}</span>
-                  </div>
-                )}
-              </>
+              arrangementArc?.trim() ? (
+                <button
+                  type="button"
+                  data-testid="timeline-arrangement-arc"
+                  aria-expanded={arcExpanded}
+                  onClick={() => setArcExpanded(v => !v)}
+                  className="flex w-full min-w-0 items-start gap-2 rounded-md border border-selected-border/60 bg-selected/40 px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-selected/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="shrink-0 font-semibold text-selected-foreground">
+                    {t('pro.arrangementArcLabel')}
+                  </span>
+                  <span className={cn('min-w-0 flex-1 leading-relaxed', arcExpanded ? 'break-words' : 'truncate')}>
+                    {arrangementArc.trim()}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      'mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform',
+                      !arcExpanded && '-rotate-90',
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+              ) : null
             ) : (
               <div
                 data-testid="draft-lyrics-panel"
                 className="space-y-2 rounded-md border border-border bg-card p-2.5 text-foreground"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                    <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span>{t('timeline.draftLyricsTitle')}</span>
-                  </div>
-                  <select
-                    data-testid="select-draft-lyrics-template"
-                    aria-label={t('timeline.draftLyricsTemplateLabel')}
-                    value={activeDraftTemplateId}
-                    onChange={e => {
-                      const id = e.target.value;
-                      const tpl = templates.find(item => item.id === id);
-                      if (tpl) applyDraftTemplate(tpl);
-                    }}
-                    className="h-7 max-w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <span>{t('timeline.draftLyricsTitle')}</span>
+                  <InfoPopover
+                    label={t('info.helpLabel')}
+                    testId="info-draft-lyrics"
+                    align="left"
                   >
-                    <option value="">{t('timeline.draftLyricsPickTemplate')}</option>
-                    {templates.map(tpl => (
-                      <option key={tpl.id} value={tpl.id}>
-                        {pickLocalized(tpl.name, locale)}
-                      </option>
-                    ))}
-                  </select>
+                    {t('timeline.draftLyricsDesc')}
+                  </InfoPopover>
                 </div>
-
-                <p className="text-[11px] leading-snug text-muted-foreground">
-                  {t('timeline.draftLyricsDesc')}
-                </p>
 
                 {draftLyricsEmpty && (
                   <div
@@ -712,14 +720,6 @@ export function Timeline({
               )}
             </div>
           </div>
-        )}
-        {hasLockedScore && (
-          <p
-            data-testid="timeline-locked-stage-note"
-            className="mb-1.5 px-1 text-[11px] leading-snug text-muted-foreground"
-          >
-            {t('timeline.lockedStageCardsNote')}
-          </p>
         )}
         <div
           data-testid="stage-row"

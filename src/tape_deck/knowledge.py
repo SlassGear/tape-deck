@@ -10,7 +10,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
-KNOWLEDGE_VERSION = "5.0"
+KNOWLEDGE_VERSION = "8.0"
 
 KNOWLEDGE_DOCS: tuple[dict[str, Any], ...] = (
     {
@@ -1185,11 +1185,82 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
 }
 
 
+def _catalog_counts() -> dict[str, int]:
+    from .musician import ENSEMBLE_KITS, MUSICIAN_PALETTES, MUSICIAN_PRESETS
+
+    total_presets = len(MUSICIAN_PRESETS)
+    sfx_presets = sum(1 for p in MUSICIAN_PRESETS if p.get("creation_mode") == "sfx")
+    music_presets = total_presets - sfx_presets
+    ensembles = len(ENSEMBLE_KITS)
+    instruments = sum(len(v) for v in MUSICIAN_PALETTES.get("instruments", {}).values())
+    return {
+        "presets": total_presets,
+        "music": music_presets,
+        "sfx": sfx_presets,
+        "ensembles": ensembles,
+        "instruments": instruments,
+    }
+
+
 def get_knowledge_payload() -> dict[str, Any]:
-    """Return a fresh deep copy of the bilingual V5 Knowledge Hub payload."""
-    return deepcopy(_KNOWLEDGE_PAYLOAD)
+    """Return a fresh deep copy of the bilingual Knowledge Hub payload with live catalog counts."""
+    payload = deepcopy(_KNOWLEDGE_PAYLOAD)
+    counts = _catalog_counts()
+    n_presets = counts["presets"]
+    n_music = counts["music"]
+    n_sfx = counts["sfx"]
+    n_ensembles = counts["ensembles"]
+    n_instruments = counts["instruments"]
+
+    for step in payload.get("quick_start", []):
+        if step.get("step") == 2:
+            step["summary"] = {
+                "zh-CN": (
+                    f"先在模板与案例库试听 {n_presets} 套实测预设（含 {n_music} 音乐 + {n_sfx} 影视 SFX），"
+                    "一键载入或拖进画布，仅微调情绪词或速度即可产出专属变体。"
+                ),
+                "en": (
+                    f"Listen to {n_presets} verified studio presets ({n_music} music + {n_sfx} film SFX) "
+                    "in the Showcase, drop one into the canvas, and tweak mood or tempo for instant remixes."
+                ),
+            }
+
+    for rule in payload.get("qa_rules", []):
+        if rule.get("id") == "QA-1":
+            rule["detail"] = {
+                "zh-CN": (
+                    f"校验全部 {n_presets} 预设、{n_ensembles} 套乐团 5 声道覆盖、{n_instruments} 乐器/音效积木双语零遗漏、"
+                    "案例库 SHA-256 + ffprobe 时长、知识库规范及默认提示词 Lint（配合单元测试）。"
+                ),
+                "en": (
+                    f"Audits all {n_presets} presets, {n_ensembles} ensemble 5-channel mappings, "
+                    f"{n_instruments} bilingual blocks, showcase SHA-256 + ffprobe duration, "
+                    "knowledge integrity, and default prompt lint."
+                ),
+            }
+        elif rule.get("id") == "QA-3":
+            rule["title"] = {
+                "zh-CN": f"Tier 3 · 单例门禁与 {n_presets} 预设 100 分真实声学回归",
+                "en": f"Tier 3 · Single-Case Gate & {n_presets}-Preset 100-Point Audio Regression",
+            }
+            rule["threshold"] = f"{n_presets}/{n_presets} PASS (each >= 90/100, avg >= 95)"
+            rule["detail"] = {
+                "zh-CN": (
+                    f"单条验收用 qa check-case（全量 {n_presets} 预设用 ./tape-deck musician qa --skip-existing）。"
+                    "音乐 100 分制：乐理硬参数（30）+ 音频工程/零削波（25）+ 语义对齐（25）+ 声学画像（20）；"
+                    "影视 SFX 100 分制：时长适配（25）+ 信号质量（25）+ 频谱特征（25）+ 包络瞬态（25）。"
+                ),
+                "en": (
+                    f"Gate individual cases with qa check-case (or full {n_presets}-preset sweep via "
+                    "./tape-deck musician qa --skip-existing). Music 100-pt rubric: metadata (30) + "
+                    "engineering/zero-clipping (25) + semantic alignment (25) + acoustic profile (20); "
+                    "Film SFX 100-pt rubric: duration fit (25) + signal quality (25) + spectral character (25) + envelope/transients (25)."
+                ),
+            }
+
+    return payload
 
 
 def load_knowledge_hub() -> dict[str, Any]:
-    """Return the full Knowledge Hub payload including all 5 registered knowledge docs."""
+    """Return the full Knowledge Hub payload including all registered knowledge docs."""
     return get_knowledge_payload()

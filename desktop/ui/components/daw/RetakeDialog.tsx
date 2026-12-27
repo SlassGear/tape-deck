@@ -22,6 +22,8 @@ import { sliceAbcPrefixBeforeSection } from '../../studio/score/abcRoll';
 import type { TrackRecord } from '../../types';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
+import { InfoPopover } from '../ui/InfoPopover';
+import { QuietDisclosure } from '../ui/QuietDisclosure';
 import { SegmentedTabs } from '../ui/Tabs';
 import { cn } from '../ui/cn';
 
@@ -852,10 +854,21 @@ export function RetakeDialog({
               {matchedAbcSection ? (
                 <div
                   data-testid="retake-mode-toggle"
-                  className="space-y-1.5 rounded-lg border border-border/80 bg-muted/35 p-2.5"
+                  className="rounded-lg border border-border/80 bg-muted/35 p-2.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-foreground">{t('retake.modeLabel')}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                      <span>{t('retake.modeLabel')}</span>
+                      <InfoPopover
+                        label={t('info.helpLabel')}
+                        align="left"
+                        testId="info-retake-mode"
+                      >
+                        {effectiveRetakeMode === 'abc_prefix'
+                          ? t('retake.modeAbcPrefixHint', { section: matchedAbcSection.name })
+                          : t('retake.modeAudioHint')}
+                      </InfoPopover>
+                    </span>
                     <SegmentedTabs<'audio' | 'abc_prefix'>
                       value={effectiveRetakeMode}
                       onValueChange={v => {
@@ -875,11 +888,6 @@ export function RetakeDialog({
                       ]}
                     />
                   </div>
-                  <p className="text-[11px] leading-snug text-muted-foreground">
-                    {effectiveRetakeMode === 'abc_prefix'
-                      ? t('retake.modeAbcPrefixHint', { section: matchedAbcSection.name })
-                      : t('retake.modeAudioHint')}
-                  </p>
                 </div>
               ) : hasAnyAbcPrefix ? (
                 <p
@@ -891,7 +899,7 @@ export function RetakeDialog({
               ) : null}
 
               {/* Range Slider */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <input
                   id="retake-cut-slider-input"
                   type="range"
@@ -906,16 +914,6 @@ export function RetakeDialog({
                 />
                 <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
                   <span>{formatMmSs(minCut)}</span>
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="inline-block h-2 w-2 rounded-xs bg-primary" />
-                      {t('retake.keepSegment', { start: '0:00', cut: cutLabel })}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-warning-foreground">
-                      <span className="inline-block h-2 w-2 rounded-xs border border-warning bg-warning/25" />
-                      {t('retake.regenSegment', { cut: cutLabel, total: totalLabel })}
-                    </span>
-                  </div>
                   <span>{formatMmSs(maxCut)}</span>
                 </div>
               </div>
@@ -970,7 +968,20 @@ export function RetakeDialog({
 
               {/* Sub-action selector */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-foreground">{t('retake.sectionOpLabel')}</span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <span>{t('retake.sectionOpLabel')}</span>
+                  <InfoPopover
+                    label={t('info.helpLabel')}
+                    align="left"
+                    testId="info-section-op"
+                  >
+                    {sectionOp === 'replace'
+                      ? t('retake.opReplaceHint')
+                      : sectionOp === 'insert'
+                        ? t('retake.opInsertHint')
+                        : t('retake.opCutHint')}
+                  </InfoPopover>
+                </span>
                 <SegmentedTabs<SectionEditOp>
                   value={sectionOp}
                   onValueChange={next => {
@@ -983,14 +994,6 @@ export function RetakeDialog({
                   ]}
                 />
               </div>
-
-              <p className="text-[11px] leading-snug text-muted-foreground">
-                {sectionOp === 'replace'
-                  ? t('retake.opReplaceHint')
-                  : sectionOp === 'insert'
-                    ? t('retake.opInsertHint')
-                    : t('retake.opCutHint')}
-              </p>
 
               {/* Visual Range Highlight Bar on Waveform */}
               <div
@@ -1328,13 +1331,22 @@ export function RetakeDialog({
 
               <div className="space-y-2 rounded-lg border border-border/80 bg-muted/30 p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="rerender-strength-input"
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground"
-                  >
-                    <Wand2 className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span>{t('retake.rerenderStrengthLabel')}</span>
-                  </label>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                    <label
+                      htmlFor="rerender-strength-input"
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <Wand2 className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>{t('retake.rerenderStrengthLabel')}</span>
+                    </label>
+                    <InfoPopover
+                      label={t('info.helpLabel')}
+                      align="left"
+                      testId="info-rerender-strength"
+                    >
+                      {t('retake.rerenderStrengthHint')}
+                    </InfoPopover>
+                  </span>
                   <span className="rounded-md bg-secondary px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-foreground">
                     {rerenderStrength.toFixed(2)}
                   </span>
@@ -1355,25 +1367,30 @@ export function RetakeDialog({
                   <span>0.10 · {t('retake.rerenderSubtle')}</span>
                   <span>1.00 · {t('retake.rerenderFresh')}</span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  {t('retake.rerenderStrengthHint')}
-                </p>
               </div>
             </div>
           )}
 
-          {/* Shared Controls: Take Count + Optional Seed + Optional Hissyfilter (hidden only for deterministic Cut) */}
-          {!(editTab === 'section' && sectionOp === 'cut') && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Shared Controls: Take Count + QuietDisclosure for Seed & optional Hissyfilter (hidden only for deterministic Cut) */}
+          {!(editTab === 'section' && sectionOp === 'cut') && (() => {
+            const showHissyfilter = Boolean(hissyfilterReady && !isSfxTrack);
+            const advancedNotes = [
+              seedText.trim() ? `#${seedText.trim()}` : null,
+              showHissyfilter && Math.round(effectiveHissyfilter * 100) !== 25
+                ? `${t('setting.hissyfilter')} ${Math.round(effectiveHissyfilter * 100)}%`
+                : null,
+            ].filter(Boolean);
+
+            return (
+              <div className="space-y-3">
                 <fieldset
                   disabled={!isSupported || submitting || tabUnsupported}
                   className={cn(
-                    'm-0 min-w-0 space-y-1.5 border-0 p-0',
+                    'm-0 flex flex-wrap items-center justify-between gap-2 border-0 p-0',
                     (!isSupported || submitting || tabUnsupported) && 'pointer-events-none opacity-50',
                   )}
                 >
-                  <span className="block text-xs font-medium text-foreground">
+                  <span className="text-xs font-medium text-foreground">
                     {t('retake.takeCountLabel')}
                   </span>
                   <SegmentedTabs<'1' | '2'>
@@ -1382,7 +1399,6 @@ export function RetakeDialog({
                       if (!isSupported || submitting || tabUnsupported) return;
                       setTakeCount(v === '2' ? 2 : 1);
                     }}
-                    className="w-full"
                     items={[
                       { value: '1', label: t('retake.takeCount1') },
                       { value: '2', label: t('retake.takeCount2') },
@@ -1390,72 +1406,76 @@ export function RetakeDialog({
                   />
                 </fieldset>
 
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="retake-seed-input"
-                    className="flex items-center gap-1 text-xs font-medium text-foreground"
-                  >
-                    <Hash className="h-3 w-3 text-muted-foreground" />
-                    <span>{t('retake.seedLabel')}</span>
-                  </label>
-                  <input
-                    id="retake-seed-input"
-                    type="text"
-                    inputMode="numeric"
-                    value={seedText}
-                    disabled={!isSupported || submitting || tabUnsupported}
-                    onChange={e => setSeedText(e.target.value.replace(/[^0-9]/g, ''))}
-                    placeholder={t('retake.seedPlaceholder')}
-                    className={cn(
-                      'h-9 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground placeholder:font-sans placeholder:text-muted-foreground',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-                    )}
-                  />
-                </div>
-              </div>
+                <QuietDisclosure
+                  compact
+                  defaultOpen={false}
+                  testId="retake-advanced-disclosure"
+                  title={t('retake.advancedOpts')}
+                  note={advancedNotes.length > 0 ? advancedNotes.join(' · ') : undefined}
+                >
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="retake-seed-input"
+                        className="flex items-center gap-1 text-xs font-medium text-foreground"
+                      >
+                        <Hash className="h-3 w-3 text-muted-foreground" />
+                        <span>{t('retake.seedLabel')}</span>
+                      </label>
+                      <input
+                        id="retake-seed-input"
+                        type="text"
+                        inputMode="numeric"
+                        value={seedText}
+                        disabled={!isSupported || submitting || tabUnsupported}
+                        onChange={e => setSeedText(e.target.value.replace(/[^0-9]/g, ''))}
+                        placeholder={t('retake.seedPlaceholder')}
+                        className={cn(
+                          'h-8 w-full rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground placeholder:font-sans placeholder:text-muted-foreground',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+                        )}
+                      />
+                    </div>
 
-              {/* Optional Hissyfilter */}
-              <div className="space-y-1.5 rounded-lg border border-border/80 bg-muted/25 p-3">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <label
-                    htmlFor="rerender-hissy-input"
-                    className={cn('font-medium', (!hissyfilterReady || isSfxTrack) && 'text-muted-foreground')}
-                  >
-                    {t('setting.hissyfilter')}
-                  </label>
-                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {Math.round(effectiveHissyfilter * 100)}%
-                  </span>
-                </div>
-                <input
-                  id="rerender-hissy-input"
-                  type="range"
-                  data-testid="rerender-hissyfilter-slider"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  disabled={!isSupported || submitting || !hissyfilterReady || isSfxTrack || tabUnsupported}
-                  title={
-                    isSfxTrack
-                      ? t('effect.sfxIgnores')
-                      : hissyfilterReady
-                        ? t('hint.hissyfilter')
-                        : t('hint.hissyfilterMissing')
-                  }
-                  value={effectiveHissyfilter}
-                  onChange={e => setHissyfilter(Number(e.target.value))}
-                  className="h-1.5 w-full cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-40"
-                />
-                <p className="text-[11px] leading-snug text-muted-foreground">
-                  {isSfxTrack
-                    ? t('effect.sfxIgnores')
-                    : hissyfilterReady
-                      ? t('hint.hissyfilter')
-                      : t('hint.hissyfilterMissing')}
-                </p>
+                    {showHissyfilter && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                            <label htmlFor="rerender-hissy-input">
+                              {t('setting.hissyfilter')}
+                            </label>
+                            <InfoPopover
+                              label={t('info.helpLabel')}
+                              align="left"
+                              testId="info-retake-hissyfilter"
+                            >
+                              {t('hint.hissyfilter')}
+                            </InfoPopover>
+                          </span>
+                          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                            {Math.round(effectiveHissyfilter * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          id="rerender-hissy-input"
+                          type="range"
+                          data-testid="rerender-hissyfilter-slider"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          disabled={!isSupported || submitting || tabUnsupported}
+                          title={t('hint.hissyfilter')}
+                          value={effectiveHissyfilter}
+                          onChange={e => setHissyfilter(Number(e.target.value))}
+                          className="h-1.5 w-full cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-40"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </QuietDisclosure>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {error && (
             <div

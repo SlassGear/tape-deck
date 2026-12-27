@@ -14,7 +14,7 @@ import {
   WandSparkles,
 } from 'lucide-react';
 import { DropZone } from '../components/daw';
-import { Button, cn, CollapsibleSection } from '../components/ui';
+import { Button, cn, CollapsibleSection, InfoPopover } from '../components/ui';
 import { getDroppedAudioFilePath, hasDraggedAudioFiles } from '../dndUtils';
 import { pickLocalized } from '../i18n';
 import { DawIcon } from '../icons';
@@ -101,11 +101,13 @@ export interface ReverseViewProps {
   onNotice: (message: string) => void;
 }
 
-const MODES: Array<{ id: ReverseVariationMode; icon: typeof Target }> = [
-  { id: 'faithful', icon: Target },
-  { id: 'fresh-twist', icon: WandSparkles },
-  { id: 'mashup', icon: Shuffle },
+const MODES: Array<{ id: ReverseVariationMode; icon: typeof Target; shortKey: string }> = [
+  { id: 'faithful', icon: Target, shortKey: 'reverse.faithfulShort' },
+  { id: 'fresh-twist', icon: WandSparkles, shortKey: 'reverse.twistShort' },
+  { id: 'mashup', icon: Shuffle, shortKey: 'reverse.mashupShort' },
 ];
+
+const MAX_VISIBLE_CHIPS = 6;
 
 const SOLOS = [
   { id: 'auto', value: '', labelKey: 'reverse.soloAuto' },
@@ -205,8 +207,15 @@ export function ReverseView({
   const [dropping, setDropping] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
+  const [allInstrumentsOpen, setAllInstrumentsOpen] = useState(false);
+  const [allMacrosOpen, setAllMacrosOpen] = useState(false);
+  const [allEnsemblesOpen, setAllEnsemblesOpen] = useState(false);
   const [variation, setVariation] = useState<{ key: string; value: StyleReverseVariationResult } | null>(null);
   const [variationError, setVariationError] = useState<{ key: string; message: string } | null>(null);
+
+  useEffect(() => {
+    setAllInstrumentsOpen(false);
+  }, [result?.source_path]);
 
   const catalog = state.musician;
   const isSfx = result?.recommended_mode === 'sfx';
@@ -323,14 +332,50 @@ export function ReverseView({
   const curve = (result?.energy_curve || []).slice(0, 16);
   const sections = current?.suggested_sections?.length ? current.suggested_sections : result?.suggested_sections || [];
   const instruments = result ? instrumentNames(result) : [];
+  const visibleInstruments = allInstrumentsOpen ? instruments : instruments.slice(0, MAX_VISIBLE_CHIPS);
+  const hiddenInstrumentCount = Math.max(0, instruments.length - MAX_VISIBLE_CHIPS);
 
-  function finding(key: keyof ReverseKeep, value: React.ReactNode, note?: string) {
+  const allMacros = catalog?.macros || [];
+  const visibleMacros = useMemo(() => {
+    if (allMacrosOpen || allMacros.length <= MAX_VISIBLE_CHIPS) return allMacros;
+    const top = allMacros.slice(0, MAX_VISIBLE_CHIPS);
+    if (chosen?.macroId && !top.some(m => m.id === chosen.macroId)) {
+      const selected = allMacros.find(m => m.id === chosen.macroId);
+      if (selected) return [...top.slice(0, MAX_VISIBLE_CHIPS - 1), selected];
+    }
+    return top;
+  }, [allMacros, allMacrosOpen, chosen?.macroId]);
+  const hiddenMacroCount = Math.max(0, allMacros.length - MAX_VISIBLE_CHIPS);
+
+  const visibleEnsembles = useMemo(() => {
+    if (allEnsemblesOpen || ensembles.length <= MAX_VISIBLE_CHIPS) return ensembles;
+    const top = ensembles.slice(0, MAX_VISIBLE_CHIPS);
+    if (chosen?.ensembleId && !top.some(e => e.id === chosen.ensembleId)) {
+      const selected = ensembles.find(e => e.id === chosen.ensembleId);
+      if (selected) return [...top.slice(0, MAX_VISIBLE_CHIPS - 1), selected];
+    }
+    return top;
+  }, [ensembles, allEnsemblesOpen, chosen?.ensembleId]);
+  const hiddenEnsembleCount = Math.max(0, ensembles.length - MAX_VISIBLE_CHIPS);
+
+  function finding(key: keyof ReverseKeep, value: React.ReactNode, note?: string, help?: string) {
     if (!chosen) return null;
     const moot = key === 'instruments' && chosen.mode === 'mashup';
     const on = chosen.keep[key] && !moot;
     return (
       <div className="flex items-start gap-3 py-2">
-        <span className="w-20 shrink-0 pt-1 text-xs text-muted-foreground">{t(`reverse.found.${key}`)}</span>
+        <span className="flex w-24 shrink-0 items-center gap-1 pt-1 text-xs text-muted-foreground">
+          <span>{t(`reverse.found.${key}`)}</span>
+          {help && (
+            <InfoPopover
+              label={t('info.helpLabel')}
+              align="left"
+              testId={`info-reverse-found-${key}`}
+            >
+              {help}
+            </InfoPopover>
+          )}
+        </span>
         <div className={cn('min-w-0 flex-1 pt-0.5 text-xs', !on && 'opacity-45')}>
           {value}
           {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
@@ -480,10 +525,13 @@ export function ReverseView({
               </Step>
 
               {!result || !chosen || !draft ? (
-                <>
-                  <Step n={2} title={t('reverse.step2')} muted={t('reverse.step2Hint')} />
-                  <Step n={3} title={t('reverse.step3')} muted={t('reverse.step3Hint')} />
-                </>
+                <div
+                  data-testid="reverse-steps-overview"
+                  className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/25 px-3.5 py-2 text-xs text-muted-foreground"
+                >
+                  <AudioLines className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span>{t('reverse.stepsOverview')}</span>
+                </div>
               ) : (
                 <>
                   <Step n={2} title={t('reverse.step2')}>
@@ -512,37 +560,52 @@ export function ReverseView({
                               </span>
                             ))}
                           </span>,
+                          undefined,
                           t('reverse.found.sectionsHint'),
                         )}
                         {instruments.length > 0 &&
                           finding(
                             'instruments',
-                            <span data-testid="reverse-detected-instruments" className="flex flex-wrap gap-1.5">
-                              {instruments.map((name, i) => {
-                                const on = chosen.instruments.includes(name);
-                                return (
-                                  <button
-                                    key={`${name}-${i}`}
-                                    type="button"
-                                    data-testid={`btn-reverse-inst-${i}`}
-                                    aria-pressed={on}
-                                    title={t('reverse.instrumentsToggleHint')}
-                                    disabled={!chosen.keep.instruments || chosen.mode === 'mashup' || (on && chosen.instruments.length === 1)}
-                                    onClick={() =>
-                                      choose({
-                                        instruments: instruments.filter(x => (x === name ? !on : chosen.instruments.includes(x))),
-                                      })
-                                    }
-                                    className={cn(
-                                      'rounded-md border border-border px-2 py-0.5 text-[11px] enabled:cursor-pointer enabled:hover:border-foreground/40',
-                                      on ? 'bg-background' : 'bg-muted/50 text-muted-foreground line-through',
-                                    )}
-                                  >
-                                    {blockLabel(buildInstrumentBlock(catalog, name, 'lead'), locale)}
-                                  </button>
-                                );
-                              })}
-                            </span>,
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span data-testid="reverse-detected-instruments" className="flex flex-wrap gap-1.5">
+                                {visibleInstruments.map((name, i) => {
+                                  const on = chosen.instruments.includes(name);
+                                  return (
+                                    <button
+                                      key={`${name}-${i}`}
+                                      type="button"
+                                      data-testid={`btn-reverse-inst-${i}`}
+                                      aria-pressed={on}
+                                      title={t('reverse.instrumentsToggleHint')}
+                                      disabled={!chosen.keep.instruments || chosen.mode === 'mashup' || (on && chosen.instruments.length === 1)}
+                                      onClick={() =>
+                                        choose({
+                                          instruments: instruments.filter(x => (x === name ? !on : chosen.instruments.includes(x))),
+                                        })
+                                      }
+                                      className={cn(
+                                        'rounded-md border border-border px-2 py-0.5 text-[11px] enabled:cursor-pointer enabled:hover:border-foreground/40',
+                                        on ? 'bg-background text-foreground' : 'bg-muted/50 text-muted-foreground line-through',
+                                      )}
+                                    >
+                                      {blockLabel(buildInstrumentBlock(catalog, name, 'lead'), locale)}
+                                    </button>
+                                  );
+                                })}
+                              </span>
+                              {hiddenInstrumentCount > 0 && (
+                                <button
+                                  type="button"
+                                  data-testid="btn-reverse-instruments-more"
+                                  onClick={() => setAllInstrumentsOpen(v => !v)}
+                                  className="rounded-md border border-dashed border-border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-foreground/40 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  {allInstrumentsOpen
+                                    ? t('reverse.showLess')
+                                    : t('reverse.showAll', { count: hiddenInstrumentCount })}
+                                </button>
+                              )}
+                            </div>,
                             chosen.mode === 'mashup' ? t('reverse.instrumentsReplaced') : undefined,
                           )}
                       </div>
@@ -613,26 +676,57 @@ export function ReverseView({
                   <Step n={3} title={t('reverse.step3')}>
                     {!isSfx && (
                       <div data-testid="reverse-variation-selector" className="grid grid-cols-3 gap-2">
-                        {MODES.map(({ id, icon: Icon }) => (
-                          <button
-                            key={id}
-                            type="button"
-                            data-testid={`btn-reverse-mode-${id}`}
-                            aria-pressed={chosen.mode === id}
-                            onClick={() => choose({ mode: id })}
-                            className="rounded-lg border border-border bg-background p-3 text-left hover:border-foreground/30 aria-pressed:border-selected-border aria-pressed:bg-selected cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <span className="flex items-center gap-1.5 text-xs font-semibold">
-                              <Icon className="h-3.5 w-3.5" />
-                              {t(`reverse.mode.${id}`)}
-                            </span>
-                            <span className="mt-1.5 block text-[11px] leading-relaxed text-muted-foreground">
-                              {t(`reverse.keeps.${id}`)}
-                              <br />
-                              {t(`reverse.changes.${id}`)}
-                            </span>
-                          </button>
-                        ))}
+                        {MODES.map(({ id, icon: Icon, shortKey }) => {
+                          const isSelected = chosen.mode === id;
+                          return (
+                            <div key={id} className="relative">
+                              <button
+                                type="button"
+                                data-testid={`btn-reverse-mode-${id}`}
+                                aria-pressed={isSelected}
+                                onClick={() => choose({ mode: id })}
+                                className="flex h-full w-full flex-col rounded-lg border border-border bg-background p-3 pr-8 text-left hover:border-foreground/30 aria-pressed:border-selected-border aria-pressed:bg-selected cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <span
+                                  className={cn(
+                                    'flex items-center gap-1.5 text-xs font-semibold',
+                                    isSelected ? 'text-selected-foreground' : 'text-foreground',
+                                  )}
+                                >
+                                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                                  {t(`reverse.mode.${id}`)}
+                                </span>
+                                <span
+                                  className={cn(
+                                    'mt-1 block text-[11px] leading-snug',
+                                    isSelected ? 'text-selected-foreground' : 'text-muted-foreground',
+                                  )}
+                                >
+                                  {t(shortKey)}
+                                </span>
+                              </button>
+                              <div
+                                className="absolute top-2.5 right-2.5 z-10"
+                                onClick={e => e.stopPropagation()}
+                              >
+                                <InfoPopover
+                                  label={t('info.helpLabel')}
+                                  align={id === 'faithful' ? 'left' : id === 'mashup' ? 'right' : 'center'}
+                                  className={
+                                    isSelected
+                                      ? 'text-selected-foreground/85 hover:bg-background/20 hover:text-selected-foreground'
+                                      : undefined
+                                  }
+                                  testId={`info-reverse-mode-${id}`}
+                                >
+                                  <p className="font-medium text-popover-foreground">{t(`reverse.mode.${id}`)}</p>
+                                  <p className="mt-1 text-popover-foreground">{t(`reverse.keeps.${id}`)}</p>
+                                  <p className="mt-0.5 text-popover-foreground">{t(`reverse.changes.${id}`)}</p>
+                                </InfoPopover>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
 
@@ -653,11 +747,11 @@ export function ReverseView({
                             ))}
                           </div>
                         </div>
-                        {(catalog?.macros?.length || 0) > 0 && (
+                        {allMacros.length > 0 && (
                           <div>
                             <p className="mb-1.5 text-xs text-muted-foreground">{t('reverse.macroLabel')}</p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {catalog!.macros!.slice(0, 6).map(m => (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {visibleMacros.map(m => (
                                 <Chip
                                   key={m.id}
                                   active={chosen.macroId === m.id}
@@ -667,6 +761,18 @@ export function ReverseView({
                                   {pickLocalized(m.name, locale)}
                                 </Chip>
                               ))}
+                              {hiddenMacroCount > 0 && (
+                                <button
+                                  type="button"
+                                  data-testid="btn-reverse-macros-more"
+                                  onClick={() => setAllMacrosOpen(v => !v)}
+                                  className="inline-flex items-center rounded-md border border-dashed border-border bg-muted/40 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:border-foreground/40 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  {allMacrosOpen
+                                    ? t('reverse.showLess')
+                                    : t('reverse.showAll', { count: hiddenMacroCount })}
+                                </button>
+                              )}
                             </div>
                           </div>
                         )}
@@ -676,8 +782,8 @@ export function ReverseView({
                     {chosen.mode === 'mashup' && !isSfx && (
                       <div data-testid="reverse-mashup-ensemble-picker">
                         <p className="mb-1.5 text-xs text-muted-foreground">{t('reverse.mashupEnsembleLabel')}</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {ensembles.map(e => (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {visibleEnsembles.map(e => (
                             <Chip
                               key={e.id}
                               active={chosen.ensembleId === e.id}
@@ -688,6 +794,18 @@ export function ReverseView({
                               {pickLocalized(e.name, locale)}
                             </Chip>
                           ))}
+                          {hiddenEnsembleCount > 0 && (
+                            <button
+                              type="button"
+                              data-testid="btn-reverse-ensembles-more"
+                              onClick={() => setAllEnsemblesOpen(v => !v)}
+                              className="inline-flex items-center rounded-md border border-dashed border-border bg-muted/40 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:border-foreground/40 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {allEnsemblesOpen
+                                ? t('reverse.showLess')
+                                : t('reverse.showAll', { count: hiddenEnsembleCount })}
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}

@@ -21,6 +21,8 @@ export interface GenerateBarProps {
   queueing: boolean;
   /** Why nothing can be made now; a click on the button leads to what is missing. */
   blocked: string | null;
+  /** Hide redundant BPM/Key/Meter/Duration LCD when right Inspector already displays Song settings. */
+  showLcd?: boolean;
   /** Show the input behind a readout. */
   onFocusField: (field: InspectorField) => void;
   onGenerate: () => void;
@@ -36,6 +38,7 @@ export function GenerateBar({
   submitting,
   queueing,
   blocked,
+  showLcd = true,
   onFocusField,
   onGenerate,
 }: GenerateBarProps): React.ReactElement {
@@ -55,22 +58,24 @@ export function GenerateBar({
   return (
     <div data-testid="generate-bar" className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border bg-card px-4 py-2">
       <div className="flex min-w-0 items-center gap-1">
-        <div className="daw-lcd flex items-center rounded-lg border border-zinc-800">
-          {readouts.map(r => (
-            <button
-              key={r.field}
-              type="button"
-              data-testid={`lcd-${r.field}`}
-              title={t('pro.readoutHint', { name: r.label })}
-              aria-label={`${r.label}: ${r.value}`}
-              onClick={() => onFocusField(r.field)}
-              className="relative z-10 whitespace-nowrap px-2.5 py-1.5 font-mono text-xs text-zinc-100 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span className="mr-1 hidden text-zinc-400 xl:inline">{r.label}</span>
-              {r.value}
-            </button>
-          ))}
-        </div>
+        {showLcd && (
+          <div className="daw-lcd flex items-center rounded-lg border border-zinc-800">
+            {readouts.map(r => (
+              <button
+                key={r.field}
+                type="button"
+                data-testid={`lcd-${r.field}`}
+                title={t('pro.readoutHint', { name: r.label })}
+                aria-label={`${r.label}: ${r.value}`}
+                onClick={() => onFocusField(r.field)}
+                className="relative z-10 whitespace-nowrap px-2.5 py-1.5 font-mono text-xs text-zinc-100 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="mr-1 hidden text-zinc-400 xl:inline">{r.label}</span>
+                {r.value}
+              </button>
+            ))}
+          </div>
+        )}
         {changed > 0 && (
           <Button variant="ghost" size="xs" data-testid="btn-changed-settings" onClick={() => onFocusField('changed')}>
             <SlidersHorizontal className="h-3 w-3" />

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Download, FileAudio, Heart, HeartOff, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
-import { Button, SegmentedTabs, cn } from './components/ui';
+import { Button, QuietDisclosure, SegmentedTabs, cn } from './components/ui';
 import { JobList, TakeGroup, groupByBatch, isSfxTrack, type TrackActions } from './studio/TakesPanel';
 import type { CreationMode, EngineCapabilities, JobRecord, Locale, ModularComposition, PlayableItem, TrackRecord, WorksFilter } from './types';
 
@@ -287,6 +287,23 @@ export function WorksView({
             <Heart className={cn('h-3.5 w-3.5', filter.favorites && 'fill-current text-rose-500')} />
             <span>{t('works.favorites')}</span>
           </Button>
+          {listed.length > 0 && (
+            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-within:ring-2 focus-within:ring-ring">
+              <input
+                type="checkbox"
+                data-testid="works-select-all"
+                className="h-3.5 w-3.5 cursor-pointer accent-foreground"
+                checked={allTicked}
+                ref={el => {
+                  if (el) el.indeterminate = chosen.length > 0 && !allTicked;
+                }}
+                onChange={() => setTicked(allTicked ? new Set() : new Set(listed.map(tr => tr.id)))}
+              />
+              <span>
+                {chosen.length > 0 ? t('works.chosen', { count: chosen.length }) : t('works.batchToggle')}
+              </span>
+            </label>
+          )}
           <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
             <span>{t('works.order')}</span>
             <select
@@ -306,12 +323,12 @@ export function WorksView({
 
         <JobList jobs={jobs} t={t} />
 
-        {listed.length > 0 && (
+        {listed.length > 0 && chosen.length > 0 && (
           <div
             data-testid="works-batch"
             className="sticky top-0 z-10 flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-border bg-raised px-3 py-1.5 text-xs"
           >
-            {confirming && chosen.length > 0 ? (
+            {confirming ? (
               <div role="alertdialog" className="flex flex-1 flex-wrap items-center justify-between gap-2">
                 <span className="text-destructive">{t('works.deleteAsk', { count: chosen.length })}</span>
                 <span className="flex gap-1.5">
@@ -333,45 +350,33 @@ export function WorksView({
               </div>
             ) : (
               <>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    data-testid="works-select-all"
-                    className="h-4 w-4 accent-foreground"
-                    checked={allTicked}
-                    ref={el => {
-                      if (el) el.indeterminate = chosen.length > 0 && !allTicked;
-                    }}
-                    onChange={() => setTicked(allTicked ? new Set() : new Set(listed.map(tr => tr.id)))}
-                  />
-                  <span>{chosen.length ? t('works.chosen', { count: chosen.length }) : t('works.selectAll', { count: listed.length })}</span>
-                </label>
-                {chosen.length > 0 && (
-                  <div className="ml-auto flex flex-wrap gap-1.5">
-                    <Button variant="outline" size="xs" data-testid="btn-works-favorite" onClick={() => onFavoriteMany(ids, true)}>
-                      <Heart className="h-3 w-3" />
-                      <span>{t('track.favorite')}</span>
-                    </Button>
-                    <Button variant="outline" size="xs" data-testid="btn-works-unfavorite" onClick={() => onFavoriteMany(ids, false)}>
-                      <HeartOff className="h-3 w-3" />
-                      <span>{t('works.unfavorite')}</span>
-                    </Button>
-                    <Button variant="outline" size="xs" data-testid="btn-works-export" disabled={exporting} onClick={() => onExportMany(ids)}>
-                      <Download className="h-3 w-3" />
-                      <span>{t('works.export')}</span>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      data-testid="btn-works-delete"
-                      onClick={() => setConfirming(true)}
-                      className="text-destructive"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      <span>{t('studio.delete')}</span>
-                    </Button>
-                  </div>
-                )}
+                <span className="font-medium text-foreground">
+                  {t('works.chosen', { count: chosen.length })}
+                </span>
+                <div className="ml-auto flex flex-wrap gap-1.5">
+                  <Button variant="outline" size="xs" data-testid="btn-works-favorite" onClick={() => onFavoriteMany(ids, true)}>
+                    <Heart className="h-3 w-3" />
+                    <span>{t('track.favorite')}</span>
+                  </Button>
+                  <Button variant="outline" size="xs" data-testid="btn-works-unfavorite" onClick={() => onFavoriteMany(ids, false)}>
+                    <HeartOff className="h-3 w-3" />
+                    <span>{t('works.unfavorite')}</span>
+                  </Button>
+                  <Button variant="outline" size="xs" data-testid="btn-works-export" disabled={exporting} onClick={() => onExportMany(ids)}>
+                    <Download className="h-3 w-3" />
+                    <span>{t('works.export')}</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    data-testid="btn-works-delete"
+                    onClick={() => setConfirming(true)}
+                    className="text-destructive"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>{t('studio.delete')}</span>
+                  </Button>
+                </div>
               </>
             )}
           </div>
@@ -383,7 +388,17 @@ export function WorksView({
             {!tracks.length && <p className="mt-1 text-xs text-muted-foreground">{t('takes.emptyDesc')}</p>}
           </div>
         )}
-        <div className="space-y-2.5">
+        <div
+          data-testid="works-list"
+          data-selection-active={chosen.length > 0 ? 'true' : 'false'}
+          className={cn(
+            'space-y-2.5',
+            '[&_[data-testid^="select-track-"]]:transition-opacity',
+            chosen.length === 0
+              ? '[&_[data-testid^="select-track-"]]:opacity-0 [&_[data-testid^="track-card-"]:hover_[data-testid^="select-track-"]]:opacity-100 [&_[data-testid^="track-card-"]:focus-within_[data-testid^="select-track-"]]:opacity-100 [&_[data-testid^="select-track-"]:focus]:opacity-100'
+              : '[&_[data-testid^="select-track-"]]:opacity-100',
+          )}
+        >
           {groups.slice(0, shown).map(group => (
             <TakeGroup
               key={group.key}
@@ -495,37 +510,51 @@ export function WorksView({
                 />
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="encode-caption-input" className="block font-medium text-foreground">
-                  {t('works.encodeCaptionLabel')}
-                </label>
-                <textarea
-                  id="encode-caption-input"
-                  data-testid="input-encode-caption"
-                  rows={2}
-                  value={encodeCaption}
-                  disabled={encoding}
-                  onChange={e => setEncodeCaption(e.target.value)}
-                  placeholder={t('works.encodeCaptionPlaceholder')}
-                  className="w-full resize-y rounded-md border border-input bg-background p-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
+              <QuietDisclosure
+                compact
+                title={t('works.optionalMetadata')}
+                note={
+                  encodeCaption.trim() || encodeLyrics.trim()
+                    ? t('setting.filled')
+                    : undefined
+                }
+                defaultOpen={false}
+                testId="works-encode-optional-disclosure"
+              >
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label htmlFor="encode-caption-input" className="block font-medium text-foreground">
+                      {t('works.encodeCaptionLabel')}
+                    </label>
+                    <textarea
+                      id="encode-caption-input"
+                      data-testid="input-encode-caption"
+                      rows={2}
+                      value={encodeCaption}
+                      disabled={encoding}
+                      onChange={e => setEncodeCaption(e.target.value)}
+                      placeholder={t('works.encodeCaptionPlaceholder')}
+                      className="w-full resize-y rounded-md border border-input bg-background p-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
 
-              <div className="space-y-1">
-                <label htmlFor="encode-lyrics-input" className="block font-medium text-foreground">
-                  {t('works.encodeLyricsLabel')}
-                </label>
-                <textarea
-                  id="encode-lyrics-input"
-                  data-testid="input-encode-lyrics"
-                  rows={2}
-                  value={encodeLyrics}
-                  disabled={encoding}
-                  onChange={e => setEncodeLyrics(e.target.value)}
-                  placeholder={t('works.encodeLyricsPlaceholder')}
-                  className="w-full resize-y rounded-md border border-input bg-background p-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
+                  <div className="space-y-1">
+                    <label htmlFor="encode-lyrics-input" className="block font-medium text-foreground">
+                      {t('works.encodeLyricsLabel')}
+                    </label>
+                    <textarea
+                      id="encode-lyrics-input"
+                      data-testid="input-encode-lyrics"
+                      rows={2}
+                      value={encodeLyrics}
+                      disabled={encoding}
+                      onChange={e => setEncodeLyrics(e.target.value)}
+                      placeholder={t('works.encodeLyricsPlaceholder')}
+                      className="w-full resize-y rounded-md border border-input bg-background p-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                </div>
+              </QuietDisclosure>
 
               {encodeError && (
                 <div

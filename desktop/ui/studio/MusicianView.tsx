@@ -363,10 +363,12 @@ export function MusicianView({
     }
   }
 
-  const starts: Array<{ id: string; icon: LucideIcon; run: () => void }> = [
-    { id: 'preset', icon: SlidersHorizontal, run: () => openLibrary('presets') },
-    { id: 'form', icon: ListMusic, run: () => openLibrary('form') },
-    { id: 'audio', icon: AudioLines, run: onChooseReference },
+  const starts: Array<{ id: string; testId: string; icon: LucideIcon; run: () => void }> = [
+    ...(libraryOpen && libraryTab === 'presets'
+      ? []
+      : [{ id: 'preset', testId: 'start-preset', icon: SlidersHorizontal, run: () => openLibrary('presets') }]),
+    { id: 'form', testId: 'start-structure', icon: ListMusic, run: () => openLibrary('form') },
+    { id: 'audio', testId: 'start-audio', icon: AudioLines, run: onChooseReference },
   ];
 
   return (
@@ -519,19 +521,25 @@ export function MusicianView({
             )}
             {referenceSlot}
             {!hasContent(composition) && (
-              <div data-testid="musician-starts" className="grid grid-cols-3 gap-2">
-                {starts.map(({ id, icon: Icon, run }) => (
-                  <button
+              <div
+                data-testid="musician-starts"
+                className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-muted/30 px-3 py-1.5"
+              >
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {t('musician.emptyQuickStart')}
+                </span>
+                {starts.map(({ id, testId, icon: Icon, run }) => (
+                  <Button
                     key={id}
-                    type="button"
-                    data-testid={`start-${id}`}
+                    variant="outline"
+                    size="xs"
+                    data-testid={testId}
+                    title={t(`pro.start.${id}Hint`)}
                     onClick={run}
-                    className="rounded-lg border border-border bg-card p-3 text-left hover:border-foreground/30 hover:bg-accent/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <Icon className="h-4 w-4 text-muted-foreground" />
-                    <span className="mt-1.5 block text-xs font-semibold">{t(`pro.start.${id}`)}</span>
-                    <span className="block text-[11px] text-muted-foreground">{t(`pro.start.${id}Hint`)}</span>
-                  </button>
+                    <Icon className="h-3 w-3 text-muted-foreground" />
+                    <span>{t(`pro.start.${id}`)}</span>
+                  </Button>
                 ))}
               </div>
             )}
@@ -617,6 +625,7 @@ export function MusicianView({
         warnings={warnings}
         submitting={submitting}
         queueing={Boolean(job)}
+        showLcd={!roomy || selection.type !== 'song'}
         blocked={
           hasContent(composition)
             ? needsDraftLyrics

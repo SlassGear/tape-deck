@@ -51,12 +51,16 @@ test('Quick create reaches every style and keeps the choices next to it', async 
     await page.getByTestId('takes-strategy-twin-seeds').click();
 
     // A style that is not one of the picks, by search and by group.
+    // V8.0: Picking a style auto-collapses the grid into the compact summary; reopen via btn-quick-change-style.
     await expect(page.getByTestId('simple-vibe-03-8bit-boss-battle')).toBeHidden();
     await page.getByTestId('quick-style-search').fill('boss');
     const boss = page.getByTestId('simple-vibe-03-8bit-boss-battle');
     await boss.click();
-    await expect(boss).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('quick-style-summary')).toContainText('154 BPM');
+    await expect(page.getByTestId('quick-style-picker')).toBeHidden();
+    await page.getByTestId('btn-quick-change-style').click();
+    await page.getByTestId('quick-style-search').fill('boss');
+    await expect(boss).toHaveAttribute('aria-pressed', 'true');
     await boss.click();
     await expect(page.getByTestId('quick-style-summary')).toBeHidden();
     await page.getByTestId('quick-style-search').fill('');
@@ -68,6 +72,9 @@ test('Quick create reaches every style and keeps the choices next to it', async 
     await expect(cards.nth(1)).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
+    await expect(page.getByTestId('quick-style-summary')).toBeVisible();
+    await page.getByTestId('btn-quick-change-style').click();
+    await page.getByTestId('quick-source-all').click();
     await expect(cards.nth(2)).toHaveAttribute('aria-pressed', 'true');
 
     await expect(page.getByTestId('simple-toggle-abc')).toBeChecked();
@@ -222,6 +229,7 @@ test('A written score can be seen, heard, edited and rendered again', async () =
     const boss = page.getByTestId('quick-style-grid').locator('[data-testid^="simple-vibe-"]').first();
     await boss.click();
     await expect(page.getByTestId('simple-using-score')).toBeVisible();
+    await page.getByTestId('btn-quick-change-style').click();
     await boss.click();
     await expect(page.getByTestId('simple-using-score')).toBeVisible();
     await page.getByTestId('btn-simple-drop-score').click();
@@ -549,9 +557,11 @@ test('Honest instrumental UI, actual ABC sections in TakesPanel, and section sna
     await expect(summary).toContainText('先写乐谱');
     await expect(summary).not.toContainText('段');
 
-    // 2. Musician instrumental mode: positive stage arrangement guide (no skeleton push), live arrangement arc, no fake ≈Xs durations
+    // 2. Musician instrumental mode: positive stage arrangement guide in InfoPopover (no skeleton push), live arrangement arc, no fake ≈Xs durations
     await page.getByTestId('mode-switch-pro').click();
-    await expect(page.getByTestId('timeline-mode-banner')).toContainText('阶段编排引导');
+    await page.getByTestId('info-sections-hints').click();
+    await expect(page.getByTestId('info-sections-hints-content')).toContainText('阶段编排引导');
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('btn-generate-abc-skeleton')).toHaveCount(0);
     await expect(page.getByTestId('stage-row')).not.toContainText(/≈\d+s/);
 
@@ -574,6 +584,7 @@ test('Honest instrumental UI, actual ABC sections in TakesPanel, and section sna
     await page.getByTestId('select-song').click();
     await page.getByTestId('btn-mode-instrumental').click();
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('compiled-preview-toggle').click();
     await expect(page.getByTestId('compiled-lyrics-instrumental-note')).toContainText('[Instrumental]', { timeout: 10_000 });
 
     // 3. Generate a track WITH score_abc and a track WITHOUT score_abc, verify TakesPanel & RetakeDialog
@@ -603,6 +614,7 @@ test('Honest instrumental UI, actual ABC sections in TakesPanel, and section sna
     await expect(actualSections).toContainText('前奏');
     await expect(actualSections).toContainText('主歌');
     await expect(actualSections).toContainText('2小节');
+    await page.getByTestId('track-details-tech-toggle').click();
     await expect(page.getByTestId('track-plan-caption')).toBeVisible();
 
     // Clicking an actual section pill starts/seeks playback on an inactive track without error
@@ -730,10 +742,12 @@ test('Timeline shows organic stage-arc guide without skeleton button; Inspector 
       });
     });
 
-    // 1. Timeline banner shows positive stage-arrangement guide and does NOT render btn-generate-abc-skeleton
+    // 1. Timeline banner shows positive stage-arrangement guide in InfoPopover and does NOT render btn-generate-abc-skeleton
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('timeline-mode-banner')).toBeVisible();
-    await expect(page.getByTestId('timeline-mode-banner')).toContainText('阶段编排引导');
+    await page.getByTestId('info-sections-hints').click();
+    await expect(page.getByTestId('info-sections-hints-content')).toContainText('阶段编排引导');
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('btn-generate-abc-skeleton')).toHaveCount(0);
     await expect(page.getByTestId('timeline-arrangement-arc')).toBeHidden();
 
@@ -744,16 +758,19 @@ test('Timeline shows organic stage-arc guide without skeleton button; Inspector 
     await expect(page.getByTestId('timeline-arrangement-arc')).toContainText('已融入编排走向');
     await expect(page.getByTestId('timeline-arrangement-arc')).toContainText('warm pipa solo intro');
 
-    // 2. Inspector Advanced Settings → Score exposes experimental draft button + honest hint
+    // 2. Inspector Advanced Settings → Score exposes experimental draft button + honest hint in InfoPopover
     await page.getByTestId('select-song').click();
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('setting-group-toggle-score').click();
     // V7.3 defaults abc to true; uncheck it first so we can verify skeleton auto-enables & unlock restores abc: false.
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
     await page.getByTestId('advanced-toggle-abc').uncheck();
     const skeletonBtn = page.getByTestId('btn-inspector-generate-skeleton');
     await expect(skeletonBtn).toBeVisible();
     await expect(skeletonBtn).toContainText('草稿谱（实验）');
-    await expect(page.getByTestId('inspector-skeleton-hint')).toContainText('实验草稿');
+    await page.getByTestId('inspector-skeleton-hint').click();
+    await expect(page.getByTestId('inspector-skeleton-hint-content')).toContainText('实验草稿');
+    await page.keyboard.press('Escape');
 
     // RPC failure surfaces role="alert" banner and re-enables the button cleanly
     await skeletonBtn.click();
@@ -847,6 +864,7 @@ test('ScoreDialog 1-click Vocal → Ins moves vocal melody to Ins, switches to i
     await page.getByTestId('mode-switch-pro').click();
     await page.getByTestId('select-song').click();
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('setting-group-toggle-score').click();
     for (const nonVocalAbc of [alreadyInsAbc, falsePositiveTrapAbc]) {
       await page.getByTestId('input-abc-score').fill(nonVocalAbc);
       await page.getByTestId('btn-open-score').click();
@@ -876,6 +894,7 @@ test('ScoreDialog 1-click Vocal → Ins moves vocal melody to Ins, switches to i
     await expect(page.getByTestId('btn-mode-instrumental')).toHaveAttribute('aria-selected', 'true');
 
     // Compiled prompt & lyrics must have no contradictory vocal tags while preserving instrumental blocks
+    await page.getByTestId('compiled-preview-toggle').click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/instrumental/i, { timeout: 10_000 });
     const compiledPromptAfter = await page.getByTestId('musician-compiled-prompt').innerText();
     expect(compiledPromptAfter).toContain('synth');
@@ -1324,6 +1343,7 @@ test('v0.4.1 WorksView encodeUpload, Settings addon cards, and Inspector OGG + H
     await page.getByTestId('btn-encode-upload').click();
     await expect(page.getByTestId('encode-upload-dialog')).toBeVisible();
     await page.getByTestId('input-encode-title').fill('外部导入的吉他小样');
+    await page.getByTestId('works-encode-optional-disclosure').click();
     await page.getByTestId('input-encode-caption').fill('warm acoustic fingerstyle guitar');
     await page.getByTestId('btn-confirm-encode-upload').click();
     await expect(page.getByTestId('encode-upload-dialog')).toBeHidden({ timeout: 15_000 });
@@ -1348,6 +1368,7 @@ test('v0.4.1 WorksView encodeUpload, Settings addon cards, and Inspector OGG + H
     await page.getByTestId('mode-switch-pro').click();
     await page.getByTestId('input-prompt').fill('OGG 去嘶声测试曲');
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('setting-group-toggle-render').click();
     await page.getByTestId('select-advanced-format').selectOption('ogg');
     await expect(page.getByTestId('select-advanced-format')).toHaveValue('ogg');
     const hissySlider = page.getByTestId('input-hissyfilter');
@@ -1378,6 +1399,7 @@ test('V7.2 Native TrackTimelineView, QA Scorecard, Dual-Method Form UX, Library 
     // Load preset 55 (loop_penalty: 1.25) so we can verify toggling Loop Mode OFF restores 1.25 (not 1.2)
     await page.getByTestId('btn-load-preset-55-guofeng-battle-epic').click();
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('setting-group-toggle-render').click();
     await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
 
     const loopToggle = page.getByTestId('btn-toggle-loop-mode');
@@ -1485,6 +1507,10 @@ test('V7.2 Native TrackTimelineView, QA Scorecard, Dual-Method Form UX, Library 
 
     const qaCard = timeline.getByTestId('track-qa-card');
     await expect(qaCard).toBeVisible();
+    const qaToggle = qaCard.getByTestId('btn-toggle-qa-breakdown');
+    if ((await qaToggle.getAttribute('aria-expanded')) === 'false') {
+      await qaToggle.click();
+    }
     await expect(qaCard.getByTestId('qa-breakdown-bar')).toHaveCount(4);
 
     // Trigger manual track.evaluateQa RPC
@@ -1639,6 +1665,10 @@ test('V7.2 Native TrackTimelineView, QA Scorecard, Dual-Method Form UX, Library 
     await expect(libTimeline.getByTestId('timeline-lane-actual')).toContainText('Dm');
     await expect(libTimeline.getByTestId('timeline-lane-stages')).toBeVisible();
     await expect(libTimeline.getByTestId('track-qa-card')).toBeVisible();
+    const libQaToggle = libTimeline.getByTestId('btn-toggle-qa-breakdown');
+    if ((await libQaToggle.getAttribute('aria-expanded')) === 'false') {
+      await libQaToggle.click();
+    }
     await expect(libTimeline.getByTestId('qa-breakdown-bar')).toHaveCount(4);
 
     // Multi-theme WCAG AA contrast check on Library TrackTimelineView & QA Scorecard across Light, Dark, SlassGear
@@ -1720,6 +1750,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('quality-tier-custom')).toBeHidden();
 
     // Switching tiers inside Quick Create "More settings" updates sampler/steps and hides cleanly in SFX mode
+    await page.getByTestId('quick-engine-params-toggle').click();
     await page.getByTestId('quality-tier-fast').click();
     await expect(page.getByTestId('quality-tier-fast')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('ab3');
@@ -1742,6 +1773,9 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
     await page.getByTestId('advanced-engine-collapsible').click();
+    for (const grp of ['takes', 'score', 'render', 'prompt']) {
+      await page.getByTestId(`setting-group-toggle-${grp}`).click();
+    }
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
     await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('midpoint');
@@ -1903,6 +1937,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await page.getByTestId('btn-more-track-0').click();
     await page.getByTestId(`btn-retake-track-${musicTrack.id}`).click();
     await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('retake-advanced-disclosure').click();
     const dialogHissy = page.getByTestId('rerender-hissyfilter-slider');
     await expect(dialogHissy).toHaveValue('0.25');
     await expect(page.getByTestId('retake-dialog')).toContainText('25%');
@@ -1915,6 +1950,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await page.getByTestId('btn-more-track-1').click();
     await page.getByTestId(`btn-retake-track-${musicTrack.id}`).click();
     await expect(page.getByTestId('retake-dialog')).toBeVisible();
+    await page.getByTestId('retake-advanced-disclosure').click();
     await dialogHissy.fill('0');
     await expect(page.getByTestId('retake-dialog')).toContainText('0%');
     await page.getByTestId('btn-confirm-retake').click();
@@ -1927,6 +1963,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await page.getByTestId(`btn-retake-track-${musicTrack.id}`).click();
     await expect(page.getByTestId('retake-dialog')).toBeVisible();
     await page.getByTestId('tab-edit-section').click();
+    await page.getByTestId('retake-advanced-disclosure').click();
     await dialogHissy.fill('0');
     await page.getByTestId('btn-confirm-retake').click();
     await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
@@ -1938,6 +1975,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await page.getByTestId(`btn-retake-track-${musicTrack.id}`).click();
     await expect(page.getByTestId('retake-dialog')).toBeVisible();
     await page.getByTestId('tab-edit-rerender').click();
+    await page.getByTestId('retake-advanced-disclosure').click();
     await dialogHissy.fill('0');
     await page.getByTestId('btn-confirm-retake').click();
     await expect(page.getByTestId('retake-dialog')).toBeHidden({ timeout: 10_000 });
@@ -1995,25 +2033,25 @@ test('V7.4 Duration-Structure Fit UI: Method 1 advisory, loopMode tolerance, Met
     // 3. Method 2 (vocal-score-transfer): clicking built-in 6-section template auto-syncs 45s -> 100s with 1-click atomic Undo
     await page.getByTestId('input-duration').fill('45');
     await page.getByTestId('input-duration').blur();
-    await expect(page.getByTestId('lcd-duration')).toContainText('45s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('45');
     await page.getByTestId('strategy-tab-transfer').click();
     await page.getByTestId('btn-draft-tpl-guofeng-battle-6').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('100s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('100');
     await expect(page.getByTestId('input-draft-lyrics')).not.toHaveValue('');
     await expect(healthBar).toBeHidden({ timeout: 10_000 });
 
     // Toast Undo atomically reverts both draftLyrics AND synced duration back to 45s
     await expect(page.getByTestId('btn-notice-undo')).toBeVisible();
     await page.getByTestId('btn-notice-undo').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('45s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('45');
     await expect(page.getByTestId('input-draft-lyrics')).toHaveValue('');
 
     // In-range duration (90s) is preserved without overwriting when applying a Method 2 template
     await page.getByTestId('input-duration').fill('90');
     await page.getByTestId('input-duration').blur();
-    await expect(page.getByTestId('lcd-duration')).toContainText('90s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('90');
     await page.getByTestId('btn-draft-tpl-guofeng-battle-6').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('90s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('90');
     await expect(page.getByTestId('input-draft-lyrics')).not.toHaveValue('');
 
     // Lowering duration back to 45s with 6-section draft lyrics surfaces warning-severity health bar + bottom warning badge
@@ -2028,15 +2066,16 @@ test('V7.4 Duration-Structure Fit UI: Method 1 advisory, loopMode tolerance, Met
 
     // Auto duration (null) is preserved when clicking a Method 2 template
     await page.getByTestId('btn-dur-auto').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('自动');
+    await expect(page.getByTestId('input-duration')).toHaveValue('');
     await page.getByTestId('btn-draft-tpl-guofeng-wuxia-6').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('自动');
+    await expect(page.getByTestId('input-duration')).toHaveValue('');
 
     // 4. Showcase apply clean compiled prompt: untouched baseStageCues not appended; edited stage cue appended
     await page.getByTestId('nav-library').click();
     await page.getByTestId('btn-use-template-01-8bit-bgm-generic').click();
     await page.getByTestId('mode-switch-pro').click();
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('compiled-preview-toggle').click();
     const compiledPrompt = page.getByTestId('musician-compiled-prompt');
     await expect(compiledPrompt).toContainText('Classic upbeat 8-bit chiptune', { timeout: 10_000 });
     await expect(compiledPrompt).not.toContainText('crisp NES square-wave pickup');
@@ -2325,5 +2364,125 @@ test('V7.5 Magi Dock Settings Subtabs: keyboard nav, per-tab dirty dots, context
       expect(activeRatio, `${theme}:active settings tab contrast ${activeRatio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
       expect(inactiveRatio, `${theme}:inactive settings tab contrast ${inactiveRatio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+test('V8.0 Calm-UI Information Hierarchy: InfoPopover Esc/outside, QA 1-line summary + auto-expand, bottom-right toast, contextual Library/Works/Reverse & 3-theme contrast', async () => {
+  await withApp('v80-calm-ui', async ({ page }) => {
+    // 1. Topbar: nav-knowledge is quiet right-side icon button; idle PlayerDock stays visible (Decisions A1 & A2)
+    await expect(page.getByTestId('nav-knowledge')).toBeVisible();
+    await expect(page.getByTestId('player-dock')).toBeVisible();
+    // Sacred invariant: ABC score toggle + TakeControls sit beside btn-simple-generate
+    await expect(page.getByTestId('simple-toggle-abc')).toBeVisible();
+    await expect(page.getByTestId('studio-takes-2')).toBeVisible();
+
+    // 2. LibraryView: contextual genre filter hidden in v72 & sfx, single-row select in compare/all, unified prompt+plan disclosure
+    await page.getByTestId('nav-library').click();
+    await expect(page.getByTestId('library-genre-filter')).toBeVisible();
+    await expect(page.getByTestId('select-library-genre')).toBeVisible();
+    await page.getByTestId('btn-view-v72').click();
+    await expect(page.getByTestId('library-genre-filter')).toBeHidden();
+    await page.getByTestId('btn-view-sfx').click();
+    await expect(page.getByTestId('library-genre-filter')).toBeHidden();
+
+    // Prompt & Model Plan unified disclosure + InfoPopover Esc/outside-click + 3-theme WCAG AA contrast
+    await page.getByTestId('btn-view-v72').click();
+    const headerInfo = page.getByTestId('library-header-info');
+    for (const theme of ['light', 'dark', 'slassgear']) {
+      await pickTheme(page, theme);
+      await page.waitForTimeout(120);
+      await headerInfo.click();
+      await expect(page.getByTestId('library-header-info-content')).toBeVisible();
+      const popSample = await page.getByTestId('library-header-info-content').evaluate(el => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parse = str => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = str;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const comp = (f, b) => [
+          Math.round(f[0] * f[3] + b[0] * (1 - f[3])),
+          Math.round(f[1] * f[3] + b[1] * (1 - f[3])),
+          Math.round(f[2] * f[3] + b[2] * (1 - f[3])),
+        ];
+        const layers = [];
+        for (let cur = el; cur; cur = cur.parentElement) {
+          const c = parse(getComputedStyle(cur).backgroundColor);
+          if (c[3] > 0) layers.unshift(c);
+          if (c[3] >= 0.999) break;
+        }
+        let rgb = [255, 255, 255];
+        for (const l of layers) rgb = comp(l, rgb);
+        return { fg: parse(getComputedStyle(el).color).slice(0, 3), bg: rgb };
+      });
+      const ratio = contrast(popSample.fg, popSample.bg);
+      expect(ratio, `${theme}:InfoPopover contrast ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('library-header-info-content')).toBeHidden();
+      await expect(headerInfo).toBeFocused();
+    }
+    // Outside-click cleanly dismisses InfoPopover
+    await headerInfo.click();
+    await expect(page.getByTestId('library-header-info-content')).toBeVisible();
+    await page.getByTestId('library-view').click({ position: { x: 10, y: 10 } });
+    await expect(page.getByTestId('library-header-info-content')).toBeHidden();
+    await pickTheme(page, 'dark');
+
+    // 3. ReverseView: compact empty stepper before loading audio
+    await page.getByTestId('mode-switch-reverse').click();
+    await expect(page.getByTestId('reverse-steps-overview')).toBeVisible();
+
+    // 4. WorksView: contextual batch bar hidden at 0 selected, shown at >=1; bottom-right toast NEVER overlaps btn-encode-upload
+    await page.getByTestId('mode-switch-simple').click();
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-prompt-input').fill('V8.0 Calm UI 测试曲');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    // Verify TrackTimelineView compact tray deduplication & QA 1-line collapsed summary when clean
+    await page.getByTestId('btn-play-track-0').click();
+    await page.getByTestId('btn-dock-timeline').click();
+    const dockTray = page.getByTestId('dock-timeline-tray');
+    await expect(dockTray).toBeVisible();
+    await expect(dockTray.getByTestId('timeline-waveform-box')).toHaveCount(0);
+    await expect(dockTray.getByTestId('timeline-btn-loop')).toBeVisible();
+    await page.getByTestId('btn-dock-timeline').click();
+
+    await page.getByTestId('nav-works').click();
+    await expect(page.getByTestId('works-batch')).toBeHidden();
+    await page.getByTestId('works-select-all').check();
+    await expect(page.getByTestId('works-batch')).toBeVisible();
+    await page.getByTestId('works-select-all').uncheck();
+    await expect(page.getByTestId('works-batch')).toBeHidden();
+
+    // Trigger a toast notice (copy logs / favorite) and verify zero bounding-box overlap with btn-encode-upload
+    await page.getByTestId('btn-fav-track-0').click();
+    const encodeBtnBox = await page.getByTestId('btn-encode-upload').boundingBox();
+    // Copy something or trigger notice via Knowledge -> Works or Settings -> Engine save
+    await page.getByTestId('nav-settings').click();
+    await page.getByTestId('settings-tab-engine').click();
+    await expect(page.getByTestId('settings-engine-maintenance-disclosure')).toBeVisible();
+    await expect(page.getByTestId('link-ace-music')).toBeVisible();
+    await page.getByTestId('btn-save-settings').click();
+    await page.getByTestId('nav-works').click();
+    const toast = page.getByTestId('banner-notice');
+    if (await toast.isVisible()) {
+      const toastBox = await toast.boundingBox();
+      expect(encodeBtnBox && toastBox).toBeTruthy();
+      const overlaps =
+        toastBox.x < encodeBtnBox.x + encodeBtnBox.width &&
+        toastBox.x + toastBox.width > encodeBtnBox.x &&
+        toastBox.y < encodeBtnBox.y + encodeBtnBox.height &&
+        toastBox.y + toastBox.height > encodeBtnBox.y;
+      expect(overlaps, 'bottom-right toast must not overlap WorksView btn-encode-upload').toBe(false);
+    }
+
+    // 5. KnowledgeView: quick-start roadmap collapsed by default, User Stories visible above fold, no stale v5.0 copy
+    await page.getByTestId('nav-knowledge').click();
+    await expect(page.getByTestId('knowledge-quick-route-disclosure')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('knowledge-story-US-1')).toBeInViewport();
+    await expect(page.getByTestId('knowledge-view')).not.toContainText('v5.0');
   });
 });

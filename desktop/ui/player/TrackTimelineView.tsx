@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Repeat,
 } from 'lucide-react';
-import { Button, cn } from '../components/ui';
+import { Button, QuietDisclosure, cn } from '../components/ui';
 import { sectionLabel, sectionWeight, type Translate } from '../studio/musicianModel';
 import { blockLabel, formatClock, parseAbcSections } from '../studio/recipeInfo';
 import type {
@@ -186,7 +186,7 @@ function formatMetricReadouts(qa: TrackQaScore, t: Translate): Array<{ label: st
 }
 
 export function TrackTimelineView({
-  title,
+  title: _title,
   audioPath,
   duration,
   currentTime,
@@ -215,14 +215,15 @@ export function TrackTimelineView({
   const effectiveTime = isCurrent ? Math.max(0, Math.min(currentTime, safeDuration)) : 0;
   const playedPct = safeDuration > 0 ? Math.max(0, Math.min(100, (effectiveTime / safeDuration) * 100)) : 0;
 
-  const analysis = useAudioAnalysis(audioPath || undefined);
+  const analysis = useAudioAnalysis(compact ? undefined : audioPath || undefined);
   const waveformPath = useMemo(() => {
+    if (compact) return '';
     const peaks = analysis?.peaks;
     if (!peaks || peaks.length < 2) return '';
     const up = Array.from(peaks, (v, i) => `${i},${(50 - Math.max(2, v * 46)).toFixed(1)}`);
     const down = Array.from(peaks, (v, i) => `${i},${(50 + Math.max(2, v * 46)).toFixed(1)}`).reverse();
     return `M${up.join('L')}L${down.join('L')}Z`;
-  }, [analysis?.peaks]);
+  }, [compact, analysis?.peaks]);
 
   const abcSections = useMemo(
     () => parseAbcSections(scoreAbc, safeDuration),
@@ -285,6 +286,24 @@ export function TrackTimelineView({
 
   const breakdownRows = useMemo(() => (qa ? buildBreakdownRows(qa, t) : []), [qa, t]);
   const metricReadouts = useMemo(() => (qa ? formatMetricReadouts(qa, t) : []), [qa, t]);
+  const qaIssuesCount = qa?.issues?.length ?? 0;
+  const [qaExpanded, setQaExpanded] = useState<boolean>(() => qaIssuesCount > 0);
+
+  useEffect(() => {
+    setQaExpanded(qaIssuesCount > 0);
+  }, [audioPath, qaIssuesCount]);
+
+  const gradeTextClass = !qa
+    ? 'text-foreground'
+    : qa.grade === 'S' || qa.grade === 'A'
+      ? 'text-action-text'
+      : qa.grade === 'B'
+        ? 'text-foreground'
+        : 'text-warning-foreground';
+
+  const hasCompactHeader = Boolean(
+    activeAbcSec || activeStage || transferStats || onSwapAB || onToggleLoop,
+  );
 
   return (
     <div
@@ -294,176 +313,243 @@ export function TrackTimelineView({
         compact ? 'space-y-2 p-2.5' : 'space-y-2.5 p-3',
       )}
     >
-      {/* 1. Top Transport & Live Readout Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-testid="timeline-btn-play"
-            onClick={onTogglePlay}
-            aria-label={t(isCurrent && playing ? 'takes.pause' : 'takes.play')}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-action text-action-foreground shadow-xs transition-colors hover:bg-action/90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {isCurrent && playing ? (
-              <Pause className="h-3.5 w-3.5" />
-            ) : (
-              <Play className="ml-0.5 h-3.5 w-3.5" />
-            )}
-          </button>
-
-          {title && compact && (
-            <span className="max-w-44 truncate text-xs font-semibold text-foreground" title={title}>
-              {title}
-            </span>
-          )}
-
-          <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-            <span className="font-medium text-foreground">{formatClock(effectiveTime)}</span>
-            {' / '}
-            {formatClock(safeDuration)}
-          </span>
-
-          {activeAbcSec && (
-            <span
-              data-testid="timeline-live-section"
-              className="inline-flex max-w-40 items-center truncate rounded-md border border-action/40 bg-card dark:bg-action/10 px-1.5 py-0.5 text-[11px] font-medium text-action-text"
-            >
-              {sectionLabel(activeAbcSec.name, locale)}
-            </span>
-          )}
-
-          {activeStage && (
-            <span
-              data-testid="timeline-live-stage"
-              className="inline-flex max-w-52 items-center gap-1 truncate rounded-md border border-selected-border bg-selected px-1.5 py-0.5 text-[11px] font-medium text-selected-foreground"
-            >
-              <span>{sectionLabel(activeStage.tag, locale)}</span>
-              {activeStage.instruments.length > 0 && (
-                <span className="truncate font-normal opacity-85">
-                  · {activeStage.instruments.slice(0, 2).join(', ')}
+      {/* 1. Top Transport & Live Readout Bar (deduplicated slim header when compact above PlayerDock) */}
+      {compact ? (
+        hasCompactHeader && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {activeAbcSec && (
+                <span
+                  data-testid="timeline-live-section"
+                  className="inline-flex max-w-40 items-center truncate rounded-md border border-action/40 bg-card dark:bg-action/10 px-1.5 py-0.5 text-[11px] font-medium text-action-text"
+                >
+                  {sectionLabel(activeAbcSec.name, locale)}
                 </span>
               )}
-            </span>
-          )}
 
-          {transferStats && (
-            <span
-              data-testid="timeline-transfer-stats"
-              className="inline-flex items-center rounded-md border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-secondary-foreground"
-            >
-              {t('timeline.transferStatsBadge', {
-                moved: transferStats.moved,
-                chords: transferStats.chords_kept,
-              })}
-            </span>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {onSwapAB && (
-            <button
-              type="button"
-              data-testid="timeline-btn-ab"
-              onClick={onSwapAB}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ArrowLeftRight className="h-3 w-3" />
-              <span>{abLabel || t('player.swapAB')}</span>
-            </button>
-          )}
-          {onToggleLoop && (
-            <button
-              type="button"
-              data-testid="timeline-btn-loop"
-              aria-pressed={loop}
-              onClick={onToggleLoop}
-              className={cn(
-                'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                loop
-                  ? 'border-action/40 bg-card dark:bg-action/10 text-action-text'
-                  : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+              {activeStage && (
+                <span
+                  data-testid="timeline-live-stage"
+                  className="inline-flex max-w-52 items-center gap-1 truncate rounded-md border border-selected-border bg-selected px-1.5 py-0.5 text-[11px] font-medium text-selected-foreground"
+                >
+                  <span>{sectionLabel(activeStage.tag, locale)}</span>
+                  {activeStage.instruments.length > 0 && (
+                    <span className="truncate font-normal opacity-85">
+                      · {activeStage.instruments.slice(0, 2).join(', ')}
+                    </span>
+                  )}
+                </span>
               )}
-            >
-              <Repeat className="h-3 w-3" />
-              <span>{t(loop ? 'timeline.loopOn' : 'timeline.loopOff')}</span>
-            </button>
-          )}
-        </div>
-      </div>
 
-      {/* 2. Real Waveform Scrub Bar + Time Ruler + Live Playhead */}
-      <div className="space-y-1">
-        <div
-          className={cn(
-            'relative w-full overflow-hidden rounded-md border border-border bg-card focus-within:ring-2 focus-within:ring-ring',
-            compact ? 'h-9' : 'h-11',
-          )}
-          data-testid="timeline-waveform-box"
-        >
-          {waveformPath && analysis?.peaks ? (
-            <>
-              <svg
-                viewBox={`0 0 ${analysis.peaks.length - 1} 100`}
-                preserveAspectRatio="none"
-                className="pointer-events-none absolute inset-0 h-full w-full fill-muted-foreground/35"
-                aria-hidden="true"
-              >
-                <path d={waveformPath} />
-              </svg>
-              <svg
-                viewBox={`0 0 ${analysis.peaks.length - 1} 100`}
-                preserveAspectRatio="none"
-                className="pointer-events-none absolute inset-0 h-full w-full fill-action"
-                style={{ clipPath: `inset(0 ${100 - playedPct}% 0 0)` }}
-                aria-hidden="true"
-              >
-                <path d={waveformPath} />
-              </svg>
-            </>
-          ) : (
-            <div className="pointer-events-none absolute inset-x-2 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-action" style={{ width: `${playedPct}%` }} />
+              {transferStats && (
+                <span
+                  data-testid="timeline-transfer-stats"
+                  className="inline-flex items-center rounded-md border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-secondary-foreground"
+                >
+                  {t('timeline.transferStatsBadge', {
+                    moved: transferStats.moved,
+                    chords: transferStats.chords_kept,
+                  })}
+                </span>
+              )}
             </div>
-          )}
 
-          {/* Section boundary markers on waveform */}
-          {abcSections.map((sec, idx) =>
-            idx > 0 ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onSwapAB && (
+                <button
+                  type="button"
+                  data-testid="timeline-btn-ab"
+                  onClick={onSwapAB}
+                  className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ArrowLeftRight className="h-3 w-3" />
+                  <span>{abLabel || t('player.swapAB')}</span>
+                </button>
+              )}
+              {onToggleLoop && (
+                <button
+                  type="button"
+                  data-testid="timeline-btn-loop"
+                  aria-pressed={loop}
+                  onClick={onToggleLoop}
+                  className={cn(
+                    'inline-flex h-6 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    loop
+                      ? 'border-action/40 bg-card dark:bg-action/10 text-action-text'
+                      : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  <Repeat className="h-3 w-3" />
+                  <span>{t(loop ? 'timeline.loopOn' : 'timeline.loopOff')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="timeline-btn-play"
+                onClick={onTogglePlay}
+                aria-label={t(isCurrent && playing ? 'takes.pause' : 'takes.play')}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-action text-action-foreground shadow-xs transition-colors hover:bg-action/90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {isCurrent && playing ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="ml-0.5 h-3.5 w-3.5" />
+                )}
+              </button>
+
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                <span className="font-medium text-foreground">{formatClock(effectiveTime)}</span>
+                {' / '}
+                {formatClock(safeDuration)}
+              </span>
+
+              {activeAbcSec && (
+                <span
+                  data-testid="timeline-live-section"
+                  className="inline-flex max-w-40 items-center truncate rounded-md border border-action/40 bg-card dark:bg-action/10 px-1.5 py-0.5 text-[11px] font-medium text-action-text"
+                >
+                  {sectionLabel(activeAbcSec.name, locale)}
+                </span>
+              )}
+
+              {activeStage && (
+                <span
+                  data-testid="timeline-live-stage"
+                  className="inline-flex max-w-52 items-center gap-1 truncate rounded-md border border-selected-border bg-selected px-1.5 py-0.5 text-[11px] font-medium text-selected-foreground"
+                >
+                  <span>{sectionLabel(activeStage.tag, locale)}</span>
+                  {activeStage.instruments.length > 0 && (
+                    <span className="truncate font-normal opacity-85">
+                      · {activeStage.instruments.slice(0, 2).join(', ')}
+                    </span>
+                  )}
+                </span>
+              )}
+
+              {transferStats && (
+                <span
+                  data-testid="timeline-transfer-stats"
+                  className="inline-flex items-center rounded-md border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-secondary-foreground"
+                >
+                  {t('timeline.transferStatsBadge', {
+                    moved: transferStats.moved,
+                    chords: transferStats.chords_kept,
+                  })}
+                </span>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onSwapAB && (
+                <button
+                  type="button"
+                  data-testid="timeline-btn-ab"
+                  onClick={onSwapAB}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ArrowLeftRight className="h-3 w-3" />
+                  <span>{abLabel || t('player.swapAB')}</span>
+                </button>
+              )}
+              {onToggleLoop && (
+                <button
+                  type="button"
+                  data-testid="timeline-btn-loop"
+                  aria-pressed={loop}
+                  onClick={onToggleLoop}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    loop
+                      ? 'border-action/40 bg-card dark:bg-action/10 text-action-text'
+                      : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  <Repeat className="h-3 w-3" />
+                  <span>{t(loop ? 'timeline.loopOn' : 'timeline.loopOff')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 2. Real Waveform Scrub Bar + Time Ruler + Live Playhead */}
+          <div className="space-y-1">
+            <div
+              className="relative h-11 w-full overflow-hidden rounded-md border border-border bg-card focus-within:ring-2 focus-within:ring-ring"
+              data-testid="timeline-waveform-box"
+            >
+              {waveformPath && analysis?.peaks ? (
+                <>
+                  <svg
+                    viewBox={`0 0 ${analysis.peaks.length - 1} 100`}
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute inset-0 h-full w-full fill-muted-foreground/35"
+                    aria-hidden="true"
+                  >
+                    <path d={waveformPath} />
+                  </svg>
+                  <svg
+                    viewBox={`0 0 ${analysis.peaks.length - 1} 100`}
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute inset-0 h-full w-full fill-action"
+                    style={{ clipPath: `inset(0 ${100 - playedPct}% 0 0)` }}
+                    aria-hidden="true"
+                  >
+                    <path d={waveformPath} />
+                  </svg>
+                </>
+              ) : (
+                <div className="pointer-events-none absolute inset-x-2 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-action" style={{ width: `${playedPct}%` }} />
+                </div>
+              )}
+
+              {/* Section boundary markers on waveform */}
+              {abcSections.map((sec, idx) =>
+                idx > 0 ? (
+                  <span
+                    key={`wf-mark-${idx}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 w-px bg-border"
+                    style={{ left: `${Math.min(100, (sec.atSeconds / safeDuration) * 100)}%` }}
+                  />
+                ) : null,
+              )}
+
+              {/* Crisp vertical playhead */}
               <span
-                key={`wf-mark-${idx}`}
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 w-px bg-border"
-                style={{ left: `${Math.min(100, (sec.atSeconds / safeDuration) * 100)}%` }}
+                className="pointer-events-none absolute inset-y-0 w-0.5 bg-action"
+                style={{ left: `${playedPct}%` }}
               />
-            ) : null,
-          )}
 
-          {/* Crisp vertical playhead */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 w-0.5 bg-action"
-            style={{ left: `${playedPct}%` }}
-          />
+              <input
+                type="range"
+                data-testid="timeline-scrub"
+                aria-label={t('player.seek')}
+                min={0}
+                max={safeDuration}
+                step={0.1}
+                value={effectiveTime}
+                onChange={e => onSeek(parseFloat(e.target.value))}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+            </div>
 
-          <input
-            type="range"
-            data-testid="timeline-scrub"
-            aria-label={t('player.seek')}
-            min={0}
-            max={safeDuration}
-            step={0.1}
-            value={effectiveTime}
-            onChange={e => onSeek(parseFloat(e.target.value))}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-        </div>
-
-        <div className="flex items-center justify-between px-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
-          {rulerTicks.map((tick, idx) => (
-            <span key={idx}>{tick.label}</span>
-          ))}
-        </div>
-      </div>
+            <div className="flex items-center justify-between px-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
+              {rulerTicks.map((tick, idx) => (
+                <span key={idx}>{tick.label}</span>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
 
       {/* 3. Lane A · Actual ABC Score Sections */}
       {abcSections.length > 0 && (
@@ -618,31 +704,66 @@ export function TrackTimelineView({
         </section>
       )}
 
-      {/* 5. Integrated Quantitative QA Scorecard */}
+      {/* 5. Integrated Quantitative QA Scorecard (1-line summary at rest; auto-expands on issues) */}
       {(qa || onEvaluateQa) && (
         <section
           data-testid="track-qa-card"
-          className="space-y-2 rounded-md border border-border bg-card p-2.5"
+          className="rounded-md border border-border bg-card text-foreground"
         >
           {qa ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Gauge className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span className="text-xs font-semibold text-foreground">{t('qa.cardTitle')}</span>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                    {qa.total_score.toFixed(1)} / 100
+            <QuietDisclosure
+              compact
+              testId="btn-toggle-qa-breakdown"
+              open={qaExpanded}
+              onOpenChange={setQaExpanded}
+              className="rounded-none border-0 bg-transparent"
+              bodyClassName="space-y-2"
+              title={
+                <span
+                  title={t('timeline.qaExpand')}
+                  className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums"
+                >
+                  <Gauge className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="font-semibold text-foreground">
+                    QA {qa.total_score.toFixed(1)} / 100
                   </span>
-                  <QaScoreBadge qa={qa} />
-                </div>
-                {onEvaluateQa && (
+                  <span aria-hidden="true" className="text-muted-foreground">
+                    ·
+                  </span>
+                  <span className={cn('font-semibold', gradeTextClass)}>{qa.grade}</span>
+                </span>
+              }
+              note={
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-tight',
+                    qaIssuesCount > 0
+                      ? 'border-warning/40 bg-card dark:bg-warning/15 text-warning-foreground'
+                      : 'border-border bg-card dark:bg-muted/60 text-muted-foreground',
+                  )}
+                >
+                  {qaIssuesCount > 0 && (
+                    <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {qaIssuesCount > 0
+                      ? t('timeline.qaSummaryIssues', { count: qaIssuesCount })
+                      : t('timeline.qaSummaryClean')}
+                  </span>
+                </span>
+              }
+              actions={
+                onEvaluateQa ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="xs"
                     data-testid="btn-evaluate-qa"
                     disabled={evaluatingQa}
-                    onClick={onEvaluateQa}
+                    onClick={e => {
+                      e.stopPropagation();
+                      onEvaluateQa();
+                    }}
                     className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
                   >
                     {evaluatingQa ? (
@@ -652,9 +773,9 @@ export function TrackTimelineView({
                     )}
                     <span>{t('qa.reEvaluate')}</span>
                   </Button>
-                )}
-              </div>
-
+                ) : undefined
+              }
+            >
               {/* 4 Breakdown Bars */}
               <div
                 data-testid="qa-breakdown-bars"
@@ -705,7 +826,7 @@ export function TrackTimelineView({
               {qa.issues && qa.issues.length > 0 && (
                 <div
                   data-testid="qa-issues-box"
-                  className="space-y-1 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] text-warning-foreground"
+                  className="space-y-1 rounded-md border border-warning/40 bg-card dark:bg-warning/10 px-2.5 py-2 text-[11px] text-warning-foreground"
                 >
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -718,9 +839,9 @@ export function TrackTimelineView({
                   </ul>
                 </div>
               )}
-            </>
+            </QuietDisclosure>
           ) : (
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Gauge className="h-3.5 w-3.5 shrink-0" />
                 <span>{t('qa.notEvaluatedYet')}</span>

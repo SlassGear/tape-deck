@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { PixelSeedLock, TapeDeckLoading } from '../components/brand';
-import { Badge, Button, Menu, cn, type MenuItem } from '../components/ui';
+import { Badge, Button, Menu, QuietDisclosure, cn, type MenuItem } from '../components/ui';
 import { QaScoreBadge, TrackTimelineView } from '../player/TrackTimelineView';
 import type {
   JobRecord,
@@ -401,7 +401,23 @@ function TakeRow({
   }
 
   const icon = 'h-3.5 w-3.5';
-  const items: MenuItem[] = [];
+  const items: MenuItem[] = [
+    {
+      id: 'continue',
+      label: t('takes.continue'),
+      hint: t('takes.continueHint'),
+      icon: <SlidersHorizontal className={icon} />,
+      testId: `btn-menu-continue-track-${index}`,
+      onSelect: () => actions.continueEditing(track),
+    },
+    {
+      id: 'export',
+      label: t('studio.export'),
+      icon: <Download className={icon} />,
+      testId: `btn-menu-export-track-${index}`,
+      onSelect: () => actions.exportAudio(track),
+    },
+  ];
   if (track.seed != null) {
     items.push({
       id: 'seed',
@@ -496,7 +512,7 @@ function TakeRow({
   );
 
   return (
-    <div data-testid={`track-card-${index}`} className={cn('px-3 py-2', isCurrent && 'bg-action/8')}>
+    <div data-testid={`track-card-${index}`} className={cn('group px-3 py-2', isCurrent && 'bg-action/8')}>
       <div className="flex items-center gap-2.5">
         {selection && (
           <input
@@ -591,7 +607,31 @@ function TakeRow({
                 )}
               </span>
             </button>
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div className="relative flex shrink-0 items-center gap-0.5">
+              <div className="absolute right-full top-1/2 mr-0.5 flex -translate-y-1/2 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 [@media(hover:none)]:hidden">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 text-muted-foreground hover:text-foreground focus:opacity-100"
+                  data-testid={`btn-export-track-${index}`}
+                  aria-label={t('studio.export')}
+                  title={t('studio.export')}
+                  onClick={() => actions.exportAudio(track)}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 text-muted-foreground hover:text-foreground focus:opacity-100"
+                  data-testid={`btn-continue-track-${index}`}
+                  aria-label={t('takes.continue')}
+                  title={t('takes.continueHint')}
+                  onClick={() => actions.continueEditing(track)}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </Button>
+              </div>
               <Button
                 variant="ghost"
                 size="icon"
@@ -603,27 +643,6 @@ function TakeRow({
                 onClick={() => actions.favorite(track.id)}
               >
                 <Heart className={cn(icon, track.favorite ? 'fill-current text-rose-500' : 'text-muted-foreground')} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-muted-foreground"
-                data-testid={`btn-export-track-${index}`}
-                aria-label={t('studio.export')}
-                title={t('studio.export')}
-                onClick={() => actions.exportAudio(track)}
-              >
-                <Download className={icon} />
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                data-testid={`btn-continue-track-${index}`}
-                title={t('takes.continueHint')}
-                onClick={() => actions.continueEditing(track)}
-              >
-                <SlidersHorizontal className="h-3 w-3" />
-                <span>{t('takes.continue')}</span>
               </Button>
               <Menu items={items} label={t('takes.more')} testId={`btn-more-track-${index}`}>
                 <MoreHorizontal className="h-4 w-4" />
@@ -761,16 +780,6 @@ function TakeDetails({
         t={t}
         legacySectionTestIds
       />
-      {text && <p className="line-clamp-3 text-foreground">{text}</p>}
-      {recipe === 'loading' && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
-      {recipe && recipe !== 'loading' && (
-        <p data-testid="track-recipe-summary" className="text-muted-foreground">
-          {compositionSummary(recipe.composition, locale, t)}
-        </p>
-      )}
-      <p className="font-mono text-muted-foreground">
-        {[track.format?.toUpperCase(), track.keyscale, track.seed != null ? `seed ${track.seed}` : null].filter(Boolean).join(' · ')}
-      </p>
       {isPlainInstrumentalNoScore && (
         <p data-testid="track-no-score-hint" className="text-muted-foreground">
           {t('takes.noScoreSectionsHint')}
@@ -788,33 +797,59 @@ function TakeDetails({
           </Button>
         </div>
       )}
-      {showPlanCaption && (
-        <details data-testid="track-plan-caption" className="rounded-md border border-border/70 bg-background/60 px-2 py-1.5">
-          <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
-            {t('takes.planCaptionTitle')}
-          </summary>
-          <p className="mt-1 whitespace-pre-wrap leading-relaxed text-foreground/90">{planCaption}</p>
-        </details>
-      )}
-      {recipe === null && <p className="text-muted-foreground">{t('takes.noRecipe')}</p>}
-      {recipe && recipe !== 'loading' && (
-        <div>
-          <p className="font-medium">{t(changes.length ? 'takes.diffTitle' : 'takes.diffNone')}</p>
-          {changes.length > 0 && (
-            <ul data-testid="track-recipe-diff" className="mt-1 space-y-0.5">
-              {changes.slice(0, 8).map(c => (
-                <li key={c.id} className="flex min-w-0 gap-1.5">
-                  <span className="shrink-0 text-muted-foreground">{c.label}</span>
-                  <span className="truncate" title={`${c.from} → ${c.to}`}>
-                    {c.from} → {c.to}
-                  </span>
-                </li>
-              ))}
-              {changes.length > 8 && <li className="text-muted-foreground">{t('takes.diffMore', { count: changes.length - 8 })}</li>}
-            </ul>
-          )}
-        </div>
-      )}
+      <QuietDisclosure
+        compact
+        testId="track-details-tech-toggle"
+        title={t('takes.detailsTech')}
+        note={[
+          track.format?.toUpperCase(),
+          track.keyscale,
+          track.seed != null ? `#${track.seed}` : null,
+          changes.length > 0 ? t('pro.changed', { count: changes.length }) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+        defaultOpen={false}
+        bodyClassName="space-y-2"
+      >
+        {text && <p className="line-clamp-3 text-foreground">{text}</p>}
+        {recipe === 'loading' && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+        {recipe && recipe !== 'loading' && (
+          <p data-testid="track-recipe-summary" className="text-muted-foreground">
+            {compositionSummary(recipe.composition, locale, t)}
+          </p>
+        )}
+        <p className="font-mono text-muted-foreground">
+          {[track.format?.toUpperCase(), track.keyscale, track.seed != null ? `seed ${track.seed}` : null].filter(Boolean).join(' · ')}
+        </p>
+        {showPlanCaption && (
+          <details data-testid="track-plan-caption" className="rounded-md border border-border/70 bg-background/60 px-2 py-1.5">
+            <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+              {t('takes.planCaptionTitle')}
+            </summary>
+            <p className="mt-1 whitespace-pre-wrap leading-relaxed text-foreground/90">{planCaption}</p>
+          </details>
+        )}
+        {recipe === null && <p className="text-muted-foreground">{t('takes.noRecipe')}</p>}
+        {recipe && recipe !== 'loading' && (
+          <div>
+            <p className="font-medium">{t(changes.length ? 'takes.diffTitle' : 'takes.diffNone')}</p>
+            {changes.length > 0 && (
+              <ul data-testid="track-recipe-diff" className="mt-1 space-y-0.5">
+                {changes.slice(0, 8).map(c => (
+                  <li key={c.id} className="flex min-w-0 gap-1.5">
+                    <span className="shrink-0 text-muted-foreground">{c.label}</span>
+                    <span className="truncate" title={`${c.from} → ${c.to}`}>
+                      {c.from} → {c.to}
+                    </span>
+                  </li>
+                ))}
+                {changes.length > 8 && <li className="text-muted-foreground">{t('takes.diffMore', { count: changes.length - 8 })}</li>}
+              </ul>
+            )}
+          </div>
+        )}
+      </QuietDisclosure>
     </div>
   );
 }

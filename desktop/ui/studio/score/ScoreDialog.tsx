@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, Loader2, Music2, Pause, Play, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { Columns2, Copy, Loader2, Music2, Pause, Play, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { Button, SegmentedTabs, Sheet } from '../../components/ui';
 import type { Translate } from '../musicianModel';
 import { isTextField } from '../useCompositionHistory';
@@ -124,6 +124,8 @@ export function ScoreDialog({
   convertingInstrumental = false,
 }: ScoreDialogProps): React.ReactElement {
   const [view, setView] = useState<View>('sheet');
+  const [splitAbc, setSplitAbc] = useState(false);
+  const editable = Boolean(onChange);
   const showToInstrumental = useMemo(
     () => Boolean(onToInstrumental) && hasVocalMelody(abc),
     [onToInstrumental, abc],
@@ -163,11 +165,17 @@ export function ScoreDialog({
     <Sheet open wide onClose={onClose} title={title} description={t(onChange ? 'score.editHint' : 'score.lookHint')}>
       <div className="space-y-3" data-testid="score-dialog">
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="action" size="sm" data-testid="btn-score-play" disabled={!player.ready} onClick={player.toggle}>
+          <Button
+            variant="action"
+            size="sm"
+            data-testid="btn-score-play"
+            title={t('score.toneNote')}
+            disabled={!player.ready}
+            onClick={player.toggle}
+          >
             {player.playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
             <span>{t(player.playing ? 'takes.pause' : 'score.play')}</span>
           </Button>
-          <span className="text-[11px] text-muted-foreground">{t('score.toneNote')}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {onUndo && (
               <Button variant="ghost" size="icon" className="h-7 w-7" data-testid="btn-score-undo" aria-label={t('notice.undo')} title={t('notice.undo')} onClick={onUndo}>
@@ -177,6 +185,19 @@ export function ScoreDialog({
             {onRedo && (
               <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={t('pro.redo')} title={t('pro.redo')} onClick={onRedo}>
                 <Redo2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+            {editable && view === 'sheet' && (
+              <Button
+                variant={splitAbc ? 'secondary' : 'ghost'}
+                size="xs"
+                data-testid="btn-score-split-abc"
+                aria-pressed={splitAbc}
+                onClick={() => setSplitAbc(v => !v)}
+                className="hidden lg:inline-flex"
+              >
+                <Columns2 className="h-3 w-3" />
+                <span>{t('score.splitAbc')}</span>
               </Button>
             )}
             <Button
@@ -218,14 +239,19 @@ export function ScoreDialog({
             />
           </div>
         </div>
-        {view === 'sheet' && (
-          <div className="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+        {view === 'sheet' &&
+          (editable && splitAbc ? (
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+              <div className="min-w-0">
+                <ScoreSheet abc={abc} player={player} t={t} />
+              </div>
+              <div className="hidden lg:block">{text}</div>
+            </div>
+          ) : (
             <div className="min-w-0">
               <ScoreSheet abc={abc} player={player} t={t} />
             </div>
-            <div className="hidden xl:block">{text}</div>
-          </div>
-        )}
+          ))}
         {view === 'roll' && <PianoRoll abc={abc} onChange={onChange} player={player} t={t} />}
         {view === 'abc' && text}
       </div>

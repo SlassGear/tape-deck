@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Copy, CopyPlus, Eye, EyeOff, FileMusic, Loader2, RotateCcw, Trash2, TriangleAlert, Wand2, X } from 'lucide-react';
 import { PixelSeedLock } from '../components/brand';
-import { Button, SegmentedTabs, cn } from '../components/ui';
+import { Button, InfoPopover, QuietDisclosure, SegmentedTabs, cn } from '../components/ui';
 import { applyBlueprintToComposition } from '../modularUtils';
 import type {
   CreationMode,
@@ -41,6 +41,7 @@ import {
   resolveEffectiveHissyfilter,
   settingIgnoredReason,
   settingValueLabel,
+  type SettingGroup,
   type SettingKey,
 } from './settingsMeta';
 import type { SetComposition } from './useCompositionHistory';
@@ -155,14 +156,32 @@ function NumberInput({
   );
 }
 
-function Field({ label, htmlFor, children, hint }: { label: string; htmlFor?: string; children: React.ReactNode; hint?: string }) {
+function Field({
+  label,
+  htmlFor,
+  children,
+  hint,
+  hintLabel,
+}: {
+  label: string;
+  htmlFor?: string;
+  children: React.ReactNode;
+  hint?: string;
+  hintLabel?: string;
+}) {
   return (
     <div className="space-y-1">
-      <label htmlFor={htmlFor} className="block text-xs font-medium">
-        {label}
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={htmlFor} className="block text-xs font-medium">
+          {label}
+        </label>
+        {hint && (
+          <InfoPopover label={hintLabel || label} align="right">
+            {hint}
+          </InfoPopover>
+        )}
+      </div>
       {children}
-      {hint && <p className={HINT}>{hint}</p>}
     </div>
   );
 }
@@ -171,20 +190,55 @@ export function Inspector(props: InspectorProps): React.ReactElement {
   const { composition, locale, t, selection, request, onClose } = props;
   const rootRef = useRef<HTMLElement | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [forceGroup, setForceGroup] = useState<{ group: SettingGroup; seq: number } | null>(null);
+  const handledRequestRef = useRef<InspectorProps['request']>(null);
+
+  useEffect(() => {
+    if (selection.type !== 'song') {
+      setForceGroup(null);
+    }
+  }, [selection.type]);
 
   useEffect(() => {
     if (!request) return;
     const { field } = request;
-    if (isSetting(field) || field === 'changed') setAdvancedOpen(true);
-    const timer = window.setTimeout(() => {
-      const el = rootRef.current?.querySelector<HTMLElement>(`[data-field="${field}"]`);
-      if (!el) return;
-      el.scrollIntoView({ block: 'center' });
-      const inputs = 'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)';
-      (el.matches(inputs) ? el : el.querySelector<HTMLElement>(inputs) || el).focus({ preventScroll: true });
-    }, 30);
-    return () => window.clearTimeout(timer);
+    if (isSetting(field) || field === 'changed') {
+      setAdvancedOpen(true);
+      const setting = SETTINGS.find(s => s.key === field);
+      if (setting) {
+        setForceGroup(prev => ({ group: setting.group, seq: (prev?.seq ?? 0) + 1 }));
+      }
+    }
   }, [request]);
+
+  useEffect(() => {
+    if (!request || handledRequestRef.current === request) return;
+    const { field } = request;
+    let cancelled = false;
+    const raf1 = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      const focusTarget = () => {
+        if (cancelled) return;
+        const el = rootRef.current?.querySelector<HTMLElement>(`[data-field="${field}"]`);
+        if (!el) return;
+        handledRequestRef.current = request;
+        el.scrollIntoView({ block: 'center' });
+        const formInputs = 'input:not(:disabled), select:not(:disabled), textarea:not(:disabled)';
+        const fallbackButtons = 'button:not(:disabled):not([data-info-popover-trigger])';
+        const target =
+          (el.matches(formInputs) ? el : el.querySelector<HTMLElement>(formInputs)) ||
+          (el.matches(fallbackButtons) ? el : el.querySelector<HTMLElement>(fallbackButtons)) ||
+          el;
+        target.focus({ preventScroll: true });
+      };
+      // Second rAF ensures nested QuietDisclosure effect commits before focus lookup.
+      window.requestAnimationFrame(focusTarget);
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+    };
+  }, [request, advancedOpen, forceGroup]);
 
   const stage = selection.type === 'stage' ? composition.stages.find(s => s.id === selection.id) : undefined;
   const found = selection.type === 'block' ? findBlock(composition, selection.uid) : null;
@@ -230,7 +284,7 @@ export function Inspector(props: InspectorProps): React.ReactElement {
         ) : stage ? (
           <StageFields {...props} stage={stage} />
         ) : (
-          <SongFields {...props} advancedOpen={advancedOpen} onAdvancedOpen={setAdvancedOpen} />
+          <SongFields {...props} advancedOpen={advancedOpen} onAdvancedOpen={setAdvancedOpen} forceGroup={forceGroup} />
         )}
       </div>
     </aside>
@@ -350,7 +404,7 @@ function StageFields({
       : 'pro.sectionTypeHintInstrumental';
   return (
     <>
-      <Field label={t('pro.sectionType')} htmlFor="stage-tag" hint={t(typeHintKey)}>
+      <Field label={t('pro.sectionType')} htmlFor="stage-tag" hint={t(typeHintKey)} hintLabel={t('info.helpLabel')}>
         <input
           id="stage-tag"
           data-testid="input-stage-tag"
@@ -367,7 +421,12 @@ function StageFields({
           ))}
         </datalist>
       </Field>
-      <Field label={t('pro.cue')} htmlFor="stage-cue" hint={t(isInstrumental ? 'pro.sectionModulesInstrumental' : 'pro.sectionModules')}>
+      <Field
+        label={t('pro.cue')}
+        htmlFor="stage-cue"
+        hint={t(isInstrumental ? 'pro.sectionModulesInstrumental' : 'pro.sectionModules')}
+        hintLabel={t('info.helpLabel')}
+      >
         <textarea
           id="stage-cue"
           data-testid="input-stage-cue"
@@ -441,7 +500,12 @@ function SongFields({
   onNotice,
   advancedOpen,
   onAdvancedOpen,
-}: InspectorProps & { advancedOpen: boolean; onAdvancedOpen: (open: boolean) => void }) {
+  forceGroup,
+}: InspectorProps & {
+  advancedOpen: boolean;
+  onAdvancedOpen: (open: boolean) => void;
+  forceGroup?: { group: SettingGroup; seq: number } | null;
+}) {
   const mode = creationModeOf(composition);
   const sfx = mode === 'sfx';
   const hasLockedScore = Boolean((composition.score || '').trim());
@@ -499,7 +563,12 @@ function SongFields({
 
       {!sfx && <SongBasics composition={composition} setComposition={setComposition} locale={locale} t={t} />}
 
-      <Field label={t('recipe.duration')} htmlFor="song-duration" hint={composition.duration === null ? t('studio.durationAutoHint') : undefined}>
+      <Field
+        label={t('recipe.duration')}
+        htmlFor="song-duration"
+        hint={composition.duration === null ? t('studio.durationAutoHint') : undefined}
+        hintLabel={t('info.helpLabel')}
+      >
         <div className="flex flex-wrap gap-1">
           {durations.map(sec => (
             <button
@@ -608,7 +677,7 @@ function SongFields({
               />
             </Field>
           </div>
-          <Field label={t('quick.lyricsTemplate')} hint={t('pro.lyricsWhere')}>
+          <Field label={t('quick.lyricsTemplate')} hint={t('pro.lyricsWhere')} hintLabel={t('info.helpLabel')}>
             <div className="flex gap-1.5">
               {(['zh', 'en', 'ja'] as const).map(lang => (
                 <Button
@@ -671,6 +740,7 @@ function SongFields({
           t={t}
           baseline={baseline}
           changed={changed}
+          forceGroup={forceGroup}
           onOpenScore={onOpenScore}
           onGenerateSkeleton={onGenerateSkeleton}
           generatingSkeleton={generatingSkeleton}
@@ -742,6 +812,81 @@ export function SongBasics({
   );
 }
 
+/** 3-tier generation quality selector (Fast / Default / High). */
+export function QualityTierControl({
+  composition,
+  setComposition,
+  t,
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 't'>): React.ReactElement {
+  const activeTier = qualityTierOf(composition.sampler, composition.steps);
+  const tiers: Array<{ id: keyof typeof QUALITY_TIERS; spec: string }> = [
+    { id: 'fast', spec: 'ab3 · 15' },
+    { id: 'default', spec: 'midpoint · 16' },
+    { id: 'high', spec: 'euler50 · 50' },
+  ];
+  return (
+    <div data-testid="quality-tier-selector" className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium">{t('setting.qualityTier')}</span>
+        <span className="inline-flex items-center gap-1.5">
+          {activeTier === 'custom' && (
+            <span
+              data-testid="quality-tier-custom"
+              className="rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground"
+            >
+              {t('quality.custom')}
+            </span>
+          )}
+          <InfoPopover label={t('info.helpLabel')} testId="info-quality-tier" align="right">
+            {t('hint.qualityTier')}
+          </InfoPopover>
+        </span>
+      </div>
+      <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('setting.qualityTier')}>
+        {tiers.map(({ id, spec }) => (
+          <button
+            key={id}
+            type="button"
+            data-testid={`quality-tier-${id}`}
+            aria-pressed={activeTier === id}
+            onClick={() => setComposition(prev => ({ ...prev, ...QUALITY_TIERS[id] }))}
+            className={cn(
+              PILL,
+              'flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 font-sans text-center',
+            )}
+          >
+            <span className="text-xs font-medium leading-tight">{t(`quality.${id}`)}</span>
+            <span className="font-mono text-[10px]">{spec}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Output file format dropdown. */
+export function FormatSelect({
+  composition,
+  setComposition,
+  t,
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 't'>): React.ReactElement {
+  return (
+    <select
+      aria-label={t('setting.format')}
+      data-testid="select-advanced-format"
+      value={composition.format}
+      onChange={e => setComposition(prev => ({ ...prev, format: e.target.value as ModularComposition['format'] }))}
+      className={INPUT}
+    >
+      {(['mp3', 'flac', 'wav', 'ogg'] as const).map(f => (
+        <option key={f} value={f}>
+          {f === 'ogg' ? 'OGG Vorbis' : f.toUpperCase()}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function AdvancedSettings({
   composition,
   setComposition,
@@ -752,6 +897,9 @@ export function AdvancedSettings({
   baseline,
   changed,
   hide = [],
+  hideQualityTier = false,
+  groupedDisclosures = true,
+  forceGroup = null,
   onOpenScore,
   onGenerateSkeleton,
   generatingSkeleton = false,
@@ -761,6 +909,12 @@ export function AdvancedSettings({
   compiled?: MusicianCompiledResult | null;
   /** Settings the page already shows somewhere else. */
   hide?: SettingKey[];
+  /** Hide QualityTierControl when rendered outside (e.g. QuickView frequent controls). */
+  hideQualityTier?: boolean;
+  /** Wrap each setting group and compiled preview in compact QuietDisclosure panels. */
+  groupedDisclosures?: boolean;
+  /** Force-open a specific setting group (e.g. from focusField deep-link). */
+  forceGroup?: { group: SettingGroup; seq: number } | null;
 }): React.ReactElement {
   const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
   const reset = (keys: SettingKey[]) => setComposition(prev => resetSettings(prev, baseline, keys));
@@ -867,21 +1021,7 @@ export function AdvancedSettings({
           />
         );
       case 'format':
-        return (
-          <select
-            aria-label={t('setting.format')}
-            data-testid="select-advanced-format"
-            value={composition.format}
-            onChange={e => edit({ format: e.target.value as ModularComposition['format'] })}
-            className={INPUT}
-          >
-            {(['mp3', 'flac', 'wav', 'ogg'] as const).map(f => (
-              <option key={f} value={f}>
-                {f === 'ogg' ? 'OGG Vorbis' : f.toUpperCase()}
-              </option>
-            ))}
-          </select>
-        );
+        return <FormatSelect composition={composition} setComposition={setComposition} t={t} />;
       case 'hissyfilter':
         return (
           <input
@@ -952,25 +1092,25 @@ export function AdvancedSettings({
                 <span>{t('score.open')}</span>
               </Button>
               {onGenerateSkeleton && !composition.score.trim() && creationModeOf(composition) !== 'sfx' && (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  data-testid="btn-inspector-generate-skeleton"
-                  title={t('inspector.skeletonHint')}
-                  disabled={generatingSkeleton}
-                  onClick={onGenerateSkeleton}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  {generatingSkeleton ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
-                  <span>{t(generatingSkeleton ? 'timeline.generatingSkeleton' : 'timeline.generateSkeleton')}</span>
-                </Button>
+                <span className="inline-flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    data-testid="btn-inspector-generate-skeleton"
+                    title={t('inspector.skeletonHint')}
+                    disabled={generatingSkeleton}
+                    onClick={onGenerateSkeleton}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    {generatingSkeleton ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
+                    <span>{t(generatingSkeleton ? 'timeline.generatingSkeleton' : 'timeline.generateSkeleton')}</span>
+                  </Button>
+                  <InfoPopover label={t('info.helpLabel')} testId="inspector-skeleton-hint" align="right">
+                    {t('inspector.skeletonHint')}
+                  </InfoPopover>
+                </span>
               )}
             </div>
-            {onGenerateSkeleton && !composition.score.trim() && creationModeOf(composition) !== 'sfx' && (
-              <p className={HINT} data-testid="inspector-skeleton-hint">
-                {t('inspector.skeletonHint')}
-              </p>
-            )}
           </div>
         );
       case 'promptLang':
@@ -993,8 +1133,48 @@ export function AdvancedSettings({
     }
   }
 
+  function groupNote(group: SettingGroup): string {
+    const isSfx = creationModeOf(composition) === 'sfx';
+    switch (group) {
+      case 'takes':
+        return [
+          !isSfx
+            ? t(composition.takeStrategy === 'twin-seeds' ? 'setting.takeStrategy.twin' : 'setting.takeStrategy.safe')
+            : null,
+          composition.seed.trim() ? `#${composition.seed.trim()}` : null,
+          changed.includes('musicTemperature') ? composition.musicTemperature.toFixed(2) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      case 'score':
+        return [
+          composition.score.trim() ? t('setting.filled') : composition.abc ? t('setting.on') : t('setting.off'),
+          composition.scoreSemitones ? `${composition.scoreSemitones > 0 ? '+' : ''}${composition.scoreSemitones}st` : null,
+          composition.scoreOctaves ? `${composition.scoreOctaves > 0 ? '+' : ''}${composition.scoreOctaves}oct` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      case 'render':
+        return [
+          !isSfx ? t(`quality.${qualityTierOf(composition.sampler, composition.steps)}`) : null,
+          `${composition.sampler}/${composition.steps}`,
+          composition.format.toUpperCase(),
+          !isSfx && hissyReady ? `${Math.round(resolveEffectiveHissyfilter(composition, hissyReady) * 100)}%` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      case 'prompt':
+        return [
+          composition.lockPlanCaption ? t('setting.lockPlanCaption') : null,
+          composition.promptLang === 'zh-CN' ? '中文' : 'English',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+    }
+  }
+
   return (
-    <div className="space-y-5" data-testid="advanced-settings">
+    <div className={groupedDisclosures ? 'space-y-2.5' : 'space-y-4'} data-testid="advanced-settings">
       {changed.length > 0 && (
         <div data-field="changed" data-testid="changed-settings" className="space-y-1.5 rounded-lg border border-border p-2.5">
           <div className="flex items-center justify-between text-xs">
@@ -1032,87 +1212,73 @@ export function AdvancedSettings({
         // What this type of sound never uses is left out, not greyed.
         const shown = reasons.filter(r => r.reason !== 'effect.sfxIgnores' && r.reason !== 'effect.sfxOnly');
         if (!shown.length) return null;
-        return (
-          <section key={group} data-testid={`setting-group-${group}`} className="space-y-3">
-            <h3 className="border-b border-border pb-1 text-xs font-semibold text-muted-foreground">{t(`pro.group.${group}`)}</h3>
-            {group === 'render' && creationModeOf(composition) !== 'sfx' && (() => {
-              const activeTier = qualityTierOf(composition.sampler, composition.steps);
-              const tiers: Array<{ id: keyof typeof QUALITY_TIERS; spec: string }> = [
-                { id: 'fast', spec: 'ab3 · 15' },
-                { id: 'default', spec: 'midpoint · 16' },
-                { id: 'high', spec: 'euler50 · 50' },
-              ];
-              return (
-                <div data-testid="quality-tier-selector" className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium">{t('setting.qualityTier')}</span>
-                    {activeTier === 'custom' && (
-                      <span
-                        data-testid="quality-tier-custom"
-                        className="rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground"
-                      >
-                        {t('quality.custom')}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('setting.qualityTier')}>
-                    {tiers.map(({ id, spec }) => (
-                      <button
-                        key={id}
-                        type="button"
-                        data-testid={`quality-tier-${id}`}
-                        aria-pressed={activeTier === id}
-                        onClick={() => edit({ ...QUALITY_TIERS[id] })}
-                        className={cn(
-                          PILL,
-                          'flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 font-sans text-center',
-                        )}
-                      >
-                        <span className="text-xs font-medium leading-tight">{t(`quality.${id}`)}</span>
-                        <span className="font-mono text-[10px]">{spec}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <p className={HINT}>{t('hint.qualityTier')}</p>
-                </div>
-              );
-            })()}
+        const body = (
+          <>
+            {group === 'render' && !hideQualityTier && creationModeOf(composition) !== 'sfx' && (
+              <QualityTierControl composition={composition} setComposition={setComposition} t={t} />
+            )}
             {shown.map(({ key, reason }) => {
               const isSfxHissy = key === 'hissyfilter' && creationModeOf(composition) === 'sfx';
               const isHissyMuted = isSfxHissy || (key === 'hissyfilter' && !hissyReady);
+              const liveNotice =
+                reason ||
+                (isSfxHissy
+                  ? 'effect.sfxIgnores'
+                  : key === 'hissyfilter' && !hissyReady
+                    ? 'hint.hissyfilterMissing'
+                    : null);
               return (
-              <div key={key} data-field={key} data-testid={`setting-${key}`} className="space-y-1">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className={cn('inline-flex items-center gap-1 font-medium', (reason || isHissyMuted) && 'text-muted-foreground')}>
-                    {key === 'seed' && <PixelSeedLock locked={Boolean(composition.seed.trim())} size={11} />}
-                    {t(`setting.${key}`)}
-                    {changed.includes(key) && (
-                      <span className="rounded bg-selected px-1 text-[11px] font-normal text-selected-foreground">{t('pro.edited')}</span>
-                    )}
-                  </span>
-                  {(key in RANGES || key === 'hissyfilter') && !reason && (
-                    <span className="font-mono">{settingValueLabel(composition, key, t, hissyReady)}</span>
+                <div key={key} data-field={key} data-testid={`setting-${key}`} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className={cn('inline-flex min-w-0 items-center gap-1 font-medium', (reason || isHissyMuted) && 'text-muted-foreground')}>
+                      {key === 'seed' && <PixelSeedLock locked={Boolean(composition.seed.trim())} size={11} />}
+                      <span className="truncate">{t(`setting.${key}`)}</span>
+                      {changed.includes(key) && (
+                        <span className="shrink-0 rounded bg-selected px-1 text-[11px] font-normal text-selected-foreground">{t('pro.edited')}</span>
+                      )}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1.5">
+                      {(key in RANGES || key === 'hissyfilter') && !reason && (
+                        <span className="font-mono">{settingValueLabel(composition, key, t, hissyReady)}</span>
+                      )}
+                      <InfoPopover label={t('info.helpLabel')} testId={`info-setting-${key}`} align="right">
+                        {t(`hint.${key}`)}
+                      </InfoPopover>
+                    </span>
+                  </div>
+                  {control(key, Boolean(reason))}
+                  {liveNotice && <p className={HINT}>{t(liveNotice)}</p>}
+                  {(reason === 'effect.temperatureFixed' || reason === 'effect.lockFixed') && (
+                    <Button variant="outline" size="xs" data-testid={`btn-twin-for-${key}`} onClick={() => edit({ takeStrategy: 'twin-seeds' })}>
+                      {t('pro.useTwin')}
+                    </Button>
                   )}
                 </div>
-                {control(key, Boolean(reason))}
-                <p className={HINT}>
-                  {t(
-                    reason ||
-                      (isSfxHissy
-                        ? 'effect.sfxIgnores'
-                        : key === 'hissyfilter' && !hissyReady
-                          ? 'hint.hissyfilterMissing'
-                          : `hint.${key}`),
-                  )}
-                </p>
-                {(reason === 'effect.temperatureFixed' || reason === 'effect.lockFixed') && (
-                  <Button variant="outline" size="xs" data-testid={`btn-twin-for-${key}`} onClick={() => edit({ takeStrategy: 'twin-seeds' })}>
-                    {t('pro.useTwin')}
-                  </Button>
-                )}
-              </div>
               );
             })}
+          </>
+        );
+        if (!groupedDisclosures) {
+          return (
+            <section key={group} data-testid={`setting-group-${group}`} className="space-y-2.5">
+              <h3 className="border-b border-border/70 pb-1 text-[11px] font-semibold text-muted-foreground">{t(`pro.group.${group}`)}</h3>
+              {body}
+            </section>
+          );
+        }
+        return (
+          <section key={group} data-testid={`setting-group-${group}`}>
+            <QuietDisclosure
+              compact
+              persistId={`inspector-adv-${group}`}
+              testId={`setting-group-toggle-${group}`}
+              title={t(`pro.group.${group}`)}
+              note={groupNote(group)}
+              force={forceGroup?.group === group ? forceGroup.seq : false}
+              bodyClassName="space-y-3"
+            >
+              {body}
+            </QuietDisclosure>
           </section>
         );
       })}
@@ -1127,40 +1293,49 @@ export function AdvancedSettings({
             .map(line => line.trim())
             .filter(Boolean)
             .every(line => line.startsWith('[') && line.endsWith(']'));
+        const copyBtn = (
+          <Button
+            variant="ghost"
+            size="xs"
+            data-testid="btn-copy-prompt"
+            disabled={!prompt}
+            onClick={() => {
+              navigator.clipboard
+                .writeText(prompt)
+                .then(() => onNotice(t('library.copiedPrompt')))
+                .catch(() => {});
+            }}
+          >
+            <Copy className="h-3 w-3" />
+            <span>{t('musician.copyCompiled')}</span>
+          </Button>
+        );
         return (
-          <section className="space-y-1.5" data-testid="compiled-preview">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-muted-foreground">{t('pro.sent')}</h3>
-              <Button
-                variant="ghost"
-                size="xs"
-                data-testid="btn-copy-prompt"
-                disabled={!prompt}
-                onClick={() => {
-                  navigator.clipboard
-                    .writeText(prompt)
-                    .then(() => onNotice(t('library.copiedPrompt')))
-                    .catch(() => {});
-                }}
-              >
-                <Copy className="h-3 w-3" />
-                <span>{t('musician.copyCompiled')}</span>
-              </Button>
-            </div>
-            <p data-testid="musician-compiled-prompt" className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs leading-relaxed">
-              {prompt || '—'}
-            </p>
-            {isInstrumental && onlyBracketTags && (
-              <p data-testid="compiled-lyrics-instrumental-note" className={HINT}>
-                {t('pro.compiledLyricsInstrumentalNote')}
-              </p>
-            )}
-            <pre
-              data-testid="musician-compiled-lyrics"
-              className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-[11px] text-muted-foreground"
+          <section data-testid="compiled-preview">
+            <QuietDisclosure
+              compact
+              persistId="inspector-adv-compiled"
+              testId="compiled-preview-toggle"
+              title={t('pro.sent')}
+              note={prompt ? (prompt.length > 28 ? `${prompt.slice(0, 28)}…` : prompt) : '—'}
+              actions={copyBtn}
+              bodyClassName="space-y-1.5"
             >
-              {compiled?.compiled_lyrics || '—'}
-            </pre>
+              <p data-testid="musician-compiled-prompt" className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs leading-relaxed">
+                {prompt || '—'}
+              </p>
+              {isInstrumental && onlyBracketTags && (
+                <p data-testid="compiled-lyrics-instrumental-note" className={HINT}>
+                  {t('pro.compiledLyricsInstrumentalNote')}
+                </p>
+              )}
+              <pre
+                data-testid="musician-compiled-lyrics"
+                className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-[11px] text-muted-foreground"
+              >
+                {compiled?.compiled_lyrics || '—'}
+              </pre>
+            </QuietDisclosure>
           </section>
         );
       })()}

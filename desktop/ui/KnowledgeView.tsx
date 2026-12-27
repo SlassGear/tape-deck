@@ -20,8 +20,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  QuietDisclosure,
   SegmentedTabs,
-  Separator,
 } from './components/ui';
 import { pickLocalized } from './i18n';
 import type {
@@ -61,7 +61,7 @@ export function KnowledgeView({
   onOpenExternal,
 }: KnowledgeViewProps): React.ReactElement {
   const [activeTab, setActiveTab] = useState<KnowledgeTab>('stories');
-  const [paramFilter, setParamFilter] = useState<ParamTierFilter>('all');
+  const [paramFilter, setParamFilter] = useState<ParamTierFilter>('core');
 
   const quickStart = knowledge?.quick_start || [];
   const userStories = knowledge?.user_stories || [];
@@ -88,11 +88,6 @@ export function KnowledgeView({
               <h1 className="text-lg font-bold tracking-tight text-foreground">
                 {t('knowledge.title')}
               </h1>
-              {knowledge?.version && (
-                <Badge variant="outline" className="font-mono text-[11px]">
-                  {t('knowledge.version', { version: knowledge.version })}
-                </Badge>
-              )}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {t('knowledge.subtitle')}
@@ -157,26 +152,30 @@ export function KnowledgeView({
 
         {/* TAB 1: Quick Start & User Stories */}
         {activeTab === 'stories' && (
-          <div className="space-y-6" data-testid="knowledge-panel-stories">
-            {/* Quick Start Steps */}
-            <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Sparkles className="h-4 w-4 text-foreground" />
-                  <span>{t('knowledge.quickStartTitle')}</span>
-                </CardTitle>
-                <CardDescription>{t('knowledge.quickStartDesc')}</CardDescription>
-              </CardHeader>
-              <CardContent>
+          <div className="space-y-4" data-testid="knowledge-panel-stories">
+            {/* Quick Start Steps folded by default so interactive User Stories lead above the fold */}
+            {quickStart.length > 0 && (
+              <QuietDisclosure
+                persistId="knowledge-quick-route"
+                title={
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>{t('knowledge.quickRoute')}</span>
+                  </span>
+                }
+                note={t('knowledge.quickStartDesc')}
+                defaultOpen={false}
+                testId="knowledge-quick-route-disclosure"
+              >
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   {quickStart.map((item) => (
                     <div
                       key={item.step}
-                      className="flex flex-col justify-between rounded-xl border border-border bg-muted/30 p-4"
+                      className="flex flex-col justify-between rounded-xl border border-border bg-muted/30 p-3.5"
                     >
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <Badge variant="default" className="font-mono text-[11px]">
+                          <Badge variant="secondary" className="font-mono text-[11px]">
                             STEP {item.step}
                           </Badge>
                           {item.audience && (
@@ -195,10 +194,10 @@ export function KnowledgeView({
                     </div>
                   ))}
                 </div>
-              </CardContent>
-            </Card>
+              </QuietDisclosure>
+            )}
 
-            {/* 6 User Story Cards */}
+            {/* Interactive User Story Cards (immediately above the fold) */}
             <div className="space-y-3">
               <div>
                 <h2 className="text-sm font-semibold text-foreground">
@@ -462,52 +461,9 @@ export function KnowledgeView({
           </div>
         )}
 
-        {/* TAB 4: Hard QA Gates & Primary Sources */}
+        {/* TAB 4: Primary Sources & Folded Developer CLI / QA Gates */}
         {activeTab === 'sources' && (
-          <div className="space-y-6" data-testid="knowledge-panel-sources">
-            {/* Hard QA Gate Rules */}
-            <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>{t('knowledge.qaTitle')}</span>
-                </CardTitle>
-                <CardDescription>{t('knowledge.qaDesc')}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {qaRules.map((rule) => (
-                  <div
-                    key={rule.id}
-                    className="space-y-2 rounded-xl border border-border bg-muted/25 p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="font-mono text-[11px]">
-                          {rule.id}
-                        </Badge>
-                        <h4 className="text-xs font-semibold text-foreground">
-                          {pickLocalized(rule.title, locale)}
-                        </h4>
-                      </div>
-                      <Badge variant="success" className="font-mono text-[11px]">
-                        <CheckCircle2 className="h-3 w-3" />
-                        <span>{rule.threshold}</span>
-                      </Badge>
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {pickLocalized(rule.detail, locale)}
-                    </p>
-                    <div className="flex items-center gap-2 rounded-md border border-border/70 bg-background px-3 py-1.5 font-mono text-[11px] text-foreground">
-                      <Terminal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      <code className="overflow-x-auto whitespace-nowrap">{rule.command}</code>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-
-            <Separator />
-
+          <div className="space-y-4" data-testid="knowledge-panel-sources">
             {/* Original Citation Links */}
             <Card>
               <CardHeader className="pb-4">
@@ -554,6 +510,53 @@ export function KnowledgeView({
                 </div>
               </CardContent>
             </Card>
+
+            {/* Developer CLI & Hard QA Gate Commands (collapsed by default) */}
+            {qaRules.length > 0 && (
+              <QuietDisclosure
+                persistId="knowledge-cli-gates"
+                title={
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>{t('knowledge.cliGates')}</span>
+                  </span>
+                }
+                note={t('knowledge.qaDesc')}
+                defaultOpen={false}
+                testId="knowledge-cli-gates-disclosure"
+              >
+                <div className="space-y-3">
+                  {qaRules.map((rule) => (
+                    <div
+                      key={rule.id}
+                      className="space-y-2 rounded-xl border border-border bg-muted/25 p-3.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="font-mono text-[11px]">
+                            {rule.id}
+                          </Badge>
+                          <h4 className="text-xs font-semibold text-foreground">
+                            {pickLocalized(rule.title, locale)}
+                          </h4>
+                        </div>
+                        <Badge variant="success" className="font-mono text-[11px]">
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>{rule.threshold}</span>
+                        </Badge>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {pickLocalized(rule.detail, locale)}
+                      </p>
+                      <div className="flex items-center gap-2 rounded-md border border-border/70 bg-background px-3 py-1.5 font-mono text-[11px] text-foreground">
+                        <Terminal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        <code className="overflow-x-auto whitespace-nowrap">{rule.command}</code>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </QuietDisclosure>
+            )}
           </div>
         )}
       </div>

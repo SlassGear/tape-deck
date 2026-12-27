@@ -585,8 +585,8 @@ export function ReverseTab({
                     </div>
                   )}
 
-                  {/* Inline Detail Body: Local AI CLI */}
-                  {engineId === 'local-cli' && (
+                  {/* Inline Detail Body: Local AI CLI (Expanded when enabled) */}
+                  {engineId === 'local-cli' && isEnabled && (
                     <div
                       data-testid="settings-cli-panel"
                       className="space-y-2.5 border-t border-border/70 bg-muted/20 px-3.5 py-2.5"

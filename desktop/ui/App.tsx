@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AudioLines,
   BookOpen,
-  CheckCircle2,
   Languages,
   Library,
   ListMusic,
@@ -1247,6 +1246,13 @@ export function App() {
   // The engine runs on one of them: the one in use is the one of interest.
   const gpu = gpus.reduce<(typeof gpus)[number] | null>((a, b) => (a && a.used_mib >= b.used_mib ? a : b), null);
   const gib = (mib: number) => (mib / 1024).toFixed(1);
+  const gpuSummary = gpu
+    ? t('status.gpuMemory', { used: gib(gpu.used_mib), total: Math.round(gpu.total_mib / 1024) })
+    : '';
+  const engineStatusTooltip =
+    gpus.length > 0
+      ? `${statusLabel}\n${gpus.map(g => `${g.name}: ${gib(g.used_mib)} / ${gib(g.total_mib)} GB`).join('\n')}`
+      : statusLabel;
 
   const retakePlaybackSeconds =
     retakeTarget && currentPlayable?.id === `track:${retakeTarget.id}`
@@ -1350,7 +1356,6 @@ export function App() {
               items={[
                 { value: 'works', label: navLabel(ListMusic, t('nav.works')), testId: 'nav-works' },
                 { value: 'library', label: navLabel(Library, t('nav.library'), true), testId: 'nav-library' },
-                { value: 'knowledge', label: navLabel(BookOpen, t('nav.knowledge'), true), testId: 'nav-knowledge' },
                 { value: 'settings', label: navLabel(Settings, t('nav.settings'), true), testId: 'nav-settings' },
               ]}
             />
@@ -1358,7 +1363,7 @@ export function App() {
         </div>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {runningJob && (
             <Badge variant="secondary" className="gap-1.5 py-1 pl-2.5 pr-1.5 text-xs">
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -1382,30 +1387,49 @@ export function App() {
           <button
             type="button"
             data-testid="btn-engine-status"
-            title={statusLabel}
+            title={engineStatusTooltip}
             onClick={() => openSettings('engine')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               engineReady
                 ? 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
                 : 'border-warning/35 bg-warning/10 font-medium text-warning-foreground hover:bg-warning/20'
             }`}
           >
             {engineReady ? (
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full bg-action"
+              />
             ) : (
-              <TriangleAlert className="h-3.5 w-3.5" />
+              <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
             )}
             {/* Short while a job is shown next to it, or the header would grow by a line. */}
             <span className={runningJob && engineReady ? 'sr-only' : ''}>{statusLabel}</span>
             {gpu && (
               <span
                 data-testid="gpu-memory"
-                className="hidden font-mono text-[11px] lg:inline"
-                title={gpus.map(g => `${g.name}: ${gib(g.used_mib)} / ${gib(g.total_mib)} GB`).join('\n')}
+                className="hidden rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground 2xl:inline"
+                title={engineStatusTooltip}
               >
-                {t('status.gpuMemory', { used: gib(gpu.used_mib), total: Math.round(gpu.total_mib / 1024) })}
+                {gpuSummary}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="nav-knowledge"
+            aria-label={t('nav.knowledge')}
+            aria-current={navValue === 'knowledge' ? 'page' : undefined}
+            title={t('nav.knowledge')}
+            onClick={() => setTab('knowledge')}
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              navValue === 'knowledge'
+                ? 'border-selected-border bg-selected text-selected-foreground'
+                : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
           <Button
@@ -1452,12 +1476,12 @@ export function App() {
         </div>
       )}
 
-      {/* Notices float so that they never move what is under the pointer. */}
+      {/* Notices float in calm bottom-right above PlayerDock and studio Generate bars so they never cover primary CTAs or toolbars. */}
       {(notice || error) && (
         <div
           role={error ? 'alert' : 'status'}
           data-testid={error ? 'banner-error' : 'banner-notice'}
-          className={`fixed left-1/2 top-16 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-4 py-2 text-xs shadow-lg ${
+          className={`fixed bottom-36 right-4 md:bottom-28 md:right-5 z-50 flex max-w-[min(28rem,calc(100vw-2.5rem))] items-center gap-3 rounded-lg border bg-popover px-4 py-2 text-xs shadow-lg ${
             error ? 'border-destructive/50 text-destructive' : 'border-border text-popover-foreground'
           }`}
         >

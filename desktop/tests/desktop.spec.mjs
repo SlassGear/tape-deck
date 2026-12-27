@@ -78,6 +78,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
 
     // Enable ABC score and generate track (fixture mode)
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('setting-group-toggle-score').click();
     await page.getByTestId('advanced-toggle-abc').check();
     await page.getByTestId('btn-generate').click();
     await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
@@ -196,6 +197,7 @@ test('US-3 & US-4: Online library sync, Engine settings, bilingual zh-CN/en & li
     await expect(page.getByTestId('input-lyrics')).toHaveValue(/City lights/);
     await page.getByTestId('select-song').click();
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('compiled-preview-toggle').click();
     await expect(page.getByTestId('musician-compiled-lyrics')).toContainText(/\[Chorus/i, { timeout: 10_000 });
     await page.waitForTimeout(180);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
@@ -229,13 +231,15 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('module-dock')).toBeVisible();
     await expect(page.getByTestId('inspector-title')).toHaveText('整曲');
     await expect(page.getByTestId('select-advanced-sampler')).toBeHidden();
-    await expect(page.getByTestId('lcd-duration')).toContainText('60s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('60');
     await expect(page.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
     await expect(page.getByTestId('musician-preset-37-sfx-cinema-boom-braam')).toBeVisible();
     await expect(page.getByTestId('musician-starts')).toBeVisible();
 
     await page.getByTestId('advanced-engine-collapsible').click();
+    await page.getByTestId('setting-group-toggle-prompt').click();
     await expect(page.getByTestId('chk-lock-plan-caption')).toBeVisible();
+    await page.getByTestId('setting-group-toggle-render').click();
     await page.getByTestId('select-advanced-sampler').selectOption('ab3');
     await page.getByTestId('select-advanced-sampler').scrollIntoViewIfNeeded();
     await page.waitForTimeout(150);
@@ -245,17 +249,18 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
 
     // A length the user picked survives a preset
     await page.getByTestId('btn-dur-120').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('120s');
-    await page.getByTestId('musician-cat-orchestral-cinema').click();
+    await expect(page.getByTestId('input-duration')).toHaveValue('120');
+    await page.getByTestId('module-category-select').selectOption('orchestral-cinema');
     await page.getByTestId('btn-load-preset-13-orchestra-epic-symphony').click();
     await expect(page.getByTestId('musician-starts')).toBeHidden();
-    await expect(page.getByTestId('lcd-duration')).toContainText('120s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('120');
+    await page.getByTestId('compiled-preview-toggle').click();
     await expect(page.getByTestId('musician-compiled-prompt')).toContainText(/symphony orchestra/i, { timeout: 10_000 });
     await page.getByTestId('advanced-engine-collapsible').click();
 
     // Length and structure that do not fit: instrumental does not show bottom warning badge; vocal flags warning and fixes with one click
     await page.getByTestId('btn-dur-auto').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('自动');
+    await expect(page.getByTestId('input-duration')).toHaveValue('');
     await page.getByTestId('btn-dur-300').click();
     await expect(page.getByTestId('btn-show-warnings')).toBeHidden();
     await page.getByTestId('btn-mode-vocal').click();
@@ -266,7 +271,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('structure-health-bar')).toBeHidden({ timeout: 10_000 });
     await page.getByTestId('btn-mode-instrumental').click();
     await page.getByTestId('btn-dur-90').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('90s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('90');
     await page.waitForTimeout(200);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-modular-studio-zh-dark.png') });
@@ -299,7 +304,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await page.getByTestId('dock-tab-form').click();
     await expect(page.getByTestId('dock-blueprints-section')).toBeVisible();
     await page.getByTestId('btn-blueprint-modern-pop-full').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('135s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('135');
     await expect(page.getByTestId('stage-row')).toContainText('桥段');
     await expect(page.getByTestId('stage-row')).toContainText('最终副歌');
     await page.getByTestId('dock-tab-color').click();
@@ -326,22 +331,22 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     });
 
     // Test Film & Cinema SFX Mode: load Hollywood Trailer Boom SFX preset (auto switches to SFX mode, 4s, x4 takes!)
-    await page.getByTestId('musician-cat-sfx-cinema-film').click();
+    await page.getByTestId('module-category-select').selectOption('sfx-cinema-film');
     await expect(page.getByTestId('musician-preset-37-sfx-cinema-boom-braam')).toBeVisible();
     await page.getByTestId('btn-load-preset-37-sfx-cinema-boom-braam').click();
     await expect(page.getByTestId('btn-mode-sfx')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('lcd-duration')).toContainText('4s');
-    await expect(page.getByTestId('lcd-bpm')).toBeHidden();
+    await expect(page.getByTestId('input-duration')).toHaveValue('4');
+    await expect(page.getByTestId('input-bpm')).toBeHidden();
     await expect(page.getByTestId('setting-group-score')).toBeHidden();
     await page.getByTestId('btn-sfx-dur-2').click();
-    await expect(page.getByTestId('lcd-duration')).toContainText('2s');
+    await expect(page.getByTestId('input-duration')).toHaveValue('2');
     await page.waitForTimeout(200);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '12-modular-sfx-mode-zh-dark.png') });
     }
 
     // Switch back to Music preset, test EN view & compact dock & Suno x2 generation
-    await page.getByTestId('musician-cat-all').click();
+    await page.getByTestId('module-category-select').selectOption('all');
     await page.getByTestId('btn-load-preset-13-orchestra-epic-symphony').click();
     await page.getByTestId('btn-toggle-locale').click();
     await page.getByTestId('musician-lang-en').click();
@@ -518,7 +523,7 @@ test('Musician: every drag has a result, a keyboard way and an undo', async () =
     expect(await sections()).toHaveLength(7);
     await expect(page.getByTestId('lcd-bpm')).toContainText('自动');
     await dragWithMouse(page, preset, canvas, { during: () => onto('replace') });
-    await expect(page.getByTestId('lcd-bpm')).toContainText('86 BPM');
+    await expect(page.getByTestId('input-bpm')).toHaveValue('86');
     expect(await sections()).toHaveLength(6);
 
     // The undo of a notice goes away with the next edit, or it would take back that one
@@ -585,16 +590,22 @@ test('Musician: each readout leads to its one input, and changed settings can be
       await expect(page.getByTestId(input)).toBeInViewport();
     }
 
-    // A number is held until it is in range
+    // A number is held until it is in range (verify both Inspector input and stage-view LCD readout)
     await page.getByTestId('input-bpm').fill('9');
-    await expect(page.getByTestId('lcd-bpm')).toContainText('132');
+    await expect(page.getByTestId('input-bpm')).toHaveValue('9');
     await page.getByTestId('input-bpm').press('Tab');
+    await expect(page.getByTestId('input-bpm')).toHaveValue('40');
+    await page.getByTestId('stage-header-0').click();
     await expect(page.getByTestId('lcd-bpm')).toContainText('40 BPM');
+    await page.getByTestId('lcd-bpm').click();
     await page.getByTestId('input-bpm').fill('96');
 
-    // Every advanced setting is there once
+    // Every advanced setting is there once (expand all 4 QuietDisclosure groups)
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
     await page.getByTestId('advanced-engine-collapsible').click();
+    for (const grp of ['takes', 'score', 'render', 'prompt']) {
+      await page.getByTestId(`setting-group-toggle-${grp}`).click();
+    }
     for (const key of [
       'takeStrategy', 'musicTemperature', 'seed', 'loopPenalty', 'sampler', 'steps', 'cfgScale', 'format',
       'abc', 'score', 'scoreSemitones', 'scoreOctaves', 'lockPlanCaption', 'promptLang',
@@ -624,7 +635,7 @@ test('Musician: each readout leads to its one input, and changed settings can be
     await page.getByTestId('btn-reset-advanced').click();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
     await expect(page.getByTestId('studio-takes-2')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('lcd-bpm')).toContainText('96');
+    await expect(page.getByTestId('input-bpm')).toHaveValue('96');
 
     // Verify ACE Music attribution is cleanly visible inside Settings -> Engine subtab
     await page.getByTestId('nav-settings').click();
@@ -801,6 +812,7 @@ test('Quick create starts empty, and a track brings its whole recipe back', asyn
     await page.getByTestId('simple-mode-instrumental').click();
     await page.getByTestId('simple-prompt-input').fill('别的');
     await page.getByTestId('btn-details-track-0').click();
+    await page.getByTestId('track-details-tech-toggle').click();
     await expect(page.getByTestId('track-recipe-diff')).toContainText('描述');
     await page.getByTestId('btn-continue-track-0').click();
     await expect(page.getByTestId('banner-notice')).toContainText('完整配方');
@@ -897,12 +909,13 @@ test('Song reverse: what is switched off stays out, and the result goes on uncha
 
     // A style picked afterwards replaces the description the reverse page wrote, not one the user wrote.
     const description = page.getByTestId('simple-prompt-input');
-    const styles = page.getByRole('button', { name: '换一个', exact: true });
+    const styles = page.getByTestId('btn-quick-change-style');
     await expect(description).not.toHaveValue('');
     await styles.click();
     await page.getByTestId('simple-vibe-08-lofi-tokyo-rain').click();
     await expect(description).toHaveValue('');
     await description.fill('雨夜便利店');
+    await styles.click();
     await page.getByTestId('simple-vibe-01-8bit-virtuoso').click();
     await expect(description).toHaveValue('雨夜便利店');
   } finally {
@@ -1105,12 +1118,13 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await expect(page.getByTestId('toggle-reverse-engine-local-cli')).not.toBeChecked();
     await expect(page.getByTestId('toggle-reverse-engine-openai-compatible')).not.toBeChecked();
     await expect(page.getByTestId('settings-tagger-panel')).toBeVisible();
-    await expect(page.getByTestId('settings-cli-panel')).toBeVisible();
+    await expect(page.getByTestId('settings-cli-panel')).toBeHidden();
     await expect(page.getByTestId('settings-api-panel')).toBeHidden();
 
     // Toggle ON Local AI CLI & Custom Audio LLM API
     await page.getByTestId('toggle-reverse-engine-local-cli').click();
     await expect(page.getByTestId('toggle-reverse-engine-local-cli')).toBeChecked();
+    await expect(page.getByTestId('settings-cli-panel')).toBeVisible();
     await expect(page.getByTestId('settings-tab-dot-reverse')).toBeVisible();
 
     await page.getByTestId('toggle-reverse-engine-openai-compatible').click();

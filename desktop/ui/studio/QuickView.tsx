@@ -12,7 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { PixelSeedLock } from '../components/brand';
-import { Button, SegmentedTabs, cn } from '../components/ui';
+import { Button, InfoPopover, QuietDisclosure, SegmentedTabs, cn } from '../components/ui';
 import { DropZone } from '../components/daw';
 import {
   DND_MIME_SHOWCASE,
@@ -45,9 +45,9 @@ import {
 } from './compositionOps';
 import { LYRICS_TEMPLATES, SURPRISE_PROMPTS, pickDiverseShowcases } from './quickContent';
 import { GenerateButton } from './GenerateBar';
-import { AdvancedSettings, SongBasics } from './Inspector';
+import { AdvancedSettings, FormatSelect, QualityTierControl, SongBasics } from './Inspector';
 import { compositionSummary, keyLabel, quickDurationFit } from './recipeInfo';
-import { changedSettings, settingsBaseline, type SettingKey } from './settingsMeta';
+import { changedSettings, qualityTierOf, settingsBaseline, type SettingKey } from './settingsMeta';
 import { StyleBrowser } from './StyleBrowser';
 import { TakeControls } from './TakeControls';
 import type { SetComposition } from './useCompositionHistory';
@@ -91,6 +91,8 @@ const MODES: Array<{ value: CreationMode; icon: typeof Music; labelKey: string }
 
 /** Settings this page always shows. */
 const SHOWN_ELSEWHERE: SettingKey[] = ['takeCount', 'takeStrategy', 'abc'];
+/** Settings shown at the top of quick-more-panel (so excluded from the nested engine params disclosure). */
+const QUICK_ENGINE_HIDDEN: SettingKey[] = [...SHOWN_ELSEWHERE, 'format'];
 
 const FIELD =
   'w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring';
@@ -153,6 +155,29 @@ export function QuickView({
   const carried = changed.filter(key => !SHOWN_ELSEWHERE.includes(key));
   const hasScore = Boolean(composition.score.trim());
   const quickFit = useMemo(() => quickDurationFit(composition), [composition]);
+  const qualityTier = qualityTierOf(composition.sampler, composition.steps);
+  const engineParamsNote = useMemo(() => {
+    const parts: string[] = [];
+    if (mode !== 'sfx') {
+      parts.push(t('quick.engineParamsNote', { quality: t(`quality.${qualityTier}`) }));
+    }
+    if (qualityTier === 'custom' || carried.includes('sampler') || carried.includes('steps')) {
+      parts.push(`${composition.sampler}/${composition.steps}`);
+    }
+    if (carried.includes('loopPenalty')) {
+      parts.push(`loop ${composition.loopPenalty.toFixed(2)}`);
+    }
+    if (composition.seed.trim()) {
+      parts.push(`#${composition.seed.trim()}`);
+    }
+    if (carried.includes('cfgScale')) {
+      parts.push(`CFG ${composition.cfgScale.toFixed(1)}`);
+    }
+    if (parts.length === 0) {
+      parts.push(`${composition.sampler}/${composition.steps}`);
+    }
+    return parts.join(' · ');
+  }, [mode, qualityTier, carried, composition.sampler, composition.steps, composition.loopPenalty, composition.seed, composition.cfgScale, t]);
 
   const examples = useMemo(() => pickDiverseShowcases(state.library.entries), [state.library.entries]);
 
@@ -491,15 +516,11 @@ export function QuickView({
                 t={t}
                 selectedId={composition.basePresetId}
                 playingId={playingId}
-                onChoose={preset => {
-                  // Stays open: the next one can be tried right away.
-                  onLoadPreset(preset);
-                  setPicking(true);
-                }}
+                onChoose={chooseStyle}
                 onClear={dropStyle}
                 onChooseCustom={preset => {
                   onLoadCustom(preset);
-                  setPicking(true);
+                  setPicking(false);
                 }}
                 onChooseExample={chooseExample}
                 onPlay={onPlayItem}
@@ -536,20 +557,42 @@ export function QuickView({
                 )}
               </button>
               {showMore && (
-                <div className="space-y-4 border-t border-border p-3" data-testid="quick-more-panel">
+                <div className="space-y-3 border-t border-border p-3" data-testid="quick-more-panel">
                   {mode !== 'sfx' && <SongBasics composition={composition} setComposition={setComposition} locale={locale} t={t} />}
-                  <AdvancedSettings
-                    composition={composition}
-                    setComposition={setComposition}
-                    engineCapabilities={state.engine_capabilities}
-                    locale={locale}
-                    t={t}
-                    baseline={baseline}
-                    changed={carried}
-                    hide={SHOWN_ELSEWHERE}
-                    onOpenScore={onOpenScore}
-                    onNotice={onNotice}
-                  />
+                  {mode !== 'sfx' && (
+                    <QualityTierControl composition={composition} setComposition={setComposition} t={t} />
+                  )}
+                  <div className="space-y-1" data-testid="setting-format">
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                      <span>{t('setting.format')}</span>
+                      <InfoPopover label={t('info.helpLabel')} testId="info-setting-format" align="right">
+                        {t('hint.format')}
+                      </InfoPopover>
+                    </div>
+                    <FormatSelect composition={composition} setComposition={setComposition} t={t} />
+                  </div>
+                  <QuietDisclosure
+                    compact
+                    persistId="quick-engine-params"
+                    testId="quick-engine-params-toggle"
+                    title={t('quick.engineParams')}
+                    note={engineParamsNote}
+                  >
+                    <AdvancedSettings
+                      composition={composition}
+                      setComposition={setComposition}
+                      engineCapabilities={state.engine_capabilities}
+                      locale={locale}
+                      t={t}
+                      baseline={baseline}
+                      changed={carried}
+                      hide={QUICK_ENGINE_HIDDEN}
+                      hideQualityTier
+                      groupedDisclosures={false}
+                      onOpenScore={onOpenScore}
+                      onNotice={onNotice}
+                    />
+                  </QuietDisclosure>
                 </div>
               )}
             </div>

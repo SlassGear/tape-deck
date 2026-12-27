@@ -328,16 +328,22 @@ export function ModuleLibrary({
               )}
             </Group>
             {!q && (
-              <Filters
-                label={t('modules.tab.presets')}
-                prefix="musician-cat"
-                value={category}
-                onChange={setCategory}
-                items={[
-                  { id: 'all', label: t('modules.all') },
-                  ...presetCategories(catalog, locale),
-                ]}
-              />
+              <div className="px-1">
+                <select
+                  data-testid="module-category-select"
+                  aria-label={t('modules.tab.presets')}
+                  value={category}
+                  onChange={e => setCategory(e.target.value)}
+                  className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="all">{t('musician.categoryAll')}</option>
+                  {presetCategories(catalog, locale).map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
             <div data-testid="musician-preset-grid" className="space-y-0.5">
               {presets.map(p => {
@@ -349,7 +355,7 @@ export function ModuleLibrary({
                     draggable
                     data-testid={`musician-preset-${p.id}`}
                     onDragStart={e => drag.start(e, { kind: 'preset', id: p.id })}
-                    className={cn('flex items-center rounded-md', composition.basePresetId === p.id && 'bg-accent')}
+                    className={cn('group flex items-center rounded-md', composition.basePresetId === p.id && 'bg-accent')}
                   >
                     <button
                       type="button"
@@ -372,9 +378,14 @@ export function ModuleLibrary({
                         type="button"
                         aria-label={`${t(isPlaying ? 'takes.pause' : 'takes.play')} ${name}`}
                         onClick={() => onPlay(...presetPlayback(p, catalog, locale, t))}
-                        className="rounded p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+                        className={cn(
+                          'shrink-0 rounded p-1 text-muted-foreground hover:text-foreground transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          isPlaying
+                            ? 'opacity-100 text-action-text'
+                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100',
+                        )}
                       >
-                        {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                        {isPlaying ? <Pause className="h-3 w-3 text-action-text" /> : <Play className="h-3 w-3" />}
                       </button>
                     )}
                     <button
@@ -383,7 +394,7 @@ export function ModuleLibrary({
                       aria-label={`${t('modules.mix')} ${name}`}
                       title={t('modules.mix')}
                       onClick={() => onMixPreset(p)}
-                      className="rounded p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Plus className="h-3 w-3" />
                     </button>

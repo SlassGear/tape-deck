@@ -21,6 +21,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  QuietDisclosure,
   Separator,
   cn,
 } from '../components/ui';
@@ -189,44 +190,6 @@ export function EngineTab({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button
               type="button"
-              variant={state.setup.can_start ? 'outline' : 'default'}
-              size="sm"
-              data-testid="btn-deploy-oneclick"
-              disabled={busy}
-              onClick={() => void onDeploy()}
-              className="h-9"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>{t('settings.deployOneClick')}</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              data-testid="btn-import-offline"
-              disabled={busy}
-              onClick={() => void onImportOffline()}
-              className="h-9"
-            >
-              <PackageCheck className="h-3.5 w-3.5" />
-              <span>{t('settings.importOffline')}</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="btn-auto-detect"
-              onClick={() => void onAutoDetect()}
-              className="h-9 sm:col-span-2"
-            >
-              <SearchCheck className="h-3.5 w-3.5" />
-              <span>{t('settings.autoDetect')}</span>
-            </Button>
-
-            <Button
-              type="button"
               variant="default"
               size="sm"
               data-testid="btn-service-start"
@@ -254,7 +217,111 @@ export function EngineTab({
         </CardContent>
       </Card>
 
-      {/* 3. Deployment & Inference Configuration Card */}
+      {/* 3. Low-frequency Maintenance & Download Mirrors (collapsed when engine is ready, forced open when setup is needed) */}
+      <QuietDisclosure
+        persistId="settings-engine-maintenance"
+        testId="settings-engine-maintenance-disclosure"
+        title={t('settings.engineMaintenance')}
+        note={t('settings.engineMaintenanceNote')}
+        defaultOpen={false}
+        force={!state.setup.ready_to_generate}
+        className="rounded-xl shadow-xs"
+        bodyClassName="space-y-4 p-4 text-xs"
+      >
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Button
+            type="button"
+            variant={state.setup.can_start ? 'outline' : 'default'}
+            size="sm"
+            data-testid="btn-deploy-oneclick"
+            disabled={busy}
+            onClick={() => void onDeploy()}
+            className="h-9"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{t('settings.deployOneClick')}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-testid="btn-import-offline"
+            disabled={busy}
+            onClick={() => void onImportOffline()}
+            className="h-9"
+          >
+            <PackageCheck className="h-3.5 w-3.5" />
+            <span>{t('settings.importOffline')}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="btn-auto-detect"
+            onClick={() => void onAutoDetect()}
+            className="h-9 sm:col-span-2"
+          >
+            <SearchCheck className="h-3.5 w-3.5" />
+            <span>{t('settings.autoDetect')}</span>
+          </Button>
+        </div>
+
+        <Separator />
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="settings-model-source"
+              className="mb-1.5 block font-medium text-foreground"
+            >
+              {t('settings.modelSource')}
+            </label>
+            <select
+              id="settings-model-source"
+              value={form.model_source}
+              onChange={e =>
+                setForm(prev => ({
+                  ...prev,
+                  model_source: e.target.value as StudioSettings['model_source'],
+                }))
+              }
+              className={SETTINGS_INPUT_CLASS}
+            >
+              <option value="huggingface">Hugging Face</option>
+              <option value="modelscope">ModelScope (国内推荐)</option>
+              <option value="auto">Auto</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-pypi-mirror"
+              className="mb-1.5 block font-medium text-foreground"
+            >
+              {t('settings.pypiMirror')}
+            </label>
+            <select
+              id="settings-pypi-mirror"
+              value={form.pypi_mirror}
+              onChange={e =>
+                setForm(prev => ({
+                  ...prev,
+                  pypi_mirror: e.target.value as StudioSettings['pypi_mirror'],
+                }))
+              }
+              className={SETTINGS_INPUT_CLASS}
+            >
+              <option value="tsinghua">Tsinghua TUNA (国内推荐)</option>
+              <option value="aliyun">Aliyun Mirror</option>
+              <option value="default">Official PyPI</option>
+            </select>
+          </div>
+        </div>
+      </QuietDisclosure>
+
+      {/* 4. Deployment & Inference Configuration Card */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2">
@@ -289,56 +356,6 @@ export function EngineTab({
                 <FolderOpen className="h-3.5 w-3.5" />
                 <span>{t('settings.chooseDir')}</span>
               </Button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="settings-model-source"
-                className="mb-1.5 block font-medium text-foreground"
-              >
-                {t('settings.modelSource')}
-              </label>
-              <select
-                id="settings-model-source"
-                value={form.model_source}
-                onChange={e =>
-                  setForm(prev => ({
-                    ...prev,
-                    model_source: e.target.value as StudioSettings['model_source'],
-                  }))
-                }
-                className={SETTINGS_INPUT_CLASS}
-              >
-                <option value="huggingface">Hugging Face</option>
-                <option value="modelscope">ModelScope (国内推荐)</option>
-                <option value="auto">Auto</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="settings-pypi-mirror"
-                className="mb-1.5 block font-medium text-foreground"
-              >
-                {t('settings.pypiMirror')}
-              </label>
-              <select
-                id="settings-pypi-mirror"
-                value={form.pypi_mirror}
-                onChange={e =>
-                  setForm(prev => ({
-                    ...prev,
-                    pypi_mirror: e.target.value as StudioSettings['pypi_mirror'],
-                  }))
-                }
-                className={SETTINGS_INPUT_CLASS}
-              >
-                <option value="tsinghua">Tsinghua TUNA (国内推荐)</option>
-                <option value="aliyun">Aliyun Mirror</option>
-                <option value="default">Official PyPI</option>
-              </select>
             </div>
           </div>
 
