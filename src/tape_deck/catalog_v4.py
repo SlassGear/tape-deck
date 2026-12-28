@@ -7,6 +7,7 @@ from typing import Any
 
 from .catalog_v72 import GAME_EARWORM_LOOP_BLUEPRINT, apply_v72_catalog_upgrades
 from .catalog_v73 import apply_v73_catalog_upgrades
+from .catalog_v83_ost import apply_v83_ost_catalog_upgrades
 from .catalog_world_folk import apply_world_folk_catalog_upgrades
 
 INSTRUMENT_FAMILIES: list[dict[str, Any]] = [
@@ -1430,6 +1431,13 @@ def apply_v4_catalog_upgrades(
 
     # Append V7.3 Dedicated Locked-Caption 8-Bit Chiptune Presets (61–63)
     apply_v73_catalog_upgrades(
+        palettes=palettes,
+        presets=presets,
+        preset_by_id=preset_by_id,
+    )
+
+    # Append V8.3 Game OST & Vocal OST Modes, Composable Blocks & 16 Presets (64–79)
+    apply_v83_ost_catalog_upgrades(
         palettes=palettes,
         presets=presets,
         preset_by_id=preset_by_id,

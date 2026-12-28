@@ -20,7 +20,7 @@ import {
   quickStyle,
   setLyrics,
 } from '../ui/studio/compositionOps.ts';
-import { applyReverseStyle } from '../ui/studio/reverseOps.ts';
+import { applyReverseStyle, trimReversePrompt } from '../ui/studio/reverseOps.ts';
 import {
   QUALITY_TIERS,
   SAMPLER_DEFAULT_STEPS,
@@ -581,6 +581,81 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
     expect(sfxComp.loopPenalty).toBe(1.2);
     expect(sfxComp.lockPlanCaption).toBe(true);
     expect(sfxComp.takeStrategy).toBe('twin-seeds');
+  });
+
+  test('trimReversePrompt and applyReverseStyle respect keep.vocals & QA Rule 3 vocal contract', () => {
+    const profile = {
+      ensemble: 'choir',
+      delivery: 'liturgical-chant',
+      space: 'wet-cathedral',
+      prompt_en: 'epic mixed choir liturgical chant in cavernous cathedral hall reverb',
+      prompt_zh: '宏大混声合唱圣咏（教堂大厅混响）',
+    };
+    const promptEn = `Gothic boss theme at 126 BPM. ${profile.prompt_en}.`;
+    const stripped = trimReversePrompt(promptEn, { bpm: true, key: true, instruments: true, sections: true, vocals: false }, 'faithful', profile);
+    expect(stripped).toContain('instrumental.');
+    expect(stripped).not.toContain('liturgical chant');
+
+    const vocalResult = {
+      source_path: '/tmp/boss.mp3',
+      filename: 'souls-boss.mp3',
+      duration_seconds: 95,
+      bpm: 126,
+      key_label: 'D minor',
+      recommended_mode: 'vocal',
+      recommended_duration: 95,
+      prompt_en: promptEn,
+      prompt_zh: `哥特 Boss 战。${profile.prompt_zh}。`,
+      analyzer: 'local',
+      vocal_detection: {
+        has_vocals: true,
+        confidence: 0.42,
+        label: 'choir',
+        profile,
+      },
+      suggested_sections: [
+        { tag: 'Chorus 1', cue: 'fortissimo Latin choir', lyrics: 'Di-es i-rae, sanc-tus do-mi-nus' },
+      ],
+    };
+
+    // Strip vocals (keep.vocals = false) -> instrumental mode, empty lyrics, empty vocalStyle, stripped prompt
+    const strippedComp = applyReverseStyle(
+      { presetId: '', prompt: stripped, result: vocalResult, keep: { bpm: true, key: true, instruments: true, sections: true, vocals: false } },
+      undefined,
+      'en',
+    );
+    expect(strippedComp.creationMode).toBe('instrumental');
+    expect(strippedComp.instrumental).toBe(true);
+    expect(strippedComp.vocalStyle).toBe('');
+    expect(strippedComp.language).toBe('');
+    expect(strippedComp.stages.every(s => s.lyrics === '')).toBe(true);
+    expect(strippedComp.styleEn).toContain('instrumental');
+
+    // Keep vocals with real lyrics -> vocal mode with explicit language (Rule 3) & vocalStyle
+    const vocalWithLyrics = applyReverseStyle(
+      { presetId: '', prompt: promptEn, result: vocalResult, keep: { bpm: true, key: true, instruments: true, sections: true, vocals: true } },
+      undefined,
+      'en',
+    );
+    expect(vocalWithLyrics.creationMode).toBe('vocal');
+    expect(vocalWithLyrics.instrumental).toBe(false);
+    expect(vocalWithLyrics.language).toBe('en');
+    expect(vocalWithLyrics.vocalStyle).toBe(profile.prompt_en);
+
+    // Keep vocals WITHOUT stage lyrics -> does NOT violate Rule 3 (stays instrumental while preserving vocalStyle)
+    const vocalNoLyrics = applyReverseStyle(
+      {
+        presetId: '',
+        prompt: promptEn,
+        result: { ...vocalResult, suggested_sections: [{ tag: 'Chorus 1', cue: 'choir swell', lyrics: '' }] },
+        keep: { bpm: true, key: true, instruments: true, sections: true, vocals: true },
+      },
+      undefined,
+      'en',
+    );
+    expect(vocalNoLyrics.creationMode).toBe('instrumental');
+    expect(vocalNoLyrics.instrumental).toBe(true);
+    expect(vocalNoLyrics.vocalStyle).toBe(profile.prompt_en);
   });
 
   test('recipeChanges diffs hissyfilter accurately when hissyReady is true vs false', () => {

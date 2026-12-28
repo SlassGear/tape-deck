@@ -34,6 +34,7 @@ REQUIRED_KNOWLEDGE_FILES: tuple[str, ...] = (
     "docs/knowledge/04_SOURCES_AND_CITATIONS.md",
     "docs/knowledge/05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md",
     "docs/knowledge/08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md",
+    "docs/knowledge/09_GAME_OST_AND_VOCAL_REVERSE_GUIDE.md",
 )
 
 NATIVE_ABC_SECTION_MARKERS: frozenset[str] = frozenset(

@@ -738,13 +738,13 @@ class SingleCaseAndCliTests(unittest.TestCase):
             preset_to_modular,
         )
 
-        # 63 presets total (57 music + 6 SFX), 9th blueprint game-earworm-loop, 4 draft lyric templates
-        self.assertEqual(len(MUSICIAN_PRESETS), 63)
+        # 79 presets total (73 music + 6 SFX), 9th blueprint game-earworm-loop, 4 draft lyric templates
+        self.assertEqual(len(MUSICIAN_PRESETS), 79)
         self.assertIn("game-earworm-loop", BLUEPRINT_BY_ID)
         self.assertTrue(BLUEPRINT_BY_ID["game-earworm-loop"].get("loop_mode"))
         self.assertEqual(len(DRAFT_LYRICS_TEMPLATES), 4)
         cat = get_musician_catalog()
-        self.assertEqual(cat["count"], 63)
+        self.assertEqual(cat["count"], 79)
         self.assertEqual(len(cat["draft_lyrics_templates"]), 4)
 
         # Loop mode preset defaults loop_penalty to 1.05 and appends seamless-loop phrasing

@@ -10,18 +10,22 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 
 ### Rule 1 — Static Catalog & Knowledge Integrity (`100 / 100`, 0 Errors)
 - `audit_music_options_catalog()` MUST return **`score == 100.0`** with **`0` errors**.
-- Every category (**`8` categories**, with dedicated **`game-bgm` Game BGM** #1 and **`game-retro` Retro 8/16-bit Chiptune** #2), 8 semantic mood colors (`MOOD_COLORS`), ensemble kit (`10`), instrument/SFX module (`142` / `140+`), motif (`14`), modal flavor (`17` standard & non-standard ethnic scales), emotion, dynamic arc, atmosphere (`25`), mixing/post FX option (`24`), structure blueprint (`9`, including `game-earworm-loop`), built-in 6-section draft lyrics template (`4` `DRAFT_LYRICS_TEMPLATES`), and preset (**`63` presets**: `57` Music + `6` Film SFX) MUST provide valid bilingual (`en` and `zh-CN`) copy, valid `DawIcon` identifiers, valid `mood_tags`, **100% SHA-256 verified preset audio manifest coverage (`63/63` in `src/tape_deck/preset_audio_manifest.json` for Scheme A online-first on-demand caching)**, and zero dangling ensemble references.
+- Every category (**`8` categories**, with dedicated **`game-bgm` Game BGM** #1 and **`game-retro` Retro 8/16-bit Chiptune** #2), 8 semantic mood colors (`MOOD_COLORS`), ensemble kit (`10`), instrument/SFX module (`163`), motif (`20`), modal flavor (`19` standard, non-standard ethnic & game harmony scales), emotion, dynamic arc, atmosphere (`41`), mixing/post FX option (`29`), structure blueprint (`9`, including `game-earworm-loop`), built-in 6-section draft lyrics template (`4` `DRAFT_LYRICS_TEMPLATES`), and preset (**`79` presets**: `73` Music + `6` Film SFX) MUST provide valid bilingual (`en` and `zh-CN`) copy, valid `DawIcon` identifiers, valid `mood_tags`, **100% SHA-256 verified preset audio manifest coverage (`79/79` in `src/tape_deck/preset_audio_manifest.json` for Scheme A online-first on-demand caching)**, and zero dangling ensemble references.
 - Every preset MUST pass `validate_recipe_integrity()` with `0` errors (no contradictory drumless + real-drums or dry-chip + cathedral-reverb combinations) and maintain lossless V4 modular expansion parity (`preset_to_modular` / `compile_modular_composition`).
-- All default presets (`63/63`) MUST pass the zero-GPU prompt linter (`lint_prompt_and_recipe(...)["score"] >= 80.0`).
+- All default presets (`79/79`) MUST pass the zero-GPU prompt linter (`lint_prompt_and_recipe(...)["score"] >= 80.0`).
 - **V7.4 Quality Defaults, 3-Tier Generation Quality & Music-vs-SFX Isolation Invariants**:
   - **Restored Default Solver & 3-Tier Generation Quality (`生成质量`)**: Both music and SFX default to the official production baseline **`sampler == "midpoint"` / `steps == 16` (32 NFE)**. Studio UI and CLI (`--quality {fast,default,high}`) expose three quality presets for music:
     - **Fast (`快速`)**: `ab3` / `15` steps (`16 NFE`, ~2× faster drafting)
     - **Default (`默认`)**: `midpoint` / `16` steps (`32 NFE`, balanced production baseline)
     - **High (`高`)**: `euler50` / `50` steps (`50 NFE`, fine high-frequency detail, ~1.6× slower)
     - Manual `sampler` / `steps` overrides remain available right below (Studio displays a `Custom` badge when deviating from the 3 presets; explicit CLI `--sampler` / `--steps` take precedence).
-  - **Retained V7.3 Music Defaults**: `abc == True` across all `57/57` music presets, blank Quick Create, Worker, and CLI (CLI provides `--no-abc` to disable); default `loop_penalty == 1.25` (Game Loop Mode `loop_mode == True` lowers default to `1.05` while preserving explicit user overrides); smart `hissyfilter == 0.25` (auto-enabled at `25%` when local `hissyfilter_ready` is true; auto-disabled when uninstalled or explicitly set to `0%`).
+  - **Retained V7.3 Music Defaults**: `abc == True` across all `73/73` music presets, blank Quick Create, Worker, and CLI (CLI provides `--no-abc` to disable); default `loop_penalty == 1.25` (Game Loop Mode `loop_mode == True` lowers default to `1.05` while preserving explicit user overrides); smart `hissyfilter == 0.25` (auto-enabled at `25%` when local `hissyfilter_ready` is true; auto-disabled when uninstalled or explicitly set to `0%`).
   - **Locked 8-Bit Chiptune Presets (`61`–`63`)**: `61-8bit-nes-pure-chip`, `62-8bit-dungeon-boss-locked`, and `63-8bit-gameboy-chiptune-locked` MUST enforce `lock_plan_caption == True`, `abc == True`, `loop_mode == True`, `loop_penalty == 1.05`, and `takeStrategy == "twin-seeds"` so every take strictly locks hardware sound-chip channels, while existing `01`–`04` retro presets remain untouched (`lock_plan_caption == False`).
-  - **V7.4 Showcase Prompt Purity**: Applying any offline showcase entry (`01`–`64`) MUST preserve unmodified showcase prompts verbatim via `baseStageCues`, duplicate-progression guard (no repeated `Organic arrangement progression`), and CJK-in-EN guard (no Chinese stage notes spliced into English prompts; e.g., `01-8bit-bgm-ambient` remains `327 / 327` chars with zero bloat).
+  - **V8.3 Anti-Cinematic Game OST (`64`–`79`) & 0-VRAM CPU Vocal Style Reverse Invariants**:
+    - 16 new anti-cinematic Game OST presets (`64`–`79`, spanning JRPG Royal Road, Falcom Violin-Rock, Baroque Piano Duel, Metroidvania Chamber, Nintendo Big-Band Fusion, Gothic Castle, Cyber-Ninja 8-Bit, Tactical Mech, Dark-Synth Noir, Slavic White-Voice, NieR Conlang Vocalise, Persona Acid-Jazz Vocal, Soulsborne Latin Choir, Hades Close-Mic Folk, ACG Rock-EDM, and Guofeng Operatic Vocal Battle) plus 9 new Scheme A showcases (`43 → 52`) MUST satisfy anti-cinematic prompt hygiene (melody-first, modular room acoustics rather than blanket trailer walls).
+    - **`lock_plan_caption == True` Invariant on `70-kage-cyber-ninja-8bit` & `73-witcher-slavic-white-voice`**: `70-kage-cyber-ninja-8bit` locks hardware NES 2A03 channels (preventing LM acoustic drift) and `73-witcher-slavic-white-voice` locks pure acoustic Slavic white-voice folk wording (with zero negative mentions of `"electronic synths"` that would otherwise trigger EDM/hardstyle hallucinations in the LM).
+    - **0-VRAM CPU Vocal Style Reverse (`classify_vocal_profile` in `src/tape_deck/audio_tagger.py`)**: Extends `local-tagger` PANNs MobileNetV2 ONNX to **`13` AudioSet-527 vocal classes** (`10` primary musical vocal classes + `3` secondary delivery modifiers) paired with Layer-1 MIR to classify **`ensemble / delivery / space`** profiles and synthesize bilingual vocal prompt descriptors at 0 VRAM.
+  - **V7.4 Showcase Prompt Purity**: Applying any offline showcase entry (`01`–`79`) MUST preserve unmodified showcase prompts verbatim via `baseStageCues`, duplicate-progression guard (no repeated `Organic arrangement progression`), and CJK-in-EN guard (no Chinese stage notes spliced into English prompts; e.g., `01-8bit-bgm-ambient` remains `327 / 327` chars with zero bloat).
 - Canonical documentation & knowledge base files MUST exist and remain non-empty:
   - `docs/QA_SPEC.md`
   - `docs/knowledge/README.md`
@@ -31,6 +35,7 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
   - `docs/knowledge/04_SOURCES_AND_CITATIONS.md` (MUST contain **`>= 5`** distinct canonical `https://` primary-source citations)
   - `docs/knowledge/05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md`
   - `docs/knowledge/08_INSTRUMENTAL_STRUCTURE_AND_UPSTREAM_V041_AUDIT.md`
+  - `docs/knowledge/09_GAME_OST_AND_VOCAL_REVERSE_GUIDE.md`
 
 ---
 
@@ -88,8 +93,8 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 ---
 
 ### Rule 5 — Showcase Catalog SHA-256 + Real `ffprobe` Duration Match
-- `examples/showcase/catalog.json` MUST parse cleanly via `parse_library_index()` with unique IDs, valid schema (`acemusic.template-library` v1), complete bilingual metadata, valid `category_key` (mapped to the 8 unified categories), valid `mood_tags`, optional schema-validated original modular `recipe`, and **100% audio audition coverage (`43 / 43` showcase audio records + `63 / 63` preset audio manifest records** in `src/tape_deck/preset_audio_manifest.json`; all 10 V7.2 showcases `55`–`64` archived at original **320 kbps MP3** with `score_abc`, `stage_markers`, and precomputed 4-dimension `qa`; desktop installers exclude `examples/showcase/audio/` for **0 MB bundled audio**, downloading and SHA-256 caching previews on demand from `slassgear.com`).
-- **Every** showcase entry (`43 / 43`) MUST carry a non-null `audio` record (zero silent/audio-less entries allowed):
+- `examples/showcase/catalog.json` MUST parse cleanly via `parse_library_index()` with unique IDs, valid schema (`acemusic.template-library` v1), complete bilingual metadata, valid `category_key` (mapped to the 8 unified categories), valid `mood_tags`, optional schema-validated original modular `recipe`, and **100% audio audition coverage (`52 / 52` showcase audio records + `79 / 79` preset audio manifest records** in `src/tape_deck/preset_audio_manifest.json`; all 10 V7.2 showcases `55`–`64` and 9 V8.3 Game OST showcases archived at original **320 kbps MP3** with `score_abc`, `stage_markers`, and precomputed 4-dimension `qa`; desktop installers exclude `examples/showcase/audio/` for **0 MB bundled audio**, downloading and SHA-256 caching previews on demand from `slassgear.com`).
+- **Every** showcase entry (`52 / 52`) MUST carry a non-null `audio` record (zero silent/audio-less entries allowed):
   1. In source checkout / CI, locally present showcase audio files at `examples/showcase/audio/<filename>` MUST match exact `audio.size` and `audio.sha256` (while remote-only SHA-256 manifest records verify metadata format, digest hex, and `/assets/music/<sha256>.<ext>` path invariants).
   2. When `ffprobe` is available on local showcase files, real decoded audio duration MUST match the declared `duration` within hard tolerance:
      - **Music showcases** (`variant != "sfx"`): `|actual - declared| <= max(4.0, declared * 0.25)` — catches stale `30s` audio masquerading as `60–120s` full-form tracks.
@@ -132,13 +137,14 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
   - **Neural ONNX Default (`onnx-panns+mir`)**: 14-track average **`>= 88.0 / 100`**, per-track minimum **`>= 75.0`**, total forbidden false positives **`<= 1`**.
   - **Zero-Dependency Fallback (`builtin-acoustic+mir`, CI without ONNX)**: 14-track average **`>= 80.0 / 100`**, total forbidden false positives **`<= 2`**.
 - **Closed-Loop GPU Sign-Off (when upgrading reverse synthesis)**: Re-generate representative contrasting genres purely from `onnx-tagger+mir` output on GPU and verify: (1) Rule 6 audio score **`>= 90.0` (S/A)**, (2) Audio-to-Audio Reverse Fidelity **`>= 85.0`**, and (3) **Neural Instrument Survival Rate** (re-tagging the generated clone via `onnx-panns` confirms the heard reference instruments & genre signatures survive in the rendered output).
+- **V8.3 0-VRAM CPU Vocal Style Reverse Extension (`classify_vocal_profile`)**: Evaluates **`13` AudioSet-527 vocal classes** (`10` primary musical vocal classes at `>= 0.16` threshold + `3` secondary delivery modifiers `screaming/whispering/humming` at `>= 0.35` solo threshold to block instrumental cymbal/guitar false positives) fused with Layer-1 MIR (`stereo_width`, `spectral_centroid_hz`, `rms_dbfs`, `crest_factor_db`) to output structured `ensemble` (`choir | female-solo | male-solo | child-treble | rap-spoken | solo-vocal`), `delivery` (`liturgical-chant | operatic-ethereal | gritty-shout-folk | intimate-breathy | wordless-vocalise | rap-flow | soul-pop-lead`), `space` (`wet-cathedral | dry-upfront | studio-balanced`), and bilingual prompt phrases without breaking Rule 8 regression thresholds.
 
 ---
 
 ### Rule 9 — V7.2/V7.3 Dual Instrumental Form Invariants, Draft Lyrics Templates & `Vocal → Ins` Score-Only Transfer (`100 / 100`)
-- Enforces both V7.2 proven instrumental form architectures and ABC score/bar-tick integrity across all **`57` non-SFX music presets** (executed automatically as Check 6 inside `qa check-static` and standalone via `./tape-deck qa check-sections`):
+- Enforces both V7.2 proven instrumental form architectures and ABC score/bar-tick integrity across all **`73` non-SFX music presets** (executed automatically as Check 6 inside `qa check-static` and standalone via `./tape-deck qa check-sections`):
   1. **Method ① (`organic-arc`, default) + Game Loop Mode (`loop_mode=True`, `loop_penalty=1.05`)**:
-     - Per-stage instrumentation and cues MUST compile into natural bilingual `arrangement_arc` prose without forcing rigid mechanical cuts, while preserving seamless loop-ability in `game-earworm-loop` and loop-enabled presets (`57`–`63`, including V7.3 locked 8-bit chiptune loops `61`–`63`).
+     - Per-stage instrumentation and cues MUST compile into natural bilingual `arrangement_arc` prose without forcing rigid mechanical cuts, while preserving seamless loop-ability in `game-earworm-loop` and loop-enabled presets (`57`–`63`, `64`–`65`, `67`–`73`, including V7.3 locked 8-bit chiptune loops `61`–`63` and V8.3 locked-caption Game OST loops `70` & `73`).
      - Instrumental `customCue` sanitization MUST prevent newline, bracket, or control-token leakage (`</think>`, `<|00001|>`) into lyrics or prompts (`custom_cue_zxx_safe == True`).
   2. **Method ② (`vocal-score-transfer`, 6-Section Guaranteed) & Score-Only Contract**:
      - Uses `acemusic v0.4.1` native **Score-Only** generation (`compose_score_only(music=False, abc=True)`) to draft a full 6-section vocal ABC score without wasting audio render time (optional `keep_vocal_reference=True` renders Step 1 audio for same-timestamp A/B comparison), followed by deterministic `transfer_vocal_to_ins()` and a single pure-instrumental render.
@@ -146,7 +152,7 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
   3. **`DRAFT_LYRICS_TEMPLATES` Structural Gate (`4` Built-In 6-Section Templates)**:
      - All `4` curated draft lyrics templates (`guofeng-battle-6`, `guofeng-wuxia-6`, `synthpop-modern-6`, `epic-adventure-6` in `src/tape_deck/catalog_v72.py`) MUST contain **`>= 5`** explicit bracket section headers, **`>= 4`** singable lyric lines, and **zero** forbidden shorthand tags (`[Chorus x2]`, etc.).
   4. **ABC Bar-Tick & Motif Skeleton Integrity**:
-     - Across all `57` music presets, generated ABC skeletons MUST preserve exact section counts, native ACE-Music 6-token section vocabulary (`% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`), exact bar ticks across `3/4`, `4/4`, and `6/8` meters, non-empty pitched melody in `V: Ins` (blocking `C1_chord_only` empty-rest regression), score-locked duration fit, and valid `abc_prefix` retake slicing at every boundary.
+     - Across all `73` music presets, generated ABC skeletons MUST preserve exact section counts, native ACE-Music 6-token section vocabulary (`% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`), exact bar ticks across `3/4`, `4/4`, and `6/8` meters, non-empty pitched melody in `V: Ins` (blocking `C1_chord_only` empty-rest regression), score-locked duration fit, and valid `abc_prefix` retake slicing at every boundary.
 
 ---
 
@@ -179,7 +185,7 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 Tape Deck provides five first-class QA Gate subcommands under `./tape-deck qa` (or `PYTHONPATH=src python3 -m tape_deck.cli qa`):
 
 ### 1. Zero-GPU Static Hard Gate (CI Mandatory)
-Runs all 6 static admission checks (Tier-1 100/100 audit across 63 presets, all 63 preset lyrics/SFX/structure rules & SHA-256 audio manifest, 43-entry showcase SHA-256 + `ffprobe` duration match, knowledge & QA spec integrity, default prompt lint sweep across all 63 presets, and Rule 9 across all 57 music presets + 4 `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip):
+Runs all 6 static admission checks (Tier-1 100/100 audit across 79 presets, all 79 preset lyrics/SFX/structure rules & SHA-256 audio manifest, 52-entry showcase SHA-256 + `ffprobe` duration match, knowledge & QA spec integrity, default prompt lint sweep across all 79 presets, and Rule 9 across all 73 music presets + 4 `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip):
 
 ```bash
 ./tape-deck qa check-static
@@ -241,20 +247,20 @@ Runs the 14-track multi-genre ground-truth benchmark against the default Priorit
 Exit code: `0` on **PASS** (`>= 88.0` ONNX / `>= 80.0` fallback), `1` on **FAIL**. Passing `--require-onnx` guarantees every music benchmark track executes on real `onnx-panns` inference (fails with exit code `1` if `onnxruntime`, `numpy`, or `panns_mnv2.onnx` is missing).
 
 ### 5. Section Structure Restoration & V7.2/V7.3 Dual-Form Gate (Rule 9 · Zero-GPU + Optional Real Audio)
-Verifies 1:1 multi-section ABC motif skeleton restoration across all **57 music presets** (exact section count, ACE-Music 6-token native vocabulary `% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`, exact bar ticks, non-empty pitched melody in `V: Ins` blocking `C1_chord_only` empty-rest regression, score-locked duration fit, valid `abc_prefix` retake slicing at every boundary, and instrumental `customCue` `zxx` safety), plus V7.2 `DRAFT_LYRICS_TEMPLATES` (`4` templates) and `transfer_vocal_to_ins()` round-trip contract. Also enforced automatically as Check 6 inside `qa check-static`:
+Verifies 1:1 multi-section ABC motif skeleton restoration across all **73 music presets** (exact section count, ACE-Music 6-token native vocabulary `% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`, exact bar ticks, non-empty pitched melody in `V: Ins` blocking `C1_chord_only` empty-rest regression, score-locked duration fit, valid `abc_prefix` retake slicing at every boundary, and instrumental `customCue` `zxx` safety), plus V7.2 `DRAFT_LYRICS_TEMPLATES` (`4` templates) and `transfer_vocal_to_ins()` round-trip contract. Also enforced automatically as Check 6 inside `qa check-static`:
 
 ```bash
 ./tape-deck qa check-sections
 ./tape-deck qa check-sections --score-file outputs/wuxia.abc --expected-sections 6 --duration 90 --bpm 118 --audio outputs/wuxia.mp3
 ```
 
-Exit code: `0` on **PASS** (`100/100` across all 57 music presets + V7.2 contracts, or `>= 90` with 0 issues on a single score/audio), `1` on **FAIL**.
+Exit code: `0` on **PASS** (`100/100` across all 73 music presets + V7.2 contracts, or `>= 90` with 0 issues on a single score/audio), `1` on **FAIL**.
 
 ---
 
 ## 3. CI Enforcement & Contributor Promotion Workflow
 
-1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5 + **Rule 9** across all **57 music presets** / **63 total presets** + `4` `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip + **43 verified audio showcases**) AND `qa check-reverse` (Rule 8: real CPU ONNX `--require-onnx` in an isolated venv with cached `panns_mnv2.onnx` on Linux; zero-dependency fallback on Windows) on every push and Pull Request. Any failure blocks merge.
+1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5 + **Rule 9** across all **73 music presets** / **79 total presets** + `4` `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip + **52 verified audio showcases**) AND `qa check-reverse` (Rule 8: real CPU ONNX `--require-onnx` in an isolated venv with cached `panns_mnv2.onnx` on Linux; zero-dependency fallback on Windows) on every push and Pull Request. Any failure blocks merge.
 2. **Adding a New Preset or Template**:
    - Author bilingual (`en` + `zh-CN`) copy, valid `icon`, ensemble mapping, and matching `sections`/`duration`.
    - Run `./tape-deck qa check-prompt ...` on the compiled prompt & lyrics.

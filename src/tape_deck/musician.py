@@ -1413,6 +1413,22 @@ _PRESET_MOOD_TAGS: dict[str, list[str]] = {
     "61-8bit-nes-pure-chip": ["bright-playful", "nostalgic-dreamy"],
     "62-8bit-dungeon-boss-locked": ["heroic-battle", "dark-tense"],
     "63-8bit-gameboy-chiptune-locked": ["nostalgic-dreamy", "bright-playful"],
+    "64-jrpg-royal-road-overworld": ["bright-playful", "nostalgic-dreamy"],
+    "65-jrpg-falcom-violin-rock": ["heroic-battle", "bright-playful"],
+    "66-jrpg-baroque-piano-duel": ["heroic-battle", "epic-cinematic"],
+    "67-metroidvania-melancholy-chamber": ["calm-meditative", "nostalgic-dreamy"],
+    "68-nintendo-bigband-fusion-race": ["bright-playful", "warm-cozy"],
+    "69-bloodstained-gothic-castle": ["dark-tense", "heroic-battle"],
+    "70-kage-cyber-ninja-8bit": ["heroic-battle", "dark-tense"],
+    "71-tactical-mech-desperation": ["dark-tense"],
+    "72-katana-noir-dark-synth": ["dark-tense", "nostalgic-dreamy"],
+    "73-witcher-slavic-white-voice": ["heroic-battle", "dark-tense"],
+    "74-nier-conlang-vocalise": ["nostalgic-dreamy", "calm-meditative"],
+    "75-persona-acid-jazz-vocal": ["bright-playful", "heroic-battle"],
+    "76-soulsborne-latin-choir-boss": ["epic-cinematic", "dark-tense"],
+    "77-hades-closemic-folk-lament": ["warm-cozy", "nostalgic-dreamy"],
+    "78-acg-rock-edm-vocal-anthem": ["heroic-battle", "bright-playful"],
+    "79-guofeng-operatic-vocal-battle": ["poetic-eastern", "heroic-battle"],
 }
 
 

@@ -578,8 +578,8 @@ class TestV74ShowcaseZeroBloatAndLanguagePurity(unittest.TestCase):
         self.assertLessEqual(len(res_budget["arrangement_arc"]["zh-CN"]), 480)
         self.assertNotRegex(res_budget["prompt_en"], r"[\u4e00-\u9fff]")
 
-    def test_all_43_showcase_entries_sweep(self) -> None:
-        self.assertEqual(len(self.entries), 43)
+    def test_all_52_showcase_entries_sweep(self) -> None:
+        self.assertEqual(len(self.entries), 52)
         for sid, entry in self.entries.items():
             comp = _simulate_library_entry_to_modular(entry)
             fit = analyze_structure_duration_fit(comp)
@@ -817,9 +817,9 @@ class TestV74DurationStructureFit(unittest.TestCase):
         self.assertEqual(sfx_long["status"], "sfx_too_long")
         self.assertEqual(sfx_long["severity"], "warning")
 
-    def test_all_57_music_presets_and_6_sfx_presets_return_status_ok(self) -> None:
+    def test_all_73_music_presets_and_6_sfx_presets_return_status_ok(self) -> None:
         music_presets = [p for p in MUSICIAN_PRESETS if p.get("creation_mode") != "sfx"]
-        self.assertEqual(len(music_presets), 57)
+        self.assertEqual(len(music_presets), 73)
         for p in MUSICIAN_PRESETS:
             fit = analyze_structure_duration_fit(preset_to_modular(p))
             self.assertEqual(fit["status"], "ok", f"Preset {p['id']} failed duration fit: {fit}")

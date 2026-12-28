@@ -3324,6 +3324,2986 @@
         "nostalgic-dreamy",
         "heroic-battle"
       ]
+    },
+    {
+      "id": "64-jrpg-royal-road-overworld",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 27,
+      "genre_key": "jrpg-royal-road",
+      "genre": {
+        "zh-CN": "JRPG 王道原野",
+        "en": "JRPG Royal Road"
+      },
+      "title": {
+        "zh-CN": "王道冒险原野 · JRPG 大地图循环",
+        "en": "Royal Road Overworld · JRPG Field Loop"
+      },
+      "summary": {
+        "zh-CN": "112 BPM 经典 FF / 时空之轮 / 八方旅人风 JRPG 王道进行 (IV-V-iii-vi) 大地图循环：主旋律优先、活跃八分音符电贝斯、透明室内乐清澈声场（零好莱坞低频轰鸣）。",
+        "en": "112 BPM melody-first classic JRPG overworld loop (FF / Chrono / Octopath feel) built on IV-V-iii-vi Royal Road progression with solo violin, flute/brass lead, active 8th-note bass, and transparent chamber clarity."
+      },
+      "accent": "#10b981",
+      "variant": "featured",
+      "tags": [
+        "JRPG",
+        "Royal Road",
+        "Anti-Cinematic",
+        "Loop"
+      ],
+      "prompt": "Melody-first classic Japanese RPG overworld field and town loop instrumental with transparent chamber clarity. in JRPG Royal Road progression (IV-V-iii-vi with Maj7/9 bittersweet forward momentum). built around a soaring bittersweet IV-V-iii-vi JRPG royal-road melody. led by expressive solo violin, 16-bit SNES brass & flute lead, layered with intimate chamber strings & delicate acoustic harp, concert harp sweeping glissando arpeggios, anchored by active melodic 8th-note JRPG electric bassline, with clean modern pop drum kit, textured with delicate celesta bell droplets. adventurous, bittersweet, bright, nostalgic, and melody-forward JRPG optimism mood. immediate singable violin and flute theme over IV-V-iii-vi progression, active melodic 8th-note bass and harp counterpoint lift, nostalgic turnaround bridge, and seamless loop return. evoking windswept sunlit emerald JRPG overworld plains and airship skies. production featuring transparent JRPG chamber studio clarity, zero cinematic sub-boom, close-miked intimate wooden room bloom. instrumental. seamless loopable game BGM without fade-out.",
+      "lyrics": "[Hook A1 - bright expressive solo violin and flute stating catchy G major IV-V-iii-vi royal-road theme]\n\n[Hook A2 - active melodic 8th-note electric bass, harp arpeggios and crisp pop drums lifting the groove]\n\n[Turnaround B - bittersweet chamber strings counter-melody with sparkling celesta bell droplets]\n\n[Loop Return - soaring violin and horn unison over full JRPG chamber rhythm locking cleanly back to loop]",
+      "instrumental": true,
+      "duration": 60,
+      "bpm": 112,
+      "keyscale": "G major",
+      "timesignature": 4,
+      "seed": 8301,
+      "elapsed_seconds": 35.97,
+      "duration_seconds": 60.02,
+      "plan": {
+        "caption": "An energetic and complex orchestral piece reminiscent of classic JRPG soundtracks or symphonic J-rock. The track opens with rapid-fire piano arpeggios before launching into a full-force arrangement driven by powerful drums, sweeping string sections, and virtuosic woodwind runs. The composition is highly dynamic, shifting between grand, cinematic passages featuring soaring violin melodies over lush chords, playful sections highlighting flute solos against pizzicato strings, and intense moments where all instruments unite for dramatic swells. The production is clean and expansive, creating an epic fantasy adventure atmosphere that builds relentlessly towards a triumphant climax before resolving on a final sustained chord followed by silence.",
+        "bpm": 112,
+        "keyscale": "G major",
+        "timesignature": "4",
+        "duration": 60,
+        "language": "unknown"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/64-jrpg-royal-road-overworld.mp3",
+        "format": "mp3",
+        "size": 2401920,
+        "sha256": "12a9241c122acbf3d242f7a840a5a677b0bfb8492434b227f3827410593ad84e",
+        "path": "/assets/music/12a9241c122acbf3d242f7a840a5a677b0bfb8492434b227f3827410593ad84e.mp3"
+      },
+      "preset_id": "64-jrpg-royal-road-overworld",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "Hook A1",
+          "cue": "bright expressive solo violin and flute stating catchy G major IV-V-iii-vi royal-road theme",
+          "instruments": []
+        },
+        {
+          "tag": "Hook A2",
+          "cue": "active melodic 8th-note electric bass, harp arpeggios and crisp pop drums lifting the groove",
+          "instruments": []
+        },
+        {
+          "tag": "Turnaround B",
+          "cue": "bittersweet chamber strings counter-melody with sparkling celesta bell droplets",
+          "instruments": []
+        },
+        {
+          "tag": "Loop Return",
+          "cue": "soaring violin and horn unison over full JRPG chamber rhythm locking cleanly back to loop",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=112\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:G\n% intro\nV: Vocal\nz12\"C\"z4|\"C\"z8\"D7/C\"z8|\"Bm7\"z8\"Em7\"z8|\"Am7\"z8\"G/B\"z8|\nV: Ins\nz12z3d'|d'3d'2g2a2d'd'2f'g'f'd'|a3a2d'2b2c'd'gfdBG|c3BcGcd2Gdgabc'd'|\nV: Vocal\n\"Cm7\"z8\"F\"z8|\nV: Ins\n^d'3^a3d'2c'4=a4|\n% verse\nV: Vocal\n\"G\"z8\"D/F#\"z8|\"Em\"z8\"Bm\"z8|\"C\"z8\"G/B\"z8|\"Am7\"z8\"D7sus4\"z4\"D\"z4|\nV: Ins\nb4zdbd'c'2ba2b2g-|g4-gBgba2fd2B2e-|e3zefgd2G2G2AB2|c2Bc2d2B3cBA4|\nV: Vocal\n\"G\"z8\"D/F#\"z8|\"Em\"z8\"Bm/D\"z8|\"C\"z8\"G/B\"z8|\"Am7\"z4\"D7sus4\"z4\"G\"z8|\nV: Ins\nb4zdbd'c'2ba2d'2g-|g4-gBgba2fd2B2e-|e3zefgd2g2g2ab2|c'2bg2e2g4zd2g2|\n% pre-chorus\nV: Vocal\n\"Cmaj7\"z8\"D7/C\"z8|\"Bm7\"z8\"Em\"z8|\"Am7\"z8\"D7\"z8|\"G\"z16|\nV: Ins\nb3e2b2a3d'2f'2g'2|a'3d'2a2g3f2g2d2|c3Bcg2f3g2a2e2|d6c'bd'bgdcBGD|\nV: Vocal\n\"C#m7b5\"z8\"F#7\"z8|\"Bm7\"z8\"E7\"z8|\"Am7\"z16|\"D7sus4\"z8\"D\"z8|\nV: Ins\nb3e2b2^a3b2^c'2e'2|d'3a2f2^g3a2b2d'2|c'2bg2d2c3B2c2e2|g6fga4d4|\n% chorus\nV: Vocal\n\"G\"z8\"D/F#\"z8|\"Em\"z8\"Bm/D\"z8|\"C\"z8\"G/B\"z8|\"Am7\"z8\"D7sus4\"z4\"D\"z4|\nV: Ins\nb4zdbc'd'3a'3f'2|g'4-g'ggab3f'3d'2|e'4zf'g'd'2g2g2ab2|c'2bc'2d'2b3c'ba4|\nV: Vocal\n\"G\"z8\"D/F#\"z8|\"Em\"z8\"Bm/D\"z8|\"C\"z8\"G/B\"z8|\"Am7\"z4\"D7sus4\"z4\"G\"z8|\nV: Ins\nb4zdbc'd'3a'3f'2|g'4zggab3f'3d'2|e'4zf'g'd'2g2g2ab2|c'2bg2e2g4zg4-|\nV: Vocal\n\"G\"z16|\nV: Ins\ng4z12|\n\n",
+      "qa": {
+        "total_score": 95.0,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 20.0,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.72,
+          "crest_db": 15.59,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.3131,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "王道冒险原野 · JRPG 大地图循环",
+        "basePresetId": "64-jrpg-royal-road-overworld",
+        "creationMode": "instrumental",
+        "icon": "compass",
+        "accent": "#10b981",
+        "freePrompt": "",
+        "styleEn": "Melody-first classic Japanese RPG overworld field and town loop instrumental with transparent chamber clarity",
+        "styleZh": "主旋律优先的经典日系 JRPG 王道进行大地图与城镇循环配乐（透明室内乐编制，去电影化）",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "snes-16bit-rpg",
+            "labelZh": "SNES SPC700 · 16-bit 奇幻管弦",
+            "labelEn": "SNES SPC700 · 16-bit RPG",
+            "enabled": true,
+            "accent": "#4ade80"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "jrpg-royal-road",
+            "labelZh": "JRPG 王道进行 (IV-V-iii-vi · 热血怀旧循环推进)",
+            "labelEn": "JRPG Royal Road progression (IV-V-iii-vi with Maj7/9 bittersweet forward momentum)",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "soaring bittersweet IV-V-iii-vi JRPG royal-road melody",
+            "labelZh": "昂扬微涩 JRPG 王道进行 (IV-V-iii-vi) 主旋律动机",
+            "labelEn": "soaring bittersweet IV-V-iii-vi JRPG royal-road melody",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "expressive solo violin",
+            "labelZh": "抒情独奏小提琴",
+            "labelEn": "expressive solo violin",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "16-bit SNES brass & flute lead",
+            "labelZh": "16-bit 超任管弦主奏",
+            "labelEn": "16-bit SNES brass & flute lead",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "intimate chamber strings & delicate acoustic harp",
+            "labelZh": "清透室内乐弦乐与细腻竖琴织体",
+            "labelEn": "intimate chamber strings & delicate acoustic harp",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "concert harp sweeping glissando arpeggios",
+            "labelZh": "交响竖琴华丽滑音琶音",
+            "labelEn": "concert harp sweeping glissando arpeggios",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "active melodic 8th-note JRPG electric bassline",
+            "labelZh": "活跃八分音符旋律型 JRPG 电贝斯",
+            "labelEn": "active melodic 8th-note JRPG electric bassline",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "clean modern pop drum kit",
+            "labelZh": "现代干净流行鼓组",
+            "labelEn": "clean modern pop drum kit",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "instrument",
+            "value": "delicate celesta bell droplets",
+            "labelZh": "清脆钢片琴星点",
+            "labelEn": "delicate celesta bell droplets",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-11",
+            "kind": "emotion",
+            "value": "adventurous, bittersweet, bright, nostalgic, and melody-forward JRPG optimism",
+            "labelZh": "昂扬、怀旧、微甜微涩与启程探索的明朗朝气",
+            "labelEn": "adventurous, bittersweet, bright, nostalgic, and melody-forward JRPG optimism",
+            "enabled": true
+          },
+          {
+            "uid": "blk-12",
+            "kind": "arc",
+            "value": "immediate singable violin and flute theme over IV-V-iii-vi progression, active melodic 8th-note bass and harp counterpoint lift, nostalgic turnaround bridge, and seamless loop return",
+            "labelZh": "清亮长笛与独奏小提琴瞬间抛出王道主旋律，活跃八分音符贝斯与竖琴琶音托起推进感，弦乐对位转折后无缝回扣大地图循环",
+            "labelEn": "immediate singable violin and flute theme over IV-V-iii-vi progression, active melodic 8th-note bass and harp counterpoint lift, nostalgic turnaround bridge, and seamless loop return",
+            "enabled": true
+          },
+          {
+            "uid": "blk-13",
+            "kind": "atmosphere",
+            "value": "windswept sunlit emerald JRPG overworld plains and airship skies",
+            "labelZh": "晴风拂面的 JRPG 碧绿大地图原野与飞空艇晴空",
+            "labelEn": "windswept sunlit emerald JRPG overworld plains and airship skies",
+            "enabled": true
+          },
+          {
+            "uid": "blk-14",
+            "kind": "mixing",
+            "value": "transparent JRPG chamber studio clarity, zero cinematic sub-boom",
+            "labelZh": "透明 JRPG 室内乐清澈声场 · 去电影味",
+            "labelEn": "transparent JRPG chamber studio clarity, zero cinematic sub-boom",
+            "enabled": true
+          },
+          {
+            "uid": "blk-15",
+            "kind": "mixing",
+            "value": "close-miked intimate wooden room bloom",
+            "labelZh": "近场贴耳木质房润拾音",
+            "labelEn": "close-miked intimate wooden room bloom",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Hook A1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "bright expressive solo violin and flute stating catchy G major IV-V-iii-vi royal-road theme",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-2",
+            "tag": "Hook A2",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "active melodic 8th-note electric bass, harp arpeggios and crisp pop drums lifting the groove",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-3",
+            "tag": "Turnaround B",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "bittersweet chamber strings counter-melody with sparkling celesta bell droplets",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-4",
+            "tag": "Loop Return",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "soaring violin and horn unison over full JRPG chamber rhythm locking cleanly back to loop",
+            "lyrics": ""
+          }
+        ],
+        "bpm": 112,
+        "keyscale": "G major",
+        "timesignature": 4,
+        "duration": 60,
+        "instrumental": true,
+        "vocalStyle": "",
+        "language": "",
+        "seed": "8301",
+        "abc": true,
+        "lockPlanCaption": false,
+        "musicTemperature": 1.0,
+        "loopPenalty": 1.05,
+        "loopMode": true,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "bright-playful",
+        "nostalgic-dreamy"
+      ]
+    },
+    {
+      "id": "65-jrpg-falcom-violin-rock",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 28,
+      "genre_key": "jrpg-violin-rock",
+      "genre": {
+        "zh-CN": "Falcom 小提琴摇滚",
+        "en": "Falcom Violin-Rock"
+      },
+      "title": {
+        "zh-CN": "疾走剑影 · Falcom 风小提琴摇滚战",
+        "en": "Falcom Violin-Rock · High-Speed JRPG Battle"
+      },
+      "summary": {
+        "zh-CN": "156 BPM Falcom jdk（伊苏/轨迹）式高燃 JRPG 战斗循环：独奏小提琴×过载电吉他疾速齐奏、活跃八分音符旋律贝斯与王道进行热血推进。",
+        "en": "156 BPM exhilarating Falcom jdk-inspired JRPG battle loop fusing solo violin and overdriven electric guitar unison over active 8th-note melodic bass and Royal Road momentum."
+      },
+      "accent": "#ef4444",
+      "variant": "featured",
+      "tags": [
+        "JRPG",
+        "Falcom",
+        "Violin Rock",
+        "Battle"
+      ],
+      "prompt": "Exhilarating high-speed Japanese RPG violin-rock battle loop instrumental with melodic guitar and violin twin-lead. in JRPG Royal Road progression (IV-V-iii-vi with Maj7/9 bittersweet forward momentum). built around a blistering violin-and-guitar unison JRPG battle riff. led by expressive solo violin, crunchy overdriven electric guitar, layered with clean chorus electric guitar chords, bright stacked synth chords, anchored by active melodic 8th-note JRPG electric bassline, with driving energetic rock drums, textured with crystalline micro-arpeggio starlight. exhilarating, heroic, fiery, uplifting, and relentless JRPG battle momentum mood. blistering solo violin and overdriven guitar unison opening, agile 8th-note melodic bass and driving rock drums, rapid violin-guitar duel turnaround, and seamless full-speed loop return. evoking high-altitude crystalline dungeon bridge during an agile JRPG duel. production featuring transparent JRPG chamber studio clarity, zero cinematic sub-boom, crisp punchy modern transient snap. instrumental. seamless loopable game BGM without fade-out.",
+      "lyrics": "[Hook A1 - blistering solo violin and overdriven electric guitar unison riff with active 8th-note bass]\n\n[Hook A2 - soaring D major IV-V-iii-vi royal-road battle chorus with driving rock drums and bright synths]\n\n[Turnaround B - virtuoso call-and-response solo violin and crunchy guitar duel over galloping melodic bass]\n\n[Loop Return - explosive twin-lead violin and guitar climax snapping cleanly back into opening riff]",
+      "instrumental": true,
+      "duration": 60,
+      "bpm": 156,
+      "keyscale": "D major",
+      "timesignature": 4,
+      "seed": 8302,
+      "elapsed_seconds": 35.9,
+      "duration_seconds": 59.04,
+      "plan": {
+        "caption": "An explosive instrumental rock track driven by virtuosic shred guitar. The piece opens with an emotive violin melody soaring over atmospheric synth pads before erupting into a high-octane arrangement led by a heavily distorted lead electric guitar executing rapid-fire arpeggios and blistering scale runs. A powerful rhythm section provides a solid foundation with driving drums featuring prominent double-bass patterns and a punchy bassline. The composition shifts through various sections, including melodic passages where the violin re-emerges to play counter-melodies against the guitar's intricate phrases. The structure is dynamic, alternating between intense shredding, more lyrical moments carried by the violin, and technically demanding guitar solos filled with sweep picking and tapping, culminating in a final fade-out on ambient synths.",
+        "bpm": 156,
+        "keyscale": "D major",
+        "timesignature": "4",
+        "duration": 60,
+        "language": "unknown"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/65-jrpg-falcom-violin-rock.mp3",
+        "format": "mp3",
+        "size": 2362560,
+        "sha256": "707f853a41a8696a4e7c7c23ddda7ac2dfffa632b7c58067faa43528e2e4ca57",
+        "path": "/assets/music/707f853a41a8696a4e7c7c23ddda7ac2dfffa632b7c58067faa43528e2e4ca57.mp3"
+      },
+      "preset_id": "65-jrpg-falcom-violin-rock",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "Hook A1",
+          "cue": "blistering solo violin and overdriven electric guitar unison riff with active 8th-note bass",
+          "instruments": []
+        },
+        {
+          "tag": "Hook A2",
+          "cue": "soaring D major IV-V-iii-vi royal-road battle chorus with driving rock drums and bright synths",
+          "instruments": []
+        },
+        {
+          "tag": "Turnaround B",
+          "cue": "virtuoso call-and-response solo violin and crunchy guitar duel over galloping melodic bass",
+          "instruments": []
+        },
+        {
+          "tag": "Loop Return",
+          "cue": "explosive twin-lead violin and guitar climax snapping cleanly back into opening riff",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=156\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:D\n% intro\nV: Vocal\nZ|\"G\"z16|\"A\"z16|\"Bm\"z16|\nV: Ins\nz8z2A2d2e2|f4e2f4d'4c'2-|c'4a4e4a4|c4d2e4a4f2-|\nV: Vocal\n\"F#m\"z16|\"Em\"z16|\"F#m\"z16|\"Gm\"z16|\nV: Ins\nf8-f2F2A2B2-|B2A2B2d4c2d2e2-|e2d2e2a4f2a2^a2-|^a6z2^e'8|\nV: Vocal\n\"A\"z16|\"A\"z16|\"A\"z16|\nV: Ins\ne'16|A,CDEFGABcdefgabc'|d'6c'4d'c'a4|\n% verse\nV: Vocal\n\"D\"z16|\"D\"z16|\"F#m\"z16|\"F#m\"z16|\nV: Ins\ne2d2e2f2z2A4e2-|e2d2e2f4g2a4|e2d2e2f2z2A4e2-|e2d2e2f4g2a4|\nV: Vocal\n\"Bm\"z16|\"Bm\"z16|\"A\"z16|\"D\"z16|\nV: Ins\nc6d6A4|c6d6e4|c6A6F4|G6F4G2A4|\nV: Vocal\n\"G\"z16|\"G\"z16|\"F#m\"z16|\"F#m\"z16|\nV: Ins\nB2A2B2f4B2^A2B2-|B2c2d2e4d2c2d2|A2^G2A2e4A2G2A2-|A2B2c2d4c2d2e2|\nV: Vocal\n\"Em7\"z16|\"A\"z16|\"D\"z16|\"D\"z16|\nV: Ins\nf8d8|c8A8|c6d8-d2-|d6z4d2a2d'2|\n% interlude\nV: Vocal\n\"G\"z16|\"G\"z16|\"F#m\"z16|\"Bm\"z16|\nV: Ins\nc'4d'2a4f4b2-|b2a4e4d2c2d2|e4A2a4g4f2-|f8-f2z2d4|\nV: Vocal\n\"Em\"z16|\"F#m\"z16|\"G\"z16|\"G\"z16|\nV: Ins\nB8z2B2c2d2|c6d6e4|e6d8-d2-|d6z2A8|\nV: Vocal\n\"A\"z16|\"A\"z16|\"D\"z16|\"D\"z16|\nV: Ins\ne16|f12e4|d16-|d12z4|\n\n",
+      "qa": {
+        "total_score": 94.5,
+        "grade": "A",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 19.5,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.81,
+          "crest_db": 13.8,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.1891,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "疾走剑影 · Falcom 风小提琴摇滚战",
+        "basePresetId": "65-jrpg-falcom-violin-rock",
+        "creationMode": "instrumental",
+        "icon": "swords",
+        "accent": "#ef4444",
+        "freePrompt": "",
+        "styleEn": "Exhilarating high-speed Japanese RPG violin-rock battle loop instrumental with melodic guitar and violin twin-lead",
+        "styleZh": "高燃疾走的 Falcom jdk 风格日系 JRPG 小提琴摇滚战斗循环配乐",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "pop-rock-band",
+            "labelZh": "现代流行与现场乐队",
+            "labelEn": "Modern Pop & Rock Band",
+            "enabled": true,
+            "accent": "#f43f5e"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "jrpg-royal-road",
+            "labelZh": "JRPG 王道进行 (IV-V-iii-vi · 热血怀旧循环推进)",
+            "labelEn": "JRPG Royal Road progression (IV-V-iii-vi with Maj7/9 bittersweet forward momentum)",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "blistering violin-and-guitar unison JRPG battle riff",
+            "labelZh": "高速小提琴与电吉他齐奏 JRPG 战斗主钩",
+            "labelEn": "blistering violin-and-guitar unison JRPG battle riff",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "expressive solo violin",
+            "labelZh": "抒情独奏小提琴",
+            "labelEn": "expressive solo violin",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "crunchy overdriven electric guitar",
+            "labelZh": "过载失真电吉他",
+            "labelEn": "crunchy overdriven electric guitar",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "clean chorus electric guitar chords",
+            "labelZh": "清音合唱电吉他和弦",
+            "labelEn": "clean chorus electric guitar chords",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "bright stacked synth chords",
+            "labelZh": "明亮层叠合成器和弦",
+            "labelEn": "bright stacked synth chords",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "active melodic 8th-note JRPG electric bassline",
+            "labelZh": "活跃八分音符旋律型 JRPG 电贝斯",
+            "labelEn": "active melodic 8th-note JRPG electric bassline",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "driving energetic rock drums",
+            "labelZh": "高燃推进摇滚鼓组",
+            "labelEn": "driving energetic rock drums",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "instrument",
+            "value": "crystalline micro-arpeggio starlight",
+            "labelZh": "星光般晶体微琶音",
+            "labelEn": "crystalline micro-arpeggio starlight",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-11",
+            "kind": "emotion",
+            "value": "exhilarating, heroic, fiery, uplifting, and relentless JRPG battle momentum",
+            "labelZh": "热血、疾走、爽朗昂扬与高能 JRPG 战斗快感",
+            "labelEn": "exhilarating, heroic, fiery, uplifting, and relentless JRPG battle momentum",
+            "enabled": true
+          },
+          {
+            "uid": "blk-12",
+            "kind": "arc",
+            "value": "blistering solo violin and overdriven guitar unison opening, agile 8th-note melodic bass and driving rock drums, rapid violin-guitar duel turnaround, and seamless full-speed loop return",
+            "labelZh": "小提琴与过载电吉他高速双主奏破空齐鸣，活跃旋律贝斯与疾走摇滚鼓全速冲刺，电吉他与小提琴交替对飙后满燃无缝回扣循环",
+            "labelEn": "blistering solo violin and overdriven guitar unison opening, agile 8th-note melodic bass and driving rock drums, rapid violin-guitar duel turnaround, and seamless full-speed loop return",
+            "enabled": true
+          },
+          {
+            "uid": "blk-13",
+            "kind": "atmosphere",
+            "value": "high-altitude crystalline dungeon bridge during an agile JRPG duel",
+            "labelZh": "高空晶石遗迹长桥上的疾走 JRPG 剑影决战",
+            "labelEn": "high-altitude crystalline dungeon bridge during an agile JRPG duel",
+            "enabled": true
+          },
+          {
+            "uid": "blk-14",
+            "kind": "mixing",
+            "value": "transparent JRPG chamber studio clarity, zero cinematic sub-boom",
+            "labelZh": "透明 JRPG 室内乐清澈声场 · 去电影味",
+            "labelEn": "transparent JRPG chamber studio clarity, zero cinematic sub-boom",
+            "enabled": true
+          },
+          {
+            "uid": "blk-15",
+            "kind": "mixing",
+            "value": "crisp punchy modern transient snap",
+            "labelZh": "清脆干练现代瞬态混音",
+            "labelEn": "crisp punchy modern transient snap",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Hook A1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "blistering solo violin and overdriven electric guitar unison riff with active 8th-note bass",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-2",
+            "tag": "Hook A2",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "soaring D major IV-V-iii-vi royal-road battle chorus with driving rock drums and bright synths",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-3",
+            "tag": "Turnaround B",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "virtuoso call-and-response solo violin and crunchy guitar duel over galloping melodic bass",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-4",
+            "tag": "Loop Return",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "explosive twin-lead violin and guitar climax snapping cleanly back into opening riff",
+            "lyrics": ""
+          }
+        ],
+        "bpm": 156,
+        "keyscale": "D major",
+        "timesignature": 4,
+        "duration": 60,
+        "instrumental": true,
+        "vocalStyle": "",
+        "language": "",
+        "seed": "8302",
+        "abc": true,
+        "lockPlanCaption": false,
+        "musicTemperature": 1.0,
+        "loopPenalty": 1.05,
+        "loopMode": true,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "heroic-battle",
+        "bright-playful"
+      ]
+    },
+    {
+      "id": "69-bloodstained-gothic-castle",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 29,
+      "genre_key": "gothic-baroque",
+      "genre": {
+        "zh-CN": "巴洛克哥特古堡",
+        "en": "Gothic Baroque"
+      },
+      "title": {
+        "zh-CN": "血月古堡 · 巴洛克羽管键琴恶魔城",
+        "en": "Gothic Castle · Bloodstained Baroque Loop"
+      },
+      "summary": {
+        "zh-CN": "132 BPM《血污 / 恶魔城》风哥特巴洛克古堡循环：羽管键琴急促对位、哥特管风琴、独奏小提琴与新古典失真吉他交锋。",
+        "en": "132 BPM Bloodstained / Castlevania gothic castle loop combining baroque harpsichord counterpoint, dramatic pipe organ, solo violin, and neoclassical electric guitar in D harmonic minor."
+      },
+      "accent": "#dc2626",
+      "variant": "featured",
+      "tags": [
+        "Bloodstained",
+        "Harpsichord",
+        "Gothic",
+        "Loop"
+      ],
+      "prompt": "Elegant dark baroque gothic vampire-castle game loop fusing harpsichord, pipe organ, violin, and neoclassical rock. in dramatic tense harmonic minor scale. built around a virtuoso baroque 16th-note piano & gothic harpsichord counterpoint. led by expressive solo violin, dramatic gothic pipe organ, crunchy overdriven electric guitar, layered with baroque harpsichord & gothic counterpoint, fierce spiccato orchestral strings ostinato, anchored by active melodic 8th-note JRPG electric bassline, with driving energetic rock drums, textured with delicate celesta bell droplets. gothic, aristocratic, dark baroque, energetic, and dramatically alluring mood. crisp baroque harpsichord and solo violin opening in D harmonic minor, gothic pipe organ and guitar unison surge, agile baroque counterpoint turnaround, and seamless castle loop return. evoking stained-glass gothic vampire castle grand library under crimson moon. production featuring transparent JRPG chamber studio clarity, zero cinematic sub-boom, lush studio plate reverb, crisp punchy modern transient snap. instrumental. seamless loopable game BGM without fade-out.",
+      "lyrics": "[Hook A1 - crisp baroque harpsichord arpeggios and expressive solo violin over active 8th-note bass]\n\n[Hook A2 - dramatic gothic pipe organ, crunchy electric guitar, and driving rock drums entering]\n\n[Turnaround B - virtuoso harpsichord and violin baroque counterpoint over fierce spiccato strings]\n\n[Loop Return - full neoclassical gothic castle theme with organ, violin, and guitar snapping back to loop]",
+      "instrumental": true,
+      "duration": 65,
+      "bpm": 132,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 8306,
+      "elapsed_seconds": 40.41,
+      "duration_seconds": 64.2,
+      "plan": {
+        "caption": "A high-octane neoclassical power metal instrumental that opens with virtuosic piano arpeggios before exploding into a full-throttle assault of shredding electric guitar leads. The track is driven by relentless double-bass drumming and tight rhythm guitars, providing a powerful foundation for the complex, harmonized melodies played on both searing lead guitar and classical-style piano runs. The arrangement features multiple extended solo sections showcasing extreme technical proficiency from both guitarist employing sweep picking and tapping, contrasted by passages where classical motifs and piano arpeggios take center stage. A brief atmospheric interlude offers a momentary reprieve before launching back into a climactic finale filled with dueling guitar and keyboard solos, ending abruptly after a final thematic statement.",
+        "bpm": 132,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 65,
+        "language": "unknown"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/69-bloodstained-gothic-castle.mp3",
+        "format": "mp3",
+        "size": 2568960,
+        "sha256": "bdbda9c74cb1bf7b0ee4104c8e55d38245ca35219501d86377c465d50d371c97",
+        "path": "/assets/music/bdbda9c74cb1bf7b0ee4104c8e55d38245ca35219501d86377c465d50d371c97.mp3"
+      },
+      "preset_id": "69-bloodstained-gothic-castle",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "Hook A1",
+          "cue": "crisp baroque harpsichord arpeggios and expressive solo violin over active 8th-note bass",
+          "instruments": []
+        },
+        {
+          "tag": "Hook A2",
+          "cue": "dramatic gothic pipe organ, crunchy electric guitar, and driving rock drums entering",
+          "instruments": []
+        },
+        {
+          "tag": "Turnaround B",
+          "cue": "virtuoso harpsichord and violin baroque counterpoint over fierce spiccato strings",
+          "instruments": []
+        },
+        {
+          "tag": "Loop Return",
+          "cue": "full neoclassical gothic castle theme with organ, violin, and guitar snapping back to loop",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=132\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% intro\nV: Vocal\nz24z4\"Dm\"z4|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nZ|d4f4e4f4d4a4^g4a4|d4f4e4f4d4a4^g2a2=b2^c'2|d'2a2f2d2A2F2D2A,2B,4A,2^G,2A,4z4|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd'2a2f2d2A2F2D2A,2B,4A,2^G,2A,4z4|d'2a2f2d2A2F2D2A,2B,4A,2^G,2A,4z4|d'2a2f2d2A2F2D2A,2B,4A,4F4E4|\n% verse\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nD4F4E4F4D4A4^G4A4|D4F4E4F4D4A4^G2A2=B2^c2|d2A2F2D2A,2F,2D,2A,,2B,,4A,,2^G,,2A,,4z4|d'2a2f2d2A2F2D2A,2B,4A,4F4E4|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nD4F4E4F4D4A4^G4A4|D4F4E4F4D4A4^G2A2=B2^c2|d2A2F2D2A,2F,2D,2A,,2B,,4A,,2^G,,2A,,8|d'2a2f2d2A2F2D2A,2B,4A,4F4E4|\n% interlude\nV: Vocal\n\"Bb\"z32|\"C\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nB16d16|e16c8e8|f12e4f8g8|a8d'8e'8f'8|\nV: Vocal\n\"Bb\"z32|\"C\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nB16d16|e16c8e8|f12e4f8g8|a8d'8e'8f'8|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nD4F4E4F4D4A4^G4A4|D4F4E4F4D4A4^G2A2=B2^c2|d2A2F2D2A,2F,2D,2A,,2B,,4A,,2^G,,2A,,8|d'2a2f2d2A2F2D2A,2B,4A,4F4E4|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd4f4e4f4d4a4^g4a4|d4f4e4f4d4a4^g2a2=b2^c'2|d'2a2f2d2A2F2D2A,2B,4A,2^G,2A,8|d'2a2f2d2A2F2D2A,2B,4A,4F4E4|\nV: Vocal\n\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z32|\nV: Ins\nd4f4e4f4d4a4^g4a4|d4f4e4f4d4a4^g2a2=b2^c'2|d'2a2f2d2A2F2D2A,2B,4A,2^G,2A,8|d'2a2f2d2A2F2D2A,2B,4A,4F4E4|\nV: Vocal\n\"Dm\"z16z16|\nV: Ins\nD8z24|\n\n",
+      "qa": {
+        "total_score": 94.6,
+        "grade": "A",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 19.6,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.76,
+          "crest_db": 16.46,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.2967,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "血月古堡 · 巴洛克羽管键琴恶魔城",
+        "basePresetId": "69-bloodstained-gothic-castle",
+        "creationMode": "instrumental",
+        "icon": "flame",
+        "accent": "#dc2626",
+        "freePrompt": "",
+        "styleEn": "Elegant dark baroque gothic vampire-castle game loop fusing harpsichord, pipe organ, violin, and neoclassical rock",
+        "styleZh": "华丽暗黑的巴洛克羽管键琴与新古典摇滚哥特古堡探索循环配乐",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "symphony-orchestra",
+            "labelZh": "全编制交响管弦乐团",
+            "labelEn": "Full Symphony Orchestra",
+            "enabled": true,
+            "accent": "#6366f1"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "harmonic-minor",
+            "labelZh": "戏剧张力和声小调 (Harmonic Minor)",
+            "labelEn": "dramatic tense harmonic minor scale",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "virtuoso baroque 16th-note piano & gothic harpsichord counterpoint",
+            "labelZh": "炫技巴洛克十六分音符钢琴与羽管键琴对位动机",
+            "labelEn": "virtuoso baroque 16th-note piano & gothic harpsichord counterpoint",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "expressive solo violin",
+            "labelZh": "抒情独奏小提琴",
+            "labelEn": "expressive solo violin",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "dramatic gothic pipe organ",
+            "labelZh": "哥特管风琴",
+            "labelEn": "dramatic gothic pipe organ",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "crunchy overdriven electric guitar",
+            "labelZh": "过载失真电吉他",
+            "labelEn": "crunchy overdriven electric guitar",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "baroque harpsichord & gothic counterpoint",
+            "labelZh": "巴洛克羽管键琴与哥特对位声部",
+            "labelEn": "baroque harpsichord & gothic counterpoint",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "fierce spiccato orchestral strings ostinato",
+            "labelZh": "疾速短弓交响弦乐固定音型",
+            "labelEn": "fierce spiccato orchestral strings ostinato",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "active melodic 8th-note JRPG electric bassline",
+            "labelZh": "活跃八分音符旋律型 JRPG 电贝斯",
+            "labelEn": "active melodic 8th-note JRPG electric bassline",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "instrument",
+            "value": "driving energetic rock drums",
+            "labelZh": "高燃推进摇滚鼓组",
+            "labelEn": "driving energetic rock drums",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-11",
+            "kind": "instrument",
+            "value": "delicate celesta bell droplets",
+            "labelZh": "清脆钢片琴星点",
+            "labelEn": "delicate celesta bell droplets",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-12",
+            "kind": "emotion",
+            "value": "gothic, aristocratic, dark baroque, energetic, and dramatically alluring",
+            "labelZh": "华丽、暗黑、贵族哥特美学与凌厉破城气势",
+            "labelEn": "gothic, aristocratic, dark baroque, energetic, and dramatically alluring",
+            "enabled": true
+          },
+          {
+            "uid": "blk-13",
+            "kind": "arc",
+            "value": "crisp baroque harpsichord and solo violin opening in D harmonic minor, gothic pipe organ and guitar unison surge, agile baroque counterpoint turnaround, and seamless castle loop return",
+            "labelZh": "清脆羽管键琴与独奏小提琴引出 D 和声小调华丽古堡主题，哥特管风琴与电吉他齐奏推起气势，高速巴洛克对位转折后无缝回扣循环",
+            "labelEn": "crisp baroque harpsichord and solo violin opening in D harmonic minor, gothic pipe organ and guitar unison surge, agile baroque counterpoint turnaround, and seamless castle loop return",
+            "enabled": true
+          },
+          {
+            "uid": "blk-14",
+            "kind": "atmosphere",
+            "value": "stained-glass gothic vampire castle grand library under crimson moon",
+            "labelZh": "血月下彩绘玻璃映照的哥特古堡大书库",
+            "labelEn": "stained-glass gothic vampire castle grand library under crimson moon",
+            "enabled": true
+          },
+          {
+            "uid": "blk-15",
+            "kind": "mixing",
+            "value": "transparent JRPG chamber studio clarity, zero cinematic sub-boom",
+            "labelZh": "透明 JRPG 室内乐清澈声场 · 去电影味",
+            "labelEn": "transparent JRPG chamber studio clarity, zero cinematic sub-boom",
+            "enabled": true
+          },
+          {
+            "uid": "blk-16",
+            "kind": "mixing",
+            "value": "lush studio plate reverb",
+            "labelZh": "丝滑板式混响",
+            "labelEn": "lush studio plate reverb",
+            "enabled": true
+          },
+          {
+            "uid": "blk-17",
+            "kind": "mixing",
+            "value": "crisp punchy modern transient snap",
+            "labelZh": "清脆干练现代瞬态混音",
+            "labelEn": "crisp punchy modern transient snap",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Hook A1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "crisp baroque harpsichord arpeggios and expressive solo violin over active 8th-note bass",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-2",
+            "tag": "Hook A2",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "dramatic gothic pipe organ, crunchy electric guitar, and driving rock drums entering",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-3",
+            "tag": "Turnaround B",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "virtuoso harpsichord and violin baroque counterpoint over fierce spiccato strings",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-4",
+            "tag": "Loop Return",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "full neoclassical gothic castle theme with organ, violin, and guitar snapping back to loop",
+            "lyrics": ""
+          }
+        ],
+        "bpm": 132,
+        "keyscale": "D minor",
+        "timesignature": 4,
+        "duration": 65,
+        "instrumental": true,
+        "vocalStyle": "",
+        "language": "",
+        "seed": "8306",
+        "abc": true,
+        "lockPlanCaption": false,
+        "musicTemperature": 1.0,
+        "loopPenalty": 1.05,
+        "loopMode": true,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "dark-tense",
+        "heroic-battle"
+      ]
+    },
+    {
+      "id": "70-kage-cyber-ninja-8bit",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 30,
+      "genre_key": "8bit-locked-ninja",
+      "genre": {
+        "zh-CN": "KAGE 锁词 8-bit",
+        "en": "Locked 8-Bit Ninja"
+      },
+      "title": {
+        "zh-CN": "赤影忍者 · 8-bit 暗黑赛博芯片 (锁词)",
+        "en": "KAGE Cyber-Ninja · Locked NES 2A03 Rock"
+      },
+      "summary": {
+        "zh-CN": "154 BPM《赤影战士 / KAGE》风纯干 NES 2A03 锁词暗黑赛博忍者 8-bit 摇滚芯片循环：12.5% 尖锐脉冲波、双声部疾走方波、十六分三角波与凌厉噪声鼓。",
+        "en": "154 BPM locked authentic dry NES 2A03 dark cyber-ninja action-rock 8-bit chiptune loop (Shadow of the Ninja / KAGE feel, lock_plan_caption=True) with razor-sharp pulse leads and rapid triangle bass."
+      },
+      "accent": "#22c55e",
+      "variant": "featured",
+      "tags": [
+        "8-bit",
+        "NES 2A03",
+        "Locked",
+        "Cyber-Ninja"
+      ],
+      "prompt": "Authentic locked dry NES 2A03 hardware 1990 dark cyber-ninja action-rock 8-bit chiptune loop with zero acoustic instruments. in expressive Aeolian natural minor tonality. built around a catchy syncopated melodic hook riff. led by 12.5% narrow pulse-wave baroque lead, NES 2A03 50% pulse-wave lead channel, layered with NES 2A03 25% square-wave counter-melody and rapid arpeggios, anchored by rapid 16th-note triangle-wave bassline, with punchy 8-bit noise-channel snare rolls and rapid chip kicks, textured with sharp 8-bit chip octave stabs and duty-cycle sweeps, authentic dry NES hardware chip blip accents with zero acoustic instruments. fierce, nocturnal, razor-sharp, urgent, and hard-boiled 8-bit cyber-ninja rock adrenaline mood. blistering 16th-note triangle bass and noise snare pickup, razor-sharp 12.5% pulse cyber-ninja riff in E minor, rapid 25% square counter-melody turnaround, and seamless dry-chip loop return. evoking rain-lashed 1990 8-bit neon cyber-ninja rooftop infiltration stage. production featuring authentic dry console chip acoustics, crisp punchy modern transient snap. instrumental. seamless loopable game BGM without fade-out.",
+      "lyrics": "[Hook A1 - razor-sharp 12.5% narrow pulse-wave E minor cyber-ninja riff over rapid 16th-note triangle bass]\n\n[Hook A2 - layered 50% pulse lead, 25% square counter-melody arpeggios, and punchy 8-bit noise snare rolls]\n\n[Turnaround B - tense high-velocity ninja octave stabs and duty-cycle sweeps over driving chip kicks]\n\n[Loop Return - all-out locked 5-channel NES 2A03 hardware cyber-ninja hook locking cleanly back to bar one]",
+      "instrumental": true,
+      "duration": 55,
+      "bpm": 154,
+      "keyscale": "E minor",
+      "timesignature": 4,
+      "seed": 8307,
+      "elapsed_seconds": 38.36,
+      "duration_seconds": 55.03,
+      "plan": {
+        "caption": "Authentic locked dry NES 2A03 hardware 1990 dark cyber-ninja action-rock 8-bit chiptune loop with zero acoustic instruments. in expressive Aeolian natural minor tonality. built around a catchy syncopated melodic hook riff. led by 12.5% narrow pulse-wave baroque lead, NES 2A03 50% pulse-wave lead channel, layered with NES 2A03 25% square-wave counter-melody and rapid arpeggios, anchored by rapid 16th-note triangle-wave bassline, with punchy 8-bit noise-channel snare rolls and rapid chip kicks, textured with sharp 8-bit chip octave stabs and duty-cycle sweeps, authentic dry NES hardware chip blip accents with zero acoustic instruments. fierce, nocturnal, razor-sharp, urgent, and hard-boiled 8-bit cyber-ninja rock adrenaline mood. blistering 16th-note triangle bass and noise snare pickup, razor-sharp 12.5% pulse cyber-ninja riff in E minor, rapid 25% square counter-melody turnaround, and seamless dry-chip loop return. evoking rain-lashed 1990 8-bit neon cyber-ninja rooftop infiltration stage. production featuring authentic dry console chip acoustics, crisp punchy modern transient snap. instrumental. seamless loopable game BGM without fade-out.",
+        "bpm": 154,
+        "keyscale": "E minor",
+        "timesignature": "4",
+        "duration": 55,
+        "language": "unknown"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/70-kage-cyber-ninja-8bit.mp3",
+        "format": "mp3",
+        "size": 2202240,
+        "sha256": "e99da5fd9c0b9d1157aa4a10702aa927110fb16d9590a35a25bedcaba2b3b97a",
+        "path": "/assets/music/e99da5fd9c0b9d1157aa4a10702aa927110fb16d9590a35a25bedcaba2b3b97a.mp3"
+      },
+      "preset_id": "70-kage-cyber-ninja-8bit",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "Hook A1",
+          "cue": "razor-sharp 12.5% narrow pulse-wave E minor cyber-ninja riff over rapid 16th-note triangle bass",
+          "instruments": []
+        },
+        {
+          "tag": "Hook A2",
+          "cue": "layered 50% pulse lead, 25% square counter-melody arpeggios, and punchy 8-bit noise snare rolls",
+          "instruments": []
+        },
+        {
+          "tag": "Turnaround B",
+          "cue": "tense high-velocity ninja octave stabs and duty-cycle sweeps over driving chip kicks",
+          "instruments": []
+        },
+        {
+          "tag": "Loop Return",
+          "cue": "all-out locked 5-channel NES 2A03 hardware cyber-ninja hook locking cleanly back to bar one",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=154\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Em\n% verse\nV: Vocal\nz8\"Em\"z8|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nz8E,2E,2E,2E,2|E,2E,2E,2E,2E,2E,2E,2E,2|E,2E,2E,2E,2E,2E,2E,2E,2|B,2B,2B,2B,2B,2B,2B,2B,2|\nV: Vocal\n\"Cmaj7\"z16|\"Am\"z16|\"Am\"z16|\"B7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|\nV: Vocal\n\"B7\"z16|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|E2E2E2E2E2E2E2E2|E2E2E2E2E2E2E2E2|B,2B,2B,2B,2B,2B,2B,2B,2|\nV: Vocal\n\"Cmaj7\"z16|\"Am\"z16|\"Am\"z16|\"B7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|\nV: Vocal\n\"B7\"z16|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|E2E2E2E2E2E2E2E2|E2E2E2E2E2E2E2E2|B,2B,2B,2B,2B,2B,2B,2B,2|\nV: Vocal\n\"Cmaj7\"z16|\"Am\"z16|\"Am\"z16|\"B7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|\nV: Vocal\n\"B7\"z16|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|E2E2E2E2E2E2E2E2|E2E2E2E2E2E2E2E2|B,2B,2B,2B,2B,2B,2B,2B,2|\nV: Vocal\n\"Cmaj7\"z16|\"Am\"z16|\"Am\"z16|\"B7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|\nV: Vocal\n\"B7\"z16|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|E2E2E2E2E2E2E2E2|E2E2E2E2E2E2E2E2|B,2B,2B,2B,2B,2B,2B,2B,2|\n\n",
+      "qa": {
+        "total_score": 95.6,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 20.6,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -19.13,
+          "crest_db": 19.13,
+          "clipped_ratio": 4e-05,
+          "stereo_width": 0.0816,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "赤影忍者 · 8-bit 暗黑赛博芯片 (锁词)",
+        "basePresetId": "70-kage-cyber-ninja-8bit",
+        "creationMode": "instrumental",
+        "icon": "gamepad",
+        "accent": "#22c55e",
+        "freePrompt": "",
+        "styleEn": "Authentic locked dry NES 2A03 hardware 1990 dark cyber-ninja action-rock 8-bit chiptune loop with zero acoustic instruments",
+        "styleZh": "纯干硬件直出的 1990 红白机暗黑赛博忍者动作摇滚 8-bit 锁词芯片循环配乐（零原声乐器）",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "nes-2a03-chip",
+            "labelZh": "NES 2A03 · 8-bit 芯片 5 声道",
+            "labelEn": "NES 2A03 · 8-bit 5-Ch Chip",
+            "enabled": true,
+            "accent": "#22c55e"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "aeolian",
+            "labelZh": "深情自然小调 (Aeolian)",
+            "labelEn": "expressive Aeolian natural minor tonality",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "catchy syncopated melodic hook riff",
+            "labelZh": "抓耳切分主旋律钩子乐句",
+            "labelEn": "catchy syncopated melodic hook riff",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "12.5% narrow pulse-wave baroque lead",
+            "labelZh": "12.5% 窄脉冲波巴洛克尖锐主奏",
+            "labelEn": "12.5% narrow pulse-wave baroque lead",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "NES 2A03 50% pulse-wave lead channel",
+            "labelZh": "NES 2A03 50% 占空比脉冲波主奏声道",
+            "labelEn": "NES 2A03 50% pulse-wave lead channel",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "NES 2A03 25% square-wave counter-melody and rapid arpeggios",
+            "labelZh": "NES 2A03 25% 方波对位声部与极速琶音",
+            "labelEn": "NES 2A03 25% square-wave counter-melody and rapid arpeggios",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "rapid 16th-note triangle-wave bassline",
+            "labelZh": "高速十六分音符三角波低音线",
+            "labelEn": "rapid 16th-note triangle-wave bassline",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "punchy 8-bit noise-channel snare rolls and rapid chip kicks",
+            "labelZh": "凌厉 8-bit 噪声军鼓滚奏与高速芯片底鼓",
+            "labelEn": "punchy 8-bit noise-channel snare rolls and rapid chip kicks",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "sharp 8-bit chip octave stabs and duty-cycle sweeps",
+            "labelZh": "凌厉 8-bit 芯片八度重音与占空比扫描",
+            "labelEn": "sharp 8-bit chip octave stabs and duty-cycle sweeps",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "instrument",
+            "value": "authentic dry NES hardware chip blip accents with zero acoustic instruments",
+            "labelZh": "纯正干爽 NES 硬件芯片跳音点缀（零原声乐器）",
+            "labelEn": "authentic dry NES hardware chip blip accents with zero acoustic instruments",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-11",
+            "kind": "emotion",
+            "value": "fierce, nocturnal, razor-sharp, urgent, and hard-boiled 8-bit cyber-ninja rock adrenaline",
+            "labelZh": "冷峻、疾走、暗黑霓虹紧迫感与硬派街机忍者燃魂",
+            "labelEn": "fierce, nocturnal, razor-sharp, urgent, and hard-boiled 8-bit cyber-ninja rock adrenaline",
+            "enabled": true
+          },
+          {
+            "uid": "blk-12",
+            "kind": "arc",
+            "value": "blistering 16th-note triangle bass and noise snare pickup, razor-sharp 12.5% pulse cyber-ninja riff in E minor, rapid 25% square counter-melody turnaround, and seamless dry-chip loop return",
+            "labelZh": "极速三角波低音与噪声军鼓滚奏瞬间切入雨夜潜行，12.5% 尖锐脉冲波拉响暗黑忍者主钩，双声部方波凌厉对位后全速无缝循环",
+            "labelEn": "blistering 16th-note triangle bass and noise snare pickup, razor-sharp 12.5% pulse cyber-ninja riff in E minor, rapid 25% square counter-melody turnaround, and seamless dry-chip loop return",
+            "enabled": true
+          },
+          {
+            "uid": "blk-13",
+            "kind": "atmosphere",
+            "value": "rain-lashed 1990 8-bit neon cyber-ninja rooftop infiltration stage",
+            "labelZh": "暴雨霓虹的 1990 红白机暗黑赛博忍者屋顶关卡",
+            "labelEn": "rain-lashed 1990 8-bit neon cyber-ninja rooftop infiltration stage",
+            "enabled": true
+          },
+          {
+            "uid": "blk-14",
+            "kind": "mixing",
+            "value": "authentic dry console chip acoustics",
+            "labelZh": "纯正干爽复古芯片直出",
+            "labelEn": "authentic dry console chip acoustics",
+            "enabled": true
+          },
+          {
+            "uid": "blk-15",
+            "kind": "mixing",
+            "value": "crisp punchy modern transient snap",
+            "labelZh": "清脆干练现代瞬态混音",
+            "labelEn": "crisp punchy modern transient snap",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Hook A1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "razor-sharp 12.5% narrow pulse-wave E minor cyber-ninja riff over rapid 16th-note triangle bass",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-2",
+            "tag": "Hook A2",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "layered 50% pulse lead, 25% square counter-melody arpeggios, and punchy 8-bit noise snare rolls",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-3",
+            "tag": "Turnaround B",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "tense high-velocity ninja octave stabs and duty-cycle sweeps over driving chip kicks",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-4",
+            "tag": "Loop Return",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "all-out locked 5-channel NES 2A03 hardware cyber-ninja hook locking cleanly back to bar one",
+            "lyrics": ""
+          }
+        ],
+        "bpm": 154,
+        "keyscale": "E minor",
+        "timesignature": 4,
+        "duration": 55,
+        "instrumental": true,
+        "vocalStyle": "",
+        "language": "",
+        "seed": "8307",
+        "abc": true,
+        "lockPlanCaption": true,
+        "musicTemperature": 0.9,
+        "loopPenalty": 1.05,
+        "loopMode": true,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-retro",
+      "mood_tags": [
+        "heroic-battle",
+        "dark-tense"
+      ]
+    },
+    {
+      "id": "73-witcher-slavic-white-voice",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 31,
+      "genre_key": "slavic-folk-vocal",
+      "genre": {
+        "zh-CN": "斯拉夫白嗓战歌",
+        "en": "Slavic White-Voice"
+      },
+      "title": {
+        "zh-CN": "猎魔异教战歌 · 斯拉夫白嗓原声民谣",
+        "en": "Slavic White-Voice Battle · Pure Acoustic Folk"
+      },
+      "summary": {
+        "zh-CN": "128 BPM《巫师 3》风纯原生态斯拉夫白嗓战斗循环（人声）：乌克兰多利亚调式、开喉无颤音穿透女声喊唱、手摇风琴持续音、凯曼切古提琴、萨兹琴与框架战鼓。",
+        "en": "128 BPM pure organic acoustic Slavic pagan folk battle vocal loop (The Witcher 3 feel) in E Ukrainian Dorian with open-throat white-voice female chant, hurdy-gurdy drone, kemenche fiddle, saz lute, and wooden frame drums."
+      },
+      "accent": "#b45309",
+      "variant": "featured",
+      "tags": [
+        "Witcher 3",
+        "White-Voice",
+        "Ukrainian Dorian",
+        "Vocal"
+      ],
+      "prompt": "Authentic acoustic medieval Eastern European Slavic pagan folk battle song with piercing female white-voice singing, bowed fiddle, hurdy-gurdy drone, and wooden frame drums. in Ukrainian Dorian / Romanian minor scale (1-2-b3-#4-5-6-b7, sharp Slavic & Balkan folk tension). featuring prominent primal Slavic white-voice open-throat female folk singing with fearless raw rustic acoustic projection. built around a primal rhythmic Slavic white-voice call-and-response chant motif. led by Slavic white-voice open-throat female folk chant, layered with buzzing medieval hurdy-gurdy drone & kemenche fiddle, plucked Turkish saz lute & Slavic acoustic strums, anchored by deep open-fifth bowed drone & throat resonance, with heavy Nordic shamanic frame drum & war percussion, textured with raw outdoor Slavic campfire wood-smoke & horsehair overtones. primal, fierce, raw, wild, and exhilarating medieval Slavic pagan folk battle intensity mood. buzzing hurdy-gurdy drone and wooden frame drums launching straight into fierce Slavic white-voice female singing, rapid kemenche fiddle and saz lute duel, and seamless raw acoustic folk return. evoking misty Slavic pine bog and torch-lit witcher monster hunting ground. production featuring raw rustic Eastern European medieval acoustic folk hall, natural uncompressed concert dynamic range. seamless loopable game BGM without fade-out.",
+      "lyrics": "[Hook A1 - prominent piercing Slavic white-voice female folk singing over wooden frame drums and hurdy-gurdy drone]\nHey! Le-le-le, le-le-le, sing to the storm\nOi da-na, oi da-na, fire keeps us warm\nSteel in the moonlight, run through the trees\nHear the wild voices ride on the breeze\n\n[Hook A2 - frantic kemenche fiddle and plucked saz lute trading sharp E Ukrainian Dorian riffs with fierce female folk singing]\nLe-le-le, le-le-le, flame in the wind\nOi da-na, oi da-na, battle begins\nStrike on the drum skin, call to the night\nShadows are breaking under our might\n\n[Turnaround B - call-and-response shouted Slavic female folk choir over accelerating wooden frame-drum pulse]\nHey! Hey! Through the wild dark wood\nOi da-na, stand where the hunters stood\nRaise up the banner, echo the cry\nWolves in the valley howl to the sky\n\n[Loop Return - full raw acoustic medieval Slavic folk ensemble and soaring open-throat female war chant]\nHey! Le-le-le, le-le-le, sing to the storm\nOi da-na, oi da-na, fire keeps us warm\nSteel in the moonlight, run through the trees\nHear the wild voices ride on the breeze",
+      "instrumental": false,
+      "duration": 60,
+      "bpm": 128,
+      "keyscale": "E minor",
+      "timesignature": 4,
+      "seed": 8310,
+      "elapsed_seconds": 35.88,
+      "duration_seconds": 60.02,
+      "plan": {
+        "caption": "Authentic acoustic medieval Eastern European Slavic pagan folk battle song with piercing female white-voice singing, bowed fiddle, hurdy-gurdy drone, and wooden frame drums. in Ukrainian Dorian / Romanian minor scale (1-2-b3-#4-5-6-b7, sharp Slavic & Balkan folk tension). featuring prominent primal Slavic white-voice open-throat female folk singing with fearless raw rustic acoustic projection. built around a primal rhythmic Slavic white-voice call-and-response chant motif. led by Slavic white-voice open-throat female folk chant, layered with buzzing medieval hurdy-gurdy drone & kemenche fiddle, plucked Turkish saz lute & Slavic acoustic strums, anchored by deep open-fifth bowed drone & throat resonance, with heavy Nordic shamanic frame drum & war percussion, textured with raw outdoor Slavic campfire wood-smoke & horsehair overtones. primal, fierce, raw, wild, and exhilarating medieval Slavic pagan folk battle intensity mood. buzzing hurdy-gurdy drone and wooden frame drums launching straight into fierce Slavic white-voice female singing, rapid kemenche fiddle and saz lute duel, and seamless raw acoustic folk return. evoking misty Slavic pine bog and torch-lit witcher monster hunting ground. production featuring raw rustic Eastern European medieval acoustic folk hall, natural uncompressed concert dynamic range. seamless loopable game BGM without fade-out.",
+        "bpm": 128,
+        "keyscale": "E minor",
+        "timesignature": "4",
+        "duration": 60,
+        "language": "en"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/73-witcher-slavic-white-voice.mp3",
+        "format": "mp3",
+        "size": 2401920,
+        "sha256": "4f68a7dab99c519d6c25160ab4072041faaed32c8dd6fd55cbe2e2a68abcb323",
+        "path": "/assets/music/4f68a7dab99c519d6c25160ab4072041faaed32c8dd6fd55cbe2e2a68abcb323.mp3"
+      },
+      "preset_id": "73-witcher-slavic-white-voice",
+      "form_method": "organic-arc",
+      "default_loop": true,
+      "stage_markers": [
+        {
+          "tag": "Hook A1",
+          "cue": "prominent piercing Slavic white-voice female folk singing over wooden frame drums and hurdy-gurdy drone",
+          "instruments": []
+        },
+        {
+          "tag": "Hook A2",
+          "cue": "frantic kemenche fiddle and plucked saz lute trading sharp E Ukrainian Dorian riffs with fierce female folk singing",
+          "instruments": []
+        },
+        {
+          "tag": "Turnaround B",
+          "cue": "call-and-response shouted Slavic female folk choir over accelerating wooden frame-drum pulse",
+          "instruments": []
+        },
+        {
+          "tag": "Loop Return",
+          "cue": "full raw acoustic medieval Slavic folk ensemble and soaring open-throat female war chant",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=128\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Em\n% verse\nV: Vocal\nz24z4\"Em\"z4|\"Em\"e8e4b4a8g4f4|\"Em\"e4a4g4f4e16|\"Em\"e8e4b4a8g4f4|\nV: Ins\nZ4|\nV: Vocal\n\"Em\"e4a4g4f4e8z8|\"Em\"e8e4b4a8g8|\"Em\"f8g4f4e8z8|\"Em\"e8e4b4a8g8|\nV: Ins\nZ4|\nV: Vocal\n\"Em\"f8g4f4e8z8|\"Em\"e8e4b4a8g4f4|\"Em\"e4a4g4f4e16|\"Em\"e8e4b4a8g4f4|\nV: Ins\nZ4|\nV: Vocal\n\"Em\"e4a4g4f4e8z8|\"Em\"e8e4b4a8g8|\"Em\"f8g4f4e8z8|\"Em\"e8e4b4a8g8|\nV: Ins\nZ4|\nV: Vocal\n\"Em\"f8g4f4e8z8|\"Em\"e16b16|\"Em\"a4a4g4f4e16|\"Em\"e8e4b4a8g4f4|\nV: Ins\nZ4|\nV: Vocal\n\"Em\"f8g4f4e8z8|\"Em\"e8e4b4a8g8|\"Em\"f8g4f4e8z8|\"Em\"e8e4b4a8g8|\nV: Ins\nZ4|\nV: Vocal\n\"Em\"f8g4f4e8z8|\"Em\"e8e4b4a8g4f4|\"Em\"e4a4g4f4e16|\"Em\"e8e4b4a8g4f4|\nV: Ins\nZ4|\nV: Vocal\n\"Em\"e4a4g4f4e8z8|\"Em\"e8e4b4a8g8|\"Em\"f8g4f4e8z8|\"Em\"e8e4b4a8g8|\nV: Ins\nZ4|\nV: Vocal\n\"Em\"f8g4f4e8z8|\nV: Ins\nZ|\n\n",
+      "qa": {
+        "total_score": 95.6,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 20.6,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.72,
+          "crest_db": 18.43,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.1154,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "猎魔异教战歌 · 斯拉夫白嗓原声民谣",
+        "basePresetId": "73-witcher-slavic-white-voice",
+        "creationMode": "vocal",
+        "icon": "swords",
+        "accent": "#b45309",
+        "freePrompt": "",
+        "styleEn": "Authentic acoustic medieval Eastern European Slavic pagan folk battle song with piercing female white-voice singing, bowed fiddle, hurdy-gurdy drone, and wooden frame drums",
+        "styleZh": "纯原声中世纪东欧斯拉夫白嗓异教猎魔战斗民谣声乐",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "nordic-world-folk",
+            "labelZh": "北欧古民谣与世界民族乐团",
+            "labelEn": "Nordic Ritual & World Folk",
+            "enabled": true,
+            "accent": "#0ea5e9"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "ukrainian-dorian",
+            "labelZh": "斯拉夫·乌克兰多利亚 (1-2-♭3-♯4-5-6-♭7 · 猎魔异教战歌)",
+            "labelEn": "Ukrainian Dorian / Romanian minor scale (1-2-b3-#4-5-6-b7, sharp Slavic & Balkan folk tension)",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "primal rhythmic Slavic white-voice call-and-response chant motif",
+            "labelZh": "原始斯拉夫白嗓问答式战歌动机",
+            "labelEn": "primal rhythmic Slavic white-voice call-and-response chant motif",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "Slavic white-voice open-throat female folk chant",
+            "labelZh": "斯拉夫白声无颤音穿透女声喊唱 · 巫师3风",
+            "labelEn": "Slavic white-voice open-throat female folk chant",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "buzzing medieval hurdy-gurdy drone & kemenche fiddle",
+            "labelZh": "中世纪手摇风琴持续音与凯曼切古提琴",
+            "labelEn": "buzzing medieval hurdy-gurdy drone & kemenche fiddle",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "plucked Turkish saz lute & Slavic acoustic strums",
+            "labelZh": "土耳其萨兹拨弦琴与斯拉夫原声扫弦",
+            "labelEn": "plucked Turkish saz lute & Slavic acoustic strums",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "deep open-fifth bowed drone & throat resonance",
+            "labelZh": "低沉空五度弓弦与呼麦持续音低音",
+            "labelEn": "deep open-fifth bowed drone & throat resonance",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "heavy Nordic shamanic frame drum & war percussion",
+            "labelZh": "厚重北欧萨满框架战鼓",
+            "labelEn": "heavy Nordic shamanic frame drum & war percussion",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "raw outdoor Slavic campfire wood-smoke & horsehair overtones",
+            "labelZh": "原始斯拉夫荒野原木腔体与马尾弓弦泛音",
+            "labelEn": "raw outdoor Slavic campfire wood-smoke & horsehair overtones",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "emotion",
+            "value": "primal, fierce, raw, wild, and exhilarating medieval Slavic pagan folk battle intensity",
+            "labelZh": "野性、粗砺、原始异教祭祀与猎魔战阵的炽热穿透力",
+            "labelEn": "primal, fierce, raw, wild, and exhilarating medieval Slavic pagan folk battle intensity",
+            "enabled": true
+          },
+          {
+            "uid": "blk-11",
+            "kind": "arc",
+            "value": "buzzing hurdy-gurdy drone and wooden frame drums launching straight into fierce Slavic white-voice female singing, rapid kemenche fiddle and saz lute duel, and seamless raw acoustic folk return",
+            "labelZh": "手摇风琴持续音与木质框架战鼓瞬间点燃荒野战阵，白嗓女声无颤音高亢唱腔破空切入，凯曼切古提琴与萨兹琴疾速轮奏后全编制原声呐喊回扣",
+            "labelEn": "buzzing hurdy-gurdy drone and wooden frame drums launching straight into fierce Slavic white-voice female singing, rapid kemenche fiddle and saz lute duel, and seamless raw acoustic folk return",
+            "enabled": true
+          },
+          {
+            "uid": "blk-12",
+            "kind": "atmosphere",
+            "value": "misty Slavic pine bog and torch-lit witcher monster hunting ground",
+            "labelZh": "迷雾缭绕的斯拉夫荒野松林沼泽猎魔战阵",
+            "labelEn": "misty Slavic pine bog and torch-lit witcher monster hunting ground",
+            "enabled": true
+          },
+          {
+            "uid": "blk-13",
+            "kind": "mixing",
+            "value": "raw rustic Eastern European medieval acoustic folk hall",
+            "labelZh": "原始东欧中世纪原生态民谣木厅声学",
+            "labelEn": "raw rustic Eastern European medieval acoustic folk hall",
+            "enabled": true
+          },
+          {
+            "uid": "blk-14",
+            "kind": "mixing",
+            "value": "natural uncompressed concert dynamic range",
+            "labelZh": "自然交响大动态无过压",
+            "labelEn": "natural uncompressed concert dynamic range",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Hook A1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "prominent piercing Slavic white-voice female folk singing over wooden frame drums and hurdy-gurdy drone",
+            "lyrics": "Hey! Le-le-le, le-le-le, sing to the storm\nOi da-na, oi da-na, fire keeps us warm\nSteel in the moonlight, run through the trees\nHear the wild voices ride on the breeze"
+          },
+          {
+            "id": "stg-2",
+            "tag": "Hook A2",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "frantic kemenche fiddle and plucked saz lute trading sharp E Ukrainian Dorian riffs with fierce female folk singing",
+            "lyrics": "Le-le-le, le-le-le, flame in the wind\nOi da-na, oi da-na, battle begins\nStrike on the drum skin, call to the night\nShadows are breaking under our might"
+          },
+          {
+            "id": "stg-3",
+            "tag": "Turnaround B",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "call-and-response shouted Slavic female folk choir over accelerating wooden frame-drum pulse",
+            "lyrics": "Hey! Hey! Through the wild dark wood\nOi da-na, stand where the hunters stood\nRaise up the banner, echo the cry\nWolves in the valley howl to the sky"
+          },
+          {
+            "id": "stg-4",
+            "tag": "Loop Return",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "full raw acoustic medieval Slavic folk ensemble and soaring open-throat female war chant",
+            "lyrics": "Hey! Le-le-le, le-le-le, sing to the storm\nOi da-na, oi da-na, fire keeps us warm\nSteel in the moonlight, run through the trees\nHear the wild voices ride on the breeze"
+          }
+        ],
+        "bpm": 128,
+        "keyscale": "E minor",
+        "timesignature": 4,
+        "duration": 60,
+        "instrumental": false,
+        "vocalStyle": "prominent primal Slavic white-voice open-throat female folk singing with fearless raw rustic acoustic projection",
+        "language": "en",
+        "seed": "8310",
+        "abc": true,
+        "lockPlanCaption": true,
+        "musicTemperature": 1.0,
+        "loopPenalty": 1.05,
+        "loopMode": true,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "heroic-battle",
+        "dark-tense"
+      ]
+    },
+    {
+      "id": "74-nier-conlang-vocalise",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 32,
+      "genre_key": "conlang-vocalise",
+      "genre": {
+        "zh-CN": "尼尔风造语人声",
+        "en": "Conlang Vocalise"
+      },
+      "title": {
+        "zh-CN": "废土混沌语 · 尼尔风空灵造语人声",
+        "en": "Wasteland Conlang · NieR Ethereal Vocalise"
+      },
+      "summary": {
+        "zh-CN": "96 BPM《尼尔》风空灵造语女高音叙事配乐（90s 人声）：诗意混沌语元音歌词、空灵女高音吟唱、尼龙古典吉他、清透室内弦乐与废墟大教堂空旷混响。",
+        "en": "96 BPM NieR-inspired ethereal wasteland vocalise (90s vocal) with poetic invented phonetic conlang lyrics, floating soprano lead, nylon classical guitar, chamber cello, and cathedral hall reverb."
+      },
+      "accent": "#38bdf8",
+      "variant": "featured",
+      "tags": [
+        "NieR",
+        "Conlang",
+        "Soprano",
+        "Cathedral"
+      ],
+      "prompt": "Poignant ethereal wasteland game OST vocalise with invented phonetic conlang soprano, nylon guitar, and chamber orchestra. in expressive Aeolian natural minor tonality. featuring ethereal breathy soprano vocalise in poetic invented phonetic conlang vowels, floating head-voice poignancy. built around a soaring wide-interval cinematic cantabile melody. led by ethereal conlang soprano vocalise, nylon-string classical guitar, layered with intimate chamber strings & delicate acoustic harp, sweeping legato string ensemble, anchored by deep sustained chamber cello bass, with half-time dramatic orchestral snare & cymbal swell, textured with ghostly ruined-cathedral ambient air & distant chimes. ethereal, melancholic, haunting, tender, and timelessly poignant wasteland wonder mood. delicate nylon guitar arpeggio intro in cavernous ruins, floating conlang soprano verse, sweeping string and half-time percussion chorus swell, fragile solo bridge, and luminous emotional finale. evoking overgrown sunlit post-apocalyptic cathedral ruins filled with drifting petals. production featuring cavernous cathedral hall reverb, wide cinematic stereo panorama, natural uncompressed concert dynamic range.",
+      "lyrics": "[Intro - delicate solo nylon-string classical guitar arpeggios resonating in vast sunlit ruins]\n\n[Verse 1 - ethereal breathy conlang soprano vocalise floating gently over nylon guitar and sustained cello]\nAh, so-la vi-re-a, lu-na sa-ve\nMe-ri-a ko-re-na, fe-li-a ve\nSi-la-va to-re-a, va-le-no ah\nKa-li-na so-me-ra, lu-mi-na\n\n[Chorus 1 - soaring soprano vocalise rising with sweeping legato strings, harp, and gentle half-time percussion]\nOh, vi-re-a so-la, a-ve lu-mi-na\nSe-ra-fi-na ko-la, me-li-a ah\nTo-va-re si-le-na, ka-ra-ve oh\nA-le-ri-a so-la, vi-re-a\n\n[Bridge - stripped-back fragile soprano whisper with solitary harp and distant ruined-cathedral chimes]\nAh, lu-na si-le-na, fa-re-a\nMe-lo-di-a ve-ra, so-la oh\nKa-re-na lu-mi-na, a-ve\n\n[Final Chorus - luminous full-orchestra string climax lifting high ethereal soprano harmony across wide hall]\nOh, vi-re-a so-la, a-ve lu-mi-na\nSe-ra-fi-na ko-la, me-li-a ah\nTo-va-re si-le-na, ka-ra-ve oh\nA-le-ri-a so-la, vi-re-a\n\n[Outro - solitary nylon guitar chord and lingering cathedral reverb tail fading gently]",
+      "instrumental": false,
+      "duration": 90,
+      "bpm": 96,
+      "keyscale": "A minor",
+      "timesignature": 4,
+      "seed": 8311,
+      "elapsed_seconds": 50.79,
+      "duration_seconds": 89.16,
+      "plan": {
+        "caption": "The piece begins with an intimate, clean nylon-string guitar playing delicate arpeggios, soon joined by ethereal female vocalizations floating on spacious reverb. A clear, operatic soprano lead emerges, singing in Latin over gentle guitar chords. The arrangement swells dramatically into an epic cinematic chorus where powerful orchestral strings, thunderous percussion including timpani hits, and soaring layered choir vocals create a massive soundscape for the now-arranged soprano performance. Following this peak, the energy recedes to a more reflective section before launching into another climactic build featuring wordless choral chants that drive towards a final, grand climax with intense drums and sweeping orchestration, eventually fading out to the solitary sound of the initial guitar melody.",
+        "bpm": 96,
+        "keyscale": "A minor",
+        "timesignature": "4",
+        "duration": 90,
+        "language": "en"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/74-nier-conlang-vocalise.mp3",
+        "format": "mp3",
+        "size": 3567360,
+        "sha256": "f768c7f88f2a86a903213b3c5b927b0f53425afe77a34af4d30e991a885926b7",
+        "path": "/assets/music/f768c7f88f2a86a903213b3c5b927b0f53425afe77a34af4d30e991a885926b7.mp3"
+      },
+      "preset_id": "74-nier-conlang-vocalise",
+      "form_method": "organic-arc",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "cue": "delicate solo nylon-string classical guitar arpeggios resonating in vast sunlit ruins",
+          "instruments": []
+        },
+        {
+          "tag": "Verse 1",
+          "cue": "ethereal breathy conlang soprano vocalise floating gently over nylon guitar and sustained cello",
+          "instruments": []
+        },
+        {
+          "tag": "Chorus 1",
+          "cue": "soaring soprano vocalise rising with sweeping legato strings, harp, and gentle half-time percussion",
+          "instruments": []
+        },
+        {
+          "tag": "Bridge",
+          "cue": "stripped-back fragile soprano whisper with solitary harp and distant ruined-cathedral chimes",
+          "instruments": []
+        },
+        {
+          "tag": "Final Chorus",
+          "cue": "luminous full-orchestra string climax lifting high ethereal soprano harmony across wide hall",
+          "instruments": []
+        },
+        {
+          "tag": "Outro",
+          "cue": "solitary nylon guitar chord and lingering cathedral reverb tail fading gently",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=96\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Am\n% intro\nV: Vocal\nz24z4\"Am\"z4|\"Am\"z32|\"Am\"z32|\"Fmaj7\"z32|\nV: Ins\nZ|A,4E4c4E4B4E4c4E4|A,4E4c4E4B4E4c4E4|F,4C4A4C4G4C4A4C4|\nV: Vocal\n\"Fmaj7\"z32|\"Am\"z32|\"Am\"z32|\"Fmaj7\"z32|\nV: Ins\nF,4C4A4C4G4C4A8|A,4E4c4E4B4E4c8|e8c'8b8c'8|b8a8g8a8|\nV: Vocal\n\"Fmaj7\"z32|\nV: Ins\nf16e16|\n% verse\nV: Vocal\n\"Am\"a12b4c'4b4a4e4|\"Am\"a12b4c'8d'4z4|\"Fmaj7\"e'8d'4c'4b8a4e4|\"Fmaj7\"a8g4f4e8z8|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"a12b4c'4b4a4e4|\"Dm\"a12b4c'8d'4z4|\"E\"e'8d'4c'4b8a4b4|\"E\"c'12b2a2b8z8|\nV: Ins\nZ4|\n% chorus\nV: Vocal\n\"Am\"a12b4c'4b4a4e4|\"Am\"a12b4c'8d'4z4|\"Fmaj7\"e'8d'4c'4b8a4e4|\"Fmaj7\"a8g4f4e8z8|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"a12b4c'4b4a4e4|\"Dm\"a12b4c'8d'4z4|\"E\"e'8d'4c'4b8a4b4|\"E\"c'12b2a2b16-|\nV: Ins\nZ4|\nV: Vocal\n\"E\"b16z16|\"Am\"z16c'8d'8|\"Am\"e'8d'8c'8b8|\"F\"a8z8c'8d'8|\nV: Ins\nz16e4f2e2d2e2e4|a8z24|Z2|\nV: Vocal\n\"F\"e'8d'8c'8b8|\"Dm\"a2z12z2c'8d'8|\"Dm\"e'8d'8c'8b8|\"E\"z16a16|\nV: Ins\nZ4|\nV: Vocal\n\"E\"^g32|\nV: Ins\nZ|\n% interlude\nV: Vocal\n\"Am\"z32|\"Am\"z32|\nV: Ins\nA4e4c'4e4b4e4c'4e4|a32|\n\n",
+      "qa": {
+        "total_score": 95.5,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 20.5,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -19.02,
+          "crest_db": 15.75,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.1815,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "废土混沌语 · 尼尔风空灵造语人声",
+        "basePresetId": "74-nier-conlang-vocalise",
+        "creationMode": "vocal",
+        "icon": "sparkles",
+        "accent": "#38bdf8",
+        "freePrompt": "",
+        "styleEn": "Poignant ethereal wasteland game OST vocalise with invented phonetic conlang soprano, nylon guitar, and chamber orchestra",
+        "styleZh": "凄美空灵的废土诗意造语女高音与室内弦乐古典吉他游戏原声",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "symphony-orchestra",
+            "labelZh": "全编制交响管弦乐团",
+            "labelEn": "Full Symphony Orchestra",
+            "enabled": true,
+            "accent": "#6366f1"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "aeolian",
+            "labelZh": "深情自然小调 (Aeolian)",
+            "labelEn": "expressive Aeolian natural minor tonality",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "soaring wide-interval cinematic cantabile melody",
+            "labelZh": "宽音程宏大电影歌唱性长旋律",
+            "labelEn": "soaring wide-interval cinematic cantabile melody",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "ethereal conlang soprano vocalise",
+            "labelZh": "空灵造语女高音吟唱 · 尼尔/奥日风",
+            "labelEn": "ethereal conlang soprano vocalise",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "nylon-string classical guitar",
+            "labelZh": "尼龙弦古典吉他",
+            "labelEn": "nylon-string classical guitar",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "intimate chamber strings & delicate acoustic harp",
+            "labelZh": "清透室内乐弦乐与细腻竖琴织体",
+            "labelEn": "intimate chamber strings & delicate acoustic harp",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "sweeping legato string ensemble",
+            "labelZh": "连奏交响弦乐群",
+            "labelEn": "sweeping legato string ensemble",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "deep sustained chamber cello bass",
+            "labelZh": "深沉绵长室内乐大提琴低音",
+            "labelEn": "deep sustained chamber cello bass",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "half-time dramatic orchestral snare & cymbal swell",
+            "labelZh": "半速史诗军鼓与吊镲推升",
+            "labelEn": "half-time dramatic orchestral snare & cymbal swell",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "instrument",
+            "value": "ghostly ruined-cathedral ambient air & distant chimes",
+            "labelZh": "废墟大教堂空灵空气与远方钟鸣余韵",
+            "labelEn": "ghostly ruined-cathedral ambient air & distant chimes",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-11",
+            "kind": "emotion",
+            "value": "ethereal, melancholic, haunting, tender, and timelessly poignant wasteland wonder",
+            "labelZh": "凄美、空灵、沧桑孤寂与跨越纪元的温柔哀愁",
+            "labelEn": "ethereal, melancholic, haunting, tender, and timelessly poignant wasteland wonder",
+            "enabled": true
+          },
+          {
+            "uid": "blk-12",
+            "kind": "arc",
+            "value": "delicate nylon guitar arpeggio intro in cavernous ruins, floating conlang soprano verse, sweeping string and half-time percussion chorus swell, fragile solo bridge, and luminous emotional finale",
+            "labelZh": "尼龙吉他分解和弦在废墟回声中轻启，空灵女高音以诗意混沌语吟唱进入，副歌交响弦乐与半速军鼓温柔推升，桥段独白悬停后推向辽阔余韵终章",
+            "labelEn": "delicate nylon guitar arpeggio intro in cavernous ruins, floating conlang soprano verse, sweeping string and half-time percussion chorus swell, fragile solo bridge, and luminous emotional finale",
+            "enabled": true
+          },
+          {
+            "uid": "blk-13",
+            "kind": "atmosphere",
+            "value": "overgrown sunlit post-apocalyptic cathedral ruins filled with drifting petals",
+            "labelZh": "绿藤缠绕、花瓣飘落的末日废土静谧遗迹",
+            "labelEn": "overgrown sunlit post-apocalyptic cathedral ruins filled with drifting petals",
+            "enabled": true
+          },
+          {
+            "uid": "blk-14",
+            "kind": "mixing",
+            "value": "cavernous cathedral hall reverb",
+            "labelZh": "宏大教堂长混响",
+            "labelEn": "cavernous cathedral hall reverb",
+            "enabled": true
+          },
+          {
+            "uid": "blk-15",
+            "kind": "mixing",
+            "value": "wide cinematic stereo panorama",
+            "labelZh": "宽阔电影级立体声场",
+            "labelEn": "wide cinematic stereo panorama",
+            "enabled": true
+          },
+          {
+            "uid": "blk-16",
+            "kind": "mixing",
+            "value": "natural uncompressed concert dynamic range",
+            "labelZh": "自然交响大动态无过压",
+            "labelEn": "natural uncompressed concert dynamic range",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Intro",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "delicate solo nylon-string classical guitar arpeggios resonating in vast sunlit ruins",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-2",
+            "tag": "Verse 1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "ethereal breathy conlang soprano vocalise floating gently over nylon guitar and sustained cello",
+            "lyrics": "Ah, so-la vi-re-a, lu-na sa-ve\nMe-ri-a ko-re-na, fe-li-a ve\nSi-la-va to-re-a, va-le-no ah\nKa-li-na so-me-ra, lu-mi-na"
+          },
+          {
+            "id": "stg-3",
+            "tag": "Chorus 1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "soaring soprano vocalise rising with sweeping legato strings, harp, and gentle half-time percussion",
+            "lyrics": "Oh, vi-re-a so-la, a-ve lu-mi-na\nSe-ra-fi-na ko-la, me-li-a ah\nTo-va-re si-le-na, ka-ra-ve oh\nA-le-ri-a so-la, vi-re-a"
+          },
+          {
+            "id": "stg-4",
+            "tag": "Bridge",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "stripped-back fragile soprano whisper with solitary harp and distant ruined-cathedral chimes",
+            "lyrics": "Ah, lu-na si-le-na, fa-re-a\nMe-lo-di-a ve-ra, so-la oh\nKa-re-na lu-mi-na, a-ve"
+          },
+          {
+            "id": "stg-5",
+            "tag": "Final Chorus",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "luminous full-orchestra string climax lifting high ethereal soprano harmony across wide hall",
+            "lyrics": "Oh, vi-re-a so-la, a-ve lu-mi-na\nSe-ra-fi-na ko-la, me-li-a ah\nTo-va-re si-le-na, ka-ra-ve oh\nA-le-ri-a so-la, vi-re-a"
+          },
+          {
+            "id": "stg-6",
+            "tag": "Outro",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "solitary nylon guitar chord and lingering cathedral reverb tail fading gently",
+            "lyrics": ""
+          }
+        ],
+        "bpm": 96,
+        "keyscale": "A minor",
+        "timesignature": 4,
+        "duration": 90,
+        "instrumental": false,
+        "vocalStyle": "ethereal breathy soprano vocalise in poetic invented phonetic conlang vowels, floating head-voice poignancy",
+        "language": "en",
+        "seed": "8311",
+        "abc": true,
+        "lockPlanCaption": false,
+        "musicTemperature": 1.0,
+        "loopPenalty": 1.2,
+        "loopMode": false,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "calm-meditative"
+      ]
+    },
+    {
+      "id": "75-persona-acid-jazz-vocal",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 33,
+      "genre_key": "acid-jazz-vocal",
+      "genre": {
+        "zh-CN": "P5 风贴脸酸爵士",
+        "en": "Acid-Jazz Vocal"
+      },
+      "title": {
+        "zh-CN": "怪盗天鹅绒 · P5 风贴脸酸爵士女声",
+        "en": "Velvet Heist · Persona Acid-Jazz Vocal"
+      },
+      "summary": {
+        "zh-CN": "118 BPM《女神异闻录 5》风都会时尚酸爵士人声配乐（95s 英文人声）：极近距贴脸干声灵魂女声、Rhodes 大七和弦、弹跳 Slap 贝斯与凌厉铜管号组。",
+        "en": "118 BPM stylish Tokyo acid-jazz phantom-thief vocal track (Persona 5 feel, 95s EN vocal) with upfront dry soulful female lead, Rhodes maj7 chords, bouncy slap bass, and punchy brass horns."
+      },
+      "accent": "#f43f5e",
+      "variant": "featured",
+      "tags": [
+        "Persona 5",
+        "Acid-Jazz",
+        "Dry Vocal",
+        "Funk"
+      ],
+      "prompt": "Stylish upbeat Tokyo acid-jazz soul-funk vocal video game soundtrack with upfront dry female lead mix. in bittersweet heroic Dorian mode. featuring upfront dry close-mic soulful acid-jazz female lead vocal with confident phrasing and fiery chorus belting. built around a swinging chromatic jazz improvisation phrasing. led by upfront dry acid-jazz soul female lead vocal, punchy jazz-fusion big-band horn section, layered with warm Rhodes maj7 chords, crisp wah-wah muted clean funk guitar, anchored by bouncy syncopated slap electric bass, with tight dry pocket funk drums with crisp hi-hats, textured with delicate dry studio room air & acoustic breath detail. stylish, groovy, confident, rebellious, and effortlessly cool urban acid-jazz swagger mood. tight slap bass and Rhodes groove kickoff, upfront dry soulful female verse, explosive horn-driven chorus hook, slick bass-and-Rhodes bridge, and high-voltage full-band finale. evoking stylish midnight Tokyo velvet lounge and phantom-thief heist rooftop. production featuring upfront dry punchy vocal studio mix, crisp punchy modern transient snap.",
+      "lyrics": "[Intro - tight dry pocket funk drums, bouncy slap bass vamp, and silky Rhodes maj7 chords]\n\n[Verse 1 - upfront dry soulful female vocal riding crisp wah-wah funk guitar and tight slap bass]\nVelvet shadows moving across the midnight floor\nRead the calling card waiting right beside your door\nMasks are shining bright underneath the crimson glow\nStep into the spotlight, let the curtain go\n\n[Chorus 1 - fiery belted female soul chorus with punchy big-band horn stabs and infectious pocket groove]\nTake back the night before the clock strikes down\nWe steal the spotlight in this neon town\nFeel the rhythm rising, watch the tables turn\nStrike like lightning, let the velvet burn\n\n[Bridge - slick stripped-back Rhodes chords, agile slap bass fills, and smoky brass counter-lines]\nHold your breath, the phantom groove is locked in tight\nStrings and brass are spinning through the city light\nOne last move before we vanish out of sight\n\n[Final Chorus - maximum energy soulful vocal peak with full brass section, funk guitar, and punchy drums]\nTake back the night before the clock strikes down\nWe steal the spotlight in this neon town\nFeel the rhythm rising, watch the tables turn\nStrike like lightning, let the velvet burn\n\n[Outro - crisp syncopated horn hit and dry Rhodes turnaround ending cleanly]",
+      "instrumental": false,
+      "duration": 95,
+      "bpm": 118,
+      "keyscale": "F minor",
+      "timesignature": 4,
+      "seed": 8312,
+      "elapsed_seconds": 56.14,
+      "duration_seconds": 94.51,
+      "plan": {
+        "caption": "An explosive funk and disco track driven by a tight rhythm section featuring a groovy slap bassline and crisp drums. A powerful female lead vocal soars over funky electric guitar chords and punchy horn stabs from a lively brass section. The arrangement is dynamic, kicking off with soulful scatting before launching into an energetic verse-chorus structure. An instrumental break showcases intricate interplay between the horns and expressive vocal ad-libs, leading to a climactic final chorus filled with impressive melismatic runs that fade out at the end.",
+        "bpm": 118,
+        "keyscale": "F minor",
+        "timesignature": "4",
+        "duration": 95,
+        "language": "en"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/75-persona-acid-jazz-vocal.mp3",
+        "format": "mp3",
+        "size": 3781440,
+        "sha256": "8ce7664000b25dcc13fdf007edd6e5df00c4fbbea2b7998728dad3de5b6d857f",
+        "path": "/assets/music/8ce7664000b25dcc13fdf007edd6e5df00c4fbbea2b7998728dad3de5b6d857f.mp3"
+      },
+      "preset_id": "75-persona-acid-jazz-vocal",
+      "form_method": "organic-arc",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "cue": "tight dry pocket funk drums, bouncy slap bass vamp, and silky Rhodes maj7 chords",
+          "instruments": []
+        },
+        {
+          "tag": "Verse 1",
+          "cue": "upfront dry soulful female vocal riding crisp wah-wah funk guitar and tight slap bass",
+          "instruments": []
+        },
+        {
+          "tag": "Chorus 1",
+          "cue": "fiery belted female soul chorus with punchy big-band horn stabs and infectious pocket groove",
+          "instruments": []
+        },
+        {
+          "tag": "Bridge",
+          "cue": "slick stripped-back Rhodes chords, agile slap bass fills, and smoky brass counter-lines",
+          "instruments": []
+        },
+        {
+          "tag": "Final Chorus",
+          "cue": "maximum energy soulful vocal peak with full brass section, funk guitar, and punchy drums",
+          "instruments": []
+        },
+        {
+          "tag": "Outro",
+          "cue": "crisp syncopated horn hit and dry Rhodes turnaround ending cleanly",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=118\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Fm\n% intro\nV: Vocal\nZ2|\"Fm7\"z4z12|Z|\nV: Ins\nz8z2f2e2e2|c2c2c2c2c2c2z4|f2z4e2f2z4ef|z6e2f2e2f2e2|\nV: Vocal\n\"Fm7\"z4z12|Z|\"Fm7\"z16|\"Fm7\"z16|\nV: Ins\nf4z2e2f2z4ef|z6e2f2e2f2b2|f2z4e2f2z4ef|z6e2f2e2f2a2|\nV: Vocal\n\"Fm7\"z16|\"Fm7\"z16|\nV: Ins\nf4z2e2f2z4ef|z6e2f2e2f2z2|\n% verse\nV: Vocal\n\"Fm7\"z4c2c2c2c2c2cc|\"Fm7\"c3B3B3B3c4|\"Fm7\"z4c2c2c2c2c2cc|\"Fm7\"c3B3B3B3F4|\nV: Ins\nf4z12|Z3|\nV: Vocal\n\"Fm7\"z4c2c2e2f2f4|\"Fm7\"a2g2f2e2f3f3a2-|\"Fm7\"a2z2f2e2f2e2f4|\"Fm7\"a4z2fef2f2a4|\nV: Ins\nZ4|\n% chorus\nV: Vocal\n\"Fm7\"z2c'2f2f2a3b3c'2|\"Dbmaj7\"f2f2a3b3c'2b4|\"Cm7\"z2c'2f2f2a3b3c'2-|\"Fm7\"c'2f4a3b3f4|\nV: Ins\nZ4|\nV: Vocal\n\"Fm7\"z2bc'f2f2a3b3c'2-|\"Dbmaj7\"c'2f4a3b3c'2b2|\"Cm7\"z4c'2b2b2f2f4|\"Fm7\"z6fef2f2a4|\nV: Ins\nZ4|\nV: Vocal\n\"Fm7\"z2f3f3a4z3c|\"Dbmaj7\"e2ce2ce2ce3f4|\"Cm7\"z2e3f3a4z3c|\"Fm7\"ec2e2ce2ce3f4|\nV: Ins\nZ4|\nV: Vocal\n\"Fm7\"z2c'3b3f4z3c|\"Dbmaj7\"ec2e2ce2ce3f4|\"Cm7\"z2f2e2f2a2g2f2b2-|\"Fm7\"b6c'z4zc'z3|\nV: Ins\nZ4|\nV: Vocal\n\"Fm7\"z2c'2f2f2a3b3c'2-|\"Dbmaj7\"c'2f2a3b3c'2b4|\"Cm7\"z2c'2f2f2a3b3c'2-|\"Fm7\"c'2f4a3b3f4|\nV: Ins\nZ4|\nV: Vocal\n\"Fm7\"z2bc'f2f2a3b3c'2-|\"Dbmaj7\"c'2f4a3b3c'2b2|\"Cm7\"z4c'2b2b2f2f4|\"Fm7\"z6fef2f2a4|\nV: Ins\nZ4|\nV: Vocal\n\"Fm7\"z16|\"Fm7\"z16|\"Fm7\"z16|\"Fm7\"z16|\nV: Ins\nf2z4e2f2z4ef|z6e2f2e2f2a2|f2z4e2f2z4ef|z6e2f2e2f2z2|\nV: Vocal\nZ|\nV: Ins\nZ|\n\n",
+      "qa": {
+        "total_score": 95.1,
+        "grade": "S",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 20.1,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -18.45,
+          "crest_db": 15.74,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.0512,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "怪盗天鹅绒 · P5 风贴脸酸爵士女声",
+        "basePresetId": "75-persona-acid-jazz-vocal",
+        "creationMode": "vocal",
+        "icon": "headphones",
+        "accent": "#f43f5e",
+        "freePrompt": "",
+        "styleEn": "Stylish upbeat Tokyo acid-jazz soul-funk vocal video game soundtrack with upfront dry female lead mix",
+        "styleZh": "时尚高燃的东京都会酸爵士灵魂女声游戏战斗与潜行原声（贴脸干声混音）",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "pop-rock-band",
+            "labelZh": "现代流行与现场乐队",
+            "labelEn": "Modern Pop & Rock Band",
+            "enabled": true,
+            "accent": "#f43f5e"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "dorian",
+            "labelZh": "微甜英雄多利亚调式 (Dorian)",
+            "labelEn": "bittersweet heroic Dorian mode",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "swinging chromatic jazz improvisation phrasing",
+            "labelZh": "摇摆半音阶爵士即兴乐句",
+            "labelEn": "swinging chromatic jazz improvisation phrasing",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "upfront dry acid-jazz soul female lead vocal",
+            "labelZh": "贴脸干声 Acid Jazz 灵魂女声 · P5风",
+            "labelEn": "upfront dry acid-jazz soul female lead vocal",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "punchy jazz-fusion big-band horn section",
+            "labelZh": "凌厉大乐队爵士融合铜管号组",
+            "labelEn": "punchy jazz-fusion big-band horn section",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "warm Rhodes maj7 chords",
+            "labelZh": "Rhodes 大七爵士和弦",
+            "labelEn": "warm Rhodes maj7 chords",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "crisp wah-wah muted clean funk guitar",
+            "labelZh": "清脆哇音闷音切弦 Funk 电吉他",
+            "labelEn": "crisp wah-wah muted clean funk guitar",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "bouncy syncopated slap electric bass",
+            "labelZh": "弹跳切分 Slap 击弦电贝斯",
+            "labelEn": "bouncy syncopated slap electric bass",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "tight dry pocket funk drums with crisp hi-hats",
+            "labelZh": "紧致干爽律动口袋 Funk 鼓组与清脆踩镲",
+            "labelEn": "tight dry pocket funk drums with crisp hi-hats",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "instrument",
+            "value": "delicate dry studio room air & acoustic breath detail",
+            "labelZh": "细腻干爽录音室空气与原声呼吸细节",
+            "labelEn": "delicate dry studio room air & acoustic breath detail",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-11",
+            "kind": "emotion",
+            "value": "stylish, groovy, confident, rebellious, and effortlessly cool urban acid-jazz swagger",
+            "labelZh": "时尚、洒脱、酷炫自信与午夜怪盗律动火花",
+            "labelEn": "stylish, groovy, confident, rebellious, and effortlessly cool urban acid-jazz swagger",
+            "enabled": true
+          },
+          {
+            "uid": "blk-12",
+            "kind": "arc",
+            "value": "tight slap bass and Rhodes groove kickoff, upfront dry soulful female verse, explosive horn-driven chorus hook, slick bass-and-Rhodes bridge, and high-voltage full-band finale",
+            "labelZh": "Slap 贝斯与 Rhodes 干爽律动口袋破题，贴脸干声灵魂女声洒脱吟唱，副歌大乐队铜管爆发托起高燃唱腔，桥段贝斯切分炫技后满血炸场收束",
+            "labelEn": "tight slap bass and Rhodes groove kickoff, upfront dry soulful female verse, explosive horn-driven chorus hook, slick bass-and-Rhodes bridge, and high-voltage full-band finale",
+            "enabled": true
+          },
+          {
+            "uid": "blk-13",
+            "kind": "atmosphere",
+            "value": "stylish midnight Tokyo velvet lounge and phantom-thief heist rooftop",
+            "labelZh": "时尚午夜东京天鹅绒爵士廊与怪盗屋顶突袭",
+            "labelEn": "stylish midnight Tokyo velvet lounge and phantom-thief heist rooftop",
+            "enabled": true
+          },
+          {
+            "uid": "blk-14",
+            "kind": "mixing",
+            "value": "upfront dry punchy vocal studio mix",
+            "labelZh": "贴脸干声高冲击人声混音 · P5/二次元味",
+            "labelEn": "upfront dry punchy vocal studio mix",
+            "enabled": true
+          },
+          {
+            "uid": "blk-15",
+            "kind": "mixing",
+            "value": "crisp punchy modern transient snap",
+            "labelZh": "清脆干练现代瞬态混音",
+            "labelEn": "crisp punchy modern transient snap",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Intro",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "tight dry pocket funk drums, bouncy slap bass vamp, and silky Rhodes maj7 chords",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-2",
+            "tag": "Verse 1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "upfront dry soulful female vocal riding crisp wah-wah funk guitar and tight slap bass",
+            "lyrics": "Velvet shadows moving across the midnight floor\nRead the calling card waiting right beside your door\nMasks are shining bright underneath the crimson glow\nStep into the spotlight, let the curtain go"
+          },
+          {
+            "id": "stg-3",
+            "tag": "Chorus 1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "fiery belted female soul chorus with punchy big-band horn stabs and infectious pocket groove",
+            "lyrics": "Take back the night before the clock strikes down\nWe steal the spotlight in this neon town\nFeel the rhythm rising, watch the tables turn\nStrike like lightning, let the velvet burn"
+          },
+          {
+            "id": "stg-4",
+            "tag": "Bridge",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "slick stripped-back Rhodes chords, agile slap bass fills, and smoky brass counter-lines",
+            "lyrics": "Hold your breath, the phantom groove is locked in tight\nStrings and brass are spinning through the city light\nOne last move before we vanish out of sight"
+          },
+          {
+            "id": "stg-5",
+            "tag": "Final Chorus",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "maximum energy soulful vocal peak with full brass section, funk guitar, and punchy drums",
+            "lyrics": "Take back the night before the clock strikes down\nWe steal the spotlight in this neon town\nFeel the rhythm rising, watch the tables turn\nStrike like lightning, let the velvet burn"
+          },
+          {
+            "id": "stg-6",
+            "tag": "Outro",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "crisp syncopated horn hit and dry Rhodes turnaround ending cleanly",
+            "lyrics": ""
+          }
+        ],
+        "bpm": 118,
+        "keyscale": "F minor",
+        "timesignature": 4,
+        "duration": 95,
+        "instrumental": false,
+        "vocalStyle": "upfront dry close-mic soulful acid-jazz female lead vocal with confident phrasing and fiery chorus belting",
+        "language": "en",
+        "seed": "8312",
+        "abc": true,
+        "lockPlanCaption": false,
+        "musicTemperature": 1.0,
+        "loopPenalty": 1.2,
+        "loopMode": false,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "bright-playful",
+        "heroic-battle"
+      ]
+    },
+    {
+      "id": "76-soulsborne-latin-choir-boss",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 34,
+      "genre_key": "latin-choir-boss",
+      "genre": {
+        "zh-CN": "魂系 3/4 拉丁合唱",
+        "en": "Soulsborne Choir"
+      },
+      "title": {
+        "zh-CN": "终焉安魂曲 · 魂系 3/4 拉丁合唱 Boss",
+        "en": "Soulsborne Requiem · 3/4 Latin Choir Boss"
+      },
+      "summary": {
+        "zh-CN": "126 BPM 3/4 拍《血源 / 黑魂 3 / 艾尔登法环》风拉丁圣咏 Boss 战（95s 拉丁语合唱）：混声 SATB 史诗圣咏、哥特管风琴、悲泣独奏小提琴与宏大教堂混响。",
+        "en": "126 BPM 3/4 tragic Soulsborne boss requiem (95s Latin vocal) featuring liturgical mixed SATB choir, gothic pipe organ, weeping solo violin, fierce spiccato strings, and cavernous cathedral reverb."
+      },
+      "accent": "#7c3aed",
+      "variant": "featured",
+      "tags": [
+        "Soulsborne",
+        "3/4 Waltz",
+        "Latin Choir",
+        "Boss"
+      ],
+      "prompt": "Apocalyptic gothic 3/4 waltz Soulsborne boss battle orchestral requiem with liturgical Latin SATB choir. in dramatic tense harmonic minor scale. featuring grand operatic liturgical Latin mixed SATB choir surging from hushed ominous chant to apocalyptic fortissimo requiem. built around a tragic 3/4 liturgical Latin requiem choir ostinato. led by liturgical Latin mixed SATB epic choir, expressive solo violin, dramatic gothic pipe organ, layered with fierce spiccato orchestral strings ostinato, heroic orchestral brass stabs, anchored by deep orchestral contrabass & tuba, with booming orchestral timpani & taiko, textured with ghostly ruined-cathedral ambient air & distant chimes. apocalyptic, solemn, tragic, gothic, and awe-inspiring boss-battle grandeur mood. haunting solo violin and gothic pipe organ 3/4 intro, ominous hushed Latin choir verse, explosive fortissimo SATB requiem chorus with brass and timpani, hushed tragic bridge, and apocalyptic phase-two finale. evoking ash-choked gothic cathedral nave during a tragic fallen-god boss fight. production featuring cavernous cathedral hall reverb, wide cinematic stereo panorama, natural uncompressed concert dynamic range.",
+      "lyrics": "[Intro - weeping solo violin and ominous gothic pipe organ establishing dark 3/4 D harmonic minor waltz]\n\n[Verse 1 - hushed ominous liturgical Latin SATB choir chant over tense spiccato strings and low contrabass]\nUm-bra noc-tis ca-dit in ter-ram\nSan-guis ve-tus cla-mat in um-bra\nRex ci-ne-ris sur-git in flamm-is\nRe-qui-em ae-ter-nam do-na\n\n[Chorus 1 - thunderous fortissimo Latin SATB choir, heroic brass stabs, gothic organ, and booming timpani]\nDi-es i-rae, sanc-tus do-mi-nus\nIg-nis sa-cer ar-det in cae-lo\nGlo-ri-a mor-tis, ve-ni ad nos\nMa-le-dic-tus rex in ae-ter-num\n\n[Bridge - tragic stripped-back solo violin lament with trembling choir whispers in cathedral reverb]\nMi-se-re-re no-bis in te-ne-bris\nEx-au-di vo-cem la-cri-ma-rum\nLux pe-rit, um-bra re-gnat\n\n[Final Chorus - apocalyptic phase-two full-orchestra and SATB choir climax roaring across vast cathedral nave]\nDi-es i-rae, sanc-tus do-mi-nus\nIg-nis sa-cer ar-det in cae-lo\nGlo-ri-a mor-tis, ve-ni ad nos\nMa-le-dic-tus rex in ae-ter-num\n\n[Outro - final organ chord and haunting cathedral bell resonance decaying into silence]",
+      "instrumental": false,
+      "duration": 95,
+      "bpm": 126,
+      "keyscale": "D minor",
+      "timesignature": 3,
+      "seed": 8313,
+      "elapsed_seconds": 59.38,
+      "duration_seconds": 94.56,
+      "plan": {
+        "caption": "A dramatic and epic orchestral piece opens with an intense, virtuosic solo violin performing rapid-fire arpeggios over powerful brass stabs and driving string ostinatos. A full mixed choir enters with forceful Latin vocals, creating a massive wall of sound supported by thunderous timpani rolls and soaring strings. The arrangement features extreme dynamic shifts between these bombastic tutti sections and more lyrical passages led by the operatic soprano soloist. The track includes elaborate instrumental breaks showcasing impressive violin runs and choral chants before concluding on a final, decisive orchestral hit.",
+        "bpm": 126,
+        "keyscale": "D minor",
+        "timesignature": "3",
+        "duration": 95,
+        "language": "la"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/76-soulsborne-latin-choir-boss.mp3",
+        "format": "mp3",
+        "size": 3783360,
+        "sha256": "28c0461e542b16743ed301fd7d9b08ade29522c48dc46bab257b7b5ee65a7fb4",
+        "path": "/assets/music/28c0461e542b16743ed301fd7d9b08ade29522c48dc46bab257b7b5ee65a7fb4.mp3"
+      },
+      "preset_id": "76-soulsborne-latin-choir-boss",
+      "form_method": "organic-arc",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "cue": "weeping solo violin and ominous gothic pipe organ establishing dark 3/4 D harmonic minor waltz",
+          "instruments": []
+        },
+        {
+          "tag": "Verse 1",
+          "cue": "hushed ominous liturgical Latin SATB choir chant over tense spiccato strings and low contrabass",
+          "instruments": []
+        },
+        {
+          "tag": "Chorus 1",
+          "cue": "thunderous fortissimo Latin SATB choir, heroic brass stabs, gothic organ, and booming timpani",
+          "instruments": []
+        },
+        {
+          "tag": "Bridge",
+          "cue": "tragic stripped-back solo violin lament with trembling choir whispers in cathedral reverb",
+          "instruments": []
+        },
+        {
+          "tag": "Final Chorus",
+          "cue": "apocalyptic phase-two full-orchestra and SATB choir climax roaring across vast cathedral nave",
+          "instruments": []
+        },
+        {
+          "tag": "Outro",
+          "cue": "final organ chord and haunting cathedral bell resonance decaying into silence",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:3/4\nL:1/32\nQ:1/4=126\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% intro\nV: Vocal\nz16z4\"Dm\"z4|\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\nV: Ins\nZ|d8f8f8|d8f8f8|d8f8f8|\nV: Vocal\n\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\nV: Ins\nd8f8a8|d'2a2f2d2A2F2D2A,2F,2A,2D2F2|A2d2f2a2d'2a2f'2a2e'2a2g'2a'2|b'8a'16-|\nV: Vocal\n\"Dm\"z24|\"Dm\"z8d8d8|\"Dm\"e8d8e8|\"Dm\"g8f8e8|\nV: Ins\na'16z8|Z3|\nV: Vocal\n\"Dm\"d16z8|\"Dm\"z8d8d8|\"Dm\"e8d8e8|\"Dm\"g8f8e8|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"d16z8|\"Dm\"z8d'8d'4d'4|\"Dm\"e'16e'8|\"Dm\"g'8f'8e'8|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"d'16z8|\"Dm\"z8d'8d'8|\"Dm\"e'8d'8e'8|\"Dm\"g'8f'8e'8|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"d'16z8|\nV: Ins\nZ|\n% chorus\nV: Vocal\n\"Dm\"d'8f'8e'8|\"Dm\"d'8f'4f'4e'4e'4|\"Dm\"d'8f'4f'4e'4e'4|\"Dm\"d'4d'4g'4g'4e'4z4|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"d'8f'4f'4e'8|\"Dm\"d'8f'4f'4e'8|\"Dm\"d'8f'4f'4e'4e'4|\"Dm\"d'4d'4g'4g'4e'8|\nV: Ins\nZ4|\n% interlude\nV: Vocal\n\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\nV: Ins\nd'2a2f2d2a2f2d2A2f2d2A2F2|d2A2F2D2A2F2D2A,2F2D2A,2F,2|D,8a8b8|g8b8a8|\nV: Vocal\n\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\nV: Ins\nz4a'4f'4g'4e'4f'4|d'4e'4^c'4d'4b4c'4|a2b2g2a2f2g2e2f2d2e2^c2d2|B2^c2A2B2G2A2F2G2E2F2C2E2|\nV: Vocal\n\"Dm\"z8d8d8|\"Dm\"e8d8e8|\"Dm\"g8f8e8|\"Dm\"d8z16|\nV: Ins\nD8z16|Z3|\nV: Vocal\n\"Dm\"z8d8d4d4|\"Dm\"e8d8e8|\"Dm\"g8f8e8|\"Dm\"d16z8|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"z8d'8d'8|\"Dm\"e'16z8|\"Dm\"g'8f'8e'8|\"Dm\"d'24|\nV: Ins\nZ4|\n% chorus\nV: Vocal\n\"Dm\"d'8f'8e'8|\"Dm\"d'8f'4f'4e'4e'4|\"Dm\"d'8f'4f'4e'4e'4|\"Dm\"d'4d'4g'4g'4e'8|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"d'8f'4f'4e'8|\"Dm\"d'8f'4f'4e'8|\"Dm\"d'8f'4f'4e'4e'4|\"Dm\"d'4d'4g'4g'4e'8|\nV: Ins\nZ4|\nV: Vocal\n\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\"Dm\"z24|\nV: Ins\nd'8f'8e'8|d'8f'4f'4e'4e'4|d'8f'8e'8|d'8g'4g'4e'8|\nV: Vocal\n\"Dm\"z24|\"Dm\"z16z8|Z|\nV: Ins\nd'8z16|Z2|\n\n",
+      "qa": {
+        "total_score": 94.7,
+        "grade": "A",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 19.7,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -19.87,
+          "crest_db": 15.38,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.4737,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "终焉安魂曲 · 魂系 3/4 拉丁合唱 Boss",
+        "basePresetId": "76-soulsborne-latin-choir-boss",
+        "creationMode": "vocal",
+        "icon": "crown",
+        "accent": "#7c3aed",
+        "freePrompt": "",
+        "styleEn": "Apocalyptic gothic 3/4 waltz Soulsborne boss battle orchestral requiem with liturgical Latin SATB choir",
+        "styleZh": "宏大悲壮的 3/4 拍暗黑哥特魂系 Boss 战拟拉丁圣咏合唱交响原声",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "symphony-orchestra",
+            "labelZh": "全编制交响管弦乐团",
+            "labelEn": "Full Symphony Orchestra",
+            "enabled": true,
+            "accent": "#6366f1"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "harmonic-minor",
+            "labelZh": "戏剧张力和声小调 (Harmonic Minor)",
+            "labelEn": "dramatic tense harmonic minor scale",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "tragic 3/4 liturgical Latin requiem choir ostinato",
+            "labelZh": "悲壮 3/4 拍拉丁圣咏安魂曲合唱动机",
+            "labelEn": "tragic 3/4 liturgical Latin requiem choir ostinato",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "liturgical Latin mixed SATB epic choir",
+            "labelZh": "拟拉丁混声史诗圣咏合唱 · 魂系",
+            "labelEn": "liturgical Latin mixed SATB epic choir",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "expressive solo violin",
+            "labelZh": "抒情独奏小提琴",
+            "labelEn": "expressive solo violin",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "dramatic gothic pipe organ",
+            "labelZh": "哥特管风琴",
+            "labelEn": "dramatic gothic pipe organ",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "fierce spiccato orchestral strings ostinato",
+            "labelZh": "疾速短弓交响弦乐固定音型",
+            "labelEn": "fierce spiccato orchestral strings ostinato",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "heroic orchestral brass stabs",
+            "labelZh": "史诗交响铜管齐鸣",
+            "labelEn": "heroic orchestral brass stabs",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "deep orchestral contrabass & tuba",
+            "labelZh": "交响低音提琴与大号",
+            "labelEn": "deep orchestral contrabass & tuba",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "instrument",
+            "value": "booming orchestral timpani & taiko",
+            "labelZh": "震撼定音鼓与大鼓",
+            "labelEn": "booming orchestral timpani & taiko",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-11",
+            "kind": "instrument",
+            "value": "ghostly ruined-cathedral ambient air & distant chimes",
+            "labelZh": "废墟大教堂空灵空气与远方钟鸣余韵",
+            "labelEn": "ghostly ruined-cathedral ambient air & distant chimes",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-12",
+            "kind": "emotion",
+            "value": "apocalyptic, solemn, tragic, gothic, and awe-inspiring boss-battle grandeur",
+            "labelZh": "庄严、悲壮、宗教敬畏与堕落神明终审的窒息史诗感",
+            "labelEn": "apocalyptic, solemn, tragic, gothic, and awe-inspiring boss-battle grandeur",
+            "enabled": true
+          },
+          {
+            "uid": "blk-13",
+            "kind": "arc",
+            "value": "haunting solo violin and gothic pipe organ 3/4 intro, ominous hushed Latin choir verse, explosive fortissimo SATB requiem chorus with brass and timpani, hushed tragic bridge, and apocalyptic phase-two finale",
+            "labelZh": "悲泣独奏小提琴与幽暗管风琴拉响三拍子安魂序幕，低沉拉丁耳语圣咏步步攀升，一阶段合唱与急弦乐全面爆发，桥段虔诚哀歌转入二阶段终极怒吼圣咏",
+            "labelEn": "haunting solo violin and gothic pipe organ 3/4 intro, ominous hushed Latin choir verse, explosive fortissimo SATB requiem chorus with brass and timpani, hushed tragic bridge, and apocalyptic phase-two finale",
+            "enabled": true
+          },
+          {
+            "uid": "blk-14",
+            "kind": "atmosphere",
+            "value": "ash-choked gothic cathedral nave during a tragic fallen-god boss fight",
+            "labelZh": "灰烬飘落的暗黑哥特大教堂堕落神明终战厅",
+            "labelEn": "ash-choked gothic cathedral nave during a tragic fallen-god boss fight",
+            "enabled": true
+          },
+          {
+            "uid": "blk-15",
+            "kind": "mixing",
+            "value": "cavernous cathedral hall reverb",
+            "labelZh": "宏大教堂长混响",
+            "labelEn": "cavernous cathedral hall reverb",
+            "enabled": true
+          },
+          {
+            "uid": "blk-16",
+            "kind": "mixing",
+            "value": "wide cinematic stereo panorama",
+            "labelZh": "宽阔电影级立体声场",
+            "labelEn": "wide cinematic stereo panorama",
+            "enabled": true
+          },
+          {
+            "uid": "blk-17",
+            "kind": "mixing",
+            "value": "natural uncompressed concert dynamic range",
+            "labelZh": "自然交响大动态无过压",
+            "labelEn": "natural uncompressed concert dynamic range",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Intro",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "weeping solo violin and ominous gothic pipe organ establishing dark 3/4 D harmonic minor waltz",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-2",
+            "tag": "Verse 1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "hushed ominous liturgical Latin SATB choir chant over tense spiccato strings and low contrabass",
+            "lyrics": "Um-bra noc-tis ca-dit in ter-ram\nSan-guis ve-tus cla-mat in um-bra\nRex ci-ne-ris sur-git in flamm-is\nRe-qui-em ae-ter-nam do-na"
+          },
+          {
+            "id": "stg-3",
+            "tag": "Chorus 1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "thunderous fortissimo Latin SATB choir, heroic brass stabs, gothic organ, and booming timpani",
+            "lyrics": "Di-es i-rae, sanc-tus do-mi-nus\nIg-nis sa-cer ar-det in cae-lo\nGlo-ri-a mor-tis, ve-ni ad nos\nMa-le-dic-tus rex in ae-ter-num"
+          },
+          {
+            "id": "stg-4",
+            "tag": "Bridge",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "tragic stripped-back solo violin lament with trembling choir whispers in cathedral reverb",
+            "lyrics": "Mi-se-re-re no-bis in te-ne-bris\nEx-au-di vo-cem la-cri-ma-rum\nLux pe-rit, um-bra re-gnat"
+          },
+          {
+            "id": "stg-5",
+            "tag": "Final Chorus",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "apocalyptic phase-two full-orchestra and SATB choir climax roaring across vast cathedral nave",
+            "lyrics": "Di-es i-rae, sanc-tus do-mi-nus\nIg-nis sa-cer ar-det in cae-lo\nGlo-ri-a mor-tis, ve-ni ad nos\nMa-le-dic-tus rex in ae-ter-num"
+          },
+          {
+            "id": "stg-6",
+            "tag": "Outro",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "final organ chord and haunting cathedral bell resonance decaying into silence",
+            "lyrics": ""
+          }
+        ],
+        "bpm": 126,
+        "keyscale": "D minor",
+        "timesignature": 3,
+        "duration": 95,
+        "instrumental": false,
+        "vocalStyle": "grand operatic liturgical Latin mixed SATB choir surging from hushed ominous chant to apocalyptic fortissimo requiem",
+        "language": "la",
+        "seed": "8313",
+        "abc": true,
+        "lockPlanCaption": false,
+        "musicTemperature": 1.0,
+        "loopPenalty": 1.2,
+        "loopMode": false,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "epic-cinematic",
+        "dark-tense"
+      ]
+    },
+    {
+      "id": "79-guofeng-operatic-vocal-battle",
+      "revision": 1,
+      "kind": "showcase",
+      "genre_index": 35,
+      "genre_key": "guofeng-operatic",
+      "genre": {
+        "zh-CN": "东方戏腔女高音",
+        "en": "Guofeng Operatic"
+      },
+      "title": {
+        "zh-CN": "惊鸿戏腔 · 东方奇幻戏曲人声战",
+        "en": "Operatic Blade · Guofeng Vocal Battle (ZH)"
+      },
+      "summary": {
+        "zh-CN": "134 BPM 东方奇幻戏腔与民乐女高音高燃战斗曲（95s 中文人声）：中国商调式五声、东方戏腔女声、琵琶轮指、清亮竹笛、二胡与疾走战鼓。",
+        "en": "134 BPM Eastern fantasy operatic and folk soprano battle vocal theme (95s ZH vocal) in D minor Chinese Shang mode with pipa tremolo, dizi flute, erhu, yangqin, and driving Chinese war drums."
+      },
+      "accent": "#dc2626",
+      "variant": "featured",
+      "tags": [
+        "Guofeng",
+        "Chinese Opera",
+        "Soprano",
+        "Battle"
+      ],
+      "prompt": "Heroic ornate Eastern fantasy Chinese operatic and folk soprano vocal battle soundtrack. in Chinese Shang pentatonic mode (1-2-4-5-b7, open fourth-and-fifth heroic martial wuxia tonality). featuring expressive Chinese operatic and traditional folk soprano vocal with ornate melodic slides, crisp diction, and heroic dramatic power. built around a lyrical pentatonic call-and-response phrasing. led by expressive Chinese operatic & folk soprano vocal, Chinese pipa rapid tremolo lead, bamboo dizi flute, lyrical erhu strings, layered with fierce spiccato orchestral strings ostinato, bright hammered Chinese yangqin dulcimer, anchored by resonant low Chinese gehu & ruan bass, with tight Chinese battle drums, thunderous Chinese tanggu war drums & bronze gong, textured with subtle wind-chime ripples. heroic, ornate, fierce, poetic, and soaring Eastern mythological battle grandeur mood. fierce pipa tremolo and bamboo dizi intro, expressive Chinese operatic vocal verse over tight battle drums, soaring high-register chorus with erhu, spiccato strings and war drums, tense standoff bridge, and triumphant finale. evoking mist-crowned cliffside painted-screen pavilion amid crimson war banners. production featuring upfront dry punchy vocal studio mix, crisp punchy modern transient snap, wide cinematic stereo panorama.",
+      "lyrics": "[Intro - rapid Chinese pipa tremolo, soaring bamboo dizi flute, and sharp bronze gong opening]\n\n[Verse 1 - expressive Chinese operatic and folk soprano vocal over crisp yangqin and tight battle drums]\n红妆挽剑踏云霄\n千峰残雪映战袍\n琵琶急雨惊寒月\n一曲清歌破暗潮\n\n[Chorus 1 - soaring high Chinese operatic vocal peak with lyrical erhu, fierce spiccato strings, and tanggu war drums]\n惊鸿照影斩苍冥\n长风万里定乾坤\n剑气纵横山河动\n孤心不灭映丹青\n\n[Bridge - tense half-time pipa and erhu standoff building with accelerating war-drum rolls]\n霜华满袖意未休\n战鼓催星破九州\n再起高腔凌云去\n\n[Final Chorus - explosive full Eastern folk-orchestra climax lifting ornate soprano vocal and bamboo flute unison]\n惊鸿照影斩苍冥\n长风万里定乾坤\n剑气纵横山河动\n孤心不灭映丹青\n\n[Outro - decisive Chinese war-drum slam and lingering bronze gong decay]",
+      "instrumental": false,
+      "duration": 95,
+      "bpm": 134,
+      "keyscale": "D minor",
+      "timesignature": 4,
+      "seed": 8316,
+      "elapsed_seconds": 55.9,
+      "duration_seconds": 94.2,
+      "plan": {
+        "caption": "An epic fusion of traditional Chinese music and cinematic rock opera opens with an expressive dizi flute melody soaring over rapid guzheng arpeggios and powerful orchestral percussion hits. A commanding female operatic vocal enters, delivering lines with dramatic vibrato and force against a backdrop of driving strings and thunderous drums. The chorus erupts into an anthemic chant supported by layered male choir vocals chanting rhythmic syllables. The arrangement features dynamic shifts between intense verses, massive choral sections, and virtuosic instrumental breaks showcasing intricate interplay between the dizi and guzheng before concluding on a final, powerful chordal statement followed by silence.",
+        "bpm": 134,
+        "keyscale": "D minor",
+        "timesignature": "4",
+        "duration": 95,
+        "language": "zh"
+      },
+      "author": "Tape Deck V8.3",
+      "license": "CC0-1.0",
+      "audio": {
+        "filename": "presets/79-guofeng-operatic-vocal-battle.mp3",
+        "format": "mp3",
+        "size": 3768960,
+        "sha256": "7d692ccc078cdadb7aa9bfeab6b274b9df48a7e6cffdabe286cb750649a45025",
+        "path": "/assets/music/7d692ccc078cdadb7aa9bfeab6b274b9df48a7e6cffdabe286cb750649a45025.mp3"
+      },
+      "preset_id": "79-guofeng-operatic-vocal-battle",
+      "form_method": "organic-arc",
+      "default_loop": false,
+      "stage_markers": [
+        {
+          "tag": "Intro",
+          "cue": "rapid Chinese pipa tremolo, soaring bamboo dizi flute, and sharp bronze gong opening",
+          "instruments": []
+        },
+        {
+          "tag": "Verse 1",
+          "cue": "expressive Chinese operatic and folk soprano vocal over crisp yangqin and tight battle drums",
+          "instruments": []
+        },
+        {
+          "tag": "Chorus 1",
+          "cue": "soaring high Chinese operatic vocal peak with lyrical erhu, fierce spiccato strings, and tanggu war drums",
+          "instruments": []
+        },
+        {
+          "tag": "Bridge",
+          "cue": "tense half-time pipa and erhu standoff building with accelerating war-drum rolls",
+          "instruments": []
+        },
+        {
+          "tag": "Final Chorus",
+          "cue": "explosive full Eastern folk-orchestra climax lifting ornate soprano vocal and bamboo flute unison",
+          "instruments": []
+        },
+        {
+          "tag": "Outro",
+          "cue": "decisive Chinese war-drum slam and lingering bronze gong decay",
+          "instruments": []
+        }
+      ],
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=134\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% intro\nV: Vocal\nZ|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nZ|d'2d'd'd'2c'2d'2f'2d'2c'2|a2c'2g2c'2a2d2f2g2|a16|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nz8c'4d'4|d'2d'd'd'zc'zd'zf'zd'zc'z|d'zc'd'azc'zgac'd'f'g'a'c''|d''zd''d''d''zc''za'2g'zf'2d'z|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nc'd'f'd'c'd'c'd'ac'd'c'agac'|d'zd'd'd'2c'2a2c'2g2a2|f2g2d2f2c2d2A2c2|d2ddd2c2d2f2d2c2|\nV: Vocal\n\"Dm\"z16|\nV: Ins\nd2ddd2c2d4z4|\n% verse\nV: Vocal\n\"Dm\"d6d'2d'4d'4|\"Dm\"c'4a2c'2a4z4|\"C\"g6a2c'4a4|\"F\"g4f2g2a4z4|\nV: Ins\nZ4|\nV: Vocal\n\"Bb\"d6f2g4f4|\"Am\"g4a2c'2a4z4|\"Gm\"g6f2g4a2c'2|\"Am\"f4c4\"Dm\"d4z4|\nV: Ins\nZ4|\n% chorus\nV: Vocal\n\"Dm\"d'6c'2d'4f'4|\"C\"e'4c'2d'c'\"F\"a4z4|\"Bb\"d'6f'2\"C\"e'2d'2c'4|\"F\"g4g2c'2a4z4|\nV: Ins\nZ4|\nV: Vocal\n\"Gm\"g6a2g4f4|\"Am\"g4a2c'2\"Dm\"d'4z4|\"Bb\"f6g2a4d'4|\"C\"c'4c'2f'2\"Dm\"d'8|\nV: Ins\nZ4|\n% verse\nV: Vocal\n\"Dm\"d'4d'2c'2d'4d'2c'2|\"Dm\"d'2f'2d'2c'2d'6z2|\"C\"c'6d'2e'4d'4|\"F\"c'2a2g4a6z2|\nV: Ins\nZ4|\nV: Vocal\n\"Gm\"g6a2c'4d'4|\"Am\"f'4e'4c'8|\"Dm\"d'16-|\"Dm\"d'16|\nV: Ins\nZ4|\n% chorus\nV: Vocal\n\"Dm\"d'6c'2d'4f'4|\"C\"e'4c'2d'c'\"F\"a4z4|\"Bb\"d'6f'2\"C\"e'2d'2c'4|\"F\"g4g2c'2a4z4|\nV: Ins\nZ4|\nV: Vocal\n\"Gm\"g6a2g4f4|\"Am\"g4a2c'2\"Dm\"d'4z4|\"Bb\"f6g2a4d'4|\"C\"c'8f'8|\nV: Ins\nZ4|\n% outro\nV: Vocal\n\"Dm\"d'16-|\"Dm\"d'16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nZ2|d'zd'd'd'2c'2a2c'2g2a2|f2g2d2f2c2d2A2c2|\nV: Vocal\n\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\"Dm\"z16|\nV: Ins\nd4z12|Z|d4z12|Z|\n\n",
+      "qa": {
+        "total_score": 94.8,
+        "grade": "A",
+        "passed": true,
+        "kind": "music",
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 19.8,
+          "acoustic_profile": 20.0
+        },
+        "metrics": {
+          "rms_dbfs": -19.89,
+          "crest_db": 15.72,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.3842,
+          "onset_density_hz": 2.0,
+          "spectral_centroid_hz": 1200.0,
+          "scale_chroma_energy": 0.5831
+        },
+        "issues": []
+      },
+      "recipe": {
+        "name": "惊鸿戏腔 · 东方奇幻戏曲人声战",
+        "basePresetId": "79-guofeng-operatic-vocal-battle",
+        "creationMode": "vocal",
+        "icon": "flower",
+        "accent": "#dc2626",
+        "freePrompt": "",
+        "styleEn": "Heroic ornate Eastern fantasy Chinese operatic and folk soprano vocal battle soundtrack",
+        "styleZh": "高燃瑰丽的东方奇幻戏腔民乐女高音与武侠战阵国风人声配乐",
+        "globalBlocks": [
+          {
+            "uid": "blk-1",
+            "kind": "ensemble",
+            "value": "guofeng-folk-ensemble",
+            "labelZh": "东方国风与东亚民乐团",
+            "labelEn": "Eastern Guofeng & Folk",
+            "enabled": true,
+            "accent": "#ef4444"
+          },
+          {
+            "uid": "blk-2",
+            "kind": "mode",
+            "value": "chinese-shang",
+            "labelZh": "中国五声·商调式 (1-2-4-5-b7 · 苍凉豪迈，武侠江湖)",
+            "labelEn": "Chinese Shang pentatonic mode (1-2-4-5-b7, open fourth-and-fifth heroic martial wuxia tonality)",
+            "enabled": true
+          },
+          {
+            "uid": "blk-3",
+            "kind": "motif",
+            "value": "lyrical pentatonic call-and-response phrasing",
+            "labelZh": "五声音阶抒情问答式乐句",
+            "labelEn": "lyrical pentatonic call-and-response phrasing",
+            "enabled": true
+          },
+          {
+            "uid": "blk-4",
+            "kind": "instrument",
+            "value": "expressive Chinese operatic & folk soprano vocal",
+            "labelZh": "东方戏腔与清澈民乐女声",
+            "labelEn": "expressive Chinese operatic & folk soprano vocal",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-5",
+            "kind": "instrument",
+            "value": "Chinese pipa rapid tremolo lead",
+            "labelZh": "清脆琵琶轮指主奏",
+            "labelEn": "Chinese pipa rapid tremolo lead",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-6",
+            "kind": "instrument",
+            "value": "bamboo dizi flute",
+            "labelZh": "清亮竹笛",
+            "labelEn": "bamboo dizi flute",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-7",
+            "kind": "instrument",
+            "value": "lyrical erhu strings",
+            "labelZh": "婉转二胡",
+            "labelEn": "lyrical erhu strings",
+            "enabled": true,
+            "role": "lead"
+          },
+          {
+            "uid": "blk-8",
+            "kind": "instrument",
+            "value": "fierce spiccato orchestral strings ostinato",
+            "labelZh": "疾速短弓交响弦乐固定音型",
+            "labelEn": "fierce spiccato orchestral strings ostinato",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-9",
+            "kind": "instrument",
+            "value": "bright hammered Chinese yangqin dulcimer",
+            "labelZh": "清脆中国扬琴伴奏",
+            "labelEn": "bright hammered Chinese yangqin dulcimer",
+            "enabled": true,
+            "role": "harmony"
+          },
+          {
+            "uid": "blk-10",
+            "kind": "instrument",
+            "value": "resonant low Chinese gehu & ruan bass",
+            "labelZh": "醇厚大阮与革胡民族低音",
+            "labelEn": "resonant low Chinese gehu & ruan bass",
+            "enabled": true,
+            "role": "bass"
+          },
+          {
+            "uid": "blk-11",
+            "kind": "instrument",
+            "value": "tight Chinese battle drums",
+            "labelZh": "紧凑小战鼓",
+            "labelEn": "tight Chinese battle drums",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-12",
+            "kind": "instrument",
+            "value": "thunderous Chinese tanggu war drums & bronze gong",
+            "labelZh": "雷鸣中国堂鼓战鼓与铜锣",
+            "labelEn": "thunderous Chinese tanggu war drums & bronze gong",
+            "enabled": true,
+            "role": "rhythm"
+          },
+          {
+            "uid": "blk-13",
+            "kind": "instrument",
+            "value": "subtle wind-chime ripples",
+            "labelZh": "微风风铃余韵",
+            "labelEn": "subtle wind-chime ripples",
+            "enabled": true,
+            "role": "texture"
+          },
+          {
+            "uid": "blk-14",
+            "kind": "emotion",
+            "value": "heroic, ornate, fierce, poetic, and soaring Eastern mythological battle grandeur",
+            "labelZh": "凌厉、瑰丽、侠骨丹心与东方神话高腔破阵气势",
+            "labelEn": "heroic, ornate, fierce, poetic, and soaring Eastern mythological battle grandeur",
+            "enabled": true
+          },
+          {
+            "uid": "blk-15",
+            "kind": "arc",
+            "value": "fierce pipa tremolo and bamboo dizi intro, expressive Chinese operatic vocal verse over tight battle drums, soaring high-register chorus with erhu, spiccato strings and war drums, tense standoff bridge, and triumphant finale",
+            "labelZh": "琵琶急扫与清亮竹笛引出武侠战势，东方戏腔女高音清冽破阵入歌，副歌二胡弦乐与重战鼓齐鸣托起高腔华彩，桥段冷冽蓄势后全编制凌云收刀",
+            "labelEn": "fierce pipa tremolo and bamboo dizi intro, expressive Chinese operatic vocal verse over tight battle drums, soaring high-register chorus with erhu, spiccato strings and war drums, tense standoff bridge, and triumphant finale",
+            "enabled": true
+          },
+          {
+            "uid": "blk-16",
+            "kind": "atmosphere",
+            "value": "mist-crowned cliffside painted-screen pavilion amid crimson war banners",
+            "labelZh": "云海悬崖绘屏戏台与烈风猎猎的东方战旗",
+            "labelEn": "mist-crowned cliffside painted-screen pavilion amid crimson war banners",
+            "enabled": true
+          },
+          {
+            "uid": "blk-17",
+            "kind": "mixing",
+            "value": "upfront dry punchy vocal studio mix",
+            "labelZh": "贴脸干声高冲击人声混音 · P5/二次元味",
+            "labelEn": "upfront dry punchy vocal studio mix",
+            "enabled": true
+          },
+          {
+            "uid": "blk-18",
+            "kind": "mixing",
+            "value": "crisp punchy modern transient snap",
+            "labelZh": "清脆干练现代瞬态混音",
+            "labelEn": "crisp punchy modern transient snap",
+            "enabled": true
+          },
+          {
+            "uid": "blk-19",
+            "kind": "mixing",
+            "value": "wide cinematic stereo panorama",
+            "labelZh": "宽阔电影级立体声场",
+            "labelEn": "wide cinematic stereo panorama",
+            "enabled": true
+          }
+        ],
+        "stages": [
+          {
+            "id": "stg-1",
+            "tag": "Intro",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "rapid Chinese pipa tremolo, soaring bamboo dizi flute, and sharp bronze gong opening",
+            "lyrics": ""
+          },
+          {
+            "id": "stg-2",
+            "tag": "Verse 1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "expressive Chinese operatic and folk soprano vocal over crisp yangqin and tight battle drums",
+            "lyrics": "红妆挽剑踏云霄\n千峰残雪映战袍\n琵琶急雨惊寒月\n一曲清歌破暗潮"
+          },
+          {
+            "id": "stg-3",
+            "tag": "Chorus 1",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "soaring high Chinese operatic vocal peak with lyrical erhu, fierce spiccato strings, and tanggu war drums",
+            "lyrics": "惊鸿照影斩苍冥\n长风万里定乾坤\n剑气纵横山河动\n孤心不灭映丹青"
+          },
+          {
+            "id": "stg-4",
+            "tag": "Bridge",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "tense half-time pipa and erhu standoff building with accelerating war-drum rolls",
+            "lyrics": "霜华满袖意未休\n战鼓催星破九州\n再起高腔凌云去"
+          },
+          {
+            "id": "stg-5",
+            "tag": "Final Chorus",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "explosive full Eastern folk-orchestra climax lifting ornate soprano vocal and bamboo flute unison",
+            "lyrics": "惊鸿照影斩苍冥\n长风万里定乾坤\n剑气纵横山河动\n孤心不灭映丹青"
+          },
+          {
+            "id": "stg-6",
+            "tag": "Outro",
+            "enabled": true,
+            "blocks": [],
+            "customCue": "decisive Chinese war-drum slam and lingering bronze gong decay",
+            "lyrics": ""
+          }
+        ],
+        "bpm": 134,
+        "keyscale": "D minor",
+        "timesignature": 4,
+        "duration": 95,
+        "instrumental": false,
+        "vocalStyle": "expressive Chinese operatic and traditional folk soprano vocal with ornate melodic slides, crisp diction, and heroic dramatic power",
+        "language": "zh",
+        "seed": "8316",
+        "abc": true,
+        "lockPlanCaption": false,
+        "musicTemperature": 1.0,
+        "loopPenalty": 1.2,
+        "loopMode": false,
+        "instrumentalStrategy": "organic-arc",
+        "draftLyricsTemplateId": "",
+        "draftLyrics": "",
+        "keepVocalReference": false,
+        "cfgScale": 1.0,
+        "sampler": "midpoint",
+        "steps": 16,
+        "score": "",
+        "scoreSemitones": 0,
+        "scoreOctaves": 0,
+        "format": "mp3",
+        "takeCount": 2,
+        "takeStrategy": "safe-vs-creative",
+        "sfxPost": {
+          "trimSilence": true,
+          "fadeEdges": true,
+          "normalize": true
+        }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "poetic-eastern",
+        "heroic-battle"
+      ]
     }
   ],
   "revision": 3

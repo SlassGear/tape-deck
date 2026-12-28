@@ -147,7 +147,7 @@ The command is `tape-deck` (or `./tape-deck` from a source checkout).
 ./tape-deck gen --preset lofi-chill --ambient -d 45 --seed 42 --quality fast --no-abc -o outputs/tracks/lofi.flac
 ./tape-deck gen "Warm jazz piano trio, brushed drums, instrumental" --bpm 92 --key "B♭ major" -o outputs/tracks/jazz.mp3
 
-# Musician Mode (63 presets, 17 modes/scales, 9 blueprints, 4 draft lyrics templates, Score-Only transfer & Loop mode, 100-pt QA)
+# Musician Mode (79 presets, 19 modes/scales, 9 blueprints, 4 draft lyrics templates, Score-Only transfer & Loop mode, 100-pt QA)
 ./tape-deck musician presets
 ./tape-deck musician compile --preset 08-lofi-tokyo-rain --bpm 72 --key "D minor" --lang en --json
 ./tape-deck musician skeleton --preset 46-guofeng-wuxia-jianghu -o outputs/tracks/wuxia_skeleton.abc
@@ -211,16 +211,30 @@ Tape Deck 0.1.0 shipped as ACE Music Studio. Newer versions no longer read anyth
 
 Every preset, non-standard scale, and control capability in Tape Deck is objectively scored on local GPU (`RTX 4070 SUPER`, `ACE-Music-V1-Flash`) and enforced by zero-GPU CI gates (`qa check-static` & Rule 8 `qa check-reverse --require-onnx`). Full per-preset acoustic metrics live in [`docs/QA_REPORT.md`](docs/QA_REPORT.md) and [`docs/qa_benchmark_summary.json`](docs/qa_benchmark_summary.json).
 
-### Project QA Summary (`2026-12-28`)
+### Project QA Summary (`2026-12-29`)
 
 | QA Tier / Gate | Measured Score | Pass Rate | Highlights & Enforcement |
 | --- | ---: | ---: | --- |
-| **Overall Composite Score** | **97.76 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
-| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **63 / 63** | **8 unified categories** (dedicated `game-bgm` + `game-retro`) · **8 mood colors** · 10 ensembles · 142 modules · 17 modes (9 ethnic) · 9 blueprints · 4 draft lyrics templates · **100% SHA-256 audio audition coverage (`63/63` presets + `43/43` showcases, Scheme A online-first cached, 0 MB in installers)** · **Rule 9 57/57** · V7.4 `midpoint/16` + 3-tier quality & Music-vs-SFX isolation (`qa check-static`) |
-| **Tier 2 · 16-Axis Control Ablations** | **96.51 / 100 (S)** | **16 / 16** | Base 6 axes + Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales, V6.6 ABC skeleton, V7.0 Section Edit (`96.0`) & HTDemucs/MP4 (`97.5`), V7.1 Organic Arc & Vocal→Ins (`96.5`), **V7.2 Score-Only Transfer, Multi-Lane QA Timeline (`97.6`)** |
-| **Tier 3 · All 63 Presets Real GPU Audio** | **96.77 / 100 (S)** | **63 / 63** | 57 full-form music + 6 Film SFX · min **92.2 (A)** · V7.3 locked 8-bit `61`–`63` **3/3 × 100.0 (S)** · all `>= 90.0` (Rule 6 & Rule 10) |
-| **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |
+| **Overall Composite Score** | **97.58 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
+| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **79 / 79** | **8 unified categories** (dedicated `game-bgm` + `game-retro`) · **8 mood colors** · 10 ensembles · **163** modules · **20** motifs · **19** modes (10 ethnic + JRPG Royal Road) · **29** mixing · **41** atmospheres · 9 blueprints · 4 draft lyrics templates · **100% SHA-256 audio audition coverage (`79/79` presets + `52/52` showcases, Scheme A online-first cached, 0 MB in installers)** · **Rule 9 73/73** · V7.4 `midpoint/16` + 3-tier quality & V8.3 Game OST locked-caption invariants (`qa check-static`) |
+| **Tier 2 · 17-Axis Control Ablations** | **96.44 / 100 (S)** | **17 / 17** | Base 6 axes + Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales, V6.6 ABC skeleton, V7.0 Section Edit (`96.0`) & HTDemucs/MP4 (`97.5`), V7.1 Organic Arc & Vocal→Ins (`96.5`), V7.2 Score-Only Transfer & Multi-Lane QA Timeline (`97.6`), **V8.3 Anti-Cinematic Game OST & 0-VRAM CPU Vocal Style Reverse (`95.2`)** |
+| **Tier 3 · All 79 Presets Real GPU Audio** | **96.29 / 100 (S)** | **79 / 79** | 73 full-form music + 6 Film SFX · min **92.2 (A)** · V7.3 locked 8-bit `61`–`63` **3/3 × 100.0 (S)** · V8.3 Game OST `64`–`79` **16/16 avg 94.42 (0 issues)** · all `>= 90.0` (Rule 6 & Rule 10) |
+| **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM; V8.3 13-class vocal profile extension with zero regression) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |
 | **Desktop Capabilities** (not in the composite) | **92.7 / 100 (A)** | **9 / 9** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing 92 · quick create & queue 91 · ABC skeleton & score retake 93 · V7.0 Section Edit/Stems/MP4 94 · V7.1 Organic Stage-Arc & Vocal→Ins 95 · **V7.2 Dual-Form Timeline & Real-Time QA Scorecard 96** |
+
+### V8.3 Highlights: Anti-Cinematic Game OST, 16 New Presets (`64`–`79`) & 0-VRAM Vocal Style Reverse
+
+- **Anti-Cinematic Game OST Architecture & 9 New Scheme A Showcases (`43 → 52`)**: Adds **16 ludomusicology-grounded Game OST presets (`64`–`79`)**, `2` new modes (`jrpg-royal-road` `IV–V–iii–vi`, `ukrainian-dorian`), `21` instruments (`142 → 163`), `6` motifs (`14 → 20`), `5` mixing (`24 → 29`), and `16` atmospheres (`25 → 41`), backed by [`docs/knowledge/09_GAME_OST_AND_VOCAL_REVERSE_GUIDE.md`](docs/knowledge/09_GAME_OST_AND_VOCAL_REVERSE_GUIDE.md). Phase 1 7/7 RTX 4070 SUPER ablation scored **`93.0–95.6`** (avg **`94.31`**, `0` issues); all **16/16 presets (`64`–`79`)** passed at avg **`94.42`** (min **`92.2`**, max **`95.6`**, `6 S + 10 A`, `0` issues).
+- **0-VRAM CPU Vocal Style Reverse (`classify_vocal_profile`)**: Extends PANNs MobileNetV2 ONNX to **13 AudioSet-527 vocal classes** (`ensemble / delivery / space`), achieving `0/9` false vocal triggers on instrumental presets `64`–`72` while distinguishing Soulsborne choir (`choir/liturgical-chant/wet-cathedral`), Persona 5 upfront vocal (`solo-vocal/soul-pop-lead/dry-upfront`), and Guofeng operatic battle (`solo-vocal/operatic-ethereal/wet-cathedral`) with zero Rule 8 regression.
+
+| Preset Group / Representative ID | Style / Locked-Caption Invariant | Key / Mode / BPM | Duration | ONNX Vocal / Genre Evidence | QA Score |
+| --- | --- | --- | ---: | --- | ---: |
+| `64`–`69` (JRPG / Metroidvania / Big-Band / Gothic) | Anti-cinematic melody-first loops & duels (`6` presets) | `88–156` BPM (incl. `3/4` & `jrpg-royal-road`) | 55.0–89.4s | `0/6` false vocals · `65/69` hit `video-game`, `68` hits `swing,jazz` | **94.5–95.2** (3S / 3A) |
+| `70-kage-cyber-ninja-8bit` | **Locked NES 2A03** (`lock_plan_caption=True`) | E minor (`aeolian`) / 154 | 55.03s | ONNX `electronic, dubstep, video-game` · `W=0.079` | **95.6 (S)** |
+| `71`–`72` (Tactical Mech / Katana Noir) | Dry claustrophobic pulse & sidechain dark-synth | `98` / `122` BPM (`phrygian` / `dorian`) | 59.5–59.8s | `0/2` false vocals · ONNX `electronic, techno, trance` | **95.0 / 95.5 (S)** |
+| `73-witcher-slavic-white-voice` | **Locked Acoustic Folk** (`lock_plan_caption=True`, zero negative synth words) | E minor (`ukrainian-dorian`) / 128 | 60.02s | Vocal `0.131 → 0.496` · ONNX pure `asian, folk` | **94.6 (A)** |
+| `74`–`76` (NieR / Persona 5 / Soulsborne) | Conlang vocalise, dry acid-jazz vocal & 3/4 Latin choir | `96` / `118` / `126` BPM | 89.2–94.6s | `76`: `choir/liturgical-chant/wet-cathedral` (`0.426`); `75`: `dry-upfront` (`0.249`) | **94.5 / 94.1 / 92.2 (A)** |
+| `77`–`79` (Hades / ACG Rock-EDM / Guofeng Opera) | Close-mic folk lament, ACG rock-EDM & ZH operatic battle | `84` / `144` / `134` BPM | 84.6–94.3s | `79`: `solo-vocal/operatic-ethereal/wet-cathedral` (`0.428`, `classical,folk`) | **93.0 / 93.6 / 93.8 (A)** |
 
 ### V7.4 Highlights: `midpoint/16` Default + 3-Tier Quality, Showcase Prompt Purity & 3-Tier Duration Adaptation (RTX 4070 SUPER)
 
@@ -271,7 +285,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | `53-celtic-highland-reel` (凯尔特高地风笛) | Celtic Dorian | D minor / 120 | **98.6 (S)** | **69.2%** (**+10.8%**) |
 | `54-silk-road-hijaz-caravan` (丝路希贾兹乌德琴) | Maqam Hijaz (`1-b2-3-4-5-b6-b7`) | D minor / 102 | **96.2 (S)** | **52.2%** (see [`07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md`](docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md) for `G minor` relative-anchor tip) |
 
-> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 63-preset & 16-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
+> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 79-preset & 17-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
 
 ---
 
@@ -283,7 +297,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | [docs/knowledge/README.md](docs/knowledge/README.md) | Curated engine guide, music theory, world/ethnic non-standard scales & audio models |
 | [docs/QA_SPEC.md](docs/QA_SPEC.md) | Machine-enforced 10-rule hard QA admission specification (CI enforced) |
 | [docs/QA_METHODOLOGY.md](docs/QA_METHODOLOGY.md) | Multi-axis ablation & objective acoustic scoring methodology |
-| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.76/100** project scorecard across all **63 presets** & **16 control axes** |
+| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.58/100** project scorecard across all **79 presets** & **17 control axes** |
 | [docs/qa_benchmark_summary.json](docs/qa_benchmark_summary.json) | Machine-readable JSON benchmark snapshot synced with `QA_REPORT.md` |
 
 ---

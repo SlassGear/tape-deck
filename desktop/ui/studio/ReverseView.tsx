@@ -267,7 +267,7 @@ export function ReverseView({
     if (!result || !chosen) return '';
     const source = current || result;
     const text = locale === 'zh-CN' ? source.prompt_zh || source.prompt_en : source.prompt_en || source.prompt_zh;
-    return isSfx ? text : trimReversePrompt(text || '', chosen.keep, chosen.mode);
+    return isSfx ? text : trimReversePrompt(text || '', chosen.keep, chosen.mode, result.vocal_detection?.profile);
   }, [result, chosen, current, locale, isSfx]);
   const prompt = chosen?.prompt ?? autoPrompt;
 
@@ -300,7 +300,8 @@ export function ReverseView({
     }
     onChoices(next);
   }
-  const toggleKeep = (key: keyof ReverseKeep) => chosen && choose({ keep: { ...chosen.keep, [key]: !chosen.keep[key] } });
+  const toggleKeep = (key: keyof ReverseKeep) =>
+    chosen && choose({ keep: { ...chosen.keep, [key]: !(chosen.keep[key] ?? true) } });
 
   const recentTracks = state.tracks.slice(0, 3);
   const examples = useMemo(() => pickDiverseShowcases(state.library.entries).slice(0, 3), [state.library.entries]);
@@ -361,7 +362,7 @@ export function ReverseView({
   function finding(key: keyof ReverseKeep, value: React.ReactNode, note?: string, help?: string) {
     if (!chosen) return null;
     const moot = key === 'instruments' && chosen.mode === 'mashup';
-    const on = chosen.keep[key] && !moot;
+    const on = (chosen.keep[key] ?? true) && !moot;
     return (
       <div className="flex items-start gap-3 py-2">
         <span className="flex w-24 shrink-0 items-center gap-1 pt-1 text-xs text-muted-foreground">
@@ -401,6 +402,13 @@ export function ReverseView({
     const text = t(key);
     return text === key ? raw : text;
   };
+  const vocalTrait = (group: 'ensemble' | 'delivery' | 'space', raw?: string) => {
+    if (!raw?.trim()) return '';
+    const key = `reverse.vocal.${group}.${raw.trim().toLowerCase()}`;
+    const text = t(key);
+    return text === key ? raw : text;
+  };
+  const vocalProfile = result?.vocal_detection?.has_vocals ? result.vocal_detection.profile : null;
   const arcKey = `reverse.arc.${(result?.segment_profile?.arc_shape || '').trim().toLowerCase().replace(/[\s_]+/g, '-')}`;
   const arc = result?.segment_profile?.arc_shape ? (t(arcKey) === arcKey ? result.segment_profile.arc_shape : t(arcKey)) : '';
 
@@ -607,6 +615,32 @@ export function ReverseView({
                               )}
                             </div>,
                             chosen.mode === 'mashup' ? t('reverse.instrumentsReplaced') : undefined,
+                          )}
+                        {result.vocal_detection?.has_vocals &&
+                          finding(
+                            'vocals',
+                            <div data-testid="reverse-detected-vocals" className="space-y-0.5">
+                              <strong className="block">
+                                {vocalProfile
+                                  ? [
+                                      vocalTrait('ensemble', vocalProfile.ensemble),
+                                      vocalTrait('delivery', vocalProfile.delivery),
+                                      vocalTrait('space', vocalProfile.space),
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')
+                                  : result.vocal_detection.label || t('reverse.found.vocals')}
+                              </strong>
+                              {vocalProfile && (
+                                <span className="block text-[11px] text-muted-foreground">
+                                  {locale === 'zh-CN'
+                                    ? vocalProfile.prompt_zh || vocalProfile.prompt_en
+                                    : vocalProfile.prompt_en || vocalProfile.prompt_zh}
+                                </span>
+                              )}
+                            </div>,
+                            undefined,
+                            t('reverse.found.vocalsHint'),
                           )}
                       </div>
                     )}

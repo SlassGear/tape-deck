@@ -78,11 +78,11 @@ def _fake_gen_result(**kwargs: Any) -> GenerationResult:
 
 class TestV73PresetsAndCatalog(unittest.TestCase):
     def test_preset_counts_abc_and_lock_plan_invariants(self) -> None:
-        self.assertEqual(len(MUSICIAN_PRESETS), 63)
+        self.assertEqual(len(MUSICIAN_PRESETS), 79)
         sfx_presets = [p for p in MUSICIAN_PRESETS if p.get("creation_mode") == "sfx"]
         music_presets = [p for p in MUSICIAN_PRESETS if p.get("creation_mode") != "sfx"]
         self.assertEqual(len(sfx_presets), 6)
-        self.assertEqual(len(music_presets), 57)
+        self.assertEqual(len(music_presets), 73)
 
         for p in music_presets:
             self.assertIs(p.get("abc"), True, f"Music preset {p['id']} must have abc=True")

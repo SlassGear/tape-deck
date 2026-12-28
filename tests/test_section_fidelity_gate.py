@@ -39,11 +39,11 @@ def _write_test_wav(path: Path, duration_s: float, sample_rate: int = 8000) -> P
 
 
 class Rule9SectionRestorationGateTests(unittest.TestCase):
-    def test_all_57_music_presets_pass_section_restoration_gate(self) -> None:
+    def test_all_73_music_presets_pass_section_restoration_gate(self) -> None:
         res = run_section_restoration_gate()
         self.assertTrue(res["passed"], f"Rule 9 gate failed: {res['errors']}")
-        self.assertEqual(res["preset_count"], 57)
-        self.assertEqual(res["passed_count"], 57)
+        self.assertEqual(res["preset_count"], 73)
+        self.assertEqual(res["passed_count"], 73)
         self.assertEqual(res["min_score"], 100.0)
         self.assertTrue(res["custom_cue_zxx_safe"])
         self.assertTrue(res["draft_lyrics_templates_ok"])
@@ -56,7 +56,7 @@ class Rule9SectionRestorationGateTests(unittest.TestCase):
         self.assertIn("section_restoration_fidelity_gate", check_ids)
         c6 = next(c for c in res["checks"] if c["id"] == "section_restoration_fidelity_gate")
         self.assertTrue(c6["passed"])
-        self.assertEqual(c6["details"]["passed_count"], 57)
+        self.assertEqual(c6["details"]["passed_count"], 73)
         self.assertTrue(c6["details"]["draft_lyrics_templates_ok"])
         self.assertTrue(c6["details"]["score_transfer_roundtrip_ok"])
 
@@ -176,14 +176,14 @@ K:Dm
             self.assertTrue(parsed["passed"])
             self.assertEqual(parsed["actual_section_count"], 6)
 
-            # CLI check-sections across all 57 music presets
+            # CLI check-sections across all 73 music presets
             buf_all = io.StringIO()
             with redirect_stdout(buf_all):
                 rc_all = cli_main(["qa", "check-sections", "--json"])
             self.assertEqual(rc_all, 0)
             parsed_all = json.loads(buf_all.getvalue())
             self.assertTrue(parsed_all["passed"])
-            self.assertEqual(parsed_all["passed_count"], 57)
+            self.assertEqual(parsed_all["passed_count"], 73)
 
 
 if __name__ == "__main__":

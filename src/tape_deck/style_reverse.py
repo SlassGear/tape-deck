@@ -2135,6 +2135,17 @@ def _merge_neural_instruments_into_roles(
     return merged, flat
 
 
+def _resolve_vocal_prompt_phrases(vocal_info: dict[str, Any] | None) -> tuple[str, str]:
+    """Return bilingual vocal or instrumental prompt phrases from vocal detection metadata."""
+    info = vocal_info if isinstance(vocal_info, dict) else {}
+    if not bool(info.get("has_vocals")):
+        return "instrumental", "纯音乐（无人声）"
+    profile = info.get("profile") if isinstance(info.get("profile"), dict) else None
+    en = str((profile or {}).get("prompt_en") or "").strip() or "expressive vocal performance"
+    zh = str((profile or {}).get("prompt_zh") or "").strip() or "含人声演唱"
+    return en, zh
+
+
 def _synthesize_mir_prompts(
     mir: dict[str, Any],
     top_presets: list[dict[str, Any]],
@@ -2230,7 +2241,7 @@ def _synthesize_mir_prompts(
         if neural_moods and float(neural_moods[0].get("confidence") or 0.0) >= 0.08
         else ""
     )
-    has_vocals = bool(((tagger_res or {}).get("vocals") or {}).get("has_vocals"))
+    vocal_en, vocal_zh_text = _resolve_vocal_prompt_phrases((tagger_res or {}).get("vocals"))
 
     mode_entry = _MODE_BY_ID.get(str(mir["suggested_mode"]))
     mode_en = mode_entry["en"] if mode_entry else f"{mir['key_scale']} tonality"
@@ -2246,7 +2257,7 @@ def _synthesize_mir_prompts(
         arc_en,
         f"{rhythm_en}, {bright_en}",
         f"production featuring {space_en} and {dyn_en}",
-        "expressive vocal performance" if has_vocals else "instrumental",
+        vocal_en,
     ]
     prompt_en = ". ".join(p.rstrip(". ") for p in parts_en if p) + "."
 
@@ -2258,7 +2269,7 @@ def _synthesize_mir_prompts(
         + (f"动态演进：{arc_zh}；" if arc_zh else "")
         + f"织体呈现{rhythm_zh}与{bright_zh}；"
         f"混音采用{space_zh}及{dyn_zh}；"
-        + ("含人声演唱。" if has_vocals else "纯音乐（无人声）。")
+        + f"{vocal_zh_text.rstrip('。 ')}。"
     )
     return prompt_en, prompt_zh, flat_instruments
 
@@ -3024,7 +3035,7 @@ def analyze_reference_audio(
             "tags": [],
             "genres": [],
             "moods": [],
-            "vocals": {"has_vocals": False, "confidence": 0.0, "label": None},
+            "vocals": {"has_vocals": False, "confidence": 0.0, "label": None, "profile": None},
             "model_path": "",
         }
     else:
@@ -3244,7 +3255,7 @@ def analyze_reference_audio(
         "tagger_engine": tagger_res.get("engine"),
         "detected_genres": tagger_res.get("genres") or [],
         "detected_moods": tagger_res.get("moods") or [],
-        "vocal_detection": tagger_res.get("vocals") or {"has_vocals": False, "confidence": 0.0, "label": None},
+        "vocal_detection": tagger_res.get("vocals") or {"has_vocals": False, "confidence": 0.0, "label": None, "profile": None},
         "detected_clis": detected_cli_info["available"],
         "audio_path": str(src_path),
         "source_path": str(src_path),
@@ -3910,6 +3921,8 @@ def build_reverse_variation_recipe(
             twist_en = f"full timbre mashup re-imagined with {ens_en_lbl}"
             twist_zh = f"音色跨界混搭：完整替换为{ens_zh_lbl}编制"
 
+        ending_en, ending_zh = _resolve_vocal_prompt_phrases(reverse_result.get("vocal_detection"))
+
         parts_en = [
             f"{style_en} at around {bpm} BPM in {key_label} ({mode_en})",
             inst_clause,
@@ -3919,7 +3932,7 @@ def build_reverse_variation_recipe(
             f"evoking {atmo_en}" if atmo_en else "",
             f"{rhythm_en}, {bright_en}",
             f"production featuring {mix_en} and {dyn_en}",
-            "instrumental",
+            ending_en,
         ]
         prompt_en = ". ".join(p.rstrip(". ") for p in parts_en if p) + "."
 
@@ -3933,7 +3946,7 @@ def build_reverse_variation_recipe(
             f"氛围场景：{atmo_zh}" if atmo_zh else "",
             f"织体呈现{rhythm_zh}与{bright_zh}",
             f"混音采用{mix_zh}及{dyn_zh}",
-            "纯音乐（无人声）",
+            ending_zh,
         ]
         prompt_zh = "；".join(p.rstrip("；。 ") for p in parts_zh if p) + "。"
 

@@ -469,6 +469,41 @@ export interface TrackRecipe {
   reference?: ActiveReferenceTape;
 }
 
+export type VocalEnsembleKind =
+  | 'choir'
+  | 'rap-spoken'
+  | 'child-treble'
+  | 'female-solo'
+  | 'male-solo'
+  | 'solo-vocal';
+
+export type VocalDeliveryKind =
+  | 'rap-flow'
+  | 'liturgical-chant'
+  | 'operatic-ethereal'
+  | 'gritty-shout-folk'
+  | 'intimate-breathy'
+  | 'wordless-vocalise'
+  | 'soul-pop-lead';
+
+export type VocalSpaceKind = 'wet-cathedral' | 'dry-upfront' | 'studio-balanced';
+
+export interface StyleReverseVocalProfile {
+  ensemble: VocalEnsembleKind;
+  delivery: VocalDeliveryKind;
+  space: VocalSpaceKind;
+  prompt_en: string;
+  prompt_zh: string;
+  sub_scores?: Record<string, number>;
+}
+
+export interface StyleReverseVocalDetection {
+  has_vocals: boolean;
+  confidence: number;
+  label?: string | null;
+  profile?: StyleReverseVocalProfile | null;
+}
+
 export interface StyleReverseResult {
   source_path: string;
   filename: string;
@@ -477,6 +512,7 @@ export interface StyleReverseResult {
   tagger_engine?: string | null;
   detected_clis?: DetectedAiCli[];
   multimodal_error?: string | null;
+  vocal_detection?: StyleReverseVocalDetection | null;
   duration_seconds: number;
   recommended_mode: 'instrumental' | 'sfx';
   recommended_preset_id: string;

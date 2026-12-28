@@ -36,6 +36,9 @@ MODE_SCALE_INTERVALS: dict[str, tuple[int, ...]] = {
     "japanese-ryukyu": (0, 4, 5, 7, 11),      # 1-3-4-5-7 (冲绳琉球音阶 · Okinawan Island Scale)
     "nordic-dorian-drone": (0, 2, 3, 5, 7, 9, 10),  # 1-2-b3-4-5-6-b7 + open 1-5 drone
     "maqam-hijaz": (0, 1, 4, 5, 7, 8, 10),    # 1-b2-3-4-5-b6-b7 (希贾兹 · Phrygian Dominant)
+    # 2 V8.3 Game OST modes
+    "jrpg-royal-road": (0, 2, 4, 5, 7, 9, 11),      # IV-V-iii-vi (JRPG 王道进行)
+    "ukrainian-dorian": (0, 2, 3, 6, 7, 9, 10),     # 1-2-b3-#4-5-6-b7 (斯拉夫·乌克兰多利亚)
 }
 
 NONSTANDARD_MODE_FLAVORS: list[dict[str, Any]] = [

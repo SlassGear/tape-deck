@@ -1,6 +1,6 @@
 # 04 · 权威参考来源与引用索引（Sources & Citations）
 
-> 本索引集中收录 Tape Deck 知识库（`01` ~ `05`）及内置后端模块 [`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 所引用的全部权威外部与项目内部规范来源。所有外部链接均为规范可直达的原始 `https://` 地址。
+> 本索引集中收录 Tape Deck 知识库（`01` ~ `09`）及内置后端模块 [`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 所引用的全部权威外部与项目内部规范来源。所有外部链接均为规范可直达的原始 `https://` 地址。
 
 ---
 
@@ -59,7 +59,25 @@
 
 ---
 
-## 六、项目内配套基准与源码核验（Local Ground Truth）
+## 六、游戏音乐学（Ludomusicology）与游戏人声 OST 权威资料
+
+| ID | 来源名称 | 规范链接 | 核心引用事实 |
+| --- | --- | --- | --- |
+| `mto-medina-gray` | **Elizabeth Medina-Gray (2019), *Music Theory Online* (Vol. 25, No. 3)** — *"Analyzing Modular Smoothness in Video Game Music"* | https://www.mtosmt.org/issues/mto.19.25.3/mto.19.25.3.medina.gray.html | 游戏模块化循环音乐“平滑衔接（Smoothness）与断裂（Disjunction）”的形式分析框架 |
+| `ucpress-jsmg` | **University of California Press — *Journal of Sound and Music in Games* (JSMG)** | https://online.ucpress.edu/jsmg | 刊载 JRPG 战斗循环“乐空停滞（Musicospatial Stasis）”与日本游戏音乐折衷融合的同行评审论文 |
+| `gdc-witcher3` | **GDC Vault (2016) — Marcin Przybyłowicz & Mikołaj Stroiński** — *"Slavic Adaptation of Music in 'The Witcher 3: Wild Hunt'"* | https://gdcvault.com/play/1024353/Slavic-Adaptation-of-Music-in | 《巫师 3》与波兰民谣乐队 Percival 合作引入斯拉夫白嗓与原始原生态粗粝美学 |
+| `gdc-bloodborne` | **GDC Vault (2016) — Peter Scaturro, Jim Fowler & Penka Kouneva** — *"The Gothic Horror Music of 'Bloodborne'"* | https://gdcvault.com/play/1024419/The-Gothic-Horror-Music-of | 《血源诅咒》维多利亚哥特大编制弦乐、不协和和声与宏大拉丁合唱团制作复盘 |
+| `psblog-nier` | **PlayStation.Blog (2021) — Keiichi Okabe Official Interview** — *"Revisiting NieR Replicant’s ethereal soundtrack 11 years on"* | https://blog.playstation.com/2021/02/18/revisiting-nier-replicants-ethereal-soundtrack-11-years-on/ | 冈部启一阐述《尼尔》空灵人声美学与 Emi Evans 混沌语（Chaos Language）如何充当乐器音色 |
+| `psblog-transistor` | **PlayStation.Blog (2014) — Darren Korb Official Post** — *"Behind the Music and Sounds of Transistor"* | https://blog.playstation.com/2014/05/23/behind-the-music-and-sounds-of-transistor/ | Darren Korb 拆解居家近麦录制 Ashley Barrett 人声与 *Transistor / Hades* 谱系近场原声美学 |
+| `psblog-bloodborne` | **PlayStation.Blog (2015) — Official Feature** — *"The Story Behind Bloodborne’s Haunting Soundtrack"* | https://blog.playstation.com/2015/05/18/the-story-behind-bloodbornes-haunting-soundtrack/ | 北村友香、斋藤司与伦敦 Metro Voices 合唱团打造魂系拉丁声乐与悲剧华尔兹 Boss 配乐幕后 |
+| `pcgamer-itb` | **PC Gamer (2018) — Ben Prunty Official Post-Mortem** — *"How I made Into the Breach's soundtrack"* | https://www.pcgamer.com/how-i-made-into-the-breachs-soundtrack/ | Ben Prunty 亲述如何回避好莱坞太空交响陈词，改以极干近麦大提琴与战术静默塑造绝望感 |
+| `wiki-royal-road` | **Wikipedia Music Theory Reference — IV–V–iii–vi Progression (*Ōdō Shinkō*)** | https://en.wikipedia.org/wiki/IV%E2%80%93V%E2%80%93iii%E2%80%93vi_progression | 王道进行（`IV–V–iii–vi` / `IVmaj7–V7–iii7–vi7`）的伪终止循环机理与标准乐理定义 |
+| `wiki-white-voice` | **Wikipedia Ethnomusicology Reference — White Voice (*Biały Śpiew*)** | https://en.wikipedia.org/wiki/White_voice | 东欧传统开喉无颤音“白嗓（*Biały Śpiew*）”声学发声机制与民族声乐背景 |
+| `wiki-ukrainian-dorian` | **Wikipedia Music Theory Reference — Ukrainian Dorian Scale** | https://en.wikipedia.org/wiki/Ukrainian_Dorian_scale | 乌克兰多利亚 / 罗马尼亚小调音阶（`1-2-♭3-♯4-5-6-♭7`）音程结构与东欧民谣色彩定义 |
+
+---
+
+## 七、项目内配套基准与源码核验（Local Ground Truth）
 
 - **本地官方引擎核验**：`acemusic/solver.py`（`midpoint` = `2*steps` NFE、`ab3` = `default_steps=15` / `steps+1` NFE、`euler16` / `euler50`）与本地推理服务 `/api/info`（`plan` / `abc` / `music` 三阶段默认采样、`cfg_scale=1.0`、`output_target_lufs=-16.0`、`dit_window_frames=768`、`loop_depth=2`）。
 - **项目内部互补文档**：

@@ -1,9 +1,9 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-28T16:40:00+08:00",
+  "updated_at": "2026-12-29T00:00:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
-  "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB) + audio.cpp HTDemucs-6s",
-  "overall_score": 97.76,
+  "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB, 13 vocal classes) + audio.cpp HTDemucs-6s",
+  "overall_score": 97.58,
   "overall_passed": true,
   "tiers": {
     "tier1_static_audit": {
@@ -12,25 +12,28 @@
       "categories": 8,
       "mood_colors": 8,
       "ensembles": 10,
-      "instruments": 142,
-      "modes_and_scales": 17,
-      "nonstandard_ethnic_scales": 9,
+      "instruments": 163,
+      "motifs": 20,
+      "modes_and_scales": 19,
+      "nonstandard_ethnic_scales": 10,
+      "mixing_options": 29,
+      "atmospheres": 41,
       "structure_blueprints": 9,
       "draft_lyrics_templates": 4,
-      "presets": 63,
-      "preset_audio_audition": 63,
+      "presets": 79,
+      "preset_audio_audition": 79,
       "audio_distribution_mode": "scheme-a-online-first-sha256-cached",
       "installer_bundled_audio_mb": 0,
-      "music_presets": 57,
+      "music_presets": 73,
       "sfx_presets": 6,
-      "audio_showcases": 43,
-      "catalog_entries": 43,
+      "audio_showcases": 52,
+      "catalog_entries": 52,
       "conflicts": 0
     },
     "tier2_control_axes": {
-      "average_score": 96.51,
-      "passed_count": 16,
-      "total_axes": 16,
+      "average_score": 96.44,
+      "passed_count": 17,
+      "total_axes": 17,
       "axes": [
         {"id": 1, "name": "Instrument Control (Piano vs 8-bit vs Guzheng)", "score": 100.0, "passed": true},
         {"id": 2, "name": "Melody & Motif Control (Arpeggio vs Sparse)", "score": 100.0, "passed": true},
@@ -47,17 +50,18 @@
         {"id": 13, "name": "V7.0 acemusic v0.4.1 Native Section Edit (Replace/Insert/Cut), Rerender, Audio Encode, Hissyfilter & OGG/3-4 Meter Lock", "score": 96.0, "passed": true},
         {"id": 14, "name": "V7.0 HTDemucs 6-Stem Separation & DAW Remix + Lightweight ffmpeg MP4 Export", "score": 97.5, "passed": true},
         {"id": 15, "name": "V7.1 Organic Stage-Arc Compiler & YuE2-Style Vocal-to-Ins Score Transfer", "score": 96.5, "passed": true},
-        {"id": 16, "name": "V7.2 Fast Score-Only Vocal-to-Ins Transfer, 60 Presets / 37 Showcases & Multi-Lane QA Timeline", "score": 97.6, "passed": true}
+        {"id": 16, "name": "V7.2 Fast Score-Only Vocal-to-Ins Transfer, 60 Presets / 37 Showcases & Multi-Lane QA Timeline", "score": 97.6, "passed": true},
+        {"id": 17, "name": "V8.3 Anti-Cinematic Game OST 16 Presets (64-79) & 0-VRAM CPU Vocal Style Reverse (13 AudioSet Classes)", "score": 95.2, "passed": true}
       ]
     },
     "tier3_presets_audio": {
-      "average_score": 96.77,
+      "average_score": 96.29,
       "min_score": 92.2,
-      "passed_count": 63,
-      "total_presets": 63,
-      "music_presets": 57,
+      "passed_count": 79,
+      "total_presets": 79,
+      "music_presets": 73,
       "sfx_presets": 6,
-      "audio_showcases": 43,
+      "audio_showcases": 52,
       "structure_blueprints": 9,
       "v65_world_folk_presets": [
         {"id": "46-guofeng-wuxia-jianghu", "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 118, "score": 95.5, "grade": "S", "in_scale_energy": 0.7172, "scale_lift_pct": 30.1},
@@ -83,6 +87,72 @@
         {"id": "62-8bit-dungeon-boss-locked", "form_method": "organic-arc", "loop_mode": true, "lock_plan_caption": true, "abc": true, "sampler": "euler50", "steps": 50, "loop_penalty": 1.05, "hissyfilter": 0.25, "take_strategy": "twin-seeds", "mode_flavor": "harmonic-minor", "keyscale": "D minor", "bpm": 156, "duration_s": 70.0, "elapsed_s": 47.48, "abc_chars": 1526, "score": 100.0, "grade": "S", "stereo_width": 0.166, "onset_density_hz": 4.21, "scale_chroma_energy": 0.6594, "clipped_ratio": 0.0},
         {"id": "63-8bit-gameboy-chiptune-locked", "form_method": "organic-arc", "loop_mode": true, "lock_plan_caption": true, "abc": true, "sampler": "euler50", "steps": 50, "loop_penalty": 1.05, "hissyfilter": 0.25, "take_strategy": "twin-seeds", "mode_flavor": "lydian", "keyscale": "G major", "bpm": 118, "duration_s": 54.08, "elapsed_s": 36.19, "abc_chars": 844, "score": 100.0, "grade": "S", "stereo_width": 0.0105, "onset_density_hz": 3.1, "scale_chroma_energy": 0.9055, "clipped_ratio": 0.0}
       ],
+      "v83_game_ost_presets": [
+        {"id": "64-jrpg-royal-road-overworld", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "jrpg-royal-road", "keyscale": "G major", "bpm": 112, "timesignature": 4, "duration_s": 60.02, "elapsed_s": 35.97, "abc_chars": 1270, "score": 95.0, "grade": "S", "issues": 0, "tagger_genres": [], "vocal_confidence": 0.007, "vocal_profile": null},
+        {"id": "65-jrpg-falcom-violin-rock", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "jrpg-royal-road", "keyscale": "D major", "bpm": 156, "timesignature": 4, "duration_s": 59.04, "elapsed_s": 35.9, "abc_chars": 1065, "score": 94.5, "grade": "A", "issues": 0, "tagger_genres": ["video-game", "metal", "soundtrack", "rock", "folk"], "vocal_confidence": 0.028, "vocal_profile": null},
+        {"id": "66-jrpg-baroque-piano-duel", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": false, "lock_plan_caption": false, "mode_flavor": "harmonic-minor", "keyscale": "D minor", "bpm": 142, "timesignature": 4, "duration_s": 89.4, "elapsed_s": 55.89, "abc_chars": 2090, "score": 95.0, "grade": "S", "issues": 0, "tagger_genres": ["electronic"], "vocal_confidence": 0.007, "vocal_profile": null},
+        {"id": "67-metroidvania-melancholy-chamber", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "aeolian", "keyscale": "A minor", "bpm": 88, "timesignature": 3, "duration_s": 59.35, "elapsed_s": 34.14, "abc_chars": 901, "score": 94.5, "grade": "A", "issues": 0, "tagger_genres": [], "vocal_confidence": 0.005, "vocal_profile": null},
+        {"id": "68-nintendo-bigband-fusion-race", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "mixolydian", "keyscale": "F major", "bpm": 136, "timesignature": 4, "duration_s": 55.03, "elapsed_s": 36.35, "abc_chars": 1509, "score": 95.2, "grade": "S", "issues": 0, "tagger_genres": ["swing", "jazz", "soundtrack", "electronic"], "vocal_confidence": 0.017, "vocal_profile": null},
+        {"id": "69-bloodstained-gothic-castle", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "harmonic-minor", "keyscale": "D minor", "bpm": 132, "timesignature": 4, "duration_s": 64.2, "elapsed_s": 40.41, "abc_chars": 1435, "score": 94.6, "grade": "A", "issues": 0, "tagger_genres": ["video-game", "soundtrack", "metal", "rock"], "vocal_confidence": 0.018, "vocal_profile": null},
+        {"id": "70-kage-cyber-ninja-8bit", "category": "game-retro", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": true, "mode_flavor": "aeolian", "keyscale": "E minor", "bpm": 154, "timesignature": 4, "duration_s": 55.03, "elapsed_s": 38.38, "abc_chars": 1450, "score": 95.6, "grade": "S", "issues": 0, "tagger_genres": ["electronic", "dubstep", "video-game"], "vocal_confidence": 0.007, "vocal_profile": null},
+        {"id": "71-tactical-mech-desperation", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "phrygian", "keyscale": "C minor", "bpm": 98, "timesignature": 4, "duration_s": 59.78, "elapsed_s": 34.85, "abc_chars": 1157, "score": 95.0, "grade": "S", "issues": 0, "tagger_genres": ["electronic", "techno", "electronica", "trance", "house"], "vocal_confidence": 0.003, "vocal_profile": null},
+        {"id": "72-katana-noir-dark-synth", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "dorian", "keyscale": "F minor", "bpm": 122, "timesignature": 4, "duration_s": 59.54, "elapsed_s": 36.94, "abc_chars": 1358, "score": 95.5, "grade": "S", "issues": 0, "tagger_genres": ["electronic", "techno", "trance", "electronica", "edm"], "vocal_confidence": 0.003, "vocal_profile": null},
+        {"id": "73-witcher-slavic-white-voice", "category": "game-bgm", "creation_mode": "vocal", "language": "en", "loop_mode": true, "lock_plan_caption": true, "mode_flavor": "ukrainian-dorian", "keyscale": "E minor", "bpm": 128, "timesignature": 4, "duration_s": 60.02, "elapsed_s": 35.89, "abc_chars": 846, "score": 94.6, "grade": "A", "issues": 0, "tagger_genres": ["asian", "folk"], "vocal_confidence": 0.496, "vocal_profile": {"ensemble": "solo-vocal", "delivery": "soul-pop-lead", "space": "dry-upfront"}},
+        {"id": "74-nier-conlang-vocalise", "category": "game-bgm", "creation_mode": "vocal", "language": "en", "loop_mode": false, "lock_plan_caption": false, "mode_flavor": "aeolian", "keyscale": "A minor", "bpm": 96, "timesignature": 4, "duration_s": 89.16, "elapsed_s": 50.79, "abc_chars": 1077, "score": 94.5, "grade": "A", "issues": 0, "tagger_genres": [], "vocal_confidence": 0.358, "vocal_profile": {"ensemble": "choir", "delivery": "liturgical-chant", "space": "wet-cathedral"}},
+        {"id": "75-persona-acid-jazz-vocal", "category": "game-bgm", "creation_mode": "vocal", "language": "en", "loop_mode": false, "lock_plan_caption": false, "mode_flavor": "dorian", "keyscale": "F minor", "bpm": 118, "timesignature": 4, "duration_s": 94.51, "elapsed_s": 56.14, "abc_chars": 1350, "score": 94.1, "grade": "A", "issues": 0, "tagger_genres": ["funk", "pop", "disco", "asian", "electronic"], "vocal_confidence": 0.249, "vocal_profile": {"ensemble": "solo-vocal", "delivery": "soul-pop-lead", "space": "dry-upfront"}},
+        {"id": "76-soulsborne-latin-choir-boss", "category": "game-bgm", "creation_mode": "vocal", "language": "la", "loop_mode": false, "lock_plan_caption": false, "mode_flavor": "harmonic-minor", "keyscale": "D minor", "bpm": 126, "timesignature": 3, "duration_s": 94.56, "elapsed_s": 59.38, "abc_chars": 1679, "score": 92.2, "grade": "A", "issues": 0, "tagger_genres": ["classical"], "vocal_confidence": 0.426, "vocal_profile": {"ensemble": "choir", "delivery": "liturgical-chant", "space": "wet-cathedral"}},
+        {"id": "77-hades-closemic-folk-lament", "category": "game-bgm", "creation_mode": "vocal", "language": "en", "loop_mode": false, "lock_plan_caption": false, "mode_flavor": "dorian", "keyscale": "E minor", "bpm": 84, "timesignature": 4, "duration_s": 84.55, "elapsed_s": 49.65, "abc_chars": 1182, "score": 93.0, "grade": "A", "issues": 0, "tagger_genres": [], "vocal_confidence": 0.165, "vocal_profile": {"ensemble": "solo-vocal", "delivery": "soul-pop-lead", "space": "dry-upfront"}},
+        {"id": "78-acg-rock-edm-vocal-anthem", "category": "game-bgm", "creation_mode": "vocal", "language": "en", "loop_mode": false, "lock_plan_caption": false, "mode_flavor": "aeolian", "keyscale": "F# minor", "bpm": 144, "timesignature": 4, "duration_s": 94.34, "elapsed_s": 57.24, "abc_chars": 1719, "score": 93.6, "grade": "A", "issues": 0, "tagger_genres": ["electronic", "edm", "dubstep", "techno", "trance"], "vocal_confidence": 0.118, "vocal_profile": null},
+        {"id": "79-guofeng-operatic-vocal-battle", "category": "game-bgm", "creation_mode": "vocal", "language": "zh", "loop_mode": false, "lock_plan_caption": false, "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 134, "timesignature": 4, "duration_s": 94.2, "elapsed_s": 55.9, "abc_chars": 1456, "score": 93.8, "grade": "A", "issues": 0, "tagger_genres": ["classical", "folk"], "vocal_confidence": 0.428, "vocal_profile": {"ensemble": "solo-vocal", "delivery": "operatic-ethereal", "space": "wet-cathedral"}}
+      ],
+      "v83_ablation_summary": {
+        "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB)",
+        "engine_version": "0.4.1",
+        "phase1_ablation": {
+          "passed_count": 7,
+          "total_cases": 7,
+          "average_score": 94.31,
+          "min_score": 93.0,
+          "max_score": 95.6,
+          "total_issues": 0,
+          "cases": [
+            {"id": "A1_jrpg_anti_cinematic_falcom", "score": 95.2, "grade": "S", "vocal_confidence": 0.024, "genres": ["metal", "folk", "rock", "video-game"]},
+            {"id": "A2a_nier_vocalise_prompt_only", "score": 95.6, "grade": "S", "vocal_confidence": 0.146, "genres": ["new-age"]},
+            {"id": "A2b_nier_vocalise_conlang_lyrics", "score": 93.8, "grade": "A", "vocal_confidence": 0.249, "genres": ["folk", "traditional", "flamenco"]},
+            {"id": "A3_soulsborne_latin_choir", "score": 93.0, "grade": "A", "vocal_confidence": 0.241, "genres": ["folk", "traditional"]},
+            {"id": "A4_witcher3_slavic_white_voice", "score": 94.1, "grade": "A", "vocal_confidence": 0.127, "genres": ["electronic", "techno", "edm", "asian", "pop"]},
+            {"id": "A5_persona5_acid_jazz_vocal", "score": 93.9, "grade": "A", "vocal_confidence": 0.19, "genres": ["funk", "swing", "electronic", "video-game", "pop"]},
+            {"id": "A6_guofeng_operatic_vocal_battle", "score": 94.6, "grade": "A", "vocal_confidence": 0.325, "genres": ["pop", "soundtrack", "asian", "folk", "electronic"]}
+          ]
+        },
+        "presets_16_ost": {
+          "passed_count": 16,
+          "total_presets": 16,
+          "average_score": 94.42,
+          "min_score": 92.2,
+          "max_score": 95.6,
+          "grade_s_count": 6,
+          "grade_a_count": 10,
+          "total_issues": 0,
+          "new_scheme_a_showcases": 9,
+          "showcase_count_after": 52
+        },
+        "vocal_reverse_cpu_0vram": {
+          "audioset_vocal_classes": 13,
+          "dimensions": ["ensemble", "delivery", "space"],
+          "instrumental_false_vocal_triggers": "0/9",
+          "key_classifications": {
+            "76-soulsborne-latin-choir-boss": "choir/liturgical-chant/wet-cathedral",
+            "75-persona-acid-jazz-vocal": "solo-vocal/soul-pop-lead/dry-upfront",
+            "79-guofeng-operatic-vocal-battle": "solo-vocal/operatic-ethereal/wet-cathedral",
+            "73-witcher-slavic-white-voice": "solo-vocal/soul-pop-lead/dry-upfront (vocal=0.496, genres=['asian','folk'])"
+          }
+        },
+        "locked_caption_ablation_findings": {
+          "73-witcher-slavic-white-voice": "Removed negative 'electronic synths' mention + enabled lock_plan_caption=True -> PANNs vocal 0.131 -> 0.496, ONNX genres ['electronic','techno','house'] -> ['asian','folk'], QA=94.6 (A)",
+          "70-kage-cyber-ninja-8bit": "Enabled lock_plan_caption=True -> QA=95.6 (S), ONNX genres=['electronic','dubstep','video-game']"
+        }
+      },
       "v72_featured_showcases_320kbps": {
         "count": 10,
         "average_score": 97.49,

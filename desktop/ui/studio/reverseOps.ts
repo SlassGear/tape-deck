@@ -9,6 +9,7 @@ import type {
   StyleReverseInstrumentRole,
   StyleReverseResult,
   StyleReverseVariationResult,
+  StyleReverseVocalProfile,
 } from '../types';
 import {
   buildInstrumentBlock,
@@ -26,9 +27,10 @@ export interface ReverseKeep {
   key: boolean;
   sections: boolean;
   instruments: boolean;
+  vocals?: boolean;
 }
 
-export const KEEP_ALL: ReverseKeep = { bpm: true, key: true, sections: true, instruments: true };
+export const KEEP_ALL: ReverseKeep = { bpm: true, key: true, sections: true, instruments: true, vocals: true };
 
 export interface ReverseChoice {
   presetId: string;
@@ -43,12 +45,21 @@ export interface ReverseChoice {
 /** The rhythm sentence that follows the sentence about how the sections develop. */
 const AFTER_ARC_EN = '(?=(?:spacious unhurried ambient flow|steady organic mid-tempo groove|energetic driving rhythmic pulse))';
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * Take what is switched off out of the prompt as well: the engine reads tempo, key and instruments
  * from there too. Works on the prompts the analysis writes; free text from an audio LLM only loses
  * its tempo and key.
  */
-export function trimReversePrompt(prompt: string, keep: ReverseKeep, mode: ReverseVariationMode): string {
+export function trimReversePrompt(
+  prompt: string,
+  keep: ReverseKeep,
+  mode: ReverseVariationMode,
+  vocalProfile?: StyleReverseVocalProfile | null,
+): string {
   let out = prompt;
   if (!keep.bpm) {
     out = out
@@ -68,10 +79,45 @@ export function trimReversePrompt(prompt: string, keep: ReverseKeep, mode: Rever
   if (!keep.sections || (!keep.instruments && mode !== 'mashup')) {
     out = out.replace(new RegExp(`(?<=\\. )[^.]*\\. ${AFTER_ARC_EN}`, 'i'), '').replace(/动态演进：[^；。]*[；。]?/g, '');
   }
+  if (keep.vocals === false) {
+    let replaced = false;
+    const enPhrase = vocalProfile?.prompt_en?.trim();
+    if (enPhrase) {
+      const reEn = new RegExp(`${escapeRegExp(enPhrase)}\\.?`, 'i');
+      if (reEn.test(out)) {
+        out = out.replace(reEn, 'instrumental.');
+        replaced = true;
+      }
+    }
+    const zhPhrase = vocalProfile?.prompt_zh?.trim();
+    if (!replaced && zhPhrase) {
+      const reZh = new RegExp(`${escapeRegExp(zhPhrase)}。?`);
+      if (reZh.test(out)) {
+        out = out.replace(reZh, '纯音乐（无人声）。');
+        replaced = true;
+      }
+    }
+    if (!replaced) {
+      if (/[\u4e00-\u9fff]/.test(out)) {
+        if (!/纯音乐（无人声）/.test(out)) {
+          out = out.replace(
+            /(^|；)[^；。]*(?:含人声|人声|主唱|合唱|咏叹|吟唱|圣咏|哼唱|说唱|白声|呐喊)[^；。]*。?$/,
+            '$1纯音乐（无人声）。',
+          );
+        }
+      } else if (!/\binstrumental\.?$/i.test(out.trim())) {
+        out = out.replace(
+          /(^|\.\s+)[^.]*\b(?:vocals?|vocalise|choir|chant|singing|soprano|tenor|humming)\b[^.]*\.?$/i,
+          '$1instrumental.',
+        );
+      }
+    }
+  }
   return out
     .replace(/，(?=[；。])/g, '')
     .replace(/；\s*，\s*/g, '；')
     .replace(/；{2,}/g, '；')
+    .replace(/\.{2,}/g, '.')
     .replace(/\s+([.,;])/g, '$1')
     .replace(/ {2,}/g, ' ')
     .trim();
@@ -190,18 +236,51 @@ export function applyReverseStyle(
   const recommended = positive(variation?.recommended_duration, result.recommended_duration);
   const bpm = positive(result.bpm);
   const mashupStyle = mode === 'mashup';
+  const hasVocals = Boolean(result.vocal_detection?.has_vocals);
+  const stripVocals = keep.vocals === false;
+  const keepVocals = hasVocals && !stripVocals;
+  const vocalProfile = result.vocal_detection?.profile ?? null;
+  if (stripVocals) {
+    stages = stages.map(s => (s.lyrics ? { ...s, lyrics: '' } : s));
+  }
+  const detectedVocalStyle = keepVocals
+    ? vocalProfile
+      ? locale === 'zh-CN'
+        ? vocalProfile.prompt_zh || vocalProfile.prompt_en
+        : vocalProfile.prompt_en || vocalProfile.prompt_zh
+      : result.vocal_detection?.label || ''
+    : '';
+  // QA Rule 3: only switch into vocal mode when singable stage lyrics exist (never treat style prompt as lyrics)
+  const hasStageLyrics = stages.some(s => s.lyrics.trim());
+  const useVocalMode = keepVocals && hasStageLyrics;
+  const rawStyleEn =
+    (!mashupStyle && base.styleEn) || variation?.prompt_en || result.prompt_en || '';
+  const rawStyleZh =
+    (!mashupStyle && base.styleZh) || variation?.prompt_zh || result.prompt_zh || '';
+  const styleEn = stripVocals
+    ? trimReversePrompt(rawStyleEn, keep, mode, vocalProfile)
+    : keepVocals && !mashupStyle && base.styleEn
+      ? base.styleEn.replace(/\s*\binstrumental\b\.?$/i, '').trim()
+      : (!mashupStyle && base.styleEn) ||
+        trimReversePrompt(variation?.prompt_en || result.prompt_en || '', keep, mode, vocalProfile);
+  const styleZh = stripVocals
+    ? trimReversePrompt(rawStyleZh, keep, mode, vocalProfile)
+    : keepVocals && !mashupStyle && base.styleZh
+      ? base.styleZh.replace(/（?纯音乐（无人声）|纯器乐）?。?$/u, '').trim()
+      : (!mashupStyle && base.styleZh) ||
+        trimReversePrompt(variation?.prompt_zh || result.prompt_zh || '', keep, mode, vocalProfile);
   return {
     ...base,
     name,
-    creationMode: 'instrumental',
-    instrumental: true,
-    language: '',
-    vocalStyle: '',
+    creationMode: useVocalMode ? 'vocal' : 'instrumental',
+    instrumental: !useVocalMode,
+    language: useVocalMode ? base.language || (locale === 'zh-CN' ? 'zh' : 'en') : '',
+    vocalStyle: detectedVocalStyle,
     seed: '',
     freePrompt: prompt,
     autoPrompt: prompt,
-    styleEn: (!mashupStyle && base.styleEn) || trimReversePrompt(variation?.prompt_en || result.prompt_en || '', keep, mode),
-    styleZh: (!mashupStyle && base.styleZh) || trimReversePrompt(variation?.prompt_zh || result.prompt_zh || '', keep, mode),
+    styleEn,
+    styleZh,
     globalBlocks: blocks,
     stages,
     bpm: keep.bpm ? (bpm ? Math.round(bpm) : base.bpm) : null,

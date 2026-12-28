@@ -439,5 +439,117 @@
     "format": "mp3",
     "path": "/assets/music/34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb.mp3",
     "filename": "63-8bit-gameboy-chiptune-locked.mp3"
+  },
+  "64-jrpg-royal-road-overworld": {
+    "sha256": "12a9241c122acbf3d242f7a840a5a677b0bfb8492434b227f3827410593ad84e",
+    "size": 2401920,
+    "format": "mp3",
+    "path": "/assets/music/12a9241c122acbf3d242f7a840a5a677b0bfb8492434b227f3827410593ad84e.mp3",
+    "filename": "64-jrpg-royal-road-overworld.mp3"
+  },
+  "65-jrpg-falcom-violin-rock": {
+    "sha256": "707f853a41a8696a4e7c7c23ddda7ac2dfffa632b7c58067faa43528e2e4ca57",
+    "size": 2362560,
+    "format": "mp3",
+    "path": "/assets/music/707f853a41a8696a4e7c7c23ddda7ac2dfffa632b7c58067faa43528e2e4ca57.mp3",
+    "filename": "65-jrpg-falcom-violin-rock.mp3"
+  },
+  "66-jrpg-baroque-piano-duel": {
+    "sha256": "ee29df814a2d2604cae48b7f27e498f3d11b8b3f69900261bd223aa66db8a2c0",
+    "size": 3576960,
+    "format": "mp3",
+    "path": "/assets/music/ee29df814a2d2604cae48b7f27e498f3d11b8b3f69900261bd223aa66db8a2c0.mp3",
+    "filename": "66-jrpg-baroque-piano-duel.mp3"
+  },
+  "67-metroidvania-melancholy-chamber": {
+    "sha256": "2e0fecf79e62d51b9a5c1953ffc131b1ab9584183dc8f1b6496bde58b9f376b2",
+    "size": 2375040,
+    "format": "mp3",
+    "path": "/assets/music/2e0fecf79e62d51b9a5c1953ffc131b1ab9584183dc8f1b6496bde58b9f376b2.mp3",
+    "filename": "67-metroidvania-melancholy-chamber.mp3"
+  },
+  "68-nintendo-bigband-fusion-race": {
+    "sha256": "09da136ea9520e8eb9ac89035da433b6711c9db969aa761e78c98e29094d7b3f",
+    "size": 2202240,
+    "format": "mp3",
+    "path": "/assets/music/09da136ea9520e8eb9ac89035da433b6711c9db969aa761e78c98e29094d7b3f.mp3",
+    "filename": "68-nintendo-bigband-fusion-race.mp3"
+  },
+  "69-bloodstained-gothic-castle": {
+    "sha256": "bdbda9c74cb1bf7b0ee4104c8e55d38245ca35219501d86377c465d50d371c97",
+    "size": 2568960,
+    "format": "mp3",
+    "path": "/assets/music/bdbda9c74cb1bf7b0ee4104c8e55d38245ca35219501d86377c465d50d371c97.mp3",
+    "filename": "69-bloodstained-gothic-castle.mp3"
+  },
+  "70-kage-cyber-ninja-8bit": {
+    "sha256": "e99da5fd9c0b9d1157aa4a10702aa927110fb16d9590a35a25bedcaba2b3b97a",
+    "size": 2202240,
+    "format": "mp3",
+    "path": "/assets/music/e99da5fd9c0b9d1157aa4a10702aa927110fb16d9590a35a25bedcaba2b3b97a.mp3",
+    "filename": "70-kage-cyber-ninja-8bit.mp3"
+  },
+  "71-tactical-mech-desperation": {
+    "sha256": "51266ca6b1e492f997581cc798127b38c14c7d7a263af9cfd9df3fbc943f9d2c",
+    "size": 2392320,
+    "format": "mp3",
+    "path": "/assets/music/51266ca6b1e492f997581cc798127b38c14c7d7a263af9cfd9df3fbc943f9d2c.mp3",
+    "filename": "71-tactical-mech-desperation.mp3"
+  },
+  "72-katana-noir-dark-synth": {
+    "sha256": "3e891ab266916dae1472053fce81f77cdd83124f87cc559b24bcbb613ad470bf",
+    "size": 2382720,
+    "format": "mp3",
+    "path": "/assets/music/3e891ab266916dae1472053fce81f77cdd83124f87cc559b24bcbb613ad470bf.mp3",
+    "filename": "72-katana-noir-dark-synth.mp3"
+  },
+  "73-witcher-slavic-white-voice": {
+    "sha256": "4f68a7dab99c519d6c25160ab4072041faaed32c8dd6fd55cbe2e2a68abcb323",
+    "size": 2401920,
+    "format": "mp3",
+    "path": "/assets/music/4f68a7dab99c519d6c25160ab4072041faaed32c8dd6fd55cbe2e2a68abcb323.mp3",
+    "filename": "73-witcher-slavic-white-voice.mp3"
+  },
+  "74-nier-conlang-vocalise": {
+    "sha256": "f768c7f88f2a86a903213b3c5b927b0f53425afe77a34af4d30e991a885926b7",
+    "size": 3567360,
+    "format": "mp3",
+    "path": "/assets/music/f768c7f88f2a86a903213b3c5b927b0f53425afe77a34af4d30e991a885926b7.mp3",
+    "filename": "74-nier-conlang-vocalise.mp3"
+  },
+  "75-persona-acid-jazz-vocal": {
+    "sha256": "8ce7664000b25dcc13fdf007edd6e5df00c4fbbea2b7998728dad3de5b6d857f",
+    "size": 3781440,
+    "format": "mp3",
+    "path": "/assets/music/8ce7664000b25dcc13fdf007edd6e5df00c4fbbea2b7998728dad3de5b6d857f.mp3",
+    "filename": "75-persona-acid-jazz-vocal.mp3"
+  },
+  "76-soulsborne-latin-choir-boss": {
+    "sha256": "28c0461e542b16743ed301fd7d9b08ade29522c48dc46bab257b7b5ee65a7fb4",
+    "size": 3783360,
+    "format": "mp3",
+    "path": "/assets/music/28c0461e542b16743ed301fd7d9b08ade29522c48dc46bab257b7b5ee65a7fb4.mp3",
+    "filename": "76-soulsborne-latin-choir-boss.mp3"
+  },
+  "77-hades-closemic-folk-lament": {
+    "sha256": "7be34089f6bc3bf68f04baedeaa838ca6ac8b23abc54db58090ee25e986a7731",
+    "size": 3383040,
+    "format": "mp3",
+    "path": "/assets/music/7be34089f6bc3bf68f04baedeaa838ca6ac8b23abc54db58090ee25e986a7731.mp3",
+    "filename": "77-hades-closemic-folk-lament.mp3"
+  },
+  "78-acg-rock-edm-vocal-anthem": {
+    "sha256": "f233a679457faf0d2957748193eda5088937f5e92e0741bb4078b7f12fd526c7",
+    "size": 3774720,
+    "format": "mp3",
+    "path": "/assets/music/f233a679457faf0d2957748193eda5088937f5e92e0741bb4078b7f12fd526c7.mp3",
+    "filename": "78-acg-rock-edm-vocal-anthem.mp3"
+  },
+  "79-guofeng-operatic-vocal-battle": {
+    "sha256": "7d692ccc078cdadb7aa9bfeab6b274b9df48a7e6cffdabe286cb750649a45025",
+    "size": 3768960,
+    "format": "mp3",
+    "path": "/assets/music/7d692ccc078cdadb7aa9bfeab6b274b9df48a7e6cffdabe286cb750649a45025.mp3",
+    "filename": "79-guofeng-operatic-vocal-battle.mp3"
   }
 }

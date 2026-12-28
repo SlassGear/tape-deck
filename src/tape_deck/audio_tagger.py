@@ -46,6 +46,7 @@ PANNS_PROB_THRESHOLD = 0.045
 PANNS_GENRE_THRESHOLD = 0.06
 PANNS_MOOD_THRESHOLD = 0.06
 PANNS_VOCAL_THRESHOLD = 0.16
+PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD = 0.35
 
 # 100% verified official AudioSet 527-class music-instrument indices (class_labels_indices.csv)
 # Format: index -> (clean_studio_phrase, arrangement_role, canonical_family)
@@ -153,14 +154,260 @@ AUDIOSET_MOOD_INDEX: dict[int, tuple[str, str, str]] = {
 
 # Verified official AudioSet 527-class vocal indices -> vocal_label
 AUDIOSET_VOCAL_INDEX: dict[int, str] = {
+    14: "screaming",
+    15: "whispering",
     27: "singing",
     28: "choir",
+    30: "chant",
     32: "male-singing",
     33: "female-singing",
+    34: "child-singing",
     36: "rapping",
+    37: "humming",
+    238: "opera",
     254: "vocal-music",
     255: "a-capella",
 }
+
+# Primary musical vocal classes trigger has_vocals at >= PANNS_VOCAL_THRESHOLD (0.16).
+# Secondary delivery classes (screaming/whispering/humming) only modify delivery when primary
+# vocal evidence exists or fire solo at >= PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD (0.35),
+# preventing noisy cymbals/guitars/SFX from falsely triggering vocals on instrumental tracks.
+_PRIMARY_VOCAL_LABELS: frozenset[str] = frozenset({
+    "singing",
+    "choir",
+    "chant",
+    "male-singing",
+    "female-singing",
+    "child-singing",
+    "rapping",
+    "opera",
+    "vocal-music",
+    "a-capella",
+})
+_SECONDARY_VOCAL_LABELS: frozenset[str] = frozenset({
+    "screaming",
+    "whispering",
+    "humming",
+})
+
+
+def classify_vocal_profile(
+    vocal_scores: dict[str, float],
+    mir: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Classify vocal ensemble, delivery style, spatial reverb profile, and bilingual prompts.
+
+    Pure helper over AudioSet-527 vocal probabilities + Layer-1 MIR metrics.
+    Returns ``None`` when vocal evidence does not clear strict primary/secondary thresholds.
+    """
+    if not isinstance(vocal_scores, dict) or not vocal_scores:
+        return None
+
+    clean_scores: dict[str, float] = {}
+    for raw_k, raw_v in vocal_scores.items():
+        key = str(raw_k or "").strip().lower()
+        try:
+            val = float(raw_v)
+        except (TypeError, ValueError):
+            continue
+        if key and math.isfinite(val) and val > 0.0:
+            clean_scores[key] = min(1.0, val)
+
+    if not clean_scores:
+        return None
+
+    primary_max = max((clean_scores.get(k, 0.0) for k in _PRIMARY_VOCAL_LABELS), default=0.0)
+    secondary_max = max((clean_scores.get(k, 0.0) for k in _SECONDARY_VOCAL_LABELS), default=0.0)
+    if primary_max < PANNS_VOCAL_THRESHOLD and secondary_max < PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD:
+        return None
+
+    s = clean_scores.get
+    choir = s("choir", 0.0)
+    chant = s("chant", 0.0)
+    opera = s("opera", 0.0)
+    a_capella = s("a-capella", 0.0)
+    rapping = s("rapping", 0.0)
+    male = s("male-singing", 0.0)
+    female = s("female-singing", 0.0)
+    child = s("child-singing", 0.0)
+    singing = s("singing", 0.0)
+    screaming = s("screaming", 0.0)
+    whispering = s("whispering", 0.0)
+    humming = s("humming", 0.0)
+
+    metrics = (mir or {}).get("metrics") or {}
+    stereo_width = float(metrics.get("stereo_width") if metrics.get("stereo_width") is not None else 0.22)
+    centroid = float(metrics.get("spectral_centroid_hz") if metrics.get("spectral_centroid_hz") is not None else 1500.0)
+    rms_dbfs = float(metrics.get("rms_dbfs") if metrics.get("rms_dbfs") is not None else -16.0)
+    crest_db = float(metrics.get("crest_factor_db") if metrics.get("crest_factor_db") is not None else 12.0)
+
+    # 1. Ensemble classification
+    if (
+        (choir >= 0.16 and choir >= max(male, female, child, rapping) * 0.75)
+        or (choir >= 0.12 and (chant >= 0.14 or a_capella >= 0.16))
+        or (chant >= 0.22 and choir >= 0.08 and male < 0.18 and female < 0.18)
+    ):
+        ensemble = "choir"
+    elif rapping >= 0.16 and rapping >= max(male, female, choir, opera) * 0.85:
+        ensemble = "rap-spoken"
+    elif child >= 0.16 and child >= max(male, female, choir) * 0.9:
+        ensemble = "child-treble"
+    elif female >= 0.10 and female >= male * 1.08:
+        ensemble = "female-solo"
+    elif male >= 0.10 and male >= female * 1.08:
+        ensemble = "male-solo"
+    else:
+        ensemble = "solo-vocal"
+
+    # 2. Delivery classification
+    if ensemble == "rap-spoken" or (
+        rapping >= 0.18 and rapping >= max(opera, chant, screaming, whispering)
+    ):
+        delivery = "rap-flow"
+    elif chant >= 0.14 or (
+        ensemble == "choir"
+        and opera < 0.18
+        and screaming < 0.14
+        and (chant >= 0.08 or a_capella >= 0.14 or stereo_width >= 0.24 or choir >= 0.22)
+    ):
+        delivery = "liturgical-chant"
+    elif (
+        opera >= 0.14
+        or (ensemble == "choir" and opera >= 0.10)
+        or (a_capella >= 0.20 and humming >= 0.12 and stereo_width >= 0.24)
+    ):
+        delivery = "operatic-ethereal"
+    elif screaming >= 0.12 or (
+        screaming >= 0.08 and centroid >= 2100.0 and crest_db >= 11.0 and whispering < 0.08
+    ):
+        delivery = "gritty-shout-folk"
+    elif whispering >= 0.12 or (
+        whispering >= 0.07 and stereo_width < 0.18 and rms_dbfs <= -16.0
+    ):
+        delivery = "intimate-breathy"
+    elif humming >= 0.14 or (a_capella >= 0.16 and singing < 0.22 and choir < 0.16):
+        delivery = "wordless-vocalise"
+    else:
+        delivery = "soul-pop-lead"
+
+    # 3. Spatial profile classification
+    is_cathedral_style = ensemble == "choir" or delivery in ("liturgical-chant", "operatic-ethereal")
+    if is_cathedral_style or stereo_width >= 0.26:
+        space = "wet-cathedral"
+    elif stereo_width < 0.16:
+        space = "dry-upfront"
+    else:
+        space = "studio-balanced"
+
+    # 4. Natural bilingual prompt descriptors
+    ens_en_opt = {
+        "choir": "mixed choir ",
+        "female-solo": "female ",
+        "male-solo": "male ",
+        "child-treble": "child treble ",
+        "rap-spoken": "rap ",
+        "solo-vocal": "",
+    }[ensemble]
+    ens_zh_opt = {
+        "choir": "混声合唱",
+        "female-solo": "女声",
+        "male-solo": "男声",
+        "child-treble": "童声",
+        "rap-spoken": "说唱",
+        "solo-vocal": "",
+    }[ensemble]
+
+    if delivery == "liturgical-chant":
+        if ensemble == "choir":
+            prompt_en = "massive mixed liturgical choir with grand cathedral reverb"
+            prompt_zh = "宏大圣咏混声大合唱"
+        else:
+            prompt_en = f"solemn {ens_en_opt}liturgical chant with grand cathedral reverb"
+            prompt_zh = f"庄严{ens_zh_opt or '独唱'}圣咏吟诵"
+    elif delivery == "operatic-ethereal":
+        if ensemble == "female-solo":
+            prompt_en = "ethereal operatic female soprano vocalise with lush cathedral reverb"
+            prompt_zh = "空灵美声女高音吟唱"
+        elif ensemble == "male-solo":
+            prompt_en = "dramatic operatic male tenor vocal with grand hall reverb"
+            prompt_zh = "戏剧美声男高音咏叹"
+        elif ensemble == "choir":
+            prompt_en = "soaring operatic symphonic choir with grand cathedral reverb"
+            prompt_zh = "恢宏美声交响合唱"
+        else:
+            prompt_en = f"ethereal operatic {ens_en_opt}vocalise with lush cathedral reverb"
+            prompt_zh = f"空灵美声{ens_zh_opt}吟唱"
+    elif delivery == "gritty-shout-folk":
+        if space == "dry-upfront":
+            prompt_en = f"raw close-mic piercing {ens_en_opt}folk/rock vocal"
+            prompt_zh = f"原始穿透{ens_zh_opt}呐喊/白声唱法"
+        elif space == "wet-cathedral":
+            prompt_en = f"raw resonant {ens_en_opt}folk/rock belt vocal with wide hall reverb"
+            prompt_zh = f"宽场原始穿透{ens_zh_opt}呐喊/白声唱法"
+        else:
+            prompt_en = f"raw gritty {ens_en_opt}folk/rock belt vocal"
+            prompt_zh = f"原始穿透{ens_zh_opt}呐喊/白声唱法"
+    elif delivery == "intimate-breathy":
+        if space == "dry-upfront":
+            prompt_en = f"intimate close-mic breathy {ens_en_opt}vocal"
+            prompt_zh = f"近场气声私密{ens_zh_opt or '人声'}"
+        elif space == "wet-cathedral":
+            prompt_en = f"airy breathy {ens_en_opt}whisper vocal with dreamy hall reverb"
+            prompt_zh = f"空灵气声轻吟{ens_zh_opt or '人声'}"
+        else:
+            prompt_en = f"intimate breathy {ens_en_opt}vocal in warm studio space"
+            prompt_zh = f"近场气声私密{ens_zh_opt or '人声'}"
+    elif delivery == "wordless-vocalise":
+        if space == "dry-upfront":
+            prompt_en = f"close-mic dry {ens_en_opt}wordless humming vocalise"
+            prompt_zh = f"近场干声{ens_zh_opt}无词哼唱"
+        elif space == "wet-cathedral":
+            prompt_en = f"ethereal {ens_en_opt}wordless vocalise humming with lush cathedral reverb"
+            prompt_zh = f"空灵宽场{ens_zh_opt}无词吟唱"
+        else:
+            prompt_en = f"warm {ens_en_opt}wordless humming vocalise"
+            prompt_zh = f"温暖{ens_zh_opt}无词哼唱"
+    elif delivery == "rap-flow":
+        if space == "dry-upfront":
+            prompt_en = "upfront dry rhythmic rap vocal delivery"
+            prompt_zh = "干声贴脸节奏说唱人声"
+        elif space == "wet-cathedral":
+            prompt_en = "resonant rhythmic rap vocal with spacious hall reverb"
+            prompt_zh = "宽场混响节奏说唱人声"
+        else:
+            prompt_en = "crisp studio rhythmic rap vocal flow"
+            prompt_zh = "清晰录音室节奏说唱人声"
+    else:  # soul-pop-lead
+        if space == "dry-upfront":
+            prompt_en = f"upfront dry {ens_en_opt}soul-pop lead vocal"
+            prompt_zh = f"干声贴脸{ens_zh_opt or '人声'}主唱"
+        elif space == "wet-cathedral":
+            prompt_en = f"soaring {ens_en_opt}soul-pop lead vocal with lush cathedral reverb"
+            prompt_zh = f"宽场混响{ens_zh_opt or '人声'}抒情主唱"
+        else:
+            prompt_en = f"expressive {ens_en_opt}soul-pop lead vocal in polished studio space"
+            prompt_zh = f"均衡录音室{ens_zh_opt or '人声'}主唱"
+
+    sub_scores = {
+        k: round(v, 3)
+        for k, v in sorted(clean_scores.items(), key=lambda kv: (-kv[1], kv[0]))[:6]
+        if v >= 0.03
+    }
+    if not sub_scores:
+        sub_scores = {
+            k: round(v, 3)
+            for k, v in sorted(clean_scores.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+        }
+
+    return {
+        "ensemble": ensemble,
+        "delivery": delivery,
+        "space": space,
+        "prompt_en": prompt_en,
+        "prompt_zh": prompt_zh,
+        "sub_scores": sub_scores,
+    }
 
 
 def _resolve_models_dir(models_dir: Path | None) -> Path:
@@ -560,20 +807,39 @@ def tag_audio_instruments(
                         })
             moods.sort(key=lambda item: (-item["confidence"], item["key"]))
 
-            # 4. Vocal Detection
-            best_vocal_p = 0.0
-            best_vocal_label: str | None = None
+            # 4. Vocal Detection & Style Profiling
+            vocal_scores: dict[str, float] = {}
+            best_primary_p = 0.0
+            best_primary_label: str | None = None
+            best_secondary_p = 0.0
+            best_secondary_label: str | None = None
             for idx, vlabel in AUDIOSET_VOCAL_INDEX.items():
                 if idx < int(probs.size):
                     p = float(probs[idx])
-                    if math.isfinite(p) and p > best_vocal_p:
-                        best_vocal_p = p
-                        best_vocal_label = vlabel
-            has_vocals = best_vocal_p >= PANNS_VOCAL_THRESHOLD
+                    if math.isfinite(p):
+                        clamped_p = max(0.0, min(1.0, p))
+                        vocal_scores[vlabel] = clamped_p
+                        if vlabel in _PRIMARY_VOCAL_LABELS:
+                            if clamped_p > best_primary_p:
+                                best_primary_p = clamped_p
+                                best_primary_label = vlabel
+                        elif vlabel in _SECONDARY_VOCAL_LABELS:
+                            if clamped_p > best_secondary_p:
+                                best_secondary_p = clamped_p
+                                best_secondary_label = vlabel
+            primary_hit = best_primary_p >= PANNS_VOCAL_THRESHOLD
+            secondary_solo_hit = best_secondary_p >= PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD
+            has_vocals = primary_hit or secondary_solo_hit
+            vocal_profile = classify_vocal_profile(vocal_scores, mir) if has_vocals else None
+            best_vocal_p = best_primary_p if (primary_hit or not secondary_solo_hit) else best_secondary_p
+            best_vocal_label = (
+                best_primary_label if primary_hit else (best_secondary_label if secondary_solo_hit else None)
+            )
             vocals = {
                 "has_vocals": has_vocals,
                 "confidence": round(min(1.0, best_vocal_p), 3),
                 "label": best_vocal_label if has_vocals else None,
+                "profile": vocal_profile,
             }
 
             if tags or genres:
@@ -647,7 +913,7 @@ def tag_audio_instruments(
         "tags": classify_acoustic_instruments(mir),
         "genres": [],
         "moods": [],
-        "vocals": {"has_vocals": False, "confidence": 0.0, "label": None},
+        "vocals": {"has_vocals": False, "confidence": 0.0, "label": None, "profile": None},
         "windows_analyzed": 0,
         "model_path": model_path,
     }

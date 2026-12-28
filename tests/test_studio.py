@@ -50,6 +50,12 @@ class CatalogTests(unittest.TestCase):
         for item in showcases:
             audio = item["audio"]
             audio_file = showcase_dir / "audio" / audio["filename"]
+            if not audio_file.is_file() and str(audio["filename"]).startswith("presets/"):
+                # Scheme A online-hosted preset audio (fetched on demand from slassgear.com)
+                self.assertEqual(len(audio["sha256"]), 64)
+                self.assertGreater(audio["size"], 0)
+                self.assertEqual(audio["path"], f"/assets/music/{audio['sha256']}.{audio['format']}")
+                continue
             self.assertTrue(audio_file.is_file(), f"Missing bundled audio: {audio_file}")
             self.assertEqual(audio_file.stat().st_size, audio["size"])
             self.assertEqual(sha256_file(audio_file), audio["sha256"])
@@ -280,8 +286,8 @@ class MusicianModeTests(unittest.TestCase):
         cat_keys = [c["key"] for c in MUSICIAN_CATEGORIES]
         self.assertEqual(cat_keys[0], "game-bgm")
         self.assertEqual(cat_keys[1], "game-retro")
-        self.assertEqual(len(MUSICIAN_PRESETS), 63)
-        self.assertEqual(len(PRESET_BY_ID), 63)
+        self.assertEqual(len(MUSICIAN_PRESETS), 79)
+        self.assertEqual(len(PRESET_BY_ID), 79)
 
         counts: dict[str, int] = {}
         for p in MUSICIAN_PRESETS:
@@ -306,7 +312,7 @@ class MusicianModeTests(unittest.TestCase):
         self.assertEqual({m["id"] for m in cat["mood_colors"]}, MOOD_COLOR_IDS)
         self.assertEqual(len(cat["categories"]), 8)
         self.assertEqual(cat["categories"][0]["key"], "game-bgm")
-        self.assertEqual(len(PRESET_AUDIO_MANIFEST), 63)
+        self.assertEqual(len(PRESET_AUDIO_MANIFEST), 79)
         for p in cat["presets"]:
             sa = p.get("sample_audio")
             self.assertIsInstance(sa, dict, f"Preset {p['id']} missing sample_audio manifest")
@@ -321,7 +327,7 @@ class MusicianModeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             lib = TemplateLibrary(Path(tmp), bundled_dir=showcase_dir, enabled=False)
             snap = lib.snapshot()
-            self.assertEqual(len(snap["entries"]), 43)
+            self.assertEqual(len(snap["entries"]), 52)
             valid_cats = {c["key"] for c in MUSICIAN_CATEGORIES}
             for e in snap["entries"]:
                 self.assertIsInstance(e.get("audio"), dict, f"Showcase {e['id']} missing audio metadata")
@@ -414,7 +420,7 @@ class MusicianModeTests(unittest.TestCase):
                 fixture_mode=True,
             )
             st = worker.handle("state", {})
-            self.assertEqual(st["musician"]["count"], 63)
+            self.assertEqual(st["musician"]["count"], 79)
             self.assertEqual(len(st["musician"]["blueprints"]), 9)
             self.assertEqual(len(st["musician"]["families"]), 7)
             self.assertEqual(len(st["musician"]["starter_combos"]), 7)
@@ -448,7 +454,7 @@ class MusicianModeTests(unittest.TestCase):
         audit = audit_music_options_catalog()
         self.assertTrue(audit["passed"], f"Catalog audit failed: {audit['errors']} | {audit['warnings']}")
         self.assertEqual(audit["ensemble_count"], 10)
-        self.assertEqual(audit["preset_count"], 63)
+        self.assertEqual(audit["preset_count"], 79)
         self.assertGreaterEqual(audit["instrument_option_count"], 100)
         self.assertGreaterEqual(audit["score"], 95.0)
 
@@ -1915,6 +1921,195 @@ class SlassGearBrandingAndMigrationTests(unittest.TestCase):
             # Invalid format or non-int size never crashes resolve_audio_record
             self.assertIsNone(lib.resolve_audio_record({**rec, "format": "exe"}))
             self.assertIsNone(lib.resolve_audio_record({**rec, "size": "not-a-number"}))
+
+
+class VocalStyleProfileTests(unittest.TestCase):
+    def test_audioset_vocal_index_has_all_verified_527_classes(self) -> None:
+        from tape_deck.audio_tagger import AUDIOSET_VOCAL_INDEX
+
+        expected = {
+            14: "screaming",
+            15: "whispering",
+            27: "singing",
+            28: "choir",
+            30: "chant",
+            32: "male-singing",
+            33: "female-singing",
+            34: "child-singing",
+            36: "rapping",
+            37: "humming",
+            238: "opera",
+            254: "vocal-music",
+            255: "a-capella",
+        }
+        self.assertEqual(AUDIOSET_VOCAL_INDEX, expected)
+
+    def test_vocal_profile_classification_archetypes(self) -> None:
+        from tape_deck.audio_tagger import classify_vocal_profile
+
+        # 1. Liturgical choir (wet-cathedral even if stereo_width is moderate)
+        choir_prof = classify_vocal_profile(
+            {"choir": 0.48, "chant": 0.24, "singing": 0.31},
+            {"metrics": {"stereo_width": 0.20, "spectral_centroid_hz": 1350.0}},
+        )
+        self.assertIsNotNone(choir_prof)
+        assert choir_prof is not None
+        self.assertEqual(choir_prof["ensemble"], "choir")
+        self.assertEqual(choir_prof["delivery"], "liturgical-chant")
+        self.assertEqual(choir_prof["space"], "wet-cathedral")
+        self.assertIn("choir", choir_prof["prompt_en"].lower())
+        self.assertIn("合唱", choir_prof["prompt_zh"])
+        self.assertIn("choir", choir_prof["sub_scores"])
+
+        # 2. Ethereal operatic female soprano
+        opera_prof = classify_vocal_profile(
+            {"opera": 0.41, "female-singing": 0.29, "singing": 0.36},
+            {"metrics": {"stereo_width": 0.22, "spectral_centroid_hz": 1950.0}},
+        )
+        self.assertIsNotNone(opera_prof)
+        assert opera_prof is not None
+        self.assertEqual(opera_prof["ensemble"], "female-solo")
+        self.assertEqual(opera_prof["delivery"], "operatic-ethereal")
+        self.assertEqual(opera_prof["space"], "wet-cathedral")
+        self.assertIn("operatic", opera_prof["prompt_en"].lower())
+        self.assertIn("美声", opera_prof["prompt_zh"])
+
+        # 3. White-voice / gritty folk shout (dry close-mic)
+        shout_prof = classify_vocal_profile(
+            {"singing": 0.34, "female-singing": 0.27, "screaming": 0.21},
+            {"metrics": {"stereo_width": 0.12, "spectral_centroid_hz": 2400.0, "crest_factor_db": 13.5}},
+        )
+        self.assertIsNotNone(shout_prof)
+        assert shout_prof is not None
+        self.assertEqual(shout_prof["ensemble"], "female-solo")
+        self.assertEqual(shout_prof["delivery"], "gritty-shout-folk")
+        self.assertEqual(shout_prof["space"], "dry-upfront")
+        self.assertIn("close-mic", shout_prof["prompt_en"].lower())
+        self.assertIn("呐喊", shout_prof["prompt_zh"])
+
+        # 4. Intimate close-mic breathy whisper
+        whisper_prof = classify_vocal_profile(
+            {"singing": 0.22, "female-singing": 0.19, "whispering": 0.26},
+            {"metrics": {"stereo_width": 0.11, "rms_dbfs": -19.5}},
+        )
+        self.assertIsNotNone(whisper_prof)
+        assert whisper_prof is not None
+        self.assertEqual(whisper_prof["ensemble"], "female-solo")
+        self.assertEqual(whisper_prof["delivery"], "intimate-breathy")
+        self.assertEqual(whisper_prof["space"], "dry-upfront")
+        self.assertIn("breathy", whisper_prof["prompt_en"].lower())
+        self.assertIn("气声", whisper_prof["prompt_zh"])
+
+        # 5. Dry upfront soul-pop solo
+        dry_solo_prof = classify_vocal_profile(
+            {"singing": 0.46, "female-singing": 0.37, "vocal-music": 0.25},
+            {"metrics": {"stereo_width": 0.10, "spectral_centroid_hz": 1600.0}},
+        )
+        self.assertIsNotNone(dry_solo_prof)
+        assert dry_solo_prof is not None
+        self.assertEqual(dry_solo_prof["ensemble"], "female-solo")
+        self.assertEqual(dry_solo_prof["delivery"], "soul-pop-lead")
+        self.assertEqual(dry_solo_prof["space"], "dry-upfront")
+        self.assertIn("upfront dry", dry_solo_prof["prompt_en"].lower())
+        self.assertIn("干声贴脸", dry_solo_prof["prompt_zh"])
+
+        # 6. Balanced studio male rap flow
+        rap_prof = classify_vocal_profile(
+            {"rapping": 0.44, "male-singing": 0.12},
+            {"metrics": {"stereo_width": 0.20}},
+        )
+        self.assertIsNotNone(rap_prof)
+        assert rap_prof is not None
+        self.assertEqual(rap_prof["ensemble"], "rap-spoken")
+        self.assertEqual(rap_prof["delivery"], "rap-flow")
+        self.assertEqual(rap_prof["space"], "studio-balanced")
+
+    def test_vocal_profile_strict_gating_prevents_instrumental_false_positives(self) -> None:
+        from tape_deck.audio_tagger import classify_vocal_profile
+
+        # Secondary delivery modifiers below 0.35 without primary >= 0.16 must NOT trigger vocals
+        noisy_inst = classify_vocal_profile(
+            {"screaming": 0.28, "whispering": 0.24, "humming": 0.22, "singing": 0.08, "choir": 0.04},
+            {"metrics": {"stereo_width": 0.20}},
+        )
+        self.assertIsNone(noisy_inst)
+
+        # Solo secondary modifier >= 0.35 (e.g. intense screaming solo) IS allowed
+        solo_scream = classify_vocal_profile(
+            {"screaming": 0.41, "singing": 0.05},
+            {"metrics": {"stereo_width": 0.13}},
+        )
+        self.assertIsNotNone(solo_scream)
+        assert solo_scream is not None
+        self.assertEqual(solo_scream["delivery"], "gritty-shout-folk")
+        self.assertEqual(solo_scream["space"], "dry-upfront")
+
+    def test_vocal_profile_flows_into_style_reverse_prompts(self) -> None:
+        from tape_deck.audio_tagger import classify_vocal_profile
+        from tape_deck.style_reverse import _synthesize_mir_prompts
+
+        mir = {
+            "recommended_mode": "instrumental",
+            "duration_seconds": 90.0,
+            "bpm": 108,
+            "key_scale": "minor",
+            "key_label": "D minor",
+            "suggested_mode": "aeolian",
+            "metrics": {"stereo_width": 0.11, "low_band_ratio": 0.35, "mid_band_ratio": 0.55, "high_band_ratio": 0.10},
+            "descriptors": {"rhythm": "mid-groove", "brightness": "warm", "space": "dry", "dynamics": "expressive"},
+        }
+        profile = classify_vocal_profile(
+            {"singing": 0.45, "female-singing": 0.38},
+            mir,
+        )
+        assert profile is not None
+        tagger_res = {
+            "engine": "onnx-panns",
+            "tags": [],
+            "genres": [],
+            "moods": [],
+            "vocals": {
+                "has_vocals": True,
+                "confidence": 0.45,
+                "label": "singing",
+                "profile": profile,
+            },
+        }
+        prompt_en, prompt_zh, _ = _synthesize_mir_prompts(mir, [], tagger_res)
+        self.assertIn(profile["prompt_en"], prompt_en)
+        self.assertNotIn("expressive vocal performance", prompt_en)
+        self.assertIn(profile["prompt_zh"], prompt_zh)
+        self.assertNotIn("含人声演唱", prompt_zh)
+
+        # Instrumental fallback stays unchanged when has_vocals is False
+        inst_en, inst_zh, _ = _synthesize_mir_prompts(
+            mir,
+            [],
+            {"engine": "onnx-panns", "tags": [], "genres": [], "moods": [], "vocals": {"has_vocals": False, "confidence": 0.02, "label": None, "profile": None}},
+        )
+        self.assertTrue(inst_en.endswith("instrumental."))
+        self.assertTrue(inst_zh.endswith("纯音乐（无人声）。"))
+
+    def test_v83_locked_caption_and_acoustic_folk_invariants(self) -> None:
+        from tape_deck.musician import PRESET_BY_ID, compile_musician_recipe
+
+        for pid in ("70-kage-cyber-ninja-8bit", "73-witcher-slavic-white-voice"):
+            p = PRESET_BY_ID[pid]
+            self.assertTrue(p.get("lock_plan_caption"), f"{pid} must enforce lock_plan_caption=True")
+            compiled = compile_musician_recipe(p, prompt_lang="en")
+            opts = compiled["engine_options"]
+            self.assertTrue(opts.get("plan_caption_prompt"), f"{pid} must set plan_caption_prompt=True")
+            self.assertTrue(bool(opts.get("plan_caption")), f"{pid} must provide plan_caption")
+
+        witcher = PRESET_BY_ID["73-witcher-slavic-white-voice"]
+        compiled_witcher = compile_musician_recipe(witcher, prompt_lang="en")["prompt_en"].lower()
+        self.assertNotIn("electronic", compiled_witcher)
+        self.assertNotIn("synth", compiled_witcher)
+
+        acg = PRESET_BY_ID["78-acg-rock-edm-vocal-anthem"]
+        self.assertEqual(acg["bpm"], 144)
+        self.assertIn("144 BPM", acg["summary"]["en"])
+        self.assertIn("144 BPM", acg["summary"]["zh-CN"])
 
 
 if __name__ == "__main__":

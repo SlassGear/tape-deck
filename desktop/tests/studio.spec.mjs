@@ -2914,3 +2914,53 @@ test('V8.2 Unified Template & Showcase Library, 8 Categories (Game BGM), Mood Fi
     await expect(page.getByTestId('btn-play-lib-tpl-deep-house-groove')).toBeVisible();
   });
 });
+
+test('V8.3 Game OST Presets (64–79), 3/4 Soulsborne Vocal & KAGE Locked 8-Bit', async () => {
+  await withApp('v83-game-ost-presets', async ({ page }) => {
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+
+    // 1. Unified Template Browser Modal shows V8.3 Game OST presets under game-bgm & game-retro with cloud badges + play buttons
+    await page.getByTestId('btn-open-template-browser').click();
+    const modal = page.getByTestId('template-browser-modal');
+    await expect(modal).toBeVisible();
+
+    await modal.getByTestId('template-cat-game-bgm').click();
+    for (const id of [
+      '64-jrpg-royal-road-overworld',
+      '73-witcher-slavic-white-voice',
+      '76-soulsborne-latin-choir-boss',
+    ]) {
+      await expect(modal.getByTestId(`musician-preset-${id}`)).toBeVisible();
+      await expect(modal.getByTestId(`preset-cloud-badge-${id}`)).toBeVisible();
+      await expect(modal.getByTestId(`btn-play-style-${id}`)).toBeVisible();
+    }
+
+    await modal.getByTestId('template-cat-game-retro').click();
+    await expect(modal.getByTestId('musician-preset-70-kage-cyber-ninja-8bit')).toBeVisible();
+    await expect(modal.getByTestId('preset-cloud-badge-70-kage-cyber-ninja-8bit')).toBeVisible();
+    await expect(modal.getByTestId('btn-play-style-70-kage-cyber-ninja-8bit')).toBeVisible();
+
+    // 2. Load 64-jrpg-royal-road-overworld: stays instrumental with 112 BPM & 4/4 meter
+    await modal.getByTestId('template-cat-game-bgm').click();
+    await modal.getByTestId('btn-load-preset-64-jrpg-royal-road-overworld').click();
+    await expect(modal).toBeHidden();
+    await expect(page.getByTestId('btn-mode-instrumental')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('daw-vocal-strip')).toBeHidden();
+    await expect(page.getByTestId('input-lyrics')).toBeHidden();
+    await expect(page.getByTestId('input-bpm')).toHaveValue('112');
+    await expect(page.getByTestId('btn-meter-4')).toHaveAttribute('aria-pressed', 'true');
+
+    // 3. Load 76-soulsborne-latin-choir-boss: switches to vocal mode with Latin lyrics ("Di-es i-rae"), 126 BPM & 3/4 time signature
+    await loadMusicianPreset(page, '76-soulsborne-latin-choir-boss');
+    await expect(page.getByTestId('btn-mode-vocal')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('daw-vocal-strip')).toBeVisible();
+    await expect(page.getByTestId('input-bpm')).toHaveValue('126');
+    await expect(page.getByTestId('btn-meter-3')).toHaveAttribute('aria-pressed', 'true');
+
+    // Inspect Chorus 1 stage (index 2: Intro -> Verse 1 -> Chorus 1) to verify Latin choir lyrics
+    await page.getByTestId('stage-header-2').click();
+    await expect(page.getByTestId('input-lyrics')).toBeVisible();
+    await expect(page.getByTestId('input-lyrics')).toHaveValue(/Di-es i-rae/);
+  });
+});
