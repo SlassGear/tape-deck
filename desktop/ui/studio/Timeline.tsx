@@ -920,7 +920,7 @@ export function Timeline({
           onDragLeave={leave}
           onDrop={dropOnTrash}
           className={cn(
-            'fixed bottom-36 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border-2 border-dashed border-destructive bg-card px-8 py-3 text-xs font-semibold text-destructive shadow-lg',
+            'fixed bottom-[6.75rem] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border-2 border-dashed border-destructive bg-card px-6 py-2 text-xs font-semibold text-destructive shadow-lg',
             over?.type === 'trash' && 'ring-2 ring-destructive',
           )}
         >

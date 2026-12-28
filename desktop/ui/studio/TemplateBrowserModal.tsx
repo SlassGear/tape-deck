@@ -49,8 +49,12 @@ export interface TemplateBrowserModalProps {
  * - Musician mode provides explicit Replace ("Use as base") and "+ Mix" actions per card.
  * - Quick mode applies on click and auto-closes immediately.
  */
-export function TemplateBrowserModal({
-  open,
+export function TemplateBrowserModal(props: TemplateBrowserModalProps): React.ReactElement | null {
+  if (!props.open) return null;
+  return <TemplateBrowserDialog {...props} />;
+}
+
+function TemplateBrowserDialog({
   mode,
   catalog,
   examples = [],
@@ -69,27 +73,24 @@ export function TemplateBrowserModal({
   onPlay,
   onPlayExample,
   onOpenLibrary,
-}: TemplateBrowserModalProps): React.ReactElement | null {
+}: TemplateBrowserModalProps): React.ReactElement {
   const [source, setSource] = useState<BrowserSource>(mode === 'musician' ? 'all' : 'curated');
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open) return;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
-    setQuery('');
-    setDeleting(null);
-    setSource(mode === 'musician' ? 'all' : 'curated');
-    setCategory('all');
     const raf = window.requestAnimationFrame(() => searchRef.current?.focus());
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     }
     window.addEventListener('keydown', onKeyDown, true);
@@ -98,7 +99,7 @@ export function TemplateBrowserModal({
       window.removeEventListener('keydown', onKeyDown, true);
       previousFocusRef.current?.focus?.();
     };
-  }, [open, mode, onClose]);
+  }, []);
 
   const allPresets = catalog?.presets || [];
   const customs = catalog?.custom_presets || [];
@@ -115,8 +116,6 @@ export function TemplateBrowserModal({
       .map(c => ({ ...c, count: counts.get(c.id) || 0 }))
       .filter(c => c.count > 0);
   }, [catalog, allPresets, locale]);
-
-  if (!open) return null;
 
   const q = query.trim().toLowerCase();
   const searching = Boolean(q);
