@@ -156,7 +156,11 @@ export function NumberInput({
         setDraft(String(n));
         if (n !== value) onChange(n);
       }}
-      className={cn(INPUT, 'font-mono', className)}
+      className={cn(
+        'h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 font-mono',
+        !(className && /\bw-/.test(className)) && 'w-full',
+        className,
+      )}
     />
   );
 }

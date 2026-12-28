@@ -663,8 +663,8 @@ export function MusicianView({
             >
               {!sfx && (
                 <>
-                  <label className="inline-flex items-center gap-1.5" data-field="bpm">
-                    <span className="text-[11px] font-medium text-muted-foreground">{t('recipe.bpm')}</span>
+                  <label className="inline-flex shrink-0 items-center gap-1.5" data-field="bpm">
+                    <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t('recipe.bpm')}</span>
                     <NumberInput
                       id="song-bpm"
                       data-testid="input-bpm"
@@ -674,12 +674,12 @@ export function MusicianView({
                       value={composition.bpm}
                       onChange={bpm => edit({ bpm })}
                       placeholder={t('recipe.auto')}
-                      className="h-7 w-16 px-1.5 text-center"
+                      className="h-7 w-16 shrink-0 px-1.5 text-center"
                     />
                   </label>
 
-                  <label className="inline-flex items-center gap-1.5" data-field="keyscale">
-                    <span className="text-[11px] font-medium text-muted-foreground">{t('recipe.key')}</span>
+                  <label className="inline-flex shrink-0 items-center gap-1.5" data-field="keyscale">
+                    <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t('recipe.key')}</span>
                     <select
                       id="song-key"
                       data-testid="select-key"
@@ -697,12 +697,12 @@ export function MusicianView({
                   </label>
 
                   <div
-                    className="inline-flex items-center gap-1"
+                    className="inline-flex shrink-0 items-center gap-1"
                     data-field="timesignature"
                     role="group"
                     aria-label={t('recipe.meter')}
                   >
-                    <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">{t('recipe.meter')}</span>
+                    <span className="mr-0.5 shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t('recipe.meter')}</span>
                     {[4, 3, 6].map(m => (
                       <button
                         key={m}
@@ -720,7 +720,7 @@ export function MusicianView({
               )}
 
               <div className="inline-flex flex-wrap items-center gap-1" data-field="duration">
-                <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">{t('recipe.duration')}</span>
+                <span className="mr-0.5 shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t('recipe.duration')}</span>
                 {durations.map(sec => (
                   <button
                     key={String(sec)}
@@ -745,9 +745,9 @@ export function MusicianView({
                     if (duration !== null || !sfx) edit({ duration });
                   }}
                   placeholder={t('recipe.auto')}
-                  className="ml-0.5 h-7 w-16 px-1.5 text-center"
+                  className="ml-0.5 h-7 w-16 shrink-0 px-1.5 text-center"
                 />
-                <span className="text-[11px] text-muted-foreground">{t('pro.seconds')}</span>
+                <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">{t('pro.seconds')}</span>
                 {composition.duration === null && !sfx && (
                   <InfoPopover label={t('info.helpLabel')} align="right">
                     {t('studio.durationAutoHint')}
