@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
   BookmarkPlus,
-  ChevronDown,
   Eraser,
   LayoutList,
   MoreHorizontal,
@@ -12,15 +11,12 @@ import {
   PanelRightOpen,
   Redo2,
   Settings,
-  SlidersHorizontal,
-  Sparkles,
   TriangleAlert,
   Undo2,
 } from 'lucide-react';
 import { Button, InfoPopover, Menu, SegmentedTabs, cn } from '../components/ui';
 import { getDroppedAudioFilePath, hasDraggedAudioFiles, readDroppedTextFile } from '../dndUtils';
 import { pickLocalized } from '../i18n';
-import { DawIcon } from '../icons';
 import {
   applyBlueprintToComposition,
   applyMacroToComposition,
@@ -31,6 +27,7 @@ import type {
   AppState,
   CreationMode,
   JobRecord,
+  LibraryEntry,
   Locale,
   ModularComposition,
   MusicianCompiledResult,
@@ -77,6 +74,7 @@ import { LYRICS_TEMPLATES, SURPRISE_PROMPTS } from './quickContent';
 import { isAdvisoryStructureHealth, keyLabel, visibleStructureHealth } from './recipeInfo';
 import { SavePresetDialog, type CustomPresetData } from './SavePresetDialog';
 import { changedSettings, settingsBaseline } from './settingsMeta';
+import { StylePickerStrip } from './StylePickerStrip';
 import { TemplateBrowserModal } from './TemplateBrowserModal';
 import { Timeline } from './Timeline';
 import type { SetComposition } from './useCompositionHistory';
@@ -94,14 +92,24 @@ export interface MusicianViewProps {
   job?: JobRecord;
   blocked: string | null;
   submitting: boolean;
-  playingId: string | null;
+  currentPlayable: PlayableItem | null;
+  playing: boolean;
+  currentTime?: number;
+  playerDuration?: number;
+  loop?: boolean;
+  onToggleLoop?: () => void;
   referenceSlot?: React.ReactNode;
   takes: React.ReactNode;
   /** The melody score was just filled in: show it, then tell with onScoreShown. */
   showScore: boolean;
   onScoreShown: () => void;
-  onPlayItem: (item: PlayableItem, queue: PlayableItem[]) => void;
+  onPlayPreset: (preset: MusicianPreset) => void;
+  onPlayEntry: (entry: LibraryEntry, seekSeconds?: number) => void;
+  onDownloadPreset?: (preset: MusicianPreset) => void;
+  onDownloadEntry?: (entry: LibraryEntry) => void;
   onLoadPreset: (preset: MusicianPreset) => void;
+  onApplyEntry: (entry: LibraryEntry) => void;
+  onUseAsStyleRef?: (entry: LibraryEntry) => void;
   /** Start over from a complete composition; the reference audio no longer applies. */
   onLoadComposition: (composition: ModularComposition, name: string) => void;
   onGenerate: () => void;
@@ -135,7 +143,6 @@ interface AbcSkeletonResult {
   }>;
 }
 
-const WIDE = '(min-width: 1200px)';
 /** Below this the right drawer overlays the canvas instead of docking beside it. */
 const ROOMY = '(min-width: 900px)';
 const SPEC_PILL =
@@ -167,13 +174,23 @@ export function MusicianView({
   job,
   blocked,
   submitting,
-  playingId,
+  currentPlayable,
+  playing,
+  currentTime = 0,
+  playerDuration = 0,
+  loop = false,
+  onToggleLoop,
   referenceSlot,
   takes,
   showScore,
   onScoreShown,
-  onPlayItem,
+  onPlayPreset,
+  onPlayEntry,
+  onDownloadPreset,
+  onDownloadEntry,
   onLoadPreset,
+  onApplyEntry,
+  onUseAsStyleRef,
   onLoadComposition,
   onGenerate,
   onSavePreset,
@@ -187,11 +204,11 @@ export function MusicianView({
   onError,
 }: MusicianViewProps): React.ReactElement {
   const catalog = state.musician;
+  const playingId = playing ? currentPlayable?.id || null : null;
   const [chosen, setSelection] = useState<Selection>(SONG);
   const selection = validSelection(composition, chosen);
-  const wide = useMedia(WIDE);
   const roomy = useMedia(ROOMY);
-  const [libraryOpen, setLibraryOpen] = useState(wide);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('sound');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('properties');
@@ -207,8 +224,6 @@ export function MusicianView({
   compositionRef.current = composition;
   const skeletonAutoEnabledAbcRef = useRef(false);
   const drag = useStudioDrag();
-
-  useEffect(() => setLibraryOpen(wide), [wide]);
 
   useEffect(() => {
     if (!drawerOpen) setRequest(null);
@@ -273,13 +288,10 @@ export function MusicianView({
   const lane = laneOfSelection(composition, selection);
   const { item } = drag;
 
-  const activePreset = useMemo(
-    () => catalog?.presets.find(p => p.id === composition.basePresetId) || null,
-    [catalog?.presets, composition.basePresetId],
-  );
-  const patchLabel = activePreset
-    ? pickLocalized(activePreset.name, locale)
-    : composition.name.trim() || t('templates.pickStarter');
+  const totalTemplates =
+    (catalog?.presets.length || 0) +
+    (catalog?.custom_presets?.length || 0) +
+    state.library.entries.length;
   const durations: Array<number | null> = sfx ? [1.5, 2, 3, 4, 6, 8] : [null, 30, 60, 90, 120, 180, 300];
   const empty = !hasContent(composition);
   const showSections = !empty || mode === 'vocal' || stagesRevealed || hasLockedScore;
@@ -457,16 +469,6 @@ export function MusicianView({
       <Button
         variant="outline"
         size="xs"
-        data-testid="start-preset"
-        title={t('pro.start.presetHint')}
-        onClick={() => setTemplateModalOpen(true)}
-      >
-        <SlidersHorizontal className="h-3 w-3 text-muted-foreground" />
-        <span>{t('pro.start.preset')}</span>
-      </Button>
-      <Button
-        variant="outline"
-        size="xs"
         data-testid="start-audio"
         title={t('pro.start.audioHint')}
         onClick={onChooseReference}
@@ -487,6 +489,25 @@ export function MusicianView({
       )}
     </div>
   ) : null;
+
+  const stylePickerSlot = (
+    <StylePickerStrip
+      mode="musician"
+      catalog={catalog}
+      composition={composition}
+      totalCount={totalTemplates}
+      locale={locale}
+      t={t}
+      playingId={playingId}
+      onSelectPreset={onLoadPreset}
+      onClearStyle={() => {
+        setComposition(clearStyle);
+        onReplaced(t('quick.styleCleared'));
+      }}
+      onOpenBrowser={() => setTemplateModalOpen(true)}
+      onPlayPreset={onPlayPreset}
+    />
+  );
 
   return (
     <div
@@ -563,27 +584,6 @@ export function MusicianView({
                   testId: `btn-mode-${value}`,
                 }))}
               />
-
-              <button
-                type="button"
-                data-testid="btn-open-template-browser"
-                title={t('templates.changePatch')}
-                onClick={() => setTemplateModalOpen(true)}
-                className="inline-flex h-7 max-w-[240px] items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {activePreset ? (
-                  <span
-                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-white"
-                    style={{ backgroundColor: activePreset.accent }}
-                  >
-                    <DawIcon name={activePreset.icon} className="h-2.5 w-2.5" />
-                  </span>
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                )}
-                <span className="min-w-0 flex-1 truncate">{patchLabel}</span>
-                <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
-              </button>
 
               <div className="ml-auto flex items-center gap-1">
                 <Button
@@ -917,6 +917,7 @@ export function MusicianView({
               onAddBlock={addModuleToLane}
               onRemoveStage={dropStage}
               onSurprise={handleSurprise}
+              stylePickerSlot={stylePickerSlot}
               afterSongSlot={emptyStartsStrip}
               arrangementArc={compiled?.arrangement_arc?.active}
               draftLyricsTemplates={catalog?.draft_lyrics_templates}
@@ -1027,10 +1028,16 @@ export function MusicianView({
         open={templateModalOpen}
         mode="musician"
         catalog={catalog}
+        library={state.library}
         locale={locale}
         t={t}
         selectedId={composition.basePresetId}
-        playingId={playingId}
+        currentPlayable={currentPlayable}
+        playing={playing}
+        currentTime={currentTime}
+        playerDuration={playerDuration}
+        loop={loop}
+        onToggleLoop={onToggleLoop}
         onClose={() => setTemplateModalOpen(false)}
         onRestoreFocus={() => {
           rootRef.current?.querySelector<HTMLElement>('[data-testid="btn-open-template-browser"]')?.focus();
@@ -1043,7 +1050,13 @@ export function MusicianView({
           const next = catalog && applyStarterCombo(combo, catalog, locale);
           if (next) onLoadComposition({ ...next, seed: '' }, pickLocalized(combo.name, locale));
         }}
-        onPlay={onPlayItem}
+        onSelectExample={onApplyEntry}
+        onUseAsStyleRef={onUseAsStyleRef}
+        onPlayPreset={onPlayPreset}
+        onPlayExample={onPlayEntry}
+        onDownloadPreset={onDownloadPreset}
+        onDownloadExample={onDownloadEntry}
+        onCopyNotice={onNotice}
       />
     </div>
   );

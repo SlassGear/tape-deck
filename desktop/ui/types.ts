@@ -190,17 +190,25 @@ export interface TrackRecord {
   created_at: string;
 }
 
+export interface MoodColor {
+  id: string;
+  name: LocalizedText;
+  accent: string;
+}
+
 export interface LibraryEntry {
   id: string;
   revision: number;
   kind: 'showcase' | 'template';
   genre_index: number;
   genre_key: string;
+  category_key?: string;
+  mood_tags?: string[];
   genre: LocalizedText;
   title: LocalizedText;
   summary: LocalizedText;
   accent: string;
-  variant: 'generic' | 'ambient' | 'custom' | 'vocal' | 'sfx';
+  variant: 'generic' | 'ambient' | 'custom' | 'vocal' | 'sfx' | 'featured' | 'v72-featured' | 'loop';
   tags: string[];
   prompt: string;
   lyrics: string;
@@ -237,6 +245,7 @@ export interface LibraryEntry {
   abc?: boolean;
   score_abc?: string | null;
   stage_markers?: StageMarker[];
+  recipe?: Partial<ModularComposition> | null;
 }
 
 export interface LibraryState {
@@ -763,6 +772,15 @@ export interface MusicianPreset {
     compiled_lyrics: string;
   };
   sample_audio_path?: string | null;
+  sample_audio_ready?: boolean;
+  sample_audio?: {
+    sha256: string;
+    size: number;
+    format: string;
+    path: string;
+    filename: string;
+  } | null;
+  mood_tags?: string[];
   qa_score?: number | null;
   qa_grade?: string | null;
   loop_mode?: boolean;
@@ -784,6 +802,7 @@ export interface MusicianCatalog {
     subtitle?: LocalizedText;
     accent: string;
   }>;
+  mood_colors?: MoodColor[];
   ensembles?: MusicianEnsembleKit[];
   families?: InstrumentFamily[];
   blueprints?: StructureBlueprint[];

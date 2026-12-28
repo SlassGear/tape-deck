@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ChevronDown, Dice5, FileMusic, Plus, Repeat, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Copy, Dice5, FileMusic, Plus, Repeat, Sparkles, Trash2, X } from 'lucide-react';
 import { Badge, Button, InfoPopover, Menu, QuietDisclosure, SegmentedTabs, cn } from '../components/ui';
 import { pickLocalized } from '../i18n';
 import { BLOCK_KIND_COLORS } from '../modularUtils';
@@ -35,7 +35,7 @@ import {
   type StudioDrag,
   type Translate,
 } from './musicianModel';
-import { blockLabel, countAbcBars, parseAbcSections } from './recipeInfo';
+import { blockLabel, blockPromptText, copyTextToClipboard, countAbcBars, parseAbcSections } from './recipeInfo';
 import { SlotQuickAddPopover } from './SlotQuickAddPopover';
 import type { SetComposition } from './useCompositionHistory';
 
@@ -52,6 +52,8 @@ export interface TimelineProps {
   onAddBlock: (tpl: NewBlockTemplate, lane: LaneId) => void;
   onRemoveStage: (id: string) => void;
   onSurprise?: () => void;
+  /** Unified template/style picker rendered directly underneath the music description input. */
+  stylePickerSlot?: React.ReactNode;
   /** Optional contextual strip placed right below the Whole Song card (e.g. empty quick-starts). */
   afterSongSlot?: React.ReactNode;
   arrangementArc?: string;
@@ -120,6 +122,7 @@ export function Timeline({
   onAddBlock,
   onRemoveStage,
   onSurprise,
+  stylePickerSlot,
   afterSongSlot,
   arrangementArc,
   draftLyricsTemplates,
@@ -535,7 +538,10 @@ export function Timeline({
           className="w-full select-text resize-y rounded-md border border-input bg-background px-2.5 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
         />
 
-        {/* Bottom Half: Global Building Blocks + In-Slot Quick Add */}
+        {/* Unified Template Picker directly below music description (matches Quick Create) */}
+        {stylePickerSlot && <div className="mt-2.5">{stylePickerSlot}</div>}
+
+        {/* Bottom Half: Global Building Blocks + Copy Block Prompt + In-Slot Quick Add */}
         <div className="mt-2.5 border-t border-border/60 pt-2.5">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -546,15 +552,43 @@ export function Timeline({
                 </span>
               )}
             </div>
-            <SlotQuickAddPopover
-              catalog={catalog}
-              composition={composition}
-              lane="global"
-              locale={locale}
-              t={t}
-              onAddBlock={onAddBlock}
-              testId="btn-quick-add-global"
-            />
+            <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+              {(() => {
+                const copyableGlobalPrompt = composition.globalBlocks
+                  .filter(b => b.enabled)
+                  .map(b => blockPromptText(b, catalog))
+                  .filter(Boolean)
+                  .join(', ');
+                if (!copyableGlobalPrompt) return null;
+                return (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-testid="btn-copy-blocks-prompt"
+                    title={t('templates.copyBlocksPrompt')}
+                    onClick={() => {
+                      void copyTextToClipboard(copyableGlobalPrompt).then(ok => {
+                        if (ok) onNotice?.(t('templates.copiedBlockPrompt'));
+                      });
+                    }}
+                    className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    <Copy className="h-3 w-3" />
+                    <span>{t('templates.copyBlocksPrompt')}</span>
+                  </Button>
+                );
+              })()}
+              <SlotQuickAddPopover
+                catalog={catalog}
+                composition={composition}
+                lane="global"
+                locale={locale}
+                t={t}
+                onAddBlock={onAddBlock}
+                testId="btn-quick-add-global"
+              />
+            </div>
           </div>
           <div className="flex min-h-7 flex-wrap items-center gap-2">
             {composition.globalBlocks.length === 0 ? (

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Copy, CopyPlus, Eye, EyeOff, FileMusic, Loader2, RotateCcw, SlidersHorizontal, Trash2, Wand2, X } from 'lucide-react';
+import { Check, Copy, CopyPlus, Eye, EyeOff, FileMusic, Loader2, RotateCcw, SlidersHorizontal, Trash2, Wand2, X } from 'lucide-react';
 import { PixelSeedLock } from '../components/brand';
 import { Button, InfoPopover, QuietDisclosure, cn } from '../components/ui';
 import type {
@@ -24,7 +24,7 @@ import {
   type LaneId,
 } from './compositionOps';
 import { SECTION_TYPES, SONG, laneName, sectionLabel, type Selection, type Translate } from './musicianModel';
-import { blockLabel, keyLabel } from './recipeInfo';
+import { blockLabel, blockPromptText, copyTextToClipboard, keyLabel } from './recipeInfo';
 import {
   QUALITY_TIERS,
   SAMPLER_DEFAULT_STEPS,
@@ -449,8 +449,17 @@ export function Inspector(props: InspectorProps): React.ReactElement {
   );
 }
 
-function BlockFields({ composition, setComposition, locale, t, onSelect, uid }: InspectorProps & { uid: string }) {
+function BlockFields({ composition, setComposition, catalog, locale, t, onSelect, onNotice, uid }: InspectorProps & { uid: string }) {
   const { block, lane } = findBlock(composition, uid)!;
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    setCopiedPrompt(false);
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, [uid]);
+  const promptText = blockPromptText(block, catalog);
   const laneValue = lane === 'global' ? 'global' : lane.stageId;
   const toLane = (value: string): LaneId => (value === 'global' ? 'global' : { stageId: value });
   const lanes = ['global', ...composition.stages.map(s => s.id)];
@@ -463,7 +472,32 @@ function BlockFields({ composition, setComposition, locale, t, onSelect, uid }: 
         {block.role && ` · ${t(`modules.role.${block.role}`)}`}
       </p>
       <Field label={t('pro.sentAs')}>
-        <p className="font-mono text-xs">{block.value}</p>
+        <div className="flex items-start justify-between gap-2 rounded-md border border-border/70 bg-muted/30 px-2 py-1.5">
+          <p className="min-w-0 flex-1 select-text break-words font-mono text-xs">{promptText || block.value}</p>
+          {promptText && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-testid="btn-copy-block-prompt"
+              aria-label={t('library.copyPrompt')}
+              title={t('library.copyPrompt')}
+              onClick={() => {
+                void copyTextToClipboard(promptText).then(ok => {
+                  if (!ok) return;
+                  setCopiedPrompt(true);
+                  if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+                  copyTimerRef.current = window.setTimeout(() => setCopiedPrompt(false), 1500);
+                  onNotice(t('templates.copiedBlockPrompt'));
+                });
+              }}
+              className="h-6 shrink-0 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              {copiedPrompt ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+              <span>{t(copiedPrompt ? 'library.copied' : 'library.copyPrompt')}</span>
+            </Button>
+          )}
+        </div>
       </Field>
       <Field label={t('pro.lane')} htmlFor="block-lane">
         <select

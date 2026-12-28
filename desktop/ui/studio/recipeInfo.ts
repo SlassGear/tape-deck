@@ -1,4 +1,4 @@
-import type { Locale, ModularComposition, MusicBlock, StructureHealth } from '../types';
+import type { Locale, ModularComposition, MusicBlock, MusicianCatalog, StructureHealth } from '../types';
 import { creationModeOf, sameBlock } from './compositionOps';
 import { WHOLE, playedAt, playedLength, readAbc } from './score/abcRoll';
 import { SETTINGS, settingValueLabel } from './settingsMeta';
@@ -351,6 +351,51 @@ export function durationLabel(seconds: number | null, t: Translate): string {
 
 export function blockLabel(block: MusicBlock, locale: Locale): string {
   return locale === 'zh-CN' ? block.labelZh || block.labelEn : block.labelEn || block.labelZh;
+}
+
+/**
+ * Exact prompt phrase contributed by a building block (for one-click copy into free-form prompts).
+ * Resolves ensemble/mode catalog IDs to their natural-language descriptors and omits engine-only controls.
+ */
+export function blockPromptText(block: MusicBlock, catalog?: MusicianCatalog): string {
+  if (block.kind === 'engine') return '';
+  if (block.kind === 'ensemble') {
+    const kit = catalog?.ensembles?.find(e => e.id === block.value);
+    return (kit?.desc?.en || kit?.name?.en || block.labelEn || block.value).trim();
+  }
+  if (block.kind === 'mode') {
+    const mode = catalog?.palettes?.mode_flavors?.find(m => m.id === block.value);
+    return (mode?.en || block.labelEn || block.value).trim();
+  }
+  return (block.value || block.labelEn || '').trim();
+}
+
+/** Reliable clipboard copy across Electron file://, headless Linux/Windows, and standard browsers. */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback (e.g. unfocused Electron or restricted file:// clipboard)
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 /** One line that says what a composition is: "132 BPM · C 大调 · 6 段 · 方波主奏" (sections only when enforced). */

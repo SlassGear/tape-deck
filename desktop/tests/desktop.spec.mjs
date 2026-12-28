@@ -50,13 +50,14 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     await expect(page.getByTestId('library-card-01-8bit-bgm-generic')).toBeVisible();
     await expect(page.getByTestId('library-card-01-8bit-bgm-ambient')).toBeVisible();
 
-    // Verify Film & Cinema SFX Showcase tab (6 pure film SFX samples) & screenshot
-    await page.getByTestId('btn-view-sfx').click();
-    await expect(page.getByTestId('library-sfx-grid')).toBeVisible();
+    // Verify Film & Cinema SFX category in unified browser (6 pure film SFX samples) & screenshot
+    await page.getByTestId('btn-view-all').click();
+    await page.getByTestId('template-cat-sfx-cinema-film').click();
     await expect(page.getByTestId('library-card-37-sfx-cinema-boom-braam')).toBeVisible();
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '13-library-sfx-zh-dark.png') });
     }
+    await page.getByTestId('template-cat-all').click();
     await page.getByTestId('btn-view-compare').click();
 
     // Audition real 8-bit showcase and test A/B instant swap
@@ -225,11 +226,11 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('simple-studio-view')).toBeVisible();
     await page.getByTestId('mode-switch-pro').click();
 
-    // Library open on Sound tab, right drawer starts closed, top DAW spec bar & empty starts visible
+    // V8.2: Left module dock and right drawer both start closed; template picker sits right below description
     await expect(page.getByTestId('studio-view')).toBeVisible();
-    await expect(page.getByTestId('module-dock')).toBeVisible();
-    await expect(page.getByTestId('dock-tab-sound')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('module-dock')).toBeHidden();
     await expect(page.getByTestId('inspector')).toBeHidden();
+    await expect(page.getByTestId('musician-style-picker')).toBeVisible();
     await expect(page.getByTestId('input-duration')).toHaveValue('60');
     await expect(page.getByTestId('musician-starts')).toBeVisible();
     await expect(page.getByTestId('stage-row')).toBeHidden();
@@ -283,18 +284,22 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-modular-studio-zh-dark.png') });
     }
 
-    // Sounds: the family filter, then an ensemble for the whole song
+    // Sounds: expand left module dock on demand, test family filter, then add ensemble & lead instrument
+    await page.getByTestId('btn-toggle-dock').click();
+    await expect(page.getByTestId('module-dock')).toBeVisible();
     await page.getByTestId('dock-tab-sound').click();
     await expect(page.getByTestId('dock-family-filter')).toBeVisible();
     await page.getByTestId('dock-family-select').selectOption('sfx-foley');
     await expect(page.getByTestId('dock-inst-lead-0')).toBeVisible();
     await page.getByTestId('dock-family-select').selectOption('all');
+    await page.getByTestId('dock-sound-toggle-ensembles').click();
     await page.getByTestId('dock-ens-nes-2a03-chip').click();
     await expect(page.getByTestId('global-drop-zone')).toContainText(/8-Bit|NES/i);
 
     // With a section selected in instrumental mode, a click adds to that stage and the inspector says it is a hint
     await page.getByTestId('stage-header-0').click();
     await expect(page.getByTestId('inspector-scope')).toContainText('走向提示');
+    await page.getByTestId('dock-sound-toggle-lead').click();
     await page.getByTestId('dock-inst-lead-0').click();
     await expect(page.getByTestId('stage-drop-zone-0').locator('[data-block]')).toHaveCount(1);
 
@@ -315,6 +320,7 @@ test('US-5: Unified Modular Drag-and-Drop Studio (36 presets, global & per-stage
     await expect(page.getByTestId('stage-row')).toContainText('最终副歌');
     await page.getByTestId('dock-tab-color').click();
     await page.getByTestId('musician-macro-epic-cinema').click();
+    await page.getByTestId('dock-color-toggle-modes').click();
     await page.getByTestId('dock-mode-dorian').click();
     await page.waitForTimeout(200);
     if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
@@ -430,7 +436,10 @@ test('Musician: every drag has a result, a keyboard way and an undo', async () =
     await page.setViewportSize({ width: 1360, height: 860 });
     await ensureZhLocale(page);
     await page.getByTestId('mode-switch-pro').click();
+    await page.getByTestId('btn-toggle-dock').click();
+    await expect(page.getByTestId('module-dock')).toBeVisible();
     await page.getByTestId('dock-tab-sound').click();
+    await page.getByTestId('dock-sound-toggle-lead').click();
 
     const song = page.getByTestId('global-drop-zone');
     const section = i => page.getByTestId(`stage-drop-zone-${i}`);
@@ -584,7 +593,7 @@ test('Musician: top DAW spec bar stays live alongside properties, and changed se
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('module-dock')).toBeHidden();
     await expect(page.getByTestId('inspector')).toBeHidden();
-    await page.getByTestId('start-preset').click();
+    await page.getByTestId('btn-open-template-browser').click();
     await expect(page.getByTestId('template-browser-modal')).toBeVisible();
     await page.getByTestId('btn-load-preset-01-8bit-virtuoso').click();
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
@@ -690,10 +699,10 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     await expect(page.getByTestId('template-browser-modal')).toBeVisible();
     await page.getByTestId('template-source-examples').click();
 
-    // 3. Apply an offline Showcase example from the Template Browser Modal
-    const firstShowcase = page.locator('[data-testid^="inspiration-card-"]').first();
+    // 3. Apply an offline Showcase example from the unified Template Browser Modal
+    const firstShowcase = page.locator('[data-testid^="library-card-"]').first();
     await expect(firstShowcase).toBeVisible();
-    await firstShowcase.locator('button').last().click();
+    await firstShowcase.locator('[data-testid^="btn-use-template-"]').click();
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
     await expect(dropFeedback).toBeVisible({ timeout: 5_000 });
     await expect(dropFeedback).not.toHaveText(vibeFeedbackText, { timeout: 5_000 });
@@ -740,7 +749,7 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     }
     await page.getByTestId('btn-story-US-5').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
-    await expect(page.getByTestId('module-dock')).toBeVisible();
+    await expect(page.getByTestId('module-dock')).toBeHidden();
   } finally {
     await app.close();
     safeCleanup(root);

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowLeftRight,
+  Download,
   Music2,
   Pause,
   Play,
@@ -42,6 +43,7 @@ interface PlayerDockProps {
   onSeek: (sec: number, autoplay?: boolean) => void;
   onVolume: (v: number) => void;
   onToggleLoop: () => void;
+  onDownload?: () => void;
   onEvaluateQa?: (track: TrackRecord) => void;
   evaluatingQa?: boolean;
 }
@@ -73,6 +75,7 @@ export function PlayerDock({
   onSeek,
   onVolume,
   onToggleLoop,
+  onDownload,
   onEvaluateQa,
   evaluatingQa = false,
 }: PlayerDockProps) {
@@ -249,8 +252,22 @@ export function PlayerDock({
         <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{fmtTime(duration)}</span>
       </div>
 
-      {/* Timeline Tray, Loop & Volume */}
+      {/* Timeline Tray, Download, Loop & Volume */}
       <div className="flex items-center gap-2">
+        {onDownload && (
+          <button
+            type="button"
+            data-testid="btn-dock-download"
+            disabled={!current?.audioPath}
+            aria-label={t('player.download')}
+            title={t('player.download')}
+            onClick={onDownload}
+            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Download className="h-4 w-4" />
+          </button>
+        )}
+
         <button
           type="button"
           data-testid="btn-dock-timeline"

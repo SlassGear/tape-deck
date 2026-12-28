@@ -26,7 +26,7 @@ import { SettingsView } from './SettingsView';
 import type { SettingsTab } from './settings/types';
 import { WorksView, type EncodeUploadInput } from './WorksView';
 import { createTranslator, pickLocalized } from './i18n';
-import { libraryEntryToModular, trackToModular } from './modularUtils';
+import { applyStarterCombo, libraryEntryToModular, trackToModular } from './modularUtils';
 import { MusicianView } from './studio/MusicianView';
 import { ScoreDialog } from './studio/score/ScoreDialog';
 import { QuickView } from './studio/QuickView';
@@ -42,6 +42,7 @@ import {
   withTakeSeed,
 } from './studio/compositionOps';
 import { buildGenerateRequest } from './studio/generate';
+import { presetMeta } from './studio/presetCatalog';
 import { useCompositionHistory } from './studio/useCompositionHistory';
 import type {
   ActiveReferenceTape,
@@ -153,7 +154,8 @@ export function App() {
   const [exportVideoTarget, setExportVideoTarget] = useState<TrackRecord | null>(null);
   const evaluatingQaRef = useRef<Set<string>>(new Set());
   const [evaluatingQaIds, setEvaluatingQaIds] = useState<Set<string>>(() => new Set());
-  const downloadingLibIdsRef = useRef<Set<string>>(new Set());
+  const inFlightDownloadsRef = useRef<Map<string, Promise<string | null>>>(new Map());
+  const playIntentRef = useRef(0);
   const reverseSeqRef = useRef(0);
 
   // Audio player state
@@ -406,6 +408,7 @@ export function App() {
 
   function handlePlayTrack(track: TrackRecord, keepPosition = false) {
     if (!state) return;
+    playIntentRef.current += 1;
     const trackQueue = buildTrackQueue(state.tracks);
     const target = trackQueue.find(q => q.id === `track:${track.id}`);
     if (target) {
@@ -448,52 +451,62 @@ export function App() {
     }
   }
 
-  async function handlePlayLibraryEntry(entry: LibraryEntry, seekSeconds?: number) {
-    if (!state) return;
-    let audioPath = entry.audio_local_path;
-    if (!audioPath && entry.audio) {
-      if (downloadingLibIdsRef.current.has(entry.id)) return;
-      downloadingLibIdsRef.current.add(entry.id);
+  function ensureLibraryEntryAudio(entry: LibraryEntry): Promise<string | null> {
+    if (entry.audio_local_path) return Promise.resolve(entry.audio_local_path);
+    if (!entry.audio) return Promise.resolve(null);
+    const key = `lib:${entry.id}`;
+    const existing = inFlightDownloadsRef.current.get(key);
+    if (existing) return existing;
+    const promise = (async () => {
       try {
         const res = await window.aceStudio.call<{ audio_path: string; state: AppState }>(
           'library.downloadAudio',
-          { id: entry.id }
+          { id: entry.id },
         );
-        audioPath = res.audio_path;
         applyState(res.state);
+        return res.audio_path;
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
-        return;
+        return null;
       } finally {
-        downloadingLibIdsRef.current.delete(entry.id);
+        inFlightDownloadsRef.current.delete(key);
       }
-    }
-    if (!audioPath) return;
+    })();
+    inFlightDownloadsRef.current.set(key, promise);
+    return promise;
+  }
 
+  async function handlePlayLibraryEntry(entry: LibraryEntry, seekSeconds?: number) {
+    if (!state) return;
+    const intent = ++playIntentRef.current;
+    const audioPath = await ensureLibraryEntryAudio(entry);
+    if (!audioPath || playIntentRef.current !== intent) return;
+
+    const latestEntries = stateRef.current?.library.entries || state.library.entries;
     const partnerEntry =
       entry.kind === 'showcase' && (entry.variant === 'generic' || entry.variant === 'ambient')
-        ? state.library.entries.find(
+        ? latestEntries.find(
             e =>
               e.kind === 'showcase' &&
               e.genre_key === entry.genre_key &&
-              e.variant === (entry.variant === 'generic' ? 'ambient' : 'generic')
+              e.variant === (entry.variant === 'generic' ? 'ambient' : 'generic'),
           )
         : undefined;
 
-    const showcaseQueue: PlayableItem[] = state.library.entries
-      .filter(e => e.audio_local_path)
+    const showcaseQueue: PlayableItem[] = latestEntries
+      .filter(e => e.audio_local_path || e.id === entry.id)
       .map(e => {
-        const p = state.library.entries.find(
+        const p = latestEntries.find(
           x =>
             x.kind === 'showcase' &&
             x.genre_key === e.genre_key &&
-            x.variant === (e.variant === 'generic' ? 'ambient' : 'generic')
+            x.variant === (e.variant === 'generic' ? 'ambient' : 'generic'),
         );
         return {
           id: `lib:${e.id}`,
           title: pickLocalized(e.title, prefs.locale),
           subtitle: `${pickLocalized(e.genre, prefs.locale)} · ${e.bpm || '?'} BPM`,
-          audioPath: e.audio_local_path!,
+          audioPath: e.id === entry.id ? audioPath : e.audio_local_path!,
           accent: e.accent,
           partnerId: p ? `lib:${p.id}` : undefined,
           defaultLoop: Boolean(e.default_loop || e.loop_mode),
@@ -511,7 +524,7 @@ export function App() {
         defaultLoop: Boolean(entry.default_loop || entry.loop_mode),
       },
       showcaseQueue,
-      seekSeconds
+      seekSeconds,
     );
   }
 
@@ -854,18 +867,127 @@ export function App() {
     }
   }
 
-  async function handleExport(track: TrackRecord) {
-    const dest = await window.aceStudio.choose('saveAudio', { defaultName: track.filename });
+  async function handleDownloadAudioFile(
+    audioPath: string,
+    suggestedTitle: string,
+    fallbackFilename?: string,
+  ) {
+    const extMatch = /\.([a-z0-9]+)$/i.exec(audioPath);
+    const ext = extMatch ? extMatch[1].toLowerCase() : 'mp3';
+    const sanitizeName = (raw: string) =>
+      raw
+        .replace(/[\x00-\x1f\\/:*?"<>|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/\.+$/g, '')
+        .slice(0, 72);
+    const stripTrailingExt = (stem: string) =>
+      stem.replace(new RegExp(`\\.${ext}$`, 'i'), '').replace(/\.+$/g, '').trim();
+
+    let defaultName: string;
+    if (fallbackFilename) {
+      const cleaned = sanitizeName(fallbackFilename);
+      defaultName = cleaned ? (cleaned.toLowerCase().endsWith(`.${ext}`) ? cleaned : `${stripTrailingExt(cleaned)}.${ext}`) : `audio.${ext}`;
+    } else {
+      const safeStem = stripTrailingExt(sanitizeName(suggestedTitle));
+      defaultName = safeStem ? `${safeStem}.${ext}` : `audio.${ext}`;
+    }
+    const dest = await window.aceStudio.choose('saveAudio', { defaultName });
     if (!dest) return;
     try {
       const res = await window.aceStudio.call<{ exported_path: string }>('track.export', {
-        source_path: track.audio_path,
+        source_path: audioPath,
         dest_path: dest,
       });
       showNotice(t('studio.exportedNotice', { path: res.exported_path }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  async function handleExport(track: TrackRecord) {
+    await handleDownloadAudioFile(track.audio_path, track.title, track.filename);
+  }
+
+  function resolvePresetAudioPath(preset: MusicianPreset): Promise<string | null> {
+    if (preset.sample_audio_path) return Promise.resolve(preset.sample_audio_path);
+    if (!preset.sample_audio) return Promise.resolve(null);
+    const key = `preset:${preset.id}`;
+    const existing = inFlightDownloadsRef.current.get(key);
+    if (existing) return existing;
+    const promise = (async () => {
+      try {
+        const res = await window.aceStudio.call<{ audio_path: string; state: AppState }>(
+          'musician.downloadSample',
+          { id: preset.id },
+        );
+        applyState(res.state);
+        return res.audio_path;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        return null;
+      } finally {
+        inFlightDownloadsRef.current.delete(key);
+      }
+    })();
+    inFlightDownloadsRef.current.set(key, promise);
+    return promise;
+  }
+
+  async function handlePlayPreset(preset: MusicianPreset) {
+    const intent = ++playIntentRef.current;
+    const audioPath = await resolvePresetAudioPath(preset);
+    if (!audioPath || playIntentRef.current !== intent) return;
+    const target: PlayableItem = {
+      id: `musician:${preset.id}`,
+      title: pickLocalized(preset.name, prefs.locale),
+      subtitle: presetMeta(preset, prefs.locale, t),
+      audioPath,
+      accent: preset.accent,
+    };
+    const allReady = (stateRef.current?.musician?.presets || [])
+      .filter(p => p.sample_audio_path || p.id === preset.id)
+      .map(p => ({
+        id: `musician:${p.id}`,
+        title: pickLocalized(p.name, prefs.locale),
+        subtitle: presetMeta(p, prefs.locale, t),
+        audioPath: p.id === preset.id ? audioPath : p.sample_audio_path!,
+        accent: p.accent,
+      }));
+    playItem(target, allReady.length > 0 ? allReady : [target]);
+  }
+
+  async function handleDownloadPreset(preset: MusicianPreset) {
+    const audioPath = await resolvePresetAudioPath(preset);
+    if (!audioPath) return;
+    const title = pickLocalized(preset.name, prefs.locale);
+    const extMatch = /\.([a-z0-9]+)$/i.exec(audioPath);
+    const ext = extMatch ? extMatch[1].toLowerCase() : 'mp3';
+    await handleDownloadAudioFile(audioPath, title, `${preset.id}.${ext}`);
+  }
+
+  async function handleDownloadLibraryEntry(entry: LibraryEntry) {
+    if (!entry.audio) return;
+    const audioPath = await ensureLibraryEntryAudio(entry);
+    if (!audioPath) return;
+    const title = pickLocalized(entry.title, prefs.locale);
+    const baseName = entry.audio.filename.split('/').pop() || `${entry.id}.${entry.audio.format}`;
+    await handleDownloadAudioFile(audioPath, title, baseName);
+  }
+
+  async function handleDownloadCurrentPlayable() {
+    if (!currentPlayable?.audioPath) return;
+    const ownTrack = state?.tracks.find(tr => currentPlayable.id === `track:${tr.id}`);
+    if (ownTrack) {
+      await handleExport(ownTrack);
+      return;
+    }
+    const libEntry = state?.library.entries.find(e => currentPlayable.id === `lib:${e.id}`);
+    if (libEntry) {
+      await handleDownloadLibraryEntry(libEntry);
+      return;
+    }
+    await handleDownloadAudioFile(currentPlayable.audioPath, currentPlayable.title);
   }
 
   async function handleEvaluateQa(track: TrackRecord) {
@@ -1001,8 +1123,9 @@ export function App() {
     if (picked) await handleAnalyzeReferenceAudio(picked);
   }
 
-  function handleUseLibraryAsStyleRef(entry: LibraryEntry) {
-    if (entry.audio_local_path) void handleAnalyzeReferenceAudio(entry.audio_local_path);
+  async function handleUseLibraryAsStyleRef(entry: LibraryEntry) {
+    const audioPath = await ensureLibraryEntryAudio(entry);
+    if (audioPath) await handleAnalyzeReferenceAudio(audioPath);
   }
 
   async function handleTranscribeCover(next: ModularComposition, mode: ReverseVariationMode) {
@@ -1356,7 +1479,6 @@ export function App() {
               items={[
                 { value: 'works', label: navLabel(ListMusic, t('nav.works')), testId: 'nav-works' },
                 { value: 'library', label: navLabel(Library, t('nav.library'), true), testId: 'nav-library' },
-                { value: 'settings', label: navLabel(Settings, t('nav.settings'), true), testId: 'nav-settings' },
               ]}
             />
           </nav>
@@ -1430,6 +1552,22 @@ export function App() {
             }`}
           >
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="nav-settings"
+            aria-label={t('nav.settings')}
+            aria-current={navValue === 'settings' ? 'page' : undefined}
+            title={t('nav.settings')}
+            onClick={() => setTab('settings')}
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              navValue === 'settings'
+                ? 'border-selected-border bg-selected text-selected-foreground'
+                : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
           <Button
@@ -1560,20 +1698,35 @@ export function App() {
                 job={audioJob}
                 blocked={blocked}
                 submitting={submitting}
-                playingId={playing ? currentPlayable?.id || null : null}
+                currentPlayable={currentPlayable}
+                playing={playing}
+                currentTime={currentTime}
+                playerDuration={duration}
+                loop={loop}
+                onToggleLoop={handleToggleLoop}
                 referenceSlot={referenceBar}
                 takes={takesPanel}
                 onLoadPreset={preset => handleLoadPreset(preset)}
                 onLoadCustom={handleLoadCustom}
-                onPlayItem={(item, queue) => playItem(item, queue)}
+                onDeleteCustom={id => void handleDeleteCustomPreset(id)}
+                onSelectCombo={combo => {
+                  const next = state.musician && applyStarterCombo(combo, state.musician, prefs.locale);
+                  if (next) {
+                    setDoc(() => ({ composition: { ...next, seed: '' }, reference: null }));
+                    showNotice(t('quick.styleLoaded', { name: pickLocalized(combo.name, prefs.locale) }), true);
+                  }
+                }}
+                onPlayPreset={preset => void handlePlayPreset(preset)}
                 onOpenScore={openDraftScore}
                 onApplyEntry={handleApplyEntry}
-                onPlayEntry={entry => void handlePlayLibraryEntry(entry)}
+                onUseAsStyleRef={handleUseLibraryAsStyleRef}
+                onPlayEntry={(entry, seekSeconds) => void handlePlayLibraryEntry(entry, seekSeconds)}
+                onDownloadPreset={preset => void handleDownloadPreset(preset)}
+                onDownloadEntry={entry => void handleDownloadLibraryEntry(entry)}
                 onGenerate={() => void handleGenerate()}
                 onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
                 onChooseReference={() => void handleChooseReference()}
                 onOpenMusician={() => openStudio('pro')}
-                onOpenLibrary={() => setTab('library')}
                 onOpenSettings={() => openSettings('engine')}
                 onReplaced={text => showNotice(text, true)}
                 onNotice={showNotice}
@@ -1592,13 +1745,23 @@ export function App() {
                 job={audioJob}
                 blocked={blocked}
                 submitting={submitting}
-                playingId={playing ? currentPlayable?.id || null : null}
+                currentPlayable={currentPlayable}
+                playing={playing}
+                currentTime={currentTime}
+                playerDuration={duration}
+                loop={loop}
+                onToggleLoop={handleToggleLoop}
                 referenceSlot={referenceBar}
                 takes={takesPanel}
                 showScore={showScore}
                 onScoreShown={() => setShowScore(false)}
-                onPlayItem={(item, queue) => playItem(item, queue)}
+                onPlayPreset={preset => void handlePlayPreset(preset)}
+                onPlayEntry={(entry, seekSeconds) => void handlePlayLibraryEntry(entry, seekSeconds)}
+                onDownloadPreset={preset => void handleDownloadPreset(preset)}
+                onDownloadEntry={entry => void handleDownloadLibraryEntry(entry)}
                 onLoadPreset={preset => handleLoadPreset(preset, true)}
+                onApplyEntry={handleApplyEntry}
+                onUseAsStyleRef={handleUseLibraryAsStyleRef}
                 onLoadComposition={(next, name) => {
                   setDoc(() => ({ composition: next, reference: null }));
                   showNotice(t('quick.styleLoaded', { name }), true);
@@ -1658,7 +1821,27 @@ export function App() {
             playerDuration={duration}
             loop={loop}
             onToggleLoop={handleToggleLoop}
+            onPlayPreset={preset => void handlePlayPreset(preset)}
             onPlayEntry={handlePlayLibraryEntry}
+            onDownloadPreset={preset => void handleDownloadPreset(preset)}
+            onDownloadEntry={entry => void handleDownloadLibraryEntry(entry)}
+            onSelectPreset={preset => {
+              handleLoadPreset(preset, prefs.studioMode === 'pro');
+              openStudio();
+            }}
+            onSelectCustom={preset => {
+              handleLoadCustom(preset);
+              openStudio();
+            }}
+            onDeleteCustom={id => void handleDeleteCustomPreset(id)}
+            onSelectCombo={combo => {
+              const next = state.musician && applyStarterCombo(combo, state.musician, prefs.locale);
+              if (next) {
+                setDoc(() => ({ composition: { ...next, seed: '' }, reference: null }));
+                showNotice(t('quick.styleLoaded', { name: pickLocalized(combo.name, prefs.locale) }), true);
+                openStudio('pro');
+              }
+            }}
             onUseTemplate={entry => {
               handleApplyEntry(entry);
               openStudio();
@@ -1778,6 +1961,7 @@ export function App() {
           if (audioRef.current) audioRef.current.volume = v;
         }}
         onToggleLoop={handleToggleLoop}
+        onDownload={() => void handleDownloadCurrentPlayable()}
         onEvaluateQa={track => void handleEvaluateQa(track)}
         evaluatingQa={Boolean(
           currentPlayable?.id.startsWith('track:') &&

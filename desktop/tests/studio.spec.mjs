@@ -2444,14 +2444,16 @@ test('V8.0 Calm-UI Information Hierarchy: InfoPopover Esc/outside, QA 1-line sum
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
     await restoreV80Abc();
 
-    // 2. LibraryView: contextual genre filter hidden in v72 & sfx, single-row select in compare/all, unified prompt+plan disclosure
+    // 2. Unified LibraryView: 8-category left rail + 8-mood filter bar + view toggles (Compare / All / V7.2)
     await page.getByTestId('nav-library').click();
-    await expect(page.getByTestId('library-genre-filter')).toBeVisible();
-    await expect(page.getByTestId('select-library-genre')).toBeVisible();
+    await expect(page.getByTestId('template-category-rail')).toBeVisible();
+    await expect(page.getByTestId('mood-color-filter')).toBeVisible();
     await page.getByTestId('btn-view-v72').click();
-    await expect(page.getByTestId('library-genre-filter')).toBeHidden();
-    await page.getByTestId('btn-view-sfx').click();
-    await expect(page.getByTestId('library-genre-filter')).toBeHidden();
+    await expect(page.getByTestId('library-v72-grid')).toBeVisible();
+    await page.getByTestId('btn-view-all').click();
+    await page.getByTestId('template-cat-sfx-cinema-film').click();
+    await expect(page.getByTestId('library-card-37-sfx-cinema-boom-braam')).toBeVisible();
+    await page.getByTestId('template-cat-all').click();
 
     // Prompt & Model Plan unified disclosure + InfoPopover Esc/outside-click + 3-theme WCAG AA contrast
     await page.getByTestId('btn-view-v72').click();
@@ -2616,10 +2618,12 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     // Clear style so Musician Mode enters cleanly on an empty canvas
     await page.getByTestId('btn-simple-clear-style').click();
 
-    // 2. Musician Mode empty first-glance: ModuleLibrary defaults to sound (3 tabs only), Right Drawer CLOSED, stage-row hidden until revealed
+    // 2. Musician Mode empty first-glance: left ModuleLibrary CLOSED by default, Right Drawer CLOSED, stage-row hidden until revealed
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
     const dock = page.getByTestId('module-dock');
+    await expect(dock).toBeHidden();
+    await page.getByTestId('btn-toggle-dock').click();
     await expect(dock).toBeVisible();
     await expect(dock.locator('[role="tab"]')).toHaveCount(3);
     await expect(page.getByTestId('dock-tab-sound')).toHaveAttribute('aria-selected', 'true');
@@ -2672,6 +2676,8 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     const macrosSection = page.getByTestId('dock-macros-section');
     await expect(macrosSection).toBeVisible();
     await expect(macrosSection.locator('button[draggable="true"]')).toHaveCount(0);
+    await expect(page.getByTestId('dock-color-toggle-modes')).toHaveAttribute('aria-expanded', 'false');
+    await page.getByTestId('dock-color-toggle-modes').click();
     await expect(page.locator('[data-testid^="dock-mode-"][draggable="true"]').first()).toBeVisible();
 
     await page.getByTestId('dock-tab-form').click();
@@ -2798,5 +2804,113 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('template-browser-modal')).toBeHidden();
     }
+  });
+});
+
+test('V8.2 Unified Template & Showcase Library, 8 Categories (Game BGM), Mood Filter, Collapsed Left Dock, Top-Right Settings & Audition Download', async () => {
+  await withApp('v82-unified-ux', async ({ app, page, root }) => {
+    const exportPath = path.join(root, 'downloaded-preview.mp3');
+    await app().evaluate(({ ipcMain }, dest) => {
+      const orig = ipcMain._invokeHandlers.get('ace:choose');
+      ipcMain.removeHandler('ace:choose');
+      ipcMain.handle('ace:choose', async (event, kind, opts) => {
+        if (kind === 'saveAudio') return dest;
+        return orig ? orig(event, kind, opts) : null;
+      });
+    }, exportPath);
+
+    // 1. Topbar: nav-settings moved out of center nav into right utility cluster beside nav-knowledge
+    const navLibraryBox = await page.getByTestId('nav-library').boundingBox();
+    const navKnowledgeBox = await page.getByTestId('nav-knowledge').boundingBox();
+    const navSettingsBox = await page.getByTestId('nav-settings').boundingBox();
+    expect(navLibraryBox && navKnowledgeBox && navSettingsBox).toBeTruthy();
+    expect(navSettingsBox.x).toBeGreaterThan(navLibraryBox.x + navLibraryBox.width + 40);
+    expect(Math.abs(navSettingsBox.x - (navKnowledgeBox.x + navKnowledgeBox.width))).toBeLessThan(30);
+
+    // 2. Musician Mode: left dock starts closed; when expanded, ALL 7 sound disclosures & ALL 5 color disclosures start collapsed
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await expect(page.getByTestId('module-dock')).toBeHidden();
+    await page.getByTestId('btn-toggle-dock').click();
+    await expect(page.getByTestId('module-dock')).toBeVisible();
+    for (const id of ['ensembles', 'lead', 'harmony', 'bass', 'rhythm', 'texture', 'mixing']) {
+      await expect(page.getByTestId(`dock-sound-toggle-${id}`)).toHaveAttribute('aria-expanded', 'false');
+    }
+    await page.getByTestId('dock-tab-color').click();
+    for (const id of ['modes', 'emotions', 'arcs', 'atmospheres', 'motifs']) {
+      await expect(page.getByTestId(`dock-color-toggle-${id}`)).toHaveAttribute('aria-expanded', 'false');
+    }
+    await page.getByTestId('btn-toggle-dock').click();
+    await expect(page.getByTestId('module-dock')).toBeHidden();
+
+    // 3. Musician Mode template picker sits directly below input-prompt (matching Quick Create)
+    const promptBox = await page.getByTestId('input-prompt').boundingBox();
+    const pickerBox = await page.getByTestId('musician-style-picker').boundingBox();
+    expect(promptBox && pickerBox).toBeTruthy();
+    expect(pickerBox.y).toBeGreaterThanOrEqual(promptBox.y + promptBox.height - 2);
+    expect(pickerBox.y - (promptBox.y + promptBox.height)).toBeLessThan(48);
+    await expect(page.getByTestId('musician-style-grid').locator('[data-testid^="musician-vibe-"]')).toHaveCount(6);
+    await expect(page.getByTestId('musician-style-grid').locator('[data-testid^="btn-play-style-"]')).toHaveCount(6);
+
+    // 4. Unified Template Browser Modal: 8 categories (Game BGM #1, Retro Chiptune #2) + 8 Mood Colors cross-filtering + 100% audition & download
+    await page.getByTestId('btn-open-template-browser').click();
+    await expect(page.getByTestId('template-browser-modal')).toBeVisible();
+    const catButtons = page.getByTestId('template-category-rail').locator('[data-testid^="template-cat-"]');
+    // 1 "all" + 8 categories = 9 buttons
+    await expect(catButtons).toHaveCount(9);
+    await expect(catButtons.nth(1)).toHaveAttribute('data-testid', 'template-cat-game-bgm');
+    await expect(catButtons.nth(2)).toHaveAttribute('data-testid', 'template-cat-game-retro');
+
+    await page.getByTestId('template-cat-game-bgm').click();
+    await expect(page.getByTestId('musician-preset-57-guofeng-changan-loop')).toBeVisible();
+    await expect(page.getByTestId('musician-preset-59-guofeng-boss-demon-loop')).toBeVisible();
+    // Verify CloudDownload + size badge on online-only preset (Scheme A: 0 MB bundled preset audio)
+    await expect(page.getByTestId('preset-cloud-badge-06-cozy-pixel-farm')).toBeVisible();
+    // Cross-filter with Mood Color: heroic-battle keeps boss battle, filters out cozy farm
+    await page.getByTestId('mood-filter-heroic-battle').click();
+    await expect(page.getByTestId('musician-preset-59-guofeng-boss-demon-loop')).toBeVisible();
+    await expect(page.getByTestId('musician-preset-06-cozy-pixel-farm')).toHaveCount(0);
+
+    // Audition preset inside modal, copy preset prompt & download via preset card download button
+    await expect(page.getByTestId('btn-copy-preset-prompt-59-guofeng-boss-demon-loop')).toBeVisible();
+    await page.getByTestId('btn-copy-preset-prompt-59-guofeng-boss-demon-loop').click();
+    await expect(page.getByTestId('btn-copy-preset-prompt-59-guofeng-boss-demon-loop')).toContainText(/已复制|Copied/i);
+    await page.getByTestId('btn-play-style-59-guofeng-boss-demon-loop').click();
+    await expect(page.getByTestId('player-title')).toContainText(/魔尊|Boss/i);
+    await expect(page.getByTestId('btn-dock-download')).toBeEnabled();
+    await page.getByTestId('btn-download-preset-59-guofeng-boss-demon-loop').click();
+    await expect(page.getByTestId('banner-notice')).toContainText(/exported|已导出/i, { timeout: 10_000 });
+    expect(existsSync(exportPath)).toBeTruthy();
+
+    // Load preset into Musician Mode and verify whole-song block prompt copy + single-block prompt copy
+    await page.getByTestId('btn-load-preset-59-guofeng-boss-demon-loop').click();
+    await expect(page.getByTestId('template-browser-modal')).toBeHidden();
+    await expect(page.getByTestId('btn-copy-blocks-prompt')).toBeVisible();
+    await page.getByTestId('btn-copy-blocks-prompt').click();
+    await expect(page.getByTestId('banner-notice')).toContainText(/积木提示词|Copied block/i, { timeout: 5_000 });
+    await page.getByTestId('global-drop-zone').locator('[data-block]').first().click();
+    await expect(page.getByTestId('btn-copy-block-prompt')).toBeVisible();
+    await page.getByTestId('btn-copy-block-prompt').click();
+    await expect(page.getByTestId('btn-copy-block-prompt')).toContainText(/已复制|Copied/i);
+    await page.getByTestId('btn-close-inspector').click();
+
+    // 5. Full-page LibraryView uses the exact same unified browser (categories + moods + 100% audition on showcases & presets)
+    await page.getByTestId('nav-library').click();
+    await expect(page.getByTestId('library-view')).toBeVisible();
+    await expect(page.getByTestId('template-cat-game-bgm')).toBeVisible();
+    await expect(page.getByTestId('mood-filter-poetic-eastern')).toBeVisible();
+    // P0-2 regression: clicking Game BGM directly on landing compare view renders game-bgm showcases (not empty!)
+    await page.getByTestId('template-cat-game-bgm').click();
+    await expect(page.getByTestId('library-card-57-guofeng-changan-loop')).toBeVisible();
+    // P0-3 regression: global search bypasses hidden category filter
+    await page.getByTestId('template-modal-search').fill('jazz');
+    await expect(page.getByTestId('library-card-05-cafe-jazz-generic')).toBeVisible();
+    await page.getByTestId('template-modal-search').fill('');
+    await page.getByTestId('template-cat-all').click();
+    await page.getByTestId('btn-view-all').click();
+    // Verify previously missing showcase templates now have playable audition + download buttons
+    await expect(page.getByTestId('btn-play-lib-tpl-vocal-synthpop-en')).toBeVisible();
+    await expect(page.getByTestId('btn-download-lib-tpl-vocal-synthpop-en')).toBeVisible();
+    await expect(page.getByTestId('btn-play-lib-tpl-deep-house-groove')).toBeVisible();
   });
 });

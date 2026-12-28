@@ -1,5 +1,5 @@
 import { pickLocalized } from '../i18n';
-import type { Locale, MusicianCatalog, MusicianPreset, PlayableItem } from '../types';
+import type { Locale, MusicianCatalog, MusicianPreset } from '../types';
 import type { Translate } from './musicianModel';
 import { CURATED_VIBES, type CuratedVibeMeta } from './quickContent';
 import { keyLabel } from './recipeInfo';
@@ -8,27 +8,6 @@ import { keyLabel } from './recipeInfo';
 export function presetMeta(p: MusicianPreset, locale: Locale, t: Translate): string {
   if (p.creation_mode === 'sfx') return `${t('recipe.mode.sfx')} · ${p.duration}s`;
   return [`${p.bpm} BPM`, keyLabel(p.keyscale, locale, t), !p.instrumental && t('recipe.mode.vocal')].filter(Boolean).join(' · ');
-}
-
-function playablePreset(p: MusicianPreset, locale: Locale, t: Translate): PlayableItem {
-  return {
-    id: `musician:${p.id}`,
-    title: pickLocalized(p.name, locale),
-    subtitle: presetMeta(p, locale, t),
-    audioPath: p.sample_audio_path!,
-    accent: p.accent,
-  };
-}
-
-/** The sample of a preset, with those of all others to step through. */
-export function presetPlayback(
-  p: MusicianPreset,
-  catalog: MusicianCatalog,
-  locale: Locale,
-  t: Translate,
-): [PlayableItem, PlayableItem[]] {
-  const queue = catalog.presets.filter(x => x.sample_audio_path).map(x => playablePreset(x, locale, t));
-  return [playablePreset(p, locale, t), queue];
 }
 
 export function matchesQuery(query: string, ...texts: Array<string | undefined>): boolean {

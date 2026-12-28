@@ -160,8 +160,8 @@ export function ModuleLibrary({
     .filter(m => matches(m.id, m.en, m['zh-CN']))
     .map(m => moduleRow({ kind: 'mode', value: m.id, labelZh: m['zh-CN'], labelEn: m.en }, `dock-mode-${m.id}`));
   const colors: Array<{ id: string; key: string; defaultOpen: boolean; rows: React.ReactNode[] }> = [
-    { id: 'modes', key: 'modules.modes', defaultOpen: true, rows: modes },
-    { id: 'emotions', key: 'modules.emotions', defaultOpen: true, rows: paletteRows('emotion', catalog.palettes.emotions, 'dock-emo') },
+    { id: 'modes', key: 'modules.modes', defaultOpen: false, rows: modes },
+    { id: 'emotions', key: 'modules.emotions', defaultOpen: false, rows: paletteRows('emotion', catalog.palettes.emotions, 'dock-emo') },
     { id: 'arcs', key: 'modules.arcs', defaultOpen: false, rows: paletteRows('arc', catalog.palettes.dynamic_arcs, 'dock-arc') },
     { id: 'atmospheres', key: 'modules.atmospheres', defaultOpen: false, rows: paletteRows('atmosphere', catalog.palettes.atmospheres, 'dock-atmo') },
     { id: 'motifs', key: 'modules.motifs', defaultOpen: false, rows: paletteRows('motif', catalog.palettes.motifs, 'dock-motif') },
@@ -258,11 +258,11 @@ export function ModuleLibrary({
               <QuietDisclosure
                 key={q ? 'ensembles-q' : 'ensembles-browse'}
                 compact
-                persistId="dock-sound-ensembles"
+                persistId="v82-dock-sound-ensembles"
                 testId="dock-sound-toggle-ensembles"
                 title={t('modules.ensembles')}
                 note={String(kitsShown.length)}
-                defaultOpen={true}
+                defaultOpen={false}
                 force={Boolean(q)}
                 bodyClassName="space-y-0.5 px-1 py-1"
               >
@@ -279,11 +279,11 @@ export function ModuleLibrary({
                 <QuietDisclosure
                   key={`${role}-${q ? 'q' : family}`}
                   compact
-                  persistId={`dock-sound-${role}`}
+                  persistId={`v82-dock-sound-${role}`}
                   testId={`dock-sound-toggle-${role}`}
                   title={t(ROLE_KEYS[role])}
                   note={String(rows.length)}
-                  defaultOpen={role === 'lead'}
+                  defaultOpen={false}
                   force={Boolean(q) || (family !== 'all' && rows.length > 0)}
                   bodyClassName="space-y-0.5 px-1 py-1"
                 >
@@ -295,7 +295,7 @@ export function ModuleLibrary({
               <QuietDisclosure
                 key={q ? 'mixing-q' : 'mixing-browse'}
                 compact
-                persistId="dock-sound-mixing"
+                persistId="v82-dock-sound-mixing"
                 testId="dock-sound-toggle-mixing"
                 title={t('modules.mixing')}
                 note={String(mixing.length)}
@@ -345,7 +345,7 @@ export function ModuleLibrary({
                 <QuietDisclosure
                   key={`${id}-${q ? 'q' : 'browse'}`}
                   compact
-                  persistId={`dock-color-${id}`}
+                  persistId={`v82-dock-color-${id}`}
                   testId={`dock-color-toggle-${id}`}
                   title={t(key)}
                   note={String(rows.length)}

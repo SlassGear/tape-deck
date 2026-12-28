@@ -478,6 +478,94 @@ export function libraryEntryToModular(
   locale: Locale,
   catalog?: MusicianCatalog,
 ): ModularComposition {
+  // Respect original project construction format (Rift Frame principle):
+  // if the case was authored with modular blocks + prompt, restore its original recipe safely.
+  if (entry.recipe && typeof entry.recipe === 'object') {
+    const base = createEmptyComposition();
+    const rec = entry.recipe;
+    const validKinds = new Set<BlockKind>([
+      'ensemble',
+      'instrument',
+      'mode',
+      'motif',
+      'emotion',
+      'arc',
+      'atmosphere',
+      'mixing',
+      'engine',
+    ]);
+    const validRoles = new Set<NonNullable<MusicBlock['role']>>([
+      'lead',
+      'harmony',
+      'bass',
+      'rhythm',
+      'texture',
+    ]);
+    const sanitizeBlock = (raw: Partial<MusicBlock>): MusicBlock | null => {
+      const value = String(raw?.value ?? '').trim();
+      if (!value) return null;
+      const kind: BlockKind = validKinds.has(raw.kind as BlockKind)
+        ? (raw.kind as BlockKind)
+        : 'instrument';
+      const role = validRoles.has(raw.role as NonNullable<MusicBlock['role']>)
+        ? (raw.role as NonNullable<MusicBlock['role']>)
+        : undefined;
+      return {
+        uid: makeUid('blk'),
+        kind,
+        value,
+        labelEn: String(raw.labelEn || value),
+        labelZh: String(raw.labelZh || lookupZh(catalog, value) || value),
+        role,
+        enabled: raw.enabled !== false,
+        accent:
+          typeof raw.accent === 'string' && raw.accent.trim()
+            ? raw.accent.trim()
+            : BLOCK_KIND_COLORS[kind],
+      };
+    };
+    const safeGlobalBlocks = Array.isArray(rec.globalBlocks)
+      ? rec.globalBlocks
+          .map(b => sanitizeBlock(b as Partial<MusicBlock>))
+          .filter((b): b is MusicBlock => b !== null)
+      : base.globalBlocks;
+    const safeStages =
+      Array.isArray(rec.stages) && rec.stages.length > 0
+        ? rec.stages.map((s, idx) => ({
+            id: makeUid('stg'),
+            tag: String(s?.tag || `Section ${idx + 1}`),
+            enabled: s?.enabled !== false,
+            blocks: Array.isArray(s?.blocks)
+              ? s.blocks
+                  .map(b => sanitizeBlock(b as Partial<MusicBlock>))
+                  .filter((b): b is MusicBlock => b !== null)
+              : [],
+            customCue: String(s?.customCue ?? ''),
+            lyrics: String(s?.lyrics ?? ''),
+          }))
+        : base.stages;
+    const freePrompt = String(rec.freePrompt ?? entry.prompt ?? '');
+    return {
+      ...base,
+      ...rec,
+      name: String(rec.name || pickLocalized(entry.title, locale)),
+      accent: String(rec.accent || entry.accent || base.accent),
+      freePrompt,
+      autoPrompt: freePrompt || undefined,
+      styleEn: String(rec.styleEn ?? ''),
+      styleZh: String(rec.styleZh ?? ''),
+      bpm: rec.bpm !== undefined ? rec.bpm : (entry.bpm ?? null),
+      keyscale: String(rec.keyscale ?? entry.keyscale ?? ''),
+      duration: rec.duration !== undefined ? rec.duration : (entry.duration || base.duration),
+      vocalStyle: String(rec.vocalStyle ?? ''),
+      language: String(rec.language ?? ''),
+      seed: String(rec.seed ?? ''),
+      score: String(rec.score ?? ''),
+      draftLyrics: String(rec.draftLyrics ?? ''),
+      globalBlocks: safeGlobalBlocks,
+      stages: safeStages,
+    };
+  }
   const base = createEmptyComposition();
   const isSfx =
     entry.genre_key === 'sfx-cinema-film' ||

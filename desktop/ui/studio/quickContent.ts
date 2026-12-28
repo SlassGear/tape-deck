@@ -11,12 +11,20 @@ export interface CuratedVibeMeta {
 
 export const CURATED_VIBES: CuratedVibeMeta[] = [
   {
+    presetId: '57-guofeng-changan-loop',
+    icon: 'swords',
+    labelZh: '国风游戏循环 BGM',
+    labelEn: 'Guofeng Game Loop',
+    tagZh: '游戏 BGM',
+    tagEn: 'Game BGM',
+  },
+  {
     presetId: '01-8bit-virtuoso',
     icon: 'gamepad',
     labelZh: '像素冒险 8-bit',
     labelEn: '8-bit Adventure',
-    tagZh: '复古游戏',
-    tagEn: 'Retro Game',
+    tagZh: '复古芯片',
+    tagEn: 'Retro Chip',
   },
   {
     presetId: '08-lofi-tokyo-rain',

@@ -1,13 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   AudioLines,
   ChevronDown,
   Dice5,
   Mic2,
   Music,
-  Pause,
-  Play,
   Settings,
   Wand2,
   X,
@@ -22,10 +19,7 @@ import {
   getDroppedAudioFilePath,
   readDndPayload,
   readDroppedTextFile,
-  writeDndPayload,
 } from '../dndUtils';
-import { pickLocalized } from '../i18n';
-import { DawIcon } from '../icons';
 import { parseLyricsIntoStages } from '../modularUtils';
 import type {
   AppState,
@@ -37,6 +31,7 @@ import type {
   ModularComposition,
   MusicianPreset,
   PlayableItem,
+  StarterCombo,
 } from '../types';
 import {
   clearStyle,
@@ -48,12 +43,12 @@ import {
   stagesToLyricsText,
   switchCreationMode,
 } from './compositionOps';
-import { CURATED_VIBES, LYRICS_TEMPLATES, SURPRISE_PROMPTS, pickDiverseShowcases } from './quickContent';
+import { LYRICS_TEMPLATES, SURPRISE_PROMPTS } from './quickContent';
 import { GenerateButton } from './GenerateBar';
 import { AdvancedSettings, FormatSelect, QualityTierControl, SongBasics } from './Inspector';
-import { presetMeta, presetPlayback } from './presetCatalog';
-import { compositionSummary, keyLabel, quickDurationFit } from './recipeInfo';
+import { keyLabel, quickDurationFit } from './recipeInfo';
 import { changedSettings, qualityTierOf, settingsBaseline, type SettingKey } from './settingsMeta';
+import { StylePickerStrip } from './StylePickerStrip';
 import { TakeControls } from './TakeControls';
 import { TemplateBrowserModal } from './TemplateBrowserModal';
 import type { SetComposition } from './useCompositionHistory';
@@ -68,20 +63,29 @@ export interface QuickViewProps {
   /** Why nothing can be made right now, although there is something to make. */
   blocked: string | null;
   submitting: boolean;
-  playingId: string | null;
+  currentPlayable: PlayableItem | null;
+  playing: boolean;
+  currentTime?: number;
+  playerDuration?: number;
+  loop?: boolean;
+  onToggleLoop?: () => void;
   /** Reference audio: the analysis, or the bar of the reference in use. */
   referenceSlot?: React.ReactNode;
   takes: React.ReactNode;
   onLoadPreset: (preset: MusicianPreset) => void;
   onLoadCustom: (preset: CustomModularPreset) => void;
+  onDeleteCustom?: (id: string) => void;
+  onSelectCombo?: (combo: StarterCombo) => void;
   onApplyEntry: (entry: LibraryEntry) => void;
-  onPlayItem: (item: PlayableItem, queue: PlayableItem[]) => void;
-  onPlayEntry: (entry: LibraryEntry) => void;
+  onUseAsStyleRef?: (entry: LibraryEntry) => void;
+  onPlayPreset: (preset: MusicianPreset) => void;
+  onPlayEntry: (entry: LibraryEntry, seekSeconds?: number) => void;
+  onDownloadPreset?: (preset: MusicianPreset) => void;
+  onDownloadEntry?: (entry: LibraryEntry) => void;
   onGenerate: () => void;
   onReferenceAudio: (audioPath: string) => void;
   onChooseReference: () => void;
   onOpenMusician: () => void;
-  onOpenLibrary: () => void;
   onOpenSettings: () => void;
   onOpenScore: () => void;
   /** Tell what a replacing action did, with an undo button. */
@@ -102,8 +106,6 @@ const QUICK_ENGINE_HIDDEN: SettingKey[] = [...SHOWN_ELSEWHERE, 'format'];
 
 const FIELD =
   'w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring';
-const QUICK_STYLE_CARD =
-  'flex w-full min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2 text-left transition-colors hover:border-foreground/30 hover:bg-accent/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** What releasing here will do. Only types can be read while dragging, not the content. */
 function dropHintKey(e: React.DragEvent): string | null {
@@ -126,19 +128,28 @@ export function QuickView({
   job,
   blocked,
   submitting,
-  playingId,
+  currentPlayable,
+  playing,
+  currentTime = 0,
+  playerDuration = 0,
+  loop = false,
+  onToggleLoop,
   referenceSlot,
   takes,
   onLoadPreset,
   onLoadCustom,
+  onDeleteCustom,
+  onSelectCombo,
   onApplyEntry,
-  onPlayItem,
+  onUseAsStyleRef,
+  onPlayPreset,
   onPlayEntry,
+  onDownloadPreset,
+  onDownloadEntry,
   onGenerate,
   onReferenceAudio,
   onChooseReference,
   onOpenMusician,
-  onOpenLibrary,
   onOpenSettings,
   onOpenScore,
   onReplaced,
@@ -151,21 +162,13 @@ export function QuickView({
   const engineRef = useRef<HTMLDivElement | null>(null);
   const closeModal = useCallback(() => setModalOpen(false), []);
 
+  const playingId = playing ? currentPlayable?.id || null : null;
   const mode = creationModeOf(composition);
   const catalog = state.musician;
   const allPresets = catalog?.presets || [];
   const customPresets = catalog?.custom_presets || [];
-  const totalTemplates = allPresets.length + customPresets.length;
-  const quickVibes = useMemo(
-    () =>
-      CURATED_VIBES.slice(0, 6).flatMap(meta => {
-        const preset = allPresets.find(p => p.id === meta.presetId);
-        return preset ? [{ meta, preset }] : [];
-      }),
-    [allPresets],
-  );
+  const totalTemplates = allPresets.length + customPresets.length + state.library.entries.length;
   const styled = hasStyle(composition);
-  const summary = compositionSummary(composition, locale, t);
   const baseline = useMemo(
     () => settingsBaseline(composition, catalog, locale),
     [composition.basePresetId, mode, catalog, locale],
@@ -213,8 +216,6 @@ export function QuickView({
     hasScore,
     t,
   ]);
-
-  const examples = useMemo(() => pickDiverseShowcases(state.library.entries), [state.library.entries]);
 
   const lyricsText = useMemo(() => stagesToLyricsText(composition.stages), [composition.stages]);
   const [lyricsDraft, setLyricsDraft] = useState(lyricsText);
@@ -507,103 +508,21 @@ export function QuickView({
               </div>
             )}
 
-            {/* Style: compact summary once chosen, or a calm 6-chip strip with full template browser */}
-            {styled ? (
-              <div
-                data-testid="quick-style-summary"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold">{composition.name || t('quick.customStyle')}</p>
-                  <p className="truncate text-[11px] text-muted-foreground" title={summary}>{summary}</p>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    data-testid="btn-quick-change-style"
-                    aria-haspopup="dialog"
-                    onClick={() => setModalOpen(true)}
-                  >
-                    {t('quick.changeStyle')}
-                  </Button>
-                  <Button variant="ghost" size="xs" data-testid="btn-switch-to-pro" onClick={onOpenMusician}>
-                    <span>{t('quick.openMusician')}</span>
-                    <ArrowRight className="h-3 w-3" />
-                  </Button>
-                  <button
-                    type="button"
-                    data-testid="btn-simple-clear-style"
-                    aria-label={t('simple.clearStyle')}
-                    title={t('simple.clearStyle')}
-                    onClick={dropStyle}
-                    className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2" data-testid="quick-style-picker">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold">{t('quick.style')}</h3>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    data-testid="btn-quick-browse-templates"
-                    aria-haspopup="dialog"
-                    onClick={() => setModalOpen(true)}
-                  >
-                    {t('templates.browseAll', { count: totalTemplates })}
-                  </Button>
-                </div>
-                {quickVibes.length > 0 && (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="quick-style-grid">
-                    {quickVibes.map(({ meta, preset }) => {
-                      const label = locale === 'zh-CN' ? meta.labelZh : meta.labelEn;
-                      const isPlaying = playingId === `musician:${preset.id}`;
-                      return (
-                        <div key={preset.id} className="group relative min-w-0">
-                          <button
-                            type="button"
-                            draggable
-                            data-testid={`simple-vibe-${preset.id}`}
-                            title={`${pickLocalized(preset.name, locale)}\n${pickLocalized(preset.summary, locale)}`}
-                            onDragStart={e => writeDndPayload(e, DND_MIME_VIBE, { type: 'vibe', presetId: preset.id })}
-                            onClick={() => chooseStyle(preset)}
-                            className={cn(QUICK_STYLE_CARD, preset.sample_audio_path && 'pr-8')}
-                          >
-                            <DawIcon name={meta.icon || preset.icon} className="h-4 w-4 shrink-0 text-muted-foreground" />
-                            <span className="min-w-0">
-                              <span className="block truncate text-xs font-medium text-foreground">{label}</span>
-                              <span className="block truncate text-[11px] text-muted-foreground">
-                                {presetMeta(preset, locale, t)}
-                              </span>
-                            </span>
-                          </button>
-                          {preset.sample_audio_path && catalog && (
-                            <button
-                              type="button"
-                              data-testid={`btn-play-style-${preset.id}`}
-                              aria-label={`${t(isPlaying ? 'takes.pause' : 'takes.play')} ${label}`}
-                              onClick={() => onPlayItem(...presetPlayback(preset, catalog, locale, t))}
-                              className={cn(
-                                'absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted-foreground hover:text-action-text transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                isPlaying
-                                  ? 'opacity-100 text-action-text'
-                                  : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100',
-                              )}
-                            >
-                              {isPlaying ? <Pause className="h-3 w-3 text-action-text" /> : <Play className="h-3 w-3" />}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+            {/* Style: unified StylePickerStrip shared with Musician Mode */}
+            <StylePickerStrip
+              mode="quick"
+              catalog={catalog}
+              composition={composition}
+              totalCount={totalTemplates}
+              locale={locale}
+              t={t}
+              playingId={playingId}
+              onSelectPreset={chooseStyle}
+              onClearStyle={dropStyle}
+              onOpenBrowser={() => setModalOpen(true)}
+              onPlayPreset={onPlayPreset}
+              onOpenMusician={onOpenMusician}
+            />
 
             {/* Everything else, folded: the line says what is in use */}
             <div className="rounded-lg border border-border">
@@ -725,11 +644,16 @@ export function QuickView({
         open={modalOpen}
         mode="quick"
         catalog={catalog}
-        examples={examples}
+        library={state.library}
         locale={locale}
         t={t}
         selectedId={composition.basePresetId}
-        playingId={playingId}
+        currentPlayable={currentPlayable}
+        playing={playing}
+        currentTime={currentTime}
+        playerDuration={playerDuration}
+        loop={loop}
+        onToggleLoop={onToggleLoop}
         onClose={closeModal}
         onRestoreFocus={() => {
           const target = document.querySelector<HTMLElement>(
@@ -743,10 +667,15 @@ export function QuickView({
           onLoadCustom(preset);
           setModalOpen(false);
         }}
+        onDeleteCustom={onDeleteCustom}
+        onSelectCombo={onSelectCombo}
         onSelectExample={chooseExample}
-        onPlay={onPlayItem}
+        onUseAsStyleRef={onUseAsStyleRef}
+        onPlayPreset={onPlayPreset}
         onPlayExample={onPlayEntry}
-        onOpenLibrary={onOpenLibrary}
+        onDownloadPreset={onDownloadPreset}
+        onDownloadExample={onDownloadEntry}
+        onCopyNotice={onNotice}
       />
     </div>
   );
