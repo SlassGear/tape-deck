@@ -1,0 +1,443 @@
+{
+  "01-8bit-virtuoso": {
+    "sha256": "881115e5c82704e9715e4486610dd9c9801e7da2ab62b058c12e7e854afe9a4d",
+    "size": 1195406,
+    "format": "mp3",
+    "path": "/assets/music/881115e5c82704e9715e4486610dd9c9801e7da2ab62b058c12e7e854afe9a4d.mp3",
+    "filename": "01-8bit-virtuoso.mp3"
+  },
+  "02-8bit-twilight-town": {
+    "sha256": "90d4d54b052ef5d7c11811f5bd9200ec708bf2193b5e38a29057e68ce835c5f6",
+    "size": 960513,
+    "format": "mp3",
+    "path": "/assets/music/90d4d54b052ef5d7c11811f5bd9200ec708bf2193b5e38a29057e68ce835c5f6.mp3",
+    "filename": "02-8bit-twilight-town.mp3"
+  },
+  "03-8bit-boss-battle": {
+    "sha256": "9a84fdffa8675e56539f4fc54bc3ec3f9fcb68164dfc390d24f79dd37ffc06f0",
+    "size": 1200421,
+    "format": "mp3",
+    "path": "/assets/music/9a84fdffa8675e56539f4fc54bc3ec3f9fcb68164dfc390d24f79dd37ffc06f0.mp3",
+    "filename": "03-8bit-boss-battle.mp3"
+  },
+  "04-16bit-snes-fantasy": {
+    "sha256": "3106e845dda10092800949a48c7a79afbca1d500599eb70936e8b15333dc9b2f",
+    "size": 1200421,
+    "format": "mp3",
+    "path": "/assets/music/3106e845dda10092800949a48c7a79afbca1d500599eb70936e8b15333dc9b2f.mp3",
+    "filename": "04-16bit-snes-fantasy.mp3"
+  },
+  "05-cyber-stealth-bgm": {
+    "sha256": "14c5b38d5801feddbbb4d1316b6bd653ea0fe22aff34ee9b4a9999dda3678091",
+    "size": 960513,
+    "format": "mp3",
+    "path": "/assets/music/14c5b38d5801feddbbb4d1316b6bd653ea0fe22aff34ee9b4a9999dda3678091.mp3",
+    "filename": "05-cyber-stealth-bgm.mp3"
+  },
+  "06-cozy-pixel-farm": {
+    "sha256": "ed7b59603a5185d585d26355ff6fc696d4e692e964413cd3ff2ecba2655cd53d",
+    "size": 960931,
+    "format": "mp3",
+    "path": "/assets/music/ed7b59603a5185d585d26355ff6fc696d4e692e964413cd3ff2ecba2655cd53d.mp3",
+    "filename": "06-cozy-pixel-farm.mp3"
+  },
+  "07-lofi-study-classic": {
+    "sha256": "1274eff8595af25cc9a5de66ceab31f1b7c8d2b8014dc58246b6beda8065ee31",
+    "size": 1429463,
+    "format": "mp3",
+    "path": "/assets/music/1274eff8595af25cc9a5de66ceab31f1b7c8d2b8014dc58246b6beda8065ee31.mp3",
+    "filename": "07-lofi-study-classic.mp3"
+  },
+  "08-lofi-tokyo-rain": {
+    "sha256": "16167a9bd3b2c824b32ba153ea329c48d51e36b1883528a401a146aca7993019",
+    "size": 1438658,
+    "format": "mp3",
+    "path": "/assets/music/16167a9bd3b2c824b32ba153ea329c48d51e36b1883528a401a146aca7993019.mp3",
+    "filename": "08-lofi-tokyo-rain.mp3"
+  },
+  "09-jazzhop-vinyl-groove": {
+    "sha256": "31268104dc6c49b88b7f57b0393e93b5733ae0fe651d4fb8c10724c32d1672ff",
+    "size": 1441166,
+    "format": "mp3",
+    "path": "/assets/music/31268104dc6c49b88b7f57b0393e93b5733ae0fe651d4fb8c10724c32d1672ff.mp3",
+    "filename": "09-jazzhop-vinyl-groove.mp3"
+  },
+  "10-vaporwave-mallsoft": {
+    "sha256": "30f5eedc94d0e1217829d288d7febb2f824771089b4c77a8945861cbdec14daf",
+    "size": 1431553,
+    "format": "mp3",
+    "path": "/assets/music/30f5eedc94d0e1217829d288d7febb2f824771089b4c77a8945861cbdec14daf.mp3",
+    "filename": "10-vaporwave-mallsoft.mp3"
+  },
+  "11-chillstep-night-glow": {
+    "sha256": "a525551f3cfd7bac3e5386ce7d64e188ec0d0baf7e3eda200915778992af2b8b",
+    "size": 1439912,
+    "format": "mp3",
+    "path": "/assets/music/a525551f3cfd7bac3e5386ce7d64e188ec0d0baf7e3eda200915778992af2b8b.mp3",
+    "filename": "11-chillstep-night-glow.mp3"
+  },
+  "12-lofi-guitar-cafe": {
+    "sha256": "c01122c76e51393c447456ed3a2faf75ebac3a5ac0dff1e7d64ae153d1750a4c",
+    "size": 1430717,
+    "format": "mp3",
+    "path": "/assets/music/c01122c76e51393c447456ed3a2faf75ebac3a5ac0dff1e7d64ae153d1750a4c.mp3",
+    "filename": "12-lofi-guitar-cafe.mp3"
+  },
+  "13-orchestra-epic-symphony": {
+    "sha256": "b61e8dce5bbfcf7d6d4e9ab35f97d81c94bb56d92628ab0f596e2924ef1e27b3",
+    "size": 1913878,
+    "format": "mp3",
+    "path": "/assets/music/b61e8dce5bbfcf7d6d4e9ab35f97d81c94bb56d92628ab0f596e2924ef1e27b3.mp3",
+    "filename": "13-orchestra-epic-symphony.mp3"
+  },
+  "14-orchestra-nordic-mist": {
+    "sha256": "6f24ab181f6cd64edb62ad389ad028710744e00a27d8e09730378b709f790503",
+    "size": 1667700,
+    "format": "mp3",
+    "path": "/assets/music/6f24ab181f6cd64edb62ad389ad028710744e00a27d8e09730378b709f790503.mp3",
+    "filename": "14-orchestra-nordic-mist.mp3"
+  },
+  "15-orchestra-fantasy-overture": {
+    "sha256": "1e24d737e2325eb1943b3c631382d25a68bd9c11a916fce91036f8b0783a0334",
+    "size": 1919729,
+    "format": "mp3",
+    "path": "/assets/music/1e24d737e2325eb1943b3c631382d25a68bd9c11a916fce91036f8b0783a0334.mp3",
+    "filename": "15-orchestra-fantasy-overture.mp3"
+  },
+  "16-cinema-thriller-pulse": {
+    "sha256": "a5da41afad015543825b91474cf9b1d8b479b6030f859b1af8a846350c7ae306",
+    "size": 1677313,
+    "format": "mp3",
+    "path": "/assets/music/a5da41afad015543825b91474cf9b1d8b479b6030f859b1af8a846350c7ae306.mp3",
+    "filename": "16-cinema-thriller-pulse.mp3"
+  },
+  "17-chamber-string-quartet": {
+    "sha256": "ab6cbfe4dfd69bc898a082078b5cf911c0ffd8743df9e96532fae6b89b4af4cb",
+    "size": 1674805,
+    "format": "mp3",
+    "path": "/assets/music/ab6cbfe4dfd69bc898a082078b5cf911c0ffd8743df9e96532fae6b89b4af4cb.mp3",
+    "filename": "17-chamber-string-quartet.mp3"
+  },
+  "18-scifi-interstellar-organ": {
+    "sha256": "063e0cabc84608dc18c4084e50669d3c9e942dababa41e1d317efccd103e706f",
+    "size": 1912206,
+    "format": "mp3",
+    "path": "/assets/music/063e0cabc84608dc18c4084e50669d3c9e942dababa41e1d317efccd103e706f.mp3",
+    "filename": "18-scifi-interstellar-organ.mp3"
+  },
+  "19-modern-pop-groove": {
+    "sha256": "1e3977b804d72f7598c6f6f3a04903e74f138a552825d72a6d282c492ff8f43f",
+    "size": 1920983,
+    "format": "mp3",
+    "path": "/assets/music/1e3977b804d72f7598c6f6f3a04903e74f138a552825d72a6d282c492ff8f43f.mp3",
+    "filename": "19-modern-pop-groove.mp3"
+  },
+  "20-synthpop-vocal-en": {
+    "sha256": "7862c104bf9a6f53a3f9cb1f334f0008b1c8cfe4da4c2acb4b67e84167200783",
+    "size": 1920983,
+    "format": "mp3",
+    "path": "/assets/music/7862c104bf9a6f53a3f9cb1f334f0008b1c8cfe4da4c2acb4b67e84167200783.mp3",
+    "filename": "20-synthpop-vocal-en.mp3"
+  },
+  "21-guofeng-vocal-zh": {
+    "sha256": "33e97eb16c8aaa3584a39aaf865d989c888d9fa62872a4906fb22064180b7d94",
+    "size": 1920983,
+    "format": "mp3",
+    "path": "/assets/music/33e97eb16c8aaa3584a39aaf865d989c888d9fa62872a4906fb22064180b7d94.mp3",
+    "filename": "21-guofeng-vocal-zh.mp3"
+  },
+  "22-indie-rock-drive": {
+    "sha256": "c160eb7fa4bd479836ea24f46d2f09b997184d753fdbb423119cc03dad4e1467",
+    "size": 1665192,
+    "format": "mp3",
+    "path": "/assets/music/c160eb7fa4bd479836ea24f46d2f09b997184d753fdbb423119cc03dad4e1467.mp3",
+    "filename": "22-indie-rock-drive.mp3"
+  },
+  "23-anime-pop-punk": {
+    "sha256": "39ced1075366e1712c026ec1ac316460e20615ac2ee70a974603572cd3843555",
+    "size": 1681074,
+    "format": "mp3",
+    "path": "/assets/music/39ced1075366e1712c026ec1ac316460e20615ac2ee70a974603572cd3843555.mp3",
+    "filename": "23-anime-pop-punk.mp3"
+  },
+  "24-smooth-rnb-night": {
+    "sha256": "c1d3a654cc7cf3f2068e6c2971d24ff947dd12e0a864b8cff94c61c82b8c3458",
+    "size": 1919311,
+    "format": "mp3",
+    "path": "/assets/music/c1d3a654cc7cf3f2068e6c2971d24ff947dd12e0a864b8cff94c61c82b8c3458.mp3",
+    "filename": "24-smooth-rnb-night.mp3"
+  },
+  "25-cafe-jazz-trio": {
+    "sha256": "197c097ba0d6945cd62bad3687258458600ee1b42ccbfdf694851d9e9c9af185",
+    "size": 1436568,
+    "format": "mp3",
+    "path": "/assets/music/197c097ba0d6945cd62bad3687258458600ee1b42ccbfdf694851d9e9c9af185.mp3",
+    "filename": "25-cafe-jazz-trio.mp3"
+  },
+  "26-midnight-cool-jazz": {
+    "sha256": "c164136974dae08e09928f599eb3ff97a1c8b20c23d237e65c6bc7614dc24f41",
+    "size": 1428209,
+    "format": "mp3",
+    "path": "/assets/music/c164136974dae08e09928f599eb3ff97a1c8b20c23d237e65c6bc7614dc24f41.mp3",
+    "filename": "26-midnight-cool-jazz.mp3"
+  },
+  "27-bossa-nova-sunset": {
+    "sha256": "0e801183fa8441ddb2a6756494503047f4383c93b411d0d3868201ff97065de6",
+    "size": 1441166,
+    "format": "mp3",
+    "path": "/assets/music/0e801183fa8441ddb2a6756494503047f4383c93b411d0d3868201ff97065de6.mp3",
+    "filename": "27-bossa-nova-sunset.mp3"
+  },
+  "28-acoustic-folk-fingerstyle": {
+    "sha256": "1ad26e93a9acfc674932bce3a56536772ccb32225c4a54abc5fe9a83ede75b3c",
+    "size": 1426537,
+    "format": "mp3",
+    "path": "/assets/music/1ad26e93a9acfc674932bce3a56536772ccb32225c4a54abc5fe9a83ede75b3c.mp3",
+    "filename": "28-acoustic-folk-fingerstyle.mp3"
+  },
+  "29-forest-cabin-ambient-folk": {
+    "sha256": "a51c5e626fc624a68f42ca2521adfd7edb64f93147fc50e7ef0d306918319f2b",
+    "size": 1440330,
+    "format": "mp3",
+    "path": "/assets/music/a51c5e626fc624a68f42ca2521adfd7edb64f93147fc50e7ef0d306918319f2b.mp3",
+    "filename": "29-forest-cabin-ambient-folk.mp3"
+  },
+  "30-minimalist-felt-piano": {
+    "sha256": "d5a66f7d7867f224451a911a4947863ed6586bae8216775f752c035c571b3ffd",
+    "size": 1432807,
+    "format": "mp3",
+    "path": "/assets/music/d5a66f7d7867f224451a911a4947863ed6586bae8216775f752c035c571b3ffd.mp3",
+    "filename": "30-minimalist-felt-piano.mp3"
+  },
+  "31-guofeng-classic-ensemble": {
+    "sha256": "4a1a7f72f7019c301a03a48c86ca4775ab5c2e079771503bf0a145971f769961",
+    "size": 1436568,
+    "format": "mp3",
+    "path": "/assets/music/4a1a7f72f7019c301a03a48c86ca4775ab5c2e079771503bf0a145971f769961.mp3",
+    "filename": "31-guofeng-classic-ensemble.mp3"
+  },
+  "32-guofeng-zen-courtyard": {
+    "sha256": "9a4277b07797a81a4ab8947dca5d6820c6584cc5d99984e793daa9dacb71dae1",
+    "size": 1426955,
+    "format": "mp3",
+    "path": "/assets/music/9a4277b07797a81a4ab8947dca5d6820c6584cc5d99984e793daa9dacb71dae1.mp3",
+    "filename": "32-guofeng-zen-courtyard.mp3"
+  },
+  "33-japanese-zen-shakuhachi": {
+    "sha256": "5f6172945f744035ddb78fcde1faa1b2326286bfd090bc0913312b9a81fb8cb5",
+    "size": 1427791,
+    "format": "mp3",
+    "path": "/assets/music/5f6172945f744035ddb78fcde1faa1b2326286bfd090bc0913312b9a81fb8cb5.mp3",
+    "filename": "33-japanese-zen-shakuhachi.mp3"
+  },
+  "34-cyberpunk-synthwave": {
+    "sha256": "b45201b7750522f7c7426b3b25e3f3e53a5c36f961da655bfdff6049031f1fbc",
+    "size": 1908444,
+    "format": "mp3",
+    "path": "/assets/music/b45201b7750522f7c7426b3b25e3f3e53a5c36f961da655bfdff6049031f1fbc.mp3",
+    "filename": "34-cyberpunk-synthwave.mp3"
+  },
+  "35-melodic-deep-house": {
+    "sha256": "b482d36efd25bc8554ec0bd7ec1d69bd3efb7190047314fc6628b5e0277b3836",
+    "size": 1920983,
+    "format": "mp3",
+    "path": "/assets/music/b482d36efd25bc8554ec0bd7ec1d69bd3efb7190047314fc6628b5e0277b3836.mp3",
+    "filename": "35-melodic-deep-house.mp3"
+  },
+  "36-space-ambient-drift": {
+    "sha256": "0528d777c784b5fd709a7ede0c05be62f85387686282d2683692bf8bdd567256",
+    "size": 1920983,
+    "format": "mp3",
+    "path": "/assets/music/0528d777c784b5fd709a7ede0c05be62f85387686282d2683692bf8bdd567256.mp3",
+    "filename": "36-space-ambient-drift.mp3"
+  },
+  "37-sfx-cinema-boom-braam": {
+    "sha256": "0201fa143ffa37af27f8192639f09f777c7fec0fe523f363554258a96058c9fd",
+    "size": 81164,
+    "format": "mp3",
+    "path": "/assets/music/0201fa143ffa37af27f8192639f09f777c7fec0fe523f363554258a96058c9fd.mp3",
+    "filename": "37-sfx-cinema-boom-braam.mp3"
+  },
+  "38-sfx-horror-tension-riser": {
+    "sha256": "5e02cf142dd618b7dd66357972926d0d0cc048568970faa6352329732145d653",
+    "size": 88844,
+    "format": "mp3",
+    "path": "/assets/music/5e02cf142dd618b7dd66357972926d0d0cc048568970faa6352329732145d653.mp3",
+    "filename": "38-sfx-horror-tension-riser.mp3"
+  },
+  "39-sfx-whoosh-transition": {
+    "sha256": "37547aa513cec79d7b472421a8d4f42eb4318ba76fe687fd950eaadc11e6e33b",
+    "size": 50924,
+    "format": "mp3",
+    "path": "/assets/music/37547aa513cec79d7b472421a8d4f42eb4318ba76fe687fd950eaadc11e6e33b.mp3",
+    "filename": "39-sfx-whoosh-transition.mp3"
+  },
+  "40-sfx-explosion-blast": {
+    "sha256": "fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e",
+    "size": 81164,
+    "format": "mp3",
+    "path": "/assets/music/fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e.mp3",
+    "filename": "40-sfx-explosion-blast.mp3"
+  },
+  "41-sfx-cinematic-impact-hit": {
+    "sha256": "8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392",
+    "size": 41324,
+    "format": "mp3",
+    "path": "/assets/music/8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392.mp3",
+    "filename": "41-sfx-cinematic-impact-hit.mp3"
+  },
+  "42-sfx-scifi-portal-surge": {
+    "sha256": "1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1",
+    "size": 90764,
+    "format": "mp3",
+    "path": "/assets/music/1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1.mp3",
+    "filename": "42-sfx-scifi-portal-surge.mp3"
+  },
+  "43-synthwave-outrun-highway": {
+    "sha256": "857acc1f2999ea29d0ce7def24888eae4f10e7adad4a3d456967f3df4b77fcae",
+    "size": 3599040,
+    "format": "mp3",
+    "path": "/assets/music/857acc1f2999ea29d0ce7def24888eae4f10e7adad4a3d456967f3df4b77fcae.mp3",
+    "filename": "43_synthwave-outrun-highway.mp3"
+  },
+  "44-citypop-tokyo-sunset": {
+    "sha256": "e89c10336a659a08cac9281e55437cc09f3889a82ec802f69cb9c61703fde173",
+    "size": 3773760,
+    "format": "mp3",
+    "path": "/assets/music/e89c10336a659a08cac9281e55437cc09f3889a82ec802f69cb9c61703fde173.mp3",
+    "filename": "44_citypop-tokyo-sunset.mp3"
+  },
+  "45-retro-groove-funk": {
+    "sha256": "4d872b1c68cc46fabe7435f111358e9d82252e6e4d8e47ded150e1cf271ad582",
+    "size": 3591360,
+    "format": "mp3",
+    "path": "/assets/music/4d872b1c68cc46fabe7435f111358e9d82252e6e4d8e47ded150e1cf271ad582.mp3",
+    "filename": "45_retro-groove-funk.mp3"
+  },
+  "46-guofeng-wuxia-jianghu": {
+    "sha256": "6b346b9d24aab96aabf0998682747b288dfcd269c2d5d45811209b4fb44f6bbc",
+    "size": 1350051,
+    "format": "mp3",
+    "path": "/assets/music/6b346b9d24aab96aabf0998682747b288dfcd269c2d5d45811209b4fb44f6bbc.mp3",
+    "filename": "46-guofeng-wuxia-jianghu.mp3"
+  },
+  "47-guofeng-jiangnan-sizhu": {
+    "sha256": "4bc3370e23805029e500518acd50331db3d2588fcfe0901f783bba5ea945c860",
+    "size": 1438658,
+    "format": "mp3",
+    "path": "/assets/music/4bc3370e23805029e500518acd50331db3d2588fcfe0901f783bba5ea945c860.mp3",
+    "filename": "47-guofeng-jiangnan-sizhu.mp3"
+  },
+  "48-japanese-koto-hirajoshi": {
+    "sha256": "da01b381da96e63c7f79a548852eed247a05d7032d0f4bb512e4bb3d3e64d5c2",
+    "size": 1438658,
+    "format": "mp3",
+    "path": "/assets/music/da01b381da96e63c7f79a548852eed247a05d7032d0f4bb512e4bb3d3e64d5c2.mp3",
+    "filename": "48-japanese-koto-hirajoshi.mp3"
+  },
+  "49-japanese-matsuri-shamisen": {
+    "sha256": "c381c45163deaa6e599b07809f3e8cc9450909e7c0f27ea2084de7dc1d1e6867",
+    "size": 1434061,
+    "format": "mp3",
+    "path": "/assets/music/c381c45163deaa6e599b07809f3e8cc9450909e7c0f27ea2084de7dc1d1e6867.mp3",
+    "filename": "49-japanese-matsuri-shamisen.mp3"
+  },
+  "50-okinawa-ryukyu-sanshin": {
+    "sha256": "b1b08d46d494a3e1c25d2d2a4ee7407c712d4d4d4a44e88981a658519c3fdca2",
+    "size": 1430717,
+    "format": "mp3",
+    "path": "/assets/music/b1b08d46d494a3e1c25d2d2a4ee7407c712d4d4d4a44e88981a658519c3fdca2.mp3",
+    "filename": "50-okinawa-ryukyu-sanshin.mp3"
+  },
+  "51-nordic-viking-ritual": {
+    "sha256": "9d12310b17970772837d6c60c079fb79872fd6585c4a8ecfd3732c6ada65073a",
+    "size": 1425701,
+    "format": "mp3",
+    "path": "/assets/music/9d12310b17970772837d6c60c079fb79872fd6585c4a8ecfd3732c6ada65073a.mp3",
+    "filename": "51-nordic-viking-ritual.mp3"
+  },
+  "52-nordic-fjord-ballad": {
+    "sha256": "9b9f7bae268857b96740b578e56bd1c3095a8a6fe127593bf6fa092d8571e616",
+    "size": 1430299,
+    "format": "mp3",
+    "path": "/assets/music/9b9f7bae268857b96740b578e56bd1c3095a8a6fe127593bf6fa092d8571e616.mp3",
+    "filename": "52-nordic-fjord-ballad.mp3"
+  },
+  "53-celtic-highland-reel": {
+    "sha256": "97b88ff67f63c0a6e44867187d458556492f0cf390efddbd2c4d1bbeaf2e56a4",
+    "size": 1440330,
+    "format": "mp3",
+    "path": "/assets/music/97b88ff67f63c0a6e44867187d458556492f0cf390efddbd2c4d1bbeaf2e56a4.mp3",
+    "filename": "53-celtic-highland-reel.mp3"
+  },
+  "54-silk-road-hijaz-caravan": {
+    "sha256": "171df75b78625eb9d1ba79a2e3eb546e02cf4cef2fa1acc2be473a4360bc01c4",
+    "size": 1438658,
+    "format": "mp3",
+    "path": "/assets/music/171df75b78625eb9d1ba79a2e3eb546e02cf4cef2fa1acc2be473a4360bc01c4.mp3",
+    "filename": "54-silk-road-hijaz-caravan.mp3"
+  },
+  "55-guofeng-battle-epic": {
+    "sha256": "11612770d57ea6e2a825b9de6a900bcaf250ff30387f043bf6d67d375f59f9c9",
+    "size": 3798720,
+    "format": "mp3",
+    "path": "/assets/music/11612770d57ea6e2a825b9de6a900bcaf250ff30387f043bf6d67d375f59f9c9.mp3",
+    "filename": "55_guofeng-battle-epic.mp3"
+  },
+  "56-guofeng-battle-anthem": {
+    "sha256": "e1376bf33c307fdd7e717fea3e641f54c92821f525f50bb34c6b7a18b31bda0d",
+    "size": 3999360,
+    "format": "mp3",
+    "path": "/assets/music/e1376bf33c307fdd7e717fea3e641f54c92821f525f50bb34c6b7a18b31bda0d.mp3",
+    "filename": "56_guofeng-battle-anthem.mp3"
+  },
+  "57-guofeng-changan-loop": {
+    "sha256": "8c19d1bd9d8ee60ffaa7afda8037090045eaca909724748c3b061cdce05b9c01",
+    "size": 1993920,
+    "format": "mp3",
+    "path": "/assets/music/8c19d1bd9d8ee60ffaa7afda8037090045eaca909724748c3b061cdce05b9c01.mp3",
+    "filename": "57_guofeng-changan-loop.mp3"
+  },
+  "58-guofeng-wuxia-action-loop": {
+    "sha256": "9327cfe7145a4151cd9ba15fc507b5a96d9daf720cd6acdcb46d1696fe3a4014",
+    "size": 1995840,
+    "format": "mp3",
+    "path": "/assets/music/9327cfe7145a4151cd9ba15fc507b5a96d9daf720cd6acdcb46d1696fe3a4014.mp3",
+    "filename": "58_guofeng-wuxia-action-loop.mp3"
+  },
+  "59-guofeng-boss-demon-loop": {
+    "sha256": "52a1edc7043d5105c076816c1a3ff16b018600ccb1234e2be0051f9e49832fa3",
+    "size": 2192640,
+    "format": "mp3",
+    "path": "/assets/music/52a1edc7043d5105c076816c1a3ff16b018600ccb1234e2be0051f9e49832fa3.mp3",
+    "filename": "59_guofeng-boss-demon-loop.mp3"
+  },
+  "60-symphonic-rock-boss-loop": {
+    "sha256": "6fd4c50db3226938a381cf3b18284882ae4fa9d59f9ea15c74e0d5f0435e81e8",
+    "size": 2202240,
+    "format": "mp3",
+    "path": "/assets/music/6fd4c50db3226938a381cf3b18284882ae4fa9d59f9ea15c74e0d5f0435e81e8.mp3",
+    "filename": "60_symphonic-rock-boss-loop.mp3"
+  },
+  "61-8bit-nes-pure-chip": {
+    "sha256": "7a159bced9b3f13cd8203d203f50b9596eafebff18ab149fcf4310439435c03e",
+    "size": 946302,
+    "format": "mp3",
+    "path": "/assets/music/7a159bced9b3f13cd8203d203f50b9596eafebff18ab149fcf4310439435c03e.mp3",
+    "filename": "61-8bit-nes-pure-chip.mp3"
+  },
+  "62-8bit-dungeon-boss-locked": {
+    "sha256": "a8fe23b2269ad1b1dcabe2a461a20eb70d898c1b6484adbe74e04869027eb047",
+    "size": 1121009,
+    "format": "mp3",
+    "path": "/assets/music/a8fe23b2269ad1b1dcabe2a461a20eb70d898c1b6484adbe74e04869027eb047.mp3",
+    "filename": "62-8bit-dungeon-boss-locked.mp3"
+  },
+  "63-8bit-gameboy-chiptune-locked": {
+    "sha256": "34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb",
+    "size": 866472,
+    "format": "mp3",
+    "path": "/assets/music/34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb.mp3",
+    "filename": "63-8bit-gameboy-chiptune-locked.mp3"
+  }
+}

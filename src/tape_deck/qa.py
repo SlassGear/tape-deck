@@ -95,8 +95,11 @@ def audit_music_options_catalog() -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
 
-    # 1. Categories & Icons (7 categories including Film & Cinema SFX)
-    cat_ok = len(MUSICIAN_CATEGORIES) == 7
+    # 1. Categories & Icons (8 categories including dedicated Game BGM, Retro Chiptune & Film SFX)
+    cat_keys = {c.get("key") for c in MUSICIAN_CATEGORIES}
+    cat_ok = len(MUSICIAN_CATEGORIES) == 8 and "game-bgm" in cat_keys and "game-retro" in cat_keys
+    if not cat_ok:
+        errors.append(f"Expected 8 categories including 'game-bgm' and 'game-retro', found {len(MUSICIAN_CATEGORIES)}: {sorted(cat_keys)}")
     for c in MUSICIAN_CATEGORIES:
         if not c.get("name", {}).get("zh-CN") or not c.get("name", {}).get("en"):
             errors.append(f"Category {c.get('key')} missing bilingual name")

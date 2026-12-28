@@ -100,7 +100,7 @@ REVERSE_BENCHMARK_CASES: list[dict[str, Any]] = [
         "genre_label": "Cyberpunk Synthwave",
         "gt_bpm": 94,
         "gt_key": "D minor",
-        "expected_categories": ["world-electronic-ambient", "game-retro"],
+        "expected_categories": ["world-electronic-ambient", "game-bgm", "game-retro"],
         "expected_preset_ids": ["34-cyberpunk-synthwave", "43-synthwave-outrun-highway", "05-cyber-stealth-bgm"],
         "expected_families": ["synth", "drums"],
         "allowed_families": ["synth", "drums", "bass", "guitar", "piano", "brass"],

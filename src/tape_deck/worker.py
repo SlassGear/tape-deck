@@ -51,6 +51,7 @@ from .gpu import read_gpu_memory
 from .home_move import finish_move
 from .knowledge import get_knowledge_payload
 from .musician import (
+    PRESET_AUDIO_MANIFEST,
     compile_modular_composition,
     compile_musician_recipe,
     get_musician_catalog,
@@ -1172,9 +1173,13 @@ class StudioWorker:
 
         sample_dirs = [self.home_dir / "outputs" / "musician_samples"]
         if self.bundled_showcase_dir:
+            sample_dirs.append(self.bundled_showcase_dir / "audio")
             sample_dirs.append(self.bundled_showcase_dir.parent / "musician_samples")
 
-        musician_cat = get_musician_catalog(samples_dirs=sample_dirs)
+        musician_cat = get_musician_catalog(
+            samples_dirs=sample_dirs,
+            cache_audio_dir=self.library.cache_audio_dir,
+        )
         with self._lock:
             musician_cat["custom_presets"] = [dict(p) for p in self.custom_presets]
 
@@ -1449,6 +1454,38 @@ class StudioWorker:
             entry_id = str(params.get("id") or "")
             path = self.library.ensure_audio(entry_id)
             return {"id": entry_id, "audio_path": str(path), "state": self.state()}
+
+        if method == "musician.downloadSample":
+            preset_id = str(params.get("id") or "").strip()
+            audio_rec = PRESET_AUDIO_MANIFEST.get(preset_id)
+            if not audio_rec:
+                raise AceMusicError(f"Unknown preset audition sample: {preset_id}")
+            # 1. Check SHA-256 local cache first (matching get_musician_catalog order)
+            local_path: Path | None = self.library.resolve_audio_record(audio_rec)
+            # 2. Fall back to local sample directories (user outputs/musician_samples or dev showcase audio)
+            if local_path is None:
+                sample_dirs = [self.home_dir / "outputs" / "musician_samples"]
+                if self.bundled_showcase_dir:
+                    sample_dirs.append(self.bundled_showcase_dir / "audio")
+                    sample_dirs.append(self.bundled_showcase_dir.parent / "musician_samples")
+                stems = [preset_id] + ([preset_id.replace("-", "_", 1)] if "-" in preset_id else [])
+                for d in sample_dirs:
+                    if not d.is_dir():
+                        continue
+                    for stem in stems:
+                        for ext in ("mp3", "wav", "flac"):
+                            cand = d / f"{stem}.{ext}"
+                            if cand.is_file() and cand.stat().st_size > 1024:
+                                local_path = cand.resolve()
+                                break
+                        if local_path:
+                            break
+                    if local_path:
+                        break
+            # 3. Online on-demand download + SHA-256 cache
+            if local_path is None:
+                local_path = self.library.ensure_audio_record(audio_rec)
+            return {"id": preset_id, "audio_path": str(local_path), "state": self.state()}
 
         if method == "musician.compile":
             recipe = params.get("recipe")
@@ -4308,12 +4345,38 @@ class StudioWorker:
             return {**self.state(), "failed": not_deleted}
 
         if method == "track.export":
-            source_path = Path(str(params.get("source_path") or "")).expanduser().resolve()
-            dest_path = Path(str(params.get("dest_path") or "")).expanduser().resolve()
+            raw_source = str(params.get("source_path") or "").strip()
+            raw_dest = str(params.get("dest_path") or "").strip()
+            if not raw_source or not raw_dest:
+                raise AceMusicError("source_path and dest_path are required for track.export")
+            source_path = Path(raw_source).expanduser().resolve()
+            dest_path = Path(raw_dest).expanduser().resolve()
+            allowed_exts = {".wav", ".mp3", ".mpga", ".flac", ".ogg", ".m4a", ".aac"}
+            if source_path.suffix.lower() not in allowed_exts:
+                raise AceMusicError(f"Unsupported audio extension for export: {source_path.suffix}")
             if not source_path.is_file():
                 raise AceMusicError(f"Source audio not found: {source_path}")
+            allowed_roots: list[Path] = [
+                self.home_dir.resolve(),
+                (Path(__file__).resolve().parents[2] / "examples" / "showcase" / "audio").resolve(),
+            ]
+            if self.bundled_showcase_dir:
+                allowed_roots.append(self.bundled_showcase_dir.resolve())
+                allowed_roots.append((self.bundled_showcase_dir.parent / "musician_samples").resolve())
+            with self._lock:
+                known_paths = {
+                    Path(str(t.get("audio_path") or "")).expanduser().resolve()
+                    for t in self.tracks
+                    if t.get("audio_path")
+                }
+            if source_path not in known_paths and not any(
+                source_path == root or source_path.is_relative_to(root)
+                for root in allowed_roots
+            ):
+                raise AceMusicError(f"Source audio path outside allowed roots: {source_path}")
             dest_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source_path, dest_path)
+            if source_path != dest_path:
+                shutil.copy2(source_path, dest_path)
             return {"exported_path": str(dest_path)}
 
         if method == "job.cancel":
@@ -4397,6 +4460,9 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     async_rpc_methods = frozenset({
+        "library.refresh",
+        "library.downloadAudio",
+        "musician.downloadSample",
         "track.exportMany",
         "track.encodeUpload",
         "track.exportVideo",

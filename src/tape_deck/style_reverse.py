@@ -1319,10 +1319,10 @@ def _neural_tagger_preset_bonus(
 
     # 3. Video game / 8-bit chiptune
     if g_conf.get("video-game", 0.0) >= 0.12:
-        if cat == "game-retro":
+        if cat in ("game-retro", "game-bgm"):
             # Distinguish pure 8-bit vs synthwave when electronic/dubstep dominates
             if g_conf.get("dubstep", 0.0) < 0.08 and g_conf.get("electronic", 0.0) < 0.22:
-                bonus += 14.0
+                bonus += 14.0 if cat == "game-retro" else 10.0
                 hits_en.append("video game music signature")
                 hits_zh.append("检出游戏配乐特征")
             else:
@@ -1700,9 +1700,9 @@ def _match_top_presets(
                 s_timbre -= 4.0
 
         # Steady loopable arc (minimal swell) + strong mid presence + steady pulse favors
-        # game-retro / pop-rock-vocal / lofi-chill over sweeping symphony-orchestra.
+        # game-retro / game-bgm / pop-rock-vocal / lofi-chill over sweeping symphony-orchestra.
         if abs(swell_db) < 1.5 and mid_r >= 0.40 and rhythm_d != "ambient":
-            if cat in ("game-retro", "pop-rock-vocal", "lofi-chill"):
+            if cat in ("game-retro", "game-bgm", "pop-rock-vocal", "lofi-chill"):
                 s_timbre += 5.0
             elif cat == "orchestral-cinema":
                 s_timbre -= 5.0

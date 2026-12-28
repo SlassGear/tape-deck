@@ -55,7 +55,12 @@
         "format": "mp3",
         "path": "/assets/music/93bcbbaa787dc9b5f1b5ef51b3f926fc74091b28ee2ab078dd8da37d9750b8c7.mp3",
         "filename": "01_8bit-bgm_generic.mp3"
-      }
+      },
+      "category_key": "game-retro",
+      "mood_tags": [
+        "bright-playful",
+        "heroic-battle"
+      ]
     },
     {
       "id": "01-8bit-bgm-ambient",
@@ -110,7 +115,12 @@
         "format": "mp3",
         "path": "/assets/music/9d2a5cd409a4ab9d49d61211e9f24935be6b90f006d5e134de46a79f030f0e4e.mp3",
         "filename": "01_8bit-bgm_ambient.mp3"
-      }
+      },
+      "category_key": "game-retro",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "calm-meditative"
+      ]
     },
     {
       "id": "02-lofi-chill-generic",
@@ -164,7 +174,12 @@
         "format": "mp3",
         "path": "/assets/music/05ae6273a6a5a31e3052121bf9feb2e837bf0ceb52ab0f70b19ee83faefb84f0.mp3",
         "filename": "02_lofi-chill_generic.mp3"
-      }
+      },
+      "category_key": "lofi-chill",
+      "mood_tags": [
+        "calm-meditative",
+        "warm-cozy"
+      ]
     },
     {
       "id": "02-lofi-chill-ambient",
@@ -219,7 +234,12 @@
         "format": "mp3",
         "path": "/assets/music/fcd9277bf0defa3eb091707a96be8d75dd1d286c02a0f27d8266e50491b13c24.mp3",
         "filename": "02_lofi-chill_ambient.mp3"
-      }
+      },
+      "category_key": "lofi-chill",
+      "mood_tags": [
+        "calm-meditative",
+        "nostalgic-dreamy"
+      ]
     },
     {
       "id": "03-cyberpunk-synthwave-generic",
@@ -273,7 +293,12 @@
         "format": "mp3",
         "path": "/assets/music/52147e9df7a4cda96830d0b127aaba492bdcb86cc6e2c6625141b47aad739b98.mp3",
         "filename": "03_cyberpunk-synthwave_generic.mp3"
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "heroic-battle"
+      ]
     },
     {
       "id": "03-cyberpunk-synthwave-ambient",
@@ -328,7 +353,12 @@
         "format": "mp3",
         "path": "/assets/music/d0a69a3bfe2a330d81ad08970bca847dcb1f3be8574d82fa72c4c57d2d7b9b73.mp3",
         "filename": "03_cyberpunk-synthwave_ambient.mp3"
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "dark-tense",
+        "nostalgic-dreamy"
+      ]
     },
     {
       "id": "04-cinematic-orchestral-generic",
@@ -382,7 +412,12 @@
         "format": "mp3",
         "path": "/assets/music/f04b0c41ef4298fb3f88057c4b446ffb525420463baf00b0a5bd42da424f677a.mp3",
         "filename": "04_cinematic-orchestral_generic.mp3"
-      }
+      },
+      "category_key": "orchestral-cinema",
+      "mood_tags": [
+        "epic-cinematic",
+        "heroic-battle"
+      ]
     },
     {
       "id": "04-cinematic-orchestral-ambient",
@@ -437,7 +472,12 @@
         "format": "mp3",
         "path": "/assets/music/11a4d7f95e49b5f403d46d70e142952e41a08265e0aca05a70e65b609286d5eb.mp3",
         "filename": "04_cinematic-orchestral_ambient.mp3"
-      }
+      },
+      "category_key": "orchestral-cinema",
+      "mood_tags": [
+        "epic-cinematic",
+        "calm-meditative"
+      ]
     },
     {
       "id": "05-cafe-jazz-generic",
@@ -491,7 +531,12 @@
         "format": "mp3",
         "path": "/assets/music/c48be2df8b4652dde0853a377347af961c6323c60ae367bb6d6c99ec41dfae62.mp3",
         "filename": "05_cafe-jazz_generic.mp3"
-      }
+      },
+      "category_key": "jazz-folk-acoustic",
+      "mood_tags": [
+        "warm-cozy",
+        "bright-playful"
+      ]
     },
     {
       "id": "05-cafe-jazz-ambient",
@@ -546,7 +591,12 @@
         "format": "mp3",
         "path": "/assets/music/da7ac3b5a9137c3515999c03297e79781fdb45e7fd1122c5c3aebd5c17b15e3b.mp3",
         "filename": "05_cafe-jazz_ambient.mp3"
-      }
+      },
+      "category_key": "jazz-folk-acoustic",
+      "mood_tags": [
+        "warm-cozy",
+        "calm-meditative"
+      ]
     },
     {
       "id": "06-guofeng-traditional-generic",
@@ -600,7 +650,11 @@
         "format": "mp3",
         "path": "/assets/music/e469b5586b3c255e666ec9c41105b0c0cea65b3b5d6195b420c51a20b13247f8.mp3",
         "filename": "06_guofeng-traditional_generic.mp3"
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "poetic-eastern"
+      ]
     },
     {
       "id": "06-guofeng-traditional-ambient",
@@ -655,7 +709,12 @@
         "format": "mp3",
         "path": "/assets/music/7213aeb830811a4c59b223e434f8062c30ef4dddea5f776702ab3d572fb3e767.mp3",
         "filename": "06_guofeng-traditional_ambient.mp3"
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "poetic-eastern",
+        "calm-meditative"
+      ]
     },
     {
       "id": "07-acoustic-folk-generic",
@@ -709,7 +768,12 @@
         "format": "mp3",
         "path": "/assets/music/419728cac9de90ce8b41af1e26e6d1ff1a58eeeadbeccc5de9925c119edb3e01.mp3",
         "filename": "07_acoustic-folk_generic.mp3"
-      }
+      },
+      "category_key": "jazz-folk-acoustic",
+      "mood_tags": [
+        "warm-cozy",
+        "bright-playful"
+      ]
     },
     {
       "id": "07-acoustic-folk-ambient",
@@ -764,7 +828,12 @@
         "format": "mp3",
         "path": "/assets/music/20d41194602a6b03bec942f6d54e55609e292bcb5cc90a1be41c07f80ebd3391.mp3",
         "filename": "07_acoustic-folk_ambient.mp3"
-      }
+      },
+      "category_key": "jazz-folk-acoustic",
+      "mood_tags": [
+        "calm-meditative",
+        "warm-cozy"
+      ]
     },
     {
       "id": "08-space-ambient-generic",
@@ -818,7 +887,12 @@
         "format": "mp3",
         "path": "/assets/music/ee9dce5747d5e7f6efa366e6456ab711b3fc24834170760607c784e1cdda1d21.mp3",
         "filename": "08_space-ambient_generic.mp3"
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "calm-meditative",
+        "epic-cinematic"
+      ]
     },
     {
       "id": "08-space-ambient-ambient",
@@ -873,7 +947,12 @@
         "format": "mp3",
         "path": "/assets/music/d53f9953dfb7f2534fd3656ebb85293ed0afa33ad4d12393f6883993de39d91c.mp3",
         "filename": "08_space-ambient_ambient.mp3"
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "calm-meditative",
+        "dark-tense"
+      ]
     },
     {
       "id": "09-vocal-synthpop-en",
@@ -927,7 +1006,12 @@
         "format": "mp3",
         "path": "/assets/music/5ac916cdf7529db0f5e041c500df7fa736155bdaabbd113c599a1217c442fed8.mp3",
         "filename": "09-vocal-synthpop-en.mp3"
-      }
+      },
+      "category_key": "pop-rock-vocal",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "bright-playful"
+      ]
     },
     {
       "id": "10-vocal-guofeng-zh",
@@ -981,7 +1065,12 @@
         "format": "mp3",
         "path": "/assets/music/bceb149a8269eb440fd02ca107dd747c16112200dcf006dcf0f3f649e76c3f96.mp3",
         "filename": "10-vocal-guofeng-zh.mp3"
-      }
+      },
+      "category_key": "pop-rock-vocal",
+      "mood_tags": [
+        "poetic-eastern",
+        "warm-cozy"
+      ]
     },
     {
       "id": "37-sfx-cinema-boom-braam",
@@ -1035,7 +1124,12 @@
         "format": "mp3",
         "path": "/assets/music/0201fa143ffa37af27f8192639f09f777c7fec0fe523f363554258a96058c9fd.mp3",
         "filename": "37-sfx-cinema-boom-braam.mp3"
-      }
+      },
+      "category_key": "sfx-cinema-film",
+      "mood_tags": [
+        "dark-tense",
+        "epic-cinematic"
+      ]
     },
     {
       "id": "38-sfx-horror-tension-riser",
@@ -1089,7 +1183,11 @@
         "format": "mp3",
         "path": "/assets/music/5e02cf142dd618b7dd66357972926d0d0cc048568970faa6352329732145d653.mp3",
         "filename": "38-sfx-horror-tension-riser.mp3"
-      }
+      },
+      "category_key": "sfx-cinema-film",
+      "mood_tags": [
+        "dark-tense"
+      ]
     },
     {
       "id": "39-sfx-whoosh-transition",
@@ -1143,7 +1241,11 @@
         "format": "mp3",
         "path": "/assets/music/37547aa513cec79d7b472421a8d4f42eb4318ba76fe687fd950eaadc11e6e33b.mp3",
         "filename": "39-sfx-whoosh-transition.mp3"
-      }
+      },
+      "category_key": "sfx-cinema-film",
+      "mood_tags": [
+        "bright-playful"
+      ]
     },
     {
       "id": "40-sfx-explosion-blast",
@@ -1197,7 +1299,11 @@
         "format": "mp3",
         "path": "/assets/music/fd51da28fd3c39106c5e034185c2d8b5b6aac3473db55070b539e231aeae9e3e.mp3",
         "filename": "40-sfx-explosion-blast.mp3"
-      }
+      },
+      "category_key": "sfx-cinema-film",
+      "mood_tags": [
+        "dark-tense"
+      ]
     },
     {
       "id": "41-sfx-cinematic-impact-hit",
@@ -1251,7 +1357,11 @@
         "format": "mp3",
         "path": "/assets/music/8d9c44e261705697cefb87ba4ce48804c09216356ca75322256631d9a8fd2392.mp3",
         "filename": "41-sfx-cinematic-impact-hit.mp3"
-      }
+      },
+      "category_key": "sfx-cinema-film",
+      "mood_tags": [
+        "epic-cinematic"
+      ]
     },
     {
       "id": "42-sfx-scifi-portal-surge",
@@ -1305,7 +1415,12 @@
         "format": "mp3",
         "path": "/assets/music/1c7aceebd27015cc71c681b588249f98a9d1dc21a5da93460401e5ea4b1869b1.mp3",
         "filename": "42-sfx-scifi-portal-surge.mp3"
-      }
+      },
+      "category_key": "sfx-cinema-film",
+      "mood_tags": [
+        "dark-tense",
+        "epic-cinematic"
+      ]
     },
     {
       "id": "tpl-vocal-synthpop-en",
@@ -1342,7 +1457,20 @@
       "timesignature": 4,
       "seed": 5101,
       "author": "SG-03 Tape Deck",
-      "license": "FSL-1.1-MIT"
+      "license": "FSL-1.1-MIT",
+      "audio": {
+        "sha256": "5ac916cdf7529db0f5e041c500df7fa736155bdaabbd113c599a1217c442fed8",
+        "size": 2401004,
+        "format": "mp3",
+        "path": "/assets/music/5ac916cdf7529db0f5e041c500df7fa736155bdaabbd113c599a1217c442fed8.mp3",
+        "filename": "09-vocal-synthpop-en.mp3"
+      },
+      "duration_seconds": 120.02,
+      "category_key": "pop-rock-vocal",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "bright-playful"
+      ]
     },
     {
       "id": "tpl-vocal-guofeng-zh",
@@ -1379,7 +1507,20 @@
       "timesignature": 4,
       "seed": 5102,
       "author": "SG-03 Tape Deck",
-      "license": "FSL-1.1-MIT"
+      "license": "FSL-1.1-MIT",
+      "audio": {
+        "sha256": "bceb149a8269eb440fd02ca107dd747c16112200dcf006dcf0f3f649e76c3f96",
+        "size": 2401004,
+        "format": "mp3",
+        "path": "/assets/music/bceb149a8269eb440fd02ca107dd747c16112200dcf006dcf0f3f649e76c3f96.mp3",
+        "filename": "10-vocal-guofeng-zh.mp3"
+      },
+      "duration_seconds": 120.02,
+      "category_key": "pop-rock-vocal",
+      "mood_tags": [
+        "poetic-eastern",
+        "warm-cozy"
+      ]
     },
     {
       "id": "tpl-8bit-boss-battle",
@@ -1416,7 +1557,20 @@
       "timesignature": 4,
       "seed": 5103,
       "author": "SG-03 Tape Deck",
-      "license": "FSL-1.1-MIT"
+      "license": "FSL-1.1-MIT",
+      "audio": {
+        "sha256": "9a84fdffa8675e56539f4fc54bc3ec3f9fcb68164dfc390d24f79dd37ffc06f0",
+        "size": 1200421,
+        "format": "mp3",
+        "path": "/assets/music/9a84fdffa8675e56539f4fc54bc3ec3f9fcb68164dfc390d24f79dd37ffc06f0.mp3",
+        "filename": "presets/03-8bit-boss-battle.mp3"
+      },
+      "duration_seconds": 75.0,
+      "category_key": "game-retro",
+      "mood_tags": [
+        "heroic-battle",
+        "dark-tense"
+      ]
     },
     {
       "id": "tpl-bossa-nova-sunset",
@@ -1453,7 +1607,20 @@
       "timesignature": 4,
       "seed": 5104,
       "author": "SG-03 Tape Deck",
-      "license": "FSL-1.1-MIT"
+      "license": "FSL-1.1-MIT",
+      "audio": {
+        "sha256": "0e801183fa8441ddb2a6756494503047f4383c93b411d0d3868201ff97065de6",
+        "size": 1441166,
+        "format": "mp3",
+        "path": "/assets/music/0e801183fa8441ddb2a6756494503047f4383c93b411d0d3868201ff97065de6.mp3",
+        "filename": "presets/27-bossa-nova-sunset.mp3"
+      },
+      "duration_seconds": 90.04,
+      "category_key": "jazz-folk-acoustic",
+      "mood_tags": [
+        "warm-cozy",
+        "bright-playful"
+      ]
     },
     {
       "id": "tpl-felt-piano-minimal",
@@ -1490,7 +1657,20 @@
       "timesignature": 3,
       "seed": 5105,
       "author": "SG-03 Tape Deck",
-      "license": "FSL-1.1-MIT"
+      "license": "FSL-1.1-MIT",
+      "audio": {
+        "sha256": "d5a66f7d7867f224451a911a4947863ed6586bae8216775f752c035c571b3ffd",
+        "size": 1432807,
+        "format": "mp3",
+        "path": "/assets/music/d5a66f7d7867f224451a911a4947863ed6586bae8216775f752c035c571b3ffd.mp3",
+        "filename": "presets/30-minimalist-felt-piano.mp3"
+      },
+      "duration_seconds": 89.52,
+      "category_key": "jazz-folk-acoustic",
+      "mood_tags": [
+        "calm-meditative",
+        "nostalgic-dreamy"
+      ]
     },
     {
       "id": "tpl-deep-house-groove",
@@ -1521,13 +1701,26 @@
       "prompt": "Smooth melodic deep house electronic instrumental, warm punchy four-on-the-floor kick drum, crisp shuffled hi-hats, deep rolling sub bassline, filtered analog pluck chords with lush stereo delay and atmospheric pad swells, modern club mix, instrumental.",
       "lyrics": "",
       "instrumental": true,
-      "duration": 75,
+      "duration": 120,
       "bpm": 122,
       "keyscale": "C minor",
       "timesignature": 4,
       "seed": 5106,
       "author": "SG-03 Tape Deck",
-      "license": "FSL-1.1-MIT"
+      "license": "FSL-1.1-MIT",
+      "audio": {
+        "sha256": "b482d36efd25bc8554ec0bd7ec1d69bd3efb7190047314fc6628b5e0277b3836",
+        "size": 1920983,
+        "format": "mp3",
+        "path": "/assets/music/b482d36efd25bc8554ec0bd7ec1d69bd3efb7190047314fc6628b5e0277b3836.mp3",
+        "filename": "presets/35-melodic-deep-house.mp3"
+      },
+      "duration_seconds": 120.03,
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "bright-playful"
+      ]
     },
     {
       "id": "43-synthwave-outrun-highway",
@@ -1582,7 +1775,12 @@
         "format": "mp3",
         "path": "/assets/music/857acc1f2999ea29d0ce7def24888eae4f10e7adad4a3d456967f3df4b77fcae.mp3",
         "filename": "43_synthwave-outrun-highway.mp3"
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "heroic-battle"
+      ]
     },
     {
       "id": "44-citypop-tokyo-sunset",
@@ -1637,7 +1835,12 @@
         "format": "mp3",
         "path": "/assets/music/e89c10336a659a08cac9281e55437cc09f3889a82ec802f69cb9c61703fde173.mp3",
         "filename": "44_citypop-tokyo-sunset.mp3"
-      }
+      },
+      "category_key": "pop-rock-vocal",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "bright-playful"
+      ]
     },
     {
       "id": "45-retro-groove-funk",
@@ -1692,7 +1895,12 @@
         "format": "mp3",
         "path": "/assets/music/4d872b1c68cc46fabe7435f111358e9d82252e6e4d8e47ded150e1cf271ad582.mp3",
         "filename": "45_retro-groove-funk.mp3"
-      }
+      },
+      "category_key": "pop-rock-vocal",
+      "mood_tags": [
+        "bright-playful",
+        "warm-cozy"
+      ]
     },
     {
       "id": "55-guofeng-battle-epic",
@@ -1838,7 +2046,12 @@
           "scale_chroma_energy": 0.7445
         },
         "issues": []
-      }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "heroic-battle",
+        "poetic-eastern"
+      ]
     },
     {
       "id": "56-guofeng-battle-anthem",
@@ -1989,7 +2202,12 @@
         "moved": 127,
         "chords_kept": 58,
         "post_has_vocal": false
-      }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "heroic-battle",
+        "epic-cinematic"
+      ]
     },
     {
       "id": "57-guofeng-changan-loop",
@@ -2112,7 +2330,12 @@
           "scale_chroma_energy": 0.5826
         },
         "issues": []
-      }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "bright-playful",
+        "poetic-eastern"
+      ]
     },
     {
       "id": "58-guofeng-wuxia-action-loop",
@@ -2235,7 +2458,12 @@
           "scale_chroma_energy": 0.5548
         },
         "issues": []
-      }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "heroic-battle",
+        "poetic-eastern"
+      ]
     },
     {
       "id": "59-guofeng-boss-demon-loop",
@@ -2359,7 +2587,12 @@
           "scale_chroma_energy": 0.6495
         },
         "issues": []
-      }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "heroic-battle",
+        "dark-tense"
+      ]
     },
     {
       "id": "60-symphonic-rock-boss-loop",
@@ -2483,7 +2716,12 @@
           "scale_chroma_energy": 0.6618
         },
         "issues": []
-      }
+      },
+      "category_key": "game-bgm",
+      "mood_tags": [
+        "heroic-battle",
+        "epic-cinematic"
+      ]
     },
     {
       "id": "61-citypop-6stage-organic",
@@ -2626,7 +2864,12 @@
           "scale_chroma_energy": 0.5185
         },
         "issues": []
-      }
+      },
+      "category_key": "pop-rock-vocal",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "bright-playful"
+      ]
     },
     {
       "id": "62-8bit-adventure-6stage",
@@ -2765,7 +3008,12 @@
           "scale_chroma_energy": 0.6173
         },
         "issues": []
-      }
+      },
+      "category_key": "game-retro",
+      "mood_tags": [
+        "bright-playful",
+        "heroic-battle"
+      ]
     },
     {
       "id": "63-wuxia-6stage-vocal2ins",
@@ -2916,7 +3164,12 @@
         "dropped": 0,
         "chords_kept": 50,
         "post_has_vocal": false
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "poetic-eastern",
+        "heroic-battle"
+      ]
     },
     {
       "id": "64-synthwave-6stage-vocal2ins",
@@ -3065,7 +3318,12 @@
         "dropped": 0,
         "chords_kept": 52,
         "post_has_vocal": false
-      }
+      },
+      "category_key": "world-electronic-ambient",
+      "mood_tags": [
+        "nostalgic-dreamy",
+        "heroic-battle"
+      ]
     }
   ],
   "revision": 3

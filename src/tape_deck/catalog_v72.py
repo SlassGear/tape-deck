@@ -284,7 +284,7 @@ DRAFT_LYRICS_TEMPLATE_BY_ID: dict[str, dict[str, Any]] = {
 V72_PRESETS: list[dict[str, Any]] = [
     {
         "id": "55-guofeng-battle-epic",
-        "category": "world-electronic-ambient",
+        "category": "game-bgm",
         "creation_mode": "instrumental",
         "form_method": "organic-arc",
         "icon": "swords",
@@ -360,7 +360,7 @@ V72_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "56-guofeng-battle-anthem",
-        "category": "world-electronic-ambient",
+        "category": "game-bgm",
         "creation_mode": "instrumental",
         "form_method": "vocal-score-transfer",
         "draft_lyrics_template_id": "guofeng-battle-6",
@@ -437,7 +437,7 @@ V72_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "57-guofeng-changan-loop",
-        "category": "game-retro",
+        "category": "game-bgm",
         "creation_mode": "instrumental",
         "form_method": "organic-arc",
         "loop_mode": True,
@@ -505,7 +505,7 @@ V72_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "58-guofeng-wuxia-action-loop",
-        "category": "game-retro",
+        "category": "game-bgm",
         "creation_mode": "instrumental",
         "form_method": "organic-arc",
         "loop_mode": True,
@@ -573,7 +573,7 @@ V72_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "59-guofeng-boss-demon-loop",
-        "category": "game-retro",
+        "category": "game-bgm",
         "creation_mode": "instrumental",
         "form_method": "organic-arc",
         "loop_mode": True,
@@ -641,7 +641,7 @@ V72_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "60-symphonic-rock-boss-loop",
-        "category": "game-retro",
+        "category": "game-bgm",
         "creation_mode": "instrumental",
         "form_method": "organic-arc",
         "loop_mode": True,

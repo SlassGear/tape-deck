@@ -20,6 +20,7 @@ const ALLOWED_OPS = new Set([
   'setup.logs',
   'library.refresh',
   'library.downloadAudio',
+  'musician.downloadSample',
   'musician.compile',
   'musician.compileModular',
   'musician.generateAbcSkeleton',

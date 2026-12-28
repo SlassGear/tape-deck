@@ -722,8 +722,8 @@ def _build_upgraded_sections(preset: dict[str, Any]) -> tuple[int, list[dict[str
     if pid == "21-guofeng-vocal-zh":
         return 135, [dict(s) for s in _FULL_ZH_GUOFENG_SECTIONS]
 
-    # Game & Retro (60-75s 6-stage loopable BGM)
-    if cat == "game-retro":
+    # Game BGM & Retro Chiptune (60-75s 6-stage loopable BGM)
+    if cat in ("game-bgm", "game-retro"):
         dur = 75 if pid in ("01-8bit-virtuoso", "03-8bit-boss-battle", "04-16bit-snes-fantasy") else 60
         return dur, [
             {"tag": "Intro", "cue": f"{lead} opening hook establishing world tone", "lyrics": ""},

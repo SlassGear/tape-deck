@@ -128,7 +128,11 @@ def make_desktop(args: argparse.Namespace) -> None:
         stage / "source" / "tape_deck",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
-    shutil.copytree(REPO / "examples" / "showcase", stage / "showcase")
+    shutil.copytree(
+        REPO / "examples" / "showcase",
+        stage / "showcase",
+        ignore=shutil.ignore_patterns("audio", "__pycache__"),
+    )
 
     lic_dir = stage / "licenses"
     copy_licenses(lic_dir)
@@ -290,7 +294,7 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         f"=====================================================================\n\n"
         f"1. 保持本文件夹的完整目录结构不变（不要把 tape-deck-offline 里的文件拆散）。\n"
         f"2. 先双击运行根目录的安装包（Tape-Deck-{version}-win-x64.exe）完成客户端安装。\n"
-        f"   （安装后即可直接打开「模板与案例库」，无需显卡也能离线试听全部演示曲目！）\n"
+        f"   （安装后即可直接打开「模板与案例库」，全部积木模板内置于本地，示例音频支持在线按需试听并自动缓存至本机！）\n"
         f"3. 如需在本地 NVIDIA 显卡（8 GB 及以上显存）上生成新音乐：\n"
         f"   a) 打开 Tape Deck → 顶部进入「引擎与设置」\n"
         f"   b) 点击「导入离线包」，选中本目录中的：\n"

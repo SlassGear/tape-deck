@@ -141,12 +141,21 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
         expected_remote = f"/assets/music/{digest}.{ext}"
         if rel_path and rel_path != expected_remote and not rel_path.startswith("audio/"):
             raise ValueError(f"Invalid audio path for {eid}: {rel_path}")
+        raw_filename = str(audio.get("filename") or f"{eid}.{ext}").replace("\\", "/").strip()
+        if (
+            not raw_filename
+            or raw_filename.startswith("/")
+            or ":" in raw_filename
+            or "\x00" in raw_filename
+            or ".." in raw_filename.split("/")
+        ):
+            raise ValueError(f"Invalid audio filename for {eid}: {raw_filename!r}")
         cleaned["audio"] = {
             "sha256": digest,
             "size": size,
             "format": ext,
             "path": expected_remote,
-            "filename": str(audio.get("filename") or f"{eid}.{ext}"),
+            "filename": raw_filename,
         }
 
     # Preserve optional V7.2 rich showcase metadata (score_abc, stage_markers, qa, form_method, etc.)
@@ -202,6 +211,161 @@ def validate_entry(row: dict[str, Any]) -> dict[str, Any]:
     if isinstance(transfer_stats, dict) and transfer_stats:
         cleaned["transfer_stats"] = transfer_stats
 
+    category_key = row.get("category_key")
+    if isinstance(category_key, str) and category_key.strip():
+        cleaned["category_key"] = category_key.strip()[:60]
+
+    raw_moods = row.get("mood_tags")
+    if isinstance(raw_moods, list):
+        moods = [str(m).strip()[:40] for m in raw_moods if isinstance(m, str) and m.strip()]
+        if moods:
+            cleaned["mood_tags"] = moods[:4]
+
+    # Preserve optional original modular recipe (for block+prompt authored cases, following Rift Frame original-format principle)
+    recipe = row.get("recipe")
+    if recipe is not None:
+        cleaned["recipe"] = _validate_recipe(recipe)
+
+    return cleaned
+
+
+_ALLOWED_RECIPE_KEYS = frozenset({
+    "name",
+    "basePresetId",
+    "baseStageCues",
+    "creationMode",
+    "icon",
+    "accent",
+    "freePrompt",
+    "autoPrompt",
+    "styleEn",
+    "styleZh",
+    "globalBlocks",
+    "stages",
+    "bpm",
+    "keyscale",
+    "timesignature",
+    "duration",
+    "instrumental",
+    "vocalStyle",
+    "language",
+    "seed",
+    "abc",
+    "lockPlanCaption",
+    "musicTemperature",
+    "loopPenalty",
+    "cfgScale",
+    "sampler",
+    "steps",
+    "score",
+    "scoreSemitones",
+    "scoreOctaves",
+    "format",
+    "hissyfilter",
+    "takeCount",
+    "takeStrategy",
+    "sfxPost",
+    "instrumentalStrategy",
+    "draftLyrics",
+    "keepVocalReference",
+    "loopMode",
+})
+_ALLOWED_BLOCK_KINDS = frozenset({
+    "ensemble",
+    "instrument",
+    "mode",
+    "motif",
+    "emotion",
+    "arc",
+    "atmosphere",
+    "mixing",
+    "engine",
+})
+_ALLOWED_BLOCK_ROLES = frozenset({"lead", "harmony", "bass", "rhythm", "texture"})
+_MAX_RECIPE_BYTES = 65536
+
+
+def _validate_recipe_block(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ValueError("Recipe block must be an object")
+    kind = str(raw.get("kind") or "").strip()
+    if kind not in _ALLOWED_BLOCK_KINDS:
+        raise ValueError(f"Unsupported recipe block kind: {kind}")
+    value = str(raw.get("value") or "").strip()[:240]
+    if not value:
+        raise ValueError("Recipe block missing non-empty value")
+    out: dict[str, Any] = {
+        "kind": kind,
+        "value": value,
+        "enabled": bool(raw.get("enabled", True)),
+    }
+    for key in ("uid", "labelZh", "labelEn", "accent"):
+        v = raw.get(key)
+        if isinstance(v, str) and v.strip():
+            out[key] = v.strip()[:240]
+    role = raw.get("role")
+    if isinstance(role, str) and role in _ALLOWED_BLOCK_ROLES:
+        out["role"] = role
+    return out
+
+
+def _validate_recipe(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("Recipe must be a non-empty object")
+    encoded = json.dumps(raw, ensure_ascii=False).encode("utf-8")
+    if len(encoded) > _MAX_RECIPE_BYTES:
+        raise ValueError(f"Recipe exceeds maximum size ({_MAX_RECIPE_BYTES} bytes)")
+    cleaned: dict[str, Any] = {}
+    for k, v in raw.items():
+        if k not in _ALLOWED_RECIPE_KEYS or v is None:
+            continue
+        if k == "globalBlocks":
+            if not isinstance(v, list) or len(v) > 48:
+                raise ValueError("Recipe globalBlocks must be a list of at most 48 blocks")
+            cleaned[k] = [_validate_recipe_block(b) for b in v]
+        elif k == "stages":
+            if not isinstance(v, list) or len(v) > 24:
+                raise ValueError("Recipe stages must be a list of at most 24 stages")
+            stages_out: list[dict[str, Any]] = []
+            for stg in v:
+                if not isinstance(stg, dict):
+                    raise ValueError("Recipe stage must be an object")
+                tag = str(stg.get("tag") or "").strip()[:80]
+                if not tag:
+                    raise ValueError("Recipe stage missing tag")
+                raw_blocks = stg.get("blocks") or []
+                if not isinstance(raw_blocks, list) or len(raw_blocks) > 24:
+                    raise ValueError("Recipe stage blocks must be a list of at most 24 blocks")
+                stg_clean: dict[str, Any] = {
+                    "tag": tag,
+                    "enabled": bool(stg.get("enabled", True)),
+                    "blocks": [_validate_recipe_block(b) for b in raw_blocks],
+                    "customCue": str(stg.get("customCue") or "")[:400],
+                    "lyrics": str(stg.get("lyrics") or "")[:4000],
+                }
+                if isinstance(stg.get("id"), str) and stg["id"].strip():
+                    stg_clean["id"] = stg["id"].strip()[:80]
+                stages_out.append(stg_clean)
+            cleaned[k] = stages_out
+        elif k == "baseStageCues":
+            if isinstance(v, list):
+                cleaned[k] = [str(c).strip()[:200] for c in v[:24] if isinstance(c, str) and c.strip()]
+        elif k == "sfxPost":
+            if isinstance(v, dict):
+                cleaned[k] = {
+                    "trimSilence": bool(v.get("trimSilence", True)),
+                    "fadeEdges": bool(v.get("fadeEdges", True)),
+                    "normalize": bool(v.get("normalize", True)),
+                }
+        elif isinstance(v, bool):
+            cleaned[k] = v
+        elif isinstance(v, (int, float)):
+            cleaned[k] = v
+        elif isinstance(v, str):
+            limit = 16000 if k in ("score", "draftLyrics") else 4000
+            cleaned[k] = v[:limit]
+    if not cleaned:
+        raise ValueError("Recipe contained no valid fields")
     return cleaned
 
 
@@ -250,14 +414,20 @@ class TemplateLibrary:
 
         self._lock = threading.RLock()
         self._refresh_lock = threading.Lock()
+        self._download_locks: dict[str, threading.Lock] = {}
         self._bundled_entries: dict[str, dict[str, Any]] = {}
         self._online_entries: dict[str, dict[str, Any]] = {}
+        self._online_facets: dict[str, Any] | None = None
         self.status: str = "idle" if enabled else "offline"
         self.last_checked: float = 0.0
         self.last_error: str | None = None
 
         self._load_bundled()
         self._load_cached_online()
+
+    def _extract_facets(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        raw = payload.get("facets")
+        return raw if isinstance(raw, dict) else None
 
     def _load_bundled(self) -> None:
         if not self.bundled_dir:
@@ -279,8 +449,10 @@ class TemplateLibrary:
         try:
             cached = json.loads(self.cache_index_path.read_text(encoding="utf-8"))
             rows = parse_library_index(cached["index"])
+            facets = self._extract_facets(cached["index"])
             with self._lock:
                 self._online_entries = {r["id"]: r for r in rows}
+                self._online_facets = facets
                 self.last_checked = float(cached.get("checked", 0.0))
                 if self.enabled:
                     self.status = "ready"
@@ -314,6 +486,7 @@ class TemplateLibrary:
                 raise ValueError("Online music library index exceeds maximum size")
             parsed_index = json.loads(raw.decode("utf-8"))
             rows = parse_library_index(parsed_index)
+            facets = self._extract_facets(parsed_index)
             now = time.time()
             tmp = self.cache_index_path.with_suffix(".tmp")
             tmp.write_text(
@@ -323,6 +496,7 @@ class TemplateLibrary:
             tmp.replace(self.cache_index_path)
             with self._lock:
                 self._online_entries = {r["id"]: r for r in rows}
+                self._online_facets = facets
                 self.last_checked = now
                 self.status = "ready"
                 self.last_error = None
@@ -344,25 +518,113 @@ class TemplateLibrary:
             daemon=True,
         ).start()
 
-    def resolve_audio_path(self, entry: dict[str, Any]) -> Path | None:
-        audio = entry.get("audio")
-        if not audio:
+    def _lock_for_digest(self, digest: str) -> threading.Lock:
+        with self._lock:
+            lock = self._download_locks.get(digest)
+            if lock is None:
+                lock = threading.Lock()
+                self._download_locks[digest] = lock
+            return lock
+
+    def resolve_audio_record(self, audio: dict[str, Any] | None) -> Path | None:
+        if not isinstance(audio, dict):
             return None
-        digest = audio["sha256"]
-        ext = audio["format"]
-        # 1. Cached downloaded audio
+        digest = str(audio.get("sha256") or "")
+        ext = str(audio.get("format") or "mp3").lower()
+        try:
+            size = int(audio.get("size") or 0)
+        except (TypeError, ValueError):
+            return None
+        if not SHA256_RE.match(digest) or ext not in ("mp3", "flac", "wav") or size < 1:
+            return None
+        # 1. Cached downloaded audio (online-first permanent local cache)
+        cache_root = self.cache_audio_dir.resolve()
         cached = self.cache_audio_dir / f"{digest}.{ext}"
-        if cached.is_file() and cached.stat().st_size == audio["size"]:
-            return cached
-        # 2. Bundled showcase audio (matched by filename or digest)
+        try:
+            cached_resolved = cached.resolve()
+            if cached_resolved.is_relative_to(cache_root) and cached_resolved.is_file() and cached_resolved.stat().st_size == size:
+                return cached_resolved
+        except OSError:
+            pass
+        # 2. Optional bundled showcase audio (dev/CI local checkout; omitted in packaged installers)
         if self.bundled_dir:
-            for candidate in (
-                self.bundled_dir / "audio" / audio["filename"],
-                self.bundled_dir / "audio" / f"{digest}.{ext}",
+            audio_root = (self.bundled_dir / "audio").resolve()
+            fname = str(audio.get("filename") or "")
+            candidates = [self.bundled_dir / "audio" / f"{digest}.{ext}"]
+            if (
+                fname
+                and "\x00" not in fname
+                and not fname.startswith("/")
+                and ":" not in fname
+                and ".." not in fname.replace("\\", "/").split("/")
             ):
-                if candidate.is_file() and candidate.stat().st_size == audio["size"]:
-                    return candidate
+                candidates.insert(0, self.bundled_dir / "audio" / fname)
+            for candidate in candidates:
+                try:
+                    resolved = candidate.resolve()
+                    if not resolved.is_relative_to(audio_root):
+                        continue
+                except OSError:
+                    continue
+                if resolved.is_file() and resolved.stat().st_size == size:
+                    return resolved
         return None
+
+    def resolve_audio_path(self, entry: dict[str, Any]) -> Path | None:
+        return self.resolve_audio_record(entry.get("audio"))
+
+    def ensure_audio_record(self, audio: dict[str, Any]) -> Path:
+        """Return verified local path for any SHA-256 audio record (showcase or preset sample), downloading if needed."""
+        if not isinstance(audio, dict):
+            raise ValueError("Missing audio metadata")
+        digest = str(audio.get("sha256") or "")
+        ext = str(audio.get("format") or "mp3").lower()
+        try:
+            size = int(audio.get("size") or 0)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid audio size metadata") from None
+        rel_path = str(audio.get("path") or f"/assets/music/{digest}.{ext}")
+        if not SHA256_RE.match(digest) or not (1 <= size <= MAX_AUDIO_BYTES):
+            raise ValueError("Invalid audio SHA-256 or size metadata")
+        if ext not in ("mp3", "flac", "wav"):
+            raise ValueError(f"Unsupported audio format: {ext}")
+        expected_remote = f"/assets/music/{digest}.{ext}"
+        if rel_path != expected_remote:
+            raise ValueError(f"Invalid remote audio path: {rel_path}")
+
+        existing = self.resolve_audio_record(audio)
+        if existing is not None:
+            return existing
+
+        with self._lock_for_digest(digest):
+            existing = self.resolve_audio_record(audio)
+            if existing is not None:
+                return existing
+            if not self.enabled:
+                raise ValueError("Online audio library is disabled")
+
+            dest = self.cache_audio_dir / f"{digest}.{ext}"
+            tmp_path: Path | None = None
+            try:
+                with self._open_url(expected_remote, timeout=60.0) as resp:
+                    with tempfile.NamedTemporaryFile(dir=self.cache_audio_dir, delete=False) as tmp:
+                        tmp_path = Path(tmp.name)
+                        total = 0
+                        h = hashlib.sha256()
+                        while chunk := resp.read(256 * 1024):
+                            total += len(chunk)
+                            if total > size or total > MAX_AUDIO_BYTES:
+                                raise ValueError("Downloaded audio exceeds declared size")
+                            tmp.write(chunk)
+                            h.update(chunk)
+                if total != size or h.hexdigest() != digest:
+                    raise ValueError("Downloaded audio failed SHA-256 verification")
+                tmp_path.replace(dest)
+            except Exception:
+                if tmp_path is not None:
+                    tmp_path.unlink(missing_ok=True)
+                raise
+            return dest
 
     def _effective_entry(self, entry_id: str) -> dict[str, Any] | None:
         """Return the winning entry between bundled and online caches by revision."""
@@ -381,34 +643,10 @@ class TemplateLibrary:
         audio = entry.get("audio")
         if not audio:
             raise ValueError(f"Entry '{entry_id}' does not have an audio showcase file")
-
-        existing = self.resolve_audio_path(entry)
-        if existing is not None:
-            return existing
-
-        dest = self.cache_audio_dir / f"{audio['sha256']}.{audio['format']}"
-        with self._open_url(audio["path"], timeout=60.0) as resp:
-            with tempfile.NamedTemporaryFile(dir=self.cache_audio_dir, delete=False) as tmp:
-                tmp_path = Path(tmp.name)
-                total = 0
-                h = hashlib.sha256()
-                while chunk := resp.read(256 * 1024):
-                    total += len(chunk)
-                    if total > MAX_AUDIO_BYTES:
-                        raise ValueError("Downloaded audio exceeds size limit")
-                    tmp.write(chunk)
-                    h.update(chunk)
-        try:
-            if total != audio["size"] or h.hexdigest() != audio["sha256"]:
-                raise ValueError("Downloaded audio failed SHA-256 verification")
-            tmp_path.replace(dest)
-        except Exception:
-            tmp_path.unlink(missing_ok=True)
-            raise
-        return dest
+        return self.ensure_audio_record(audio)
 
     def snapshot(self) -> dict[str, Any]:
-        """Return merged library entries (online revisions override bundled IDs)."""
+        """Return merged library entries (online revisions & facets override bundled metadata)."""
         with self._lock:
             merged: dict[str, tuple[dict[str, Any], str]] = {}
             for eid, row in self._bundled_entries.items():
@@ -419,9 +657,21 @@ class TemplateLibrary:
                     source = "online+bundled" if prev is not None else "online"
                     merged[eid] = (row, source)
 
+            placement = (
+                self._online_facets.get("placement")
+                if isinstance(self._online_facets, dict) and isinstance(self._online_facets.get("placement"), dict)
+                else {}
+            )
+
             items: list[dict[str, Any]] = []
             for row, source in merged.values():
                 item = dict(row)
+                placed = placement.get(item["id"])
+                if isinstance(placed, dict):
+                    if isinstance(placed.get("category_key"), str) and placed["category_key"].strip():
+                        item["category_key"] = placed["category_key"].strip()[:60]
+                    if isinstance(placed.get("mood_tags"), list) and placed["mood_tags"]:
+                        item["mood_tags"] = [str(m).strip()[:40] for m in placed["mood_tags"] if isinstance(m, str) and m.strip()][:4]
                 item["source"] = source
                 local_audio = self.resolve_audio_path(row)
                 item["audio_local_path"] = str(local_audio) if local_audio else None
@@ -443,6 +693,7 @@ class TemplateLibrary:
                 "last_error": self.last_error,
                 "online_count": len(self._online_entries),
                 "bundled_count": len(self._bundled_entries),
+                "facets": self._online_facets,
                 "entries": items,
             }
 

@@ -276,13 +276,17 @@ class WorkerAndCliTests(unittest.TestCase):
 
 class MusicianModeTests(unittest.TestCase):
     def test_36_presets_structure_and_bilingual_compilation(self) -> None:
-        self.assertEqual(len(MUSICIAN_CATEGORIES), 7)
+        self.assertEqual(len(MUSICIAN_CATEGORIES), 8)
+        cat_keys = [c["key"] for c in MUSICIAN_CATEGORIES]
+        self.assertEqual(cat_keys[0], "game-bgm")
+        self.assertEqual(cat_keys[1], "game-retro")
         self.assertEqual(len(MUSICIAN_PRESETS), 63)
         self.assertEqual(len(PRESET_BY_ID), 63)
 
         counts: dict[str, int] = {}
         for p in MUSICIAN_PRESETS:
             counts[p["category"]] = counts.get(p["category"], 0) + 1
+            self.assertTrue(p.get("mood_tags"), f"Preset {p['id']} missing mood_tags")
             c_en = compile_musician_recipe(p, prompt_lang="en")
             c_zh = compile_musician_recipe(p, prompt_lang="zh-CN")
             self.assertTrue(len(c_en["prompt_en"]) > 40, p["id"])
@@ -292,6 +296,78 @@ class MusicianModeTests(unittest.TestCase):
             self.assertTrue(c_en["compiled_lyrics"].startswith("["), p["id"])
         for cat in MUSICIAN_CATEGORIES:
             self.assertGreaterEqual(counts.get(cat["key"], 0), 6, cat["key"])
+
+    def test_v82_100_percent_audition_and_mood_colors(self) -> None:
+        import hashlib
+        from tape_deck.musician import MOOD_COLOR_IDS, PRESET_AUDIO_MANIFEST, get_musician_catalog
+
+        cat = get_musician_catalog()
+        self.assertEqual(len(cat["mood_colors"]), 8)
+        self.assertEqual({m["id"] for m in cat["mood_colors"]}, MOOD_COLOR_IDS)
+        self.assertEqual(len(cat["categories"]), 8)
+        self.assertEqual(cat["categories"][0]["key"], "game-bgm")
+        self.assertEqual(len(PRESET_AUDIO_MANIFEST), 63)
+        for p in cat["presets"]:
+            sa = p.get("sample_audio")
+            self.assertIsInstance(sa, dict, f"Preset {p['id']} missing sample_audio manifest")
+            self.assertEqual(len(sa["sha256"]), 64, p["id"])
+            self.assertGreater(sa["size"], 1024, p["id"])
+            self.assertEqual(sa["path"], f"/assets/music/{sa['sha256']}.{sa['format']}", p["id"])
+            self.assertTrue(p.get("mood_tags"), p["id"])
+            for mt in p["mood_tags"]:
+                self.assertIn(mt, MOOD_COLOR_IDS, p["id"])
+
+        showcase_dir = Path(__file__).resolve().parents[1] / "examples" / "showcase"
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = TemplateLibrary(Path(tmp), bundled_dir=showcase_dir, enabled=False)
+            snap = lib.snapshot()
+            self.assertEqual(len(snap["entries"]), 43)
+            valid_cats = {c["key"] for c in MUSICIAN_CATEGORIES}
+            for e in snap["entries"]:
+                self.assertIsInstance(e.get("audio"), dict, f"Showcase {e['id']} missing audio metadata")
+                self.assertIn(e.get("category_key"), valid_cats, e["id"])
+                self.assertTrue(e.get("mood_tags"), e["id"])
+                for mt in e["mood_tags"]:
+                    self.assertIn(mt, MOOD_COLOR_IDS, e["id"])
+
+            # Verify online-first on-demand download & SHA-256 local cache for presets (Rift Frame pattern)
+            sample_bytes = b"ID3-TEST-MP3-PAYLOAD-" * 128
+            sample_sha = hashlib.sha256(sample_bytes).hexdigest()
+            sample_rec = {
+                "sha256": sample_sha,
+                "size": len(sample_bytes),
+                "format": "mp3",
+                "path": f"/assets/music/{sample_sha}.mp3",
+                "filename": "test-preset.mp3",
+            }
+            class _Handler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self_h) -> None:
+                    if self_h.path == sample_rec["path"]:
+                        self_h.send_response(200)
+                        self_h.send_header("Content-Type", "audio/mpeg")
+                        self_h.send_header("Content-Length", str(len(sample_bytes)))
+                        self_h.end_headers()
+                        self_h.wfile.write(sample_bytes)
+                    else:
+                        self_h.send_response(404)
+                        self_h.end_headers()
+                def log_message(self_h, *args: Any) -> None:
+                    pass
+
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+            th = threading.Thread(target=srv.serve_forever, daemon=True)
+            th.start()
+            try:
+                origin = f"http://127.0.0.1:{srv.server_address[1]}"
+                online_lib = TemplateLibrary(Path(tmp) / "online_home", bundled_dir=None, origin=origin, enabled=True)
+                self.assertIsNone(online_lib.resolve_audio_record(sample_rec))
+                cached_path = online_lib.ensure_audio_record(sample_rec)
+                self.assertTrue(cached_path.is_file())
+                self.assertEqual(cached_path.read_bytes(), sample_bytes)
+                self.assertEqual(online_lib.resolve_audio_record(sample_rec), cached_path)
+            finally:
+                srv.shutdown()
+                srv.server_close()
 
     def test_overrides_lock_plan_and_cli_musician(self) -> None:
         base = PRESET_BY_ID["01-8bit-virtuoso"]
@@ -1762,6 +1838,83 @@ class SlassGearBrandingAndMigrationTests(unittest.TestCase):
         self.assertTrue((ROOT / "desktop" / "ui" / "assets" / "sg-03-unit-64.png").is_file())
         self.assertTrue((ROOT / "skills" / "tape-deck" / "SKILL.md").is_file())
         self.assertEqual([p.name for p in (ROOT / "skills").iterdir()], ["tape-deck"])
+
+    def test_scheme_a_recipe_validation_and_offline_audio_guards(self) -> None:
+        import hashlib
+        from tape_deck.catalog import TemplateLibrary, validate_entry
+
+        base_row = {
+            "id": "case-recipe-check",
+            "revision": 1,
+            "kind": "template",
+            "genre_key": "game-bgm",
+            "genre": {"zh-CN": "游戏 BGM", "en": "Game BGM"},
+            "variant": "featured",
+            "title": {"zh-CN": "模块化案例", "en": "Modular Case"},
+            "summary": {"zh-CN": "带原始积木配方", "en": "With original recipe"},
+            "accent": "#10b981",
+            "prompt": "Energetic chiptune adventure",
+            "instrumental": True,
+            "bpm": 136,
+            "duration": 60,
+        }
+        # 1. Valid original modular recipe passes and strips unknown keys
+        valid_row = {
+            **base_row,
+            "recipe": {
+                "freePrompt": "Heroic adventure",
+                "bpm": 136,
+                "unknownMaliciousKey": {"nested": True},
+                "globalBlocks": [
+                    {"kind": "instrument", "value": "8-bit pulse wave lead", "role": "lead", "enabled": True}
+                ],
+                "stages": [
+                    {"tag": "Intro", "enabled": True, "blocks": [], "customCue": "arpeggio", "lyrics": ""}
+                ],
+            },
+        }
+        cleaned = validate_entry(valid_row)
+        self.assertIn("recipe", cleaned)
+        self.assertNotIn("unknownMaliciousKey", cleaned["recipe"])
+        self.assertEqual(len(cleaned["recipe"]["globalBlocks"]), 1)
+
+        # 2. Oversized or malformed recipe is rejected
+        with self.assertRaises(ValueError):
+            validate_entry({**base_row, "recipe": {"freePrompt": "x" * 70000}})
+        with self.assertRaises(ValueError):
+            validate_entry({
+                **base_row,
+                "recipe": {
+                    "globalBlocks": [{"kind": "instrument", "value": f"blk-{i}"} for i in range(49)],
+                },
+            })
+        with self.assertRaises(ValueError):
+            validate_entry({
+                **base_row,
+                "recipe": {"globalBlocks": [{"kind": "not-a-kind", "value": "foo"}]},
+            })
+
+        # 3. ensure_audio_record enforces enabled=False when uncached, yet serves already-cached SHA-256 file offline
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = TemplateLibrary(Path(tmp), bundled_dir=None, enabled=False)
+            payload = b"ID3-offline-cached-audio"
+            digest = hashlib.sha256(payload).hexdigest()
+            rec = {
+                "sha256": digest,
+                "size": len(payload),
+                "format": "mp3",
+                "path": f"/assets/music/{digest}.mp3",
+                "filename": "test.mp3",
+            }
+            with self.assertRaisesRegex(ValueError, "disabled"):
+                lib.ensure_audio_record(rec)
+            # Pre-populate cache -> offline resolve succeeds
+            cached_file = lib.cache_audio_dir / f"{digest}.mp3"
+            cached_file.write_bytes(payload)
+            self.assertEqual(lib.ensure_audio_record(rec), cached_file.resolve())
+            # Invalid format or non-int size never crashes resolve_audio_record
+            self.assertIsNone(lib.resolve_audio_record({**rec, "format": "exe"}))
+            self.assertIsNone(lib.resolve_audio_record({**rec, "size": "not-a-number"}))
 
 
 if __name__ == "__main__":

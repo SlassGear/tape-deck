@@ -32,12 +32,21 @@ from .constants import (
 
 MUSICIAN_CATEGORIES: list[dict[str, Any]] = [
     {
+        "key": "game-bgm",
+        "icon": "swords",
+        "daw_badge": "GAME-BGM",
+        "default_ensemble": "guofeng-folk-ensemble",
+        "name": {"zh-CN": "游戏 BGM", "en": "Game BGM"},
+        "subtitle": {"zh-CN": "关卡洗脑循环 · Boss 战 · 赛博潜行 · 像素农场", "en": "Catchy Loops · Boss Battles · Stealth · Cozy Sim"},
+        "accent": "#10b981",
+    },
+    {
         "key": "game-retro",
         "icon": "gamepad",
         "daw_badge": "CHIP-SYNTH",
         "default_ensemble": "nes-2a03-chip",
-        "name": {"zh-CN": "游戏与复古芯片", "en": "Game & Retro"},
-        "subtitle": {"zh-CN": "NES 2A03 · 16-bit SNES · 像素 RPG / 潜行", "en": "NES 2A03 · 16-bit SNES · Pixel RPG & Stealth"},
+        "name": {"zh-CN": "复古芯片 8/16-bit", "en": "Retro 8/16-bit Chiptune"},
+        "subtitle": {"zh-CN": "NES 2A03 · Game Boy · 16-bit SNES · 纯血芯片", "en": "NES 2A03 · Game Boy · 16-bit SNES · Pure Chiptune"},
         "accent": "#22c55e",
     },
     {
@@ -650,7 +659,7 @@ MUSICIAN_PRESETS: list[dict[str, Any]] = [
         bpm=120, keyscale="D major", duration=30, seed=7104, energy="high", percussive=True, stereo_wide=True,
     ),
     _preset(
-        "05-cyber-stealth-bgm", "game-retro",
+        "05-cyber-stealth-bgm", "game-bgm",
         "赛博潜行任务 · 脉冲电子", "Cyber Stealth Mission · Pulsing Tech",
         "紧张克制的赛博特工潜行 BGM，低通脉冲合成贝斯与精密科技节拍。",
         "Tense restrained cyberpunk stealth mission BGM with pulsing analog bass and crisp glitch percussion.",
@@ -665,7 +674,7 @@ MUSICIAN_PRESETS: list[dict[str, Any]] = [
         bpm=112, keyscale="C minor", duration=30, seed=7105, energy="medium", percussive=True, stereo_wide=True,
     ),
     _preset(
-        "06-cozy-pixel-farm", "game-retro",
+        "06-cozy-pixel-farm", "game-bgm",
         "治愈系独立像素农场", "Cozy Indie Pixel Farm Morning",
         "阳光明媚的像素种田游戏晨曲，木琴、原声吉他与轻快长笛旋律。",
         "Cheerful cozy indie pixel farming game morning theme with marimba, acoustic guitar, and flute.",
@@ -1315,7 +1324,7 @@ for _p in MUSICIAN_PRESETS:
     _p["motif"] = {"en": _motif_en, "zh-CN": _MOTIF_ZH_BY_EN.get(_motif_en.lower(), _motif_en)}
     _p["mode_flavor"] = _meta.get("mode_flavor", "ionian")
 
-# Apply V4 & V6.5 upgrades: 7th SFX category, 10 studio ensemble racks, non-standard scales, and 54 presets
+# Apply V4 & V6.5 upgrades: 8th SFX category, 10 studio ensemble racks, non-standard scales, and 63 presets
 apply_v4_catalog_upgrades(
     MUSICIAN_CATEGORIES,
     ENSEMBLE_KITS,
@@ -1326,6 +1335,117 @@ apply_v4_catalog_upgrades(
 )
 _MODE_BY_ID.update({m["id"]: m for m in MUSICIAN_PALETTES["mode_flavors"]})
 _MOTIF_ZH_BY_EN.update({m["en"].lower(): m["zh-CN"] for m in MUSICIAN_PALETTES["motifs"]})
+
+# 8 canonical emotional color tags shared across presets & showcase entries
+MOOD_COLORS: list[dict[str, Any]] = [
+    {"id": "heroic-battle", "name": {"zh-CN": "高燃热血", "en": "Epic & Fierce"}, "accent": "#ef4444"},
+    {"id": "bright-playful", "name": {"zh-CN": "欢快明快", "en": "Playful & Bright"}, "accent": "#f59e0b"},
+    {"id": "warm-cozy", "name": {"zh-CN": "温暖治愈", "en": "Warm & Cozy"}, "accent": "#fb7185"},
+    {"id": "calm-meditative", "name": {"zh-CN": "沉静放松", "en": "Calm & Restorative"}, "accent": "#10b981"},
+    {"id": "poetic-eastern", "name": {"zh-CN": "东方诗意", "en": "Poetic & Eastern"}, "accent": "#14b8a6"},
+    {"id": "nostalgic-dreamy", "name": {"zh-CN": "怀旧梦幻", "en": "Nostalgic & Dreamy"}, "accent": "#8b5cf6"},
+    {"id": "epic-cinematic", "name": {"zh-CN": "史诗宏大", "en": "Grand & Cinematic"}, "accent": "#3b82f6"},
+    {"id": "dark-tense", "name": {"zh-CN": "暗黑悬疑", "en": "Dark & Suspenseful"}, "accent": "#64748b"},
+]
+MOOD_COLOR_IDS: set[str] = {m["id"] for m in MOOD_COLORS}
+
+_PRESET_MOOD_TAGS: dict[str, list[str]] = {
+    "01-8bit-virtuoso": ["bright-playful", "heroic-battle"],
+    "02-8bit-twilight-town": ["nostalgic-dreamy", "warm-cozy"],
+    "03-8bit-boss-battle": ["heroic-battle", "dark-tense"],
+    "04-16bit-snes-fantasy": ["epic-cinematic", "bright-playful"],
+    "05-cyber-stealth-bgm": ["dark-tense"],
+    "06-cozy-pixel-farm": ["warm-cozy", "bright-playful"],
+    "07-lofi-study-classic": ["calm-meditative", "warm-cozy"],
+    "08-lofi-tokyo-rain": ["calm-meditative", "nostalgic-dreamy"],
+    "09-jazzhop-vinyl-groove": ["warm-cozy", "nostalgic-dreamy"],
+    "10-vaporwave-mallsoft": ["nostalgic-dreamy", "calm-meditative"],
+    "11-chillstep-night-glow": ["nostalgic-dreamy", "calm-meditative"],
+    "12-lofi-guitar-cafe": ["warm-cozy", "calm-meditative"],
+    "13-orchestra-epic-symphony": ["epic-cinematic", "heroic-battle"],
+    "14-orchestra-nordic-mist": ["calm-meditative", "epic-cinematic"],
+    "15-orchestra-fantasy-overture": ["epic-cinematic", "bright-playful"],
+    "16-cinema-thriller-pulse": ["dark-tense", "epic-cinematic"],
+    "17-chamber-string-quartet": ["warm-cozy", "nostalgic-dreamy"],
+    "18-scifi-interstellar-organ": ["epic-cinematic", "dark-tense"],
+    "19-modern-pop-groove": ["bright-playful", "warm-cozy"],
+    "20-synthpop-vocal-en": ["nostalgic-dreamy", "bright-playful"],
+    "21-guofeng-vocal-zh": ["poetic-eastern", "warm-cozy"],
+    "22-indie-rock-drive": ["bright-playful", "heroic-battle"],
+    "23-anime-pop-punk": ["heroic-battle", "bright-playful"],
+    "24-smooth-rnb-night": ["warm-cozy", "calm-meditative"],
+    "25-cafe-jazz-trio": ["warm-cozy", "bright-playful"],
+    "26-midnight-cool-jazz": ["calm-meditative", "nostalgic-dreamy"],
+    "27-bossa-nova-sunset": ["warm-cozy", "bright-playful"],
+    "28-acoustic-folk-fingerstyle": ["warm-cozy", "bright-playful"],
+    "29-forest-cabin-ambient-folk": ["calm-meditative", "warm-cozy"],
+    "30-minimalist-felt-piano": ["calm-meditative", "nostalgic-dreamy"],
+    "31-guofeng-classic-ensemble": ["poetic-eastern"],
+    "32-guofeng-zen-courtyard": ["poetic-eastern", "calm-meditative"],
+    "33-japanese-zen-shakuhachi": ["poetic-eastern", "calm-meditative"],
+    "34-cyberpunk-synthwave": ["nostalgic-dreamy", "dark-tense"],
+    "35-melodic-deep-house": ["nostalgic-dreamy", "bright-playful"],
+    "36-space-ambient-drift": ["calm-meditative", "epic-cinematic"],
+    "37-sfx-cinema-boom-braam": ["dark-tense", "epic-cinematic"],
+    "38-sfx-whoosh-riser-hit": ["heroic-battle", "epic-cinematic"],
+    "39-sfx-thunder-rain-storm": ["dark-tense", "calm-meditative"],
+    "40-sfx-foley-footsteps-wood": ["warm-cozy", "calm-meditative"],
+    "41-sfx-ui-chime-confirm": ["bright-playful"],
+    "42-sfx-scifi-portal-surge": ["dark-tense", "epic-cinematic"],
+    "43-synthwave-outrun-highway": ["nostalgic-dreamy", "heroic-battle"],
+    "44-citypop-tokyo-sunset": ["nostalgic-dreamy", "bright-playful"],
+    "45-retro-groove-funk": ["bright-playful", "warm-cozy"],
+    "46-guofeng-wuxia-jianghu": ["poetic-eastern", "heroic-battle"],
+    "47-guofeng-jiangnan-sizhu": ["poetic-eastern", "warm-cozy"],
+    "48-japanese-koto-hirajoshi": ["poetic-eastern", "calm-meditative"],
+    "49-japanese-matsuri-shamisen": ["poetic-eastern", "heroic-battle"],
+    "50-okinawa-ryukyu-sanshin": ["bright-playful", "warm-cozy"],
+    "51-nordic-viking-ritual": ["epic-cinematic", "dark-tense"],
+    "52-nordic-fjord-ballad": ["nostalgic-dreamy", "epic-cinematic"],
+    "53-celtic-highland-reel": ["bright-playful", "heroic-battle"],
+    "54-silk-road-hijaz-caravan": ["epic-cinematic", "dark-tense"],
+    "55-guofeng-battle-epic": ["heroic-battle", "poetic-eastern"],
+    "56-guofeng-battle-anthem": ["heroic-battle", "epic-cinematic"],
+    "57-guofeng-changan-loop": ["bright-playful", "poetic-eastern"],
+    "58-guofeng-wuxia-action-loop": ["heroic-battle", "poetic-eastern"],
+    "59-guofeng-boss-demon-loop": ["heroic-battle", "dark-tense"],
+    "60-symphonic-rock-boss-loop": ["heroic-battle", "epic-cinematic"],
+    "61-8bit-nes-pure-chip": ["bright-playful", "nostalgic-dreamy"],
+    "62-8bit-dungeon-boss-locked": ["heroic-battle", "dark-tense"],
+    "63-8bit-gameboy-chiptune-locked": ["nostalgic-dreamy", "bright-playful"],
+}
+
+
+def infer_mood_tags(text: str) -> list[str]:
+    """Deterministic fallback mood classifier for custom/imported entries."""
+    low = (text or "").lower()
+    tags: list[str] = []
+    if any(k in low for k in ("boss", "battle", "fierce", "furious", "adrenaline", "高燃", "战斗", "热血", "狂暴", "燃")):
+        tags.append("heroic-battle")
+    if any(k in low for k in ("guofeng", "wuxia", "eastern", "zen", "koto", "shakuhachi", "国风", "古风", "禅意", "诗意", "武侠")):
+        tags.append("poetic-eastern")
+    if any(k in low for k in ("dark", "tense", "suspense", "stealth", "thriller", "noir", "horror", "暗黑", "悬疑", "紧张", "潜行", "压迫")):
+        tags.append("dark-tense")
+    if any(k in low for k in ("epic", "symphon", "cinematic", "grand", "interstellar", "viking", "史诗", "宏大", "交响", "庄严")):
+        tags.append("epic-cinematic")
+    if any(k in low for k in ("nostalgic", "dreamy", "synthwave", "vaporwave", "citypop", "retro", "twilight", "怀旧", "梦幻", "复古", "蒸汽")):
+        tags.append("nostalgic-dreamy")
+    if any(k in low for k in ("calm", "meditative", "ambient", "lofi", "lo-fi", "rain", "sleep", "space", "沉静", "放松", "冥想", "静谧", "安宁")):
+        tags.append("calm-meditative")
+    if any(k in low for k in ("warm", "cozy", "cafe", "romantic", "folk", "bossa", "jazz", "r&b", "温暖", "治愈", "惬意", "浪漫")):
+        tags.append("warm-cozy")
+    if any(k in low for k in ("playful", "bright", "cheerful", "uplifting", "joyful", "funk", "pop", "festive", "欢快", "明亮", "阳光", "轻快")):
+        tags.append("bright-playful")
+    return (tags[:2] if tags else ["bright-playful"])
+
+
+for _p in MUSICIAN_PRESETS:
+    _assigned = _PRESET_MOOD_TAGS.get(_p["id"])
+    if not _assigned:
+        _emo = _p.get("emotion") or {}
+        _emo_str = f"{_emo.get('en', '')} {_emo.get('zh-CN', '')}" if isinstance(_emo, dict) else str(_emo)
+        _assigned = infer_mood_tags(f"{_p['id']} {_emo_str}")
+    _p["mood_tags"] = [t for t in _assigned if t in MOOD_COLOR_IDS] or ["bright-playful"]
 
 
 def _build_en_to_zh_map() -> dict[str, str]:
@@ -2593,28 +2713,65 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     }
 
 
-def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any]:
-    """Return all 36 presets (with precompiled en/zh prompts), categories, ensemble kits, palettes, and local QA/samples."""
+def load_preset_audio_manifest() -> dict[str, dict[str, Any]]:
+    """Load the compact 63-preset SHA-256 audition manifest (used for online-first on-demand caching)."""
+    import json
+    from pathlib import Path
+
+    manifest_path = Path(__file__).resolve().parent / "preset_audio_manifest.json"
+    if not manifest_path.is_file():
+        return {}
+    try:
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+PRESET_AUDIO_MANIFEST: dict[str, dict[str, Any]] = load_preset_audio_manifest()
+
+
+def get_musician_catalog(
+    samples_dirs: list[Any] | None = None,
+    cache_audio_dir: Any | None = None,
+) -> dict[str, Any]:
+    """Return all presets (with precompiled en/zh prompts), categories, mood colors, ensemble kits, palettes, and local/online audio metadata."""
     import json
     from pathlib import Path
 
     qa_by_id: dict[str, dict[str, Any]] = {}
     search_dirs: list[Path] = []
+    seen_dirs: set[Path] = set()
+
+    def _add_search_dir(raw_dir: Any) -> None:
+        if not raw_dir:
+            return
+        p = Path(raw_dir)
+        if not p.is_dir():
+            return
+        rp = p.resolve()
+        if rp in seen_dirs:
+            return
+        seen_dirs.add(rp)
+        search_dirs.append(rp)
+        qa_json = rp / "qa_results.json"
+        if qa_json.is_file():
+            try:
+                data = json.loads(qa_json.read_text(encoding="utf-8"))
+                for rec in data.get("presets", []):
+                    if isinstance(rec, dict) and rec.get("id"):
+                        qa_by_id.setdefault(rec["id"], rec)
+            except Exception:
+                pass
+
     for d in samples_dirs or []:
-        if not d:
-            continue
-        p = Path(d)
-        if p.is_dir():
-            search_dirs.append(p)
-            qa_json = p / "qa_results.json"
-            if qa_json.is_file():
-                try:
-                    data = json.loads(qa_json.read_text(encoding="utf-8"))
-                    for rec in data.get("presets", []):
-                        if isinstance(rec, dict) and rec.get("id"):
-                            qa_by_id.setdefault(rec["id"], rec)
-                except Exception:
-                    pass
+        _add_search_dir(d)
+    # Dev/CLI fallback when caller did not specify explicit sample dirs
+    if samples_dirs is None:
+        repo_showcase_audio = Path(__file__).resolve().parents[2] / "examples" / "showcase" / "audio"
+        _add_search_dir(repo_showcase_audio)
+
+    cache_dir_path = Path(cache_audio_dir).resolve() if cache_audio_dir and Path(cache_audio_dir).is_dir() else None
 
     presets_out: list[dict[str, Any]] = []
     for raw in MUSICIAN_PRESETS:
@@ -2625,16 +2782,43 @@ def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any
             "prompt_zh": compiled["prompt_zh"],
             "compiled_lyrics": compiled["compiled_lyrics"],
         }
+        pid = str(item["id"])
+        audio_meta = PRESET_AUDIO_MANIFEST.get(pid)
+        item["sample_audio"] = dict(audio_meta) if isinstance(audio_meta, dict) else None
+
         sample_path: str | None = None
-        for d in search_dirs:
-            for ext in ("mp3", "wav", "flac"):
-                cand = d / f"{item['id']}.{ext}"
-                if cand.is_file() and cand.stat().st_size > 1024:
-                    sample_path = str(cand.resolve())
+        # 1. Online-downloaded SHA-256 cache (~/.tape-deck/music-library/audio/<sha256>.mp3)
+        if cache_dir_path and isinstance(audio_meta, dict):
+            digest = str(audio_meta.get("sha256") or "")
+            ext = str(audio_meta.get("format") or "mp3").lower()
+            try:
+                size = int(audio_meta.get("size") or 0)
+            except (TypeError, ValueError):
+                size = 0
+            if re.fullmatch(r"[0-9a-f]{64}", digest) and ext in ("mp3", "flac", "wav") and size > 0:
+                cached = (cache_dir_path / f"{digest}.{ext}").resolve()
+                if cached.is_relative_to(cache_dir_path) and cached.is_file() and cached.stat().st_size == size:
+                    sample_path = str(cached)
+
+        # 2. Local sample directories (user outputs/musician_samples or dev showcase audio)
+        if not sample_path:
+            stems = [pid]
+            if "-" in pid:
+                stems.append(pid.replace("-", "_", 1))
+            for d in search_dirs:
+                for stem in stems:
+                    for ext in ("mp3", "wav", "flac"):
+                        cand = d / f"{stem}.{ext}"
+                        if cand.is_file() and cand.stat().st_size > 1024:
+                            sample_path = str(cand.resolve())
+                            break
+                    if sample_path:
+                        break
+                if sample_path:
                     break
-            if sample_path:
-                break
+
         item["sample_audio_path"] = sample_path
+        item["sample_audio_ready"] = sample_path is not None
         qa_rec = qa_by_id.get(item["id"])
         if qa_rec:
             item["qa_score"] = qa_rec.get("total_score")
@@ -2646,6 +2830,7 @@ def get_musician_catalog(samples_dirs: list[Any] | None = None) -> dict[str, Any
     return {
         "count": len(presets_out),
         "categories": MUSICIAN_CATEGORIES,
+        "mood_colors": MOOD_COLORS,
         "ensembles": ENSEMBLE_KITS,
         "families": INSTRUMENT_FAMILIES,
         "blueprints": STRUCTURE_BLUEPRINTS,

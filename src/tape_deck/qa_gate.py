@@ -13,7 +13,10 @@ from typing import Any
 from .catalog import parse_library_index, sha256_file
 from .client import AceMusicManager, windows_no_window_kwargs
 from .musician import (
+    MOOD_COLOR_IDS,
+    MUSICIAN_CATEGORIES,
     MUSICIAN_PRESETS,
+    PRESET_AUDIO_MANIFEST,
     PRESET_BY_ID,
     analyze_structure_duration_fit,
     compile_musician_recipe,
@@ -509,12 +512,42 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
             fit = analyze_structure_duration_fit(preset_to_modular(p))
             if fit.get("status") != "ok":
                 c2_errors.append(f"Preset {pid} structure/duration fit failed ({fit.get('status')}): {fit.get('en')}")
+        mood_tags = p.get("mood_tags") or []
+        if not isinstance(mood_tags, list) or not mood_tags or any(t not in MOOD_COLOR_IDS for t in mood_tags):
+            c2_errors.append(f"Preset {pid} missing or invalid mood_tags: {mood_tags!r}")
+
+    # Enforce 100% online/offline audition audio manifest coverage across all built-in presets
+    sha_re = re.compile(r"^[a-f0-9]{64}$")
+    missing_preset_audio: list[str] = []
+    for p in MUSICIAN_PRESETS:
+        pid = p["id"]
+        rec = PRESET_AUDIO_MANIFEST.get(pid)
+        if not isinstance(rec, dict):
+            missing_preset_audio.append(pid)
+            continue
+        digest = str(rec.get("sha256") or "")
+        ext = str(rec.get("format") or "mp3").lower()
+        size = rec.get("size")
+        if (
+            not sha_re.match(digest)
+            or not isinstance(size, int)
+            or size < 1024
+            or rec.get("path") != f"/assets/music/{digest}.{ext}"
+        ):
+            c2_errors.append(f"Preset {pid} has invalid sample_audio manifest entry")
+    if missing_preset_audio:
+        c2_errors.append(
+            f"Presets missing audition audio manifest ({len(missing_preset_audio)}): {', '.join(missing_preset_audio[:8])}"
+        )
 
     checks.append({
         "id": "preset_lyrics_and_sfx_rules",
-        "name": f"Preset Lyrics, SFX & Structure Rules ({len(MUSICIAN_PRESETS)} presets)",
+        "name": f"Preset Lyrics, SFX, Moods & 100% Audio Manifest Rules ({len(MUSICIAN_PRESETS)} presets)",
         "passed": len(c2_errors) == 0,
-        "details": {"preset_count": len(MUSICIAN_PRESETS)},
+        "details": {
+            "preset_count": len(MUSICIAN_PRESETS),
+            "preset_audio_manifest_coverage": f"{len(MUSICIAN_PRESETS) - len(missing_preset_audio)}/{len(MUSICIAN_PRESETS)}",
+        },
         "errors": c2_errors,
         "warnings": c2_warnings,
     })
@@ -541,16 +574,28 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
             c3_errors.append(f"Invalid showcase catalog.json: {exc}")
             entries = []
 
+        valid_cat_keys = {c["key"] for c in MUSICIAN_CATEGORIES}
         for entry in entries:
             eid = entry["id"]
             _, _, shorthand = _parse_lyrics_sections(entry.get("lyrics") or "")
             if shorthand:
                 c3_errors.append(f"Showcase {eid} lyrics contain shorthand repetition tag(s): {', '.join(shorthand)}")
+            cat_key = entry.get("category_key")
+            if cat_key not in valid_cat_keys:
+                c3_errors.append(f"Showcase {eid} missing or invalid category_key: {cat_key!r}")
+            e_moods = entry.get("mood_tags") or []
+            if not isinstance(e_moods, list) or not e_moods or any(m not in MOOD_COLOR_IDS for m in e_moods):
+                c3_errors.append(f"Showcase {eid} missing or invalid mood_tags: {e_moods!r}")
             audio = entry.get("audio")
             if not audio:
+                c3_errors.append(f"Showcase {eid} missing required audition audio record")
                 continue
             af = audio_dir / audio["filename"]
             if not af.is_file():
+                # Online-hosted audio objects (e.g. presets/*.mp3 fetched on demand from slassgear.com)
+                # are verified by parse_library_index() for SHA-256, size & remote /assets/music/ path.
+                if str(audio["filename"]).startswith("presets/"):
+                    continue
                 c3_errors.append(f"Showcase {eid} missing audio file: {af}")
                 continue
             actual_size = af.stat().st_size
