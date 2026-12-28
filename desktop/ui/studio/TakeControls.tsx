@@ -1,4 +1,5 @@
 import React from 'react';
+import { InfoPopover } from '../components/ui';
 import type { ModularComposition } from '../types';
 import { creationModeOf } from './compositionOps';
 import type { Translate } from './musicianModel';
@@ -7,7 +8,7 @@ import type { SetComposition } from './useCompositionHistory';
 const OPTION =
   'rounded-md px-2 py-1 text-xs whitespace-nowrap text-muted-foreground hover:text-foreground aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-selected-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-/** How many songs one click makes, and how they differ: always next to the generate button. */
+/** How many songs one click makes, and how they differ: always next to the generate button with plain-language help. */
 export function TakeControls({
   composition,
   setComposition,
@@ -51,6 +52,14 @@ export function TakeControls({
           ))}
         </div>
       )}
+      <InfoPopover
+        label={t('help.takeControlsTitle')}
+        align="center"
+        testId="info-take-controls"
+      >
+        <p className="font-medium text-popover-foreground">{t('help.takeControlsTitle')}</p>
+        <p className="mt-1 text-popover-foreground">{t('help.takeControlsBody')}</p>
+      </InfoPopover>
     </div>
   );
 }
