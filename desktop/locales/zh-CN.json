@@ -1002,7 +1002,7 @@
   "help.loopMode": "开启游戏循环模式后，系统会自动微调防重复惩罚（1.05）并弱化强终止感，更适合无缝循环的游戏 BGM。",
   "help.abcDefault": "默认开启：生成前先编写结构化 ABC 旋律总谱，生成后支持在五线谱/钢琴卷帘改写音符或按段落局部重录。仅在追求极致出歌速度时才需关闭。",
   "templates.unifiedTitle": "模板与案例库",
-  "templates.unifiedSubtitle": "8 大分类 × 8 维情感色彩 · 全部预设与案例离线可试听",
+  "templates.unifiedSubtitle": "8 大分类 × 8 维情感色彩 · 全部预设与案例一键试听与下载",
   "templates.sourcePresets": "风格预设",
   "templates.sourceShowcases": "精选案例",
   "templates.moodFilterLabel": "情感色彩",

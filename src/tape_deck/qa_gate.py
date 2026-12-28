@@ -516,6 +516,15 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
         if not isinstance(mood_tags, list) or not mood_tags or any(t not in MOOD_COLOR_IDS for t in mood_tags):
             c2_errors.append(f"Preset {pid} missing or invalid mood_tags: {mood_tags!r}")
 
+    from .musician import _PRESET_MOOD_TAGS
+
+    dangling_mood_keys = sorted(set(_PRESET_MOOD_TAGS) - set(PRESET_BY_ID))
+    if dangling_mood_keys:
+        c2_errors.append(f"_PRESET_MOOD_TAGS has dangling preset IDs: {', '.join(dangling_mood_keys)}")
+    missing_mood_keys = sorted(set(PRESET_BY_ID) - set(_PRESET_MOOD_TAGS))
+    if missing_mood_keys:
+        c2_errors.append(f"_PRESET_MOOD_TAGS missing preset IDs: {', '.join(missing_mood_keys)}")
+
     # Enforce 100% online/offline audition audio manifest coverage across all built-in presets
     sha_re = re.compile(r"^[a-f0-9]{64}$")
     missing_preset_audio: list[str] = []

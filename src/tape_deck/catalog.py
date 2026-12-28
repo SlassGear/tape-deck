@@ -417,17 +417,12 @@ class TemplateLibrary:
         self._download_locks: dict[str, threading.Lock] = {}
         self._bundled_entries: dict[str, dict[str, Any]] = {}
         self._online_entries: dict[str, dict[str, Any]] = {}
-        self._online_facets: dict[str, Any] | None = None
         self.status: str = "idle" if enabled else "offline"
         self.last_checked: float = 0.0
         self.last_error: str | None = None
 
         self._load_bundled()
         self._load_cached_online()
-
-    def _extract_facets(self, payload: dict[str, Any]) -> dict[str, Any] | None:
-        raw = payload.get("facets")
-        return raw if isinstance(raw, dict) else None
 
     def _load_bundled(self) -> None:
         if not self.bundled_dir:
@@ -449,10 +444,8 @@ class TemplateLibrary:
         try:
             cached = json.loads(self.cache_index_path.read_text(encoding="utf-8"))
             rows = parse_library_index(cached["index"])
-            facets = self._extract_facets(cached["index"])
             with self._lock:
                 self._online_entries = {r["id"]: r for r in rows}
-                self._online_facets = facets
                 self.last_checked = float(cached.get("checked", 0.0))
                 if self.enabled:
                     self.status = "ready"
@@ -486,7 +479,6 @@ class TemplateLibrary:
                 raise ValueError("Online music library index exceeds maximum size")
             parsed_index = json.loads(raw.decode("utf-8"))
             rows = parse_library_index(parsed_index)
-            facets = self._extract_facets(parsed_index)
             now = time.time()
             tmp = self.cache_index_path.with_suffix(".tmp")
             tmp.write_text(
@@ -496,7 +488,6 @@ class TemplateLibrary:
             tmp.replace(self.cache_index_path)
             with self._lock:
                 self._online_entries = {r["id"]: r for r in rows}
-                self._online_facets = facets
                 self.last_checked = now
                 self.status = "ready"
                 self.last_error = None
@@ -646,7 +637,7 @@ class TemplateLibrary:
         return self.ensure_audio_record(audio)
 
     def snapshot(self) -> dict[str, Any]:
-        """Return merged library entries (online revisions & facets override bundled metadata)."""
+        """Return merged library entries (online revisions override bundled metadata)."""
         with self._lock:
             merged: dict[str, tuple[dict[str, Any], str]] = {}
             for eid, row in self._bundled_entries.items():
@@ -657,21 +648,9 @@ class TemplateLibrary:
                     source = "online+bundled" if prev is not None else "online"
                     merged[eid] = (row, source)
 
-            placement = (
-                self._online_facets.get("placement")
-                if isinstance(self._online_facets, dict) and isinstance(self._online_facets.get("placement"), dict)
-                else {}
-            )
-
             items: list[dict[str, Any]] = []
             for row, source in merged.values():
                 item = dict(row)
-                placed = placement.get(item["id"])
-                if isinstance(placed, dict):
-                    if isinstance(placed.get("category_key"), str) and placed["category_key"].strip():
-                        item["category_key"] = placed["category_key"].strip()[:60]
-                    if isinstance(placed.get("mood_tags"), list) and placed["mood_tags"]:
-                        item["mood_tags"] = [str(m).strip()[:40] for m in placed["mood_tags"] if isinstance(m, str) and m.strip()][:4]
                 item["source"] = source
                 local_audio = self.resolve_audio_path(row)
                 item["audio_local_path"] = str(local_audio) if local_audio else None
@@ -693,7 +672,6 @@ class TemplateLibrary:
                 "last_error": self.last_error,
                 "online_count": len(self._online_entries),
                 "bundled_count": len(self._bundled_entries),
-                "facets": self._online_facets,
                 "entries": items,
             }
 

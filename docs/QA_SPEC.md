@@ -179,7 +179,7 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 Tape Deck provides five first-class QA Gate subcommands under `./tape-deck qa` (or `PYTHONPATH=src python3 -m tape_deck.cli qa`):
 
 ### 1. Zero-GPU Static Hard Gate (CI Mandatory)
-Runs all 6 static admission checks (Tier-1 100/100 audit across 63 presets, all 63 preset lyrics/SFX/structure rules, 37-track showcase SHA-256 + `ffprobe` duration match, knowledge & QA spec integrity, default prompt lint sweep across all 63 presets, and Rule 9 across all 57 music presets + 4 `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip):
+Runs all 6 static admission checks (Tier-1 100/100 audit across 63 presets, all 63 preset lyrics/SFX/structure rules & SHA-256 audio manifest, 43-entry showcase SHA-256 + `ffprobe` duration match, knowledge & QA spec integrity, default prompt lint sweep across all 63 presets, and Rule 9 across all 57 music presets + 4 `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip):
 
 ```bash
 ./tape-deck qa check-static
@@ -254,7 +254,7 @@ Exit code: `0` on **PASS** (`100/100` across all 57 music presets + V7.2 contrac
 
 ## 3. CI Enforcement & Contributor Promotion Workflow
 
-1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5 + **Rule 9** across all **57 music presets** / **63 total presets** + `4` `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip + **37 verified audio showcases**) AND `qa check-reverse` (Rule 8: real CPU ONNX `--require-onnx` in an isolated venv with cached `panns_mnv2.onnx` on Linux; zero-dependency fallback on Windows) on every push and Pull Request. Any failure blocks merge.
+1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5 + **Rule 9** across all **57 music presets** / **63 total presets** + `4` `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip + **43 verified audio showcases**) AND `qa check-reverse` (Rule 8: real CPU ONNX `--require-onnx` in an isolated venv with cached `panns_mnv2.onnx` on Linux; zero-dependency fallback on Windows) on every push and Pull Request. Any failure blocks merge.
 2. **Adding a New Preset or Template**:
    - Author bilingual (`en` + `zh-CN`) copy, valid `icon`, ensemble mapping, and matching `sections`/`duration`.
    - Run `./tape-deck qa check-prompt ...` on the compiled prompt & lyrics.

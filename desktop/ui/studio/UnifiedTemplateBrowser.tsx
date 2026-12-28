@@ -416,9 +416,11 @@ export function UnifiedTemplateBrowser({
 
   const allTotalCount = allPresets.length + allEntries.length + customs.length;
   const catAllCount =
-    categoryCountPresets.filter(presetMatchesMood).length +
-    categoryCountEntries.filter(entryMatchesMood).length +
-    ((activeSource === 'all' || activeSource === 'curated') && mood === 'all' ? customs.length : 0);
+    activeSource === 'curated'
+      ? basePresetPool.filter(presetMatchesMood).length
+      : categoryCountPresets.filter(presetMatchesMood).length +
+        categoryCountEntries.filter(entryMatchesMood).length +
+        (activeSource === 'all' && mood === 'all' ? customs.length : 0);
 
   const sourceItems: Array<{
     id: UnifiedBrowserSource;
@@ -495,7 +497,7 @@ export function UnifiedTemplateBrowser({
             testId: 'btn-view-v72',
           },
         ]),
-    ...(combos.length > 0
+    ...(mode !== 'quick' && combos.length > 0
       ? [
           {
             id: 'combos' as const,

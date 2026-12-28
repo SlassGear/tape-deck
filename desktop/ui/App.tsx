@@ -451,18 +451,15 @@ export function App() {
     }
   }
 
-  function ensureLibraryEntryAudio(entry: LibraryEntry): Promise<string | null> {
-    if (entry.audio_local_path) return Promise.resolve(entry.audio_local_path);
-    if (!entry.audio) return Promise.resolve(null);
-    const key = `lib:${entry.id}`;
+  function dedupAudioDownload(
+    key: string,
+    callRpc: () => Promise<{ audio_path: string; state: AppState }>,
+  ): Promise<string | null> {
     const existing = inFlightDownloadsRef.current.get(key);
     if (existing) return existing;
     const promise = (async () => {
       try {
-        const res = await window.aceStudio.call<{ audio_path: string; state: AppState }>(
-          'library.downloadAudio',
-          { id: entry.id },
-        );
+        const res = await callRpc();
         applyState(res.state);
         return res.audio_path;
       } catch (err) {
@@ -474,6 +471,16 @@ export function App() {
     })();
     inFlightDownloadsRef.current.set(key, promise);
     return promise;
+  }
+
+  function ensureLibraryEntryAudio(entry: LibraryEntry): Promise<string | null> {
+    if (entry.audio_local_path) return Promise.resolve(entry.audio_local_path);
+    if (!entry.audio) return Promise.resolve(null);
+    return dedupAudioDownload(`lib:${entry.id}`, () =>
+      window.aceStudio.call<{ audio_path: string; state: AppState }>('library.downloadAudio', {
+        id: entry.id,
+      }),
+    );
   }
 
   async function handlePlayLibraryEntry(entry: LibraryEntry, seekSeconds?: number) {
@@ -912,26 +919,11 @@ export function App() {
   function resolvePresetAudioPath(preset: MusicianPreset): Promise<string | null> {
     if (preset.sample_audio_path) return Promise.resolve(preset.sample_audio_path);
     if (!preset.sample_audio) return Promise.resolve(null);
-    const key = `preset:${preset.id}`;
-    const existing = inFlightDownloadsRef.current.get(key);
-    if (existing) return existing;
-    const promise = (async () => {
-      try {
-        const res = await window.aceStudio.call<{ audio_path: string; state: AppState }>(
-          'musician.downloadSample',
-          { id: preset.id },
-        );
-        applyState(res.state);
-        return res.audio_path;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-        return null;
-      } finally {
-        inFlightDownloadsRef.current.delete(key);
-      }
-    })();
-    inFlightDownloadsRef.current.set(key, promise);
-    return promise;
+    return dedupAudioDownload(`preset:${preset.id}`, () =>
+      window.aceStudio.call<{ audio_path: string; state: AppState }>('musician.downloadSample', {
+        id: preset.id,
+      }),
+    );
   }
 
   async function handlePlayPreset(preset: MusicianPreset) {

@@ -1002,7 +1002,7 @@
   "help.loopMode": "Loop Mode tunes anti-repetition penalty (1.05) and ending phrasing for seamless game BGM loops without hard stops.",
   "help.abcDefault": "Enabled by default: writes a structured ABC melody score before rendering so you can edit notes in Sheet/Piano Roll or retake by section. Turn off only if you want fastest raw generation.",
   "templates.unifiedTitle": "Templates & Showcases",
-  "templates.unifiedSubtitle": "8 categories × 8 mood colors · 100% offline audio audition",
+  "templates.unifiedSubtitle": "8 categories × 8 mood colors · 100% audition & download",
   "templates.sourcePresets": "Style Presets",
   "templates.sourceShowcases": "Showcases",
   "templates.moodFilterLabel": "Mood",
