@@ -128,4 +128,11 @@
 .sg-mark { display: inline-flex; flex: none; }
 .sg-plate { width: 100%; aspect-ratio: 460 / 250; }
 .sg-still .sgvi * { animation: none; }
+.sg-once .sg-l-power { animation: sg-l-power .5s .68s cubic-bezier(.2, .7, .3, 1) both; }
+.sg-once .sg-l-led { animation: sg-l-led .3s calc(.9s + var(--i) * .25s) steps(1, end) both; }
+.sg-once .sg-l-halo { animation: none; }
+.sg-once .sg-l-glint { animation: none; }
+.sg-once .sg-l-tick { animation: none; }
+.sg-once .l-blink { animation: none; }
+.sg-once .l03-bar { animation: none; }
 @media (prefers-reduced-motion: reduce) { .sgvi, .sgvi * { animation: none !important; transition: none !important; } }

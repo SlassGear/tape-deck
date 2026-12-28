@@ -79,6 +79,40 @@ if ('IntersectionObserver' in globalThis) scope.IntersectionObserver = globalThi
     decal(dir, d) { const f = this.face(dir); const o = { op: 1, rot: 0, c: [0, 0], dx: 0, dy: 0, ...d }; f.decals.push(o); return o; }
     uv(dir, p) { const f = this.face(dir), q = sub(p, f.o); return [dot(q, f.u), dot(q, f.v)]; }
   }
+  /* ---------- 去掉埋进别的零件里的那一截 ----------
+     两个实体互相插着时不存在分离面，谁先画都会错（穿帮）。同一个节点里的零件相对不动，建好后把插进去、
+     本来就看不见的部分沿对方的面切平，两者就只是贴着。切掉的部分必须整个在对方体内，否则不切，要改模型。 */
+  const slice = (A, n, d) => { // 按平面 n·x = d 切开：[外侧含切口的点, 内侧含切口的点]
+    const h = A.verts.map(v => dot(n, v) - d), out = [], inn = [], edges = new Set();
+    A.verts.forEach((v, i) => { if (h[i] > -1e-6) out.push(v); if (h[i] < 1e-6) inn.push(v); });
+    for (const f of A.faces) f.idx.forEach((i, k) => { const j = f.idx[(k + 1) % f.idx.length], key = Math.min(i, j) + ',' + Math.max(i, j); if (h[i] * h[j] >= 0 || Math.min(Math.abs(h[i]), Math.abs(h[j])) < 1e-6 || edges.has(key)) return; edges.add(key); const t = h[i] / (h[i] - h[j]), q = A.verts[i].map((v, a) => v + (A.verts[j][a] - v) * t); out.push(q); inn.push(q); });
+    return [out, inn];
+  };
+  const trim = (A, B) => { // 能把 A 埋在 B 里的部分切掉就切，返回是否动了
+    for (const f of B.faces) {
+      const d = dot(f.n, B.verts[f.idx[0]]), h = A.verts.map(v => dot(f.n, v) - d);
+      if (Math.min(...h) > -.05 || Math.max(...h) < .5) continue;
+      const [out, inn] = slice(A, f.n, d);
+      if (!inn.every(p => B.faces.every(g => dot(g.n, p) - dot(g.n, B.verts[g.idx[0]]) < .3))) continue;
+      const faces = hullFaces(out);
+      for (const g of faces) { const o = A.faces.find(x => dot(x.n, g.n) > .99999); if (o) { g.decals = o.decals; if (o.u) Object.assign(g, { u: o.u, v: o.v, o: o.o }); } } // 贴花仍按原来的面心定位
+      A.verts = out; A.faces = faces;
+      return true;
+    }
+    return false;
+  };
+  const settle = node => {
+    for (const k of node.kids) { // 固定的子节点把零件并进来，才能和这边的一起算
+      settle(k);
+      if (!k.fixed) continue;
+      const m = euler(...k.rot), put = p => mul(m, p).map((v, i) => v + k.at[i]);
+      for (const s of k.solids) { s.node = node; s.verts = s.verts.map(put); for (const f of s.faces) { f.n = mul(m, f.n); if (f.u) { f.u = mul(m, f.u); f.v = mul(m, f.v); f.o = put(f.o); } } }
+      node.solids.push(...k.solids); k.solids = [];
+    }
+    const L = node.solids.filter(s => s.mat);
+    for (const A of L) for (const B of L) if (A !== B) trim(A, B);
+  };
+
   class Node {
     constructor(at = [0, 0, 0], rot = [0, 0, 0]) { this.at = at.slice(); this.rot = rot.slice(); this.kids = []; this.solids = []; }
   }
@@ -90,7 +124,8 @@ if ('IntersectionObserver' in globalThis) scope.IntersectionObserver = globalThi
     /* 斜条警示纹 */
     hazard: (w, h, n, sl = .8) => Array.from({ length: n }, (_, i) => { const s = w / n, x = -w / 2 + i * s; return [[x, -h / 2], [x + s * .5, -h / 2], [x + s * .5 + s * sl * .5, h / 2], [x + s * sl * .5, h / 2]]; }),
     grid: (g, ch, s, u = 0, v = 0) => { const W = g[0].length, H = g.length; return V.pixelRuns(g, { [ch]: 1 }).map(r => S.R(u + (r.x + r.w / 2 - W / 2) * s, v + (H / 2 - r.y - r.h / 2) * s, r.w * s, r.h * s)); },
-    g(p, at, rot) { const n = new Node(at, rot); p.kids.push(n); return n; },
+    /* fixed：相对父节点永远不动，零件建好后并进父节点 */
+    g(p, at, rot, fixed = false) { const n = new Node(at, rot); n.fixed = fixed; p.kids.push(n); return n; },
     hull: (p, pts, mat = 'steel', o) => new Solid(p, pts, hullFaces(pts), mat, o),
     box(p, [x, y, z], [w, h, d], mat = 'steel', o = {}) {
       const [tx, tz] = Array.isArray(o.top) ? o.top : [o.top ?? 1, o.top ?? 1], pts = [];
@@ -109,7 +144,15 @@ if ('IntersectionObserver' in globalThis) scope.IntersectionObserver = globalThi
       for (const c of [a, b]) for (const [s, t] of V.ngon(n, r, 180 / n)) pts.push([0, 1, 2].map(i => c[i] + e[i] * s + g[i] * t));
       return S.hull(p, pts, mat);
     },
-    tube: (p, pts, r, mat, n = 6) => pts.slice(1).map((b, i) => S.seg(p, pts[i], b, r, n, mat)),
+    /* 弯管：拐角按角平分面斜接，相邻两节只贴着、不互相插 */
+    tube(p, pts, r, mat, n = 6) {
+      const D = pts.slice(1).map((b, i) => norm(sub(b, pts[i])));
+      return D.map((d, i) => {
+        const e = norm(cross(d, Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), g = cross(d, e), out = [];
+        for (const [c, q] of [[pts[i], D[i - 1]], [pts[i + 1], D[i + 1]]]) { const m = q ? norm(d.map((v, a) => v + q[a])) : d; for (const [s, t] of V.ngon(n, r, 180 / n)) { const w = e.map((v, a) => v * s + g[a] * t), k = -dot(w, m) / dot(d, m); out.push(w.map((v, a) => c[a] + v + d[a] * k)); } }
+        return S.hull(p, out, mat);
+      });
+    },
     ball(p, [x, y, z], r, mat) { const pts = [[x, y + r, z], [x, y - r, z]]; for (const l of [-45, 0, 45]) for (const [a, b] of V.ngon(8, r * Math.cos((l * Math.PI) / 180), 22.5)) pts.push([x + a, y + r * Math.sin((l * Math.PI) / 180), z + b]); return S.hull(p, pts, mat); },
     /* 双面薄片：玻璃、全息、光束。flat 为固定颜色，不受光 */
     plane(p, pts, flat, o = {}) { const n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))), idx = pts.map((_, i) => i); return new Solid(p, pts, [{ idx, n, decals: [] }, { idx: idx.slice().reverse(), n: n.map(v => -v), decals: [] }], null, { flat, ...o }); },
@@ -143,6 +186,7 @@ if ('IntersectionObserver' in globalThis) scope.IntersectionObserver = globalThi
       this.t = 0; this.a = -1; this.open = false; this.pool = []; this.last = 0; this.raf = 0; this.visible = true;
       this.root = new Node(); this.under = [];
       this.pose = def.build({ ...S, root: this.root, under: (pts, stroke, sw = 1, op = 1, close = false) => { const l = { pts, stroke, sw, op, close }; this.under.push(l); return l; } }, u, T);
+      settle(this.root);
       this.list = []; const walk = n => { this.list.push(...n.solids); n.kids.forEach(walk); }; walk(this.root);
       const s = (this.svg = document.createElementNS(NS, 'svg'));
       s.setAttribute('viewBox', o.viewBox || '-160 -160 320 320'); s.setAttribute('class', 'sg-mech');
@@ -340,9 +384,11 @@ SGVI.MECHS['03'] = {
     const roll = o => belts.forEach(b => { const out = [], L = lens[b.i], st = starts[b.i], pitch = total / 44; let k = Math.ceil((st - o) / pitch) * pitch + o; for (; k < st + L; k += pitch) { const f = (k - st) / L, y = b.p[1] + (b.q[1] - b.p[1]) * f, z = b.p[0] + (b.q[0] - b.p[0]) * f; out.push([b.tr.uv(b.dd, [b.x0, y, z]), b.tr.uv(b.dd, [b.x1, y, z])]); } b.d.line = out.length ? out : [[[0, 0], [0, 0]]]; });
     // 车体
     const body = S.g(r, [0, 0, 0]);
-    box(body, [0, -58, -2], [91, 34, 150], 'dark'); box(body, [0, -62, 80], [70, 18, 14], 'steel').decal('front', { polys: S.hazard(34, 9, 4), fill: '#8a94a5' });
+    // 两条履带之间的窄底盘，顶面贴着车体斜腹
+    S.prism(body, [[73, -75], [73, -41.46], [-77, -25.39], [-77, -75]], 'x', -45.5, 45.5, 'dark'); box(body, [0, -62, 80], [70, 18, 14], 'steel').decal('front', { polys: S.hazard(34, 9, 4), fill: '#8a94a5' });
     for (const x of [-26, 26]) box(body, [x, -62, 89], [5, 11, 4], 'light');
-    const hull = S.prism(body, [[78, -42], [72, 2], [20, 10], [-86, 18], [-90, -28], [-62, -42]], 'x', -58, 58, 'steel');
+    // 底腹沿履带后斜边抬高，任何时候都在履带上方（动作下压 1.6 也留得出空）
+    const hull = S.prism(body, [[78, -42], [72, 2], [20, 10], [-86, 18], [-90, -24]], 'x', -58, 58, 'steel');
     // 车头：四格段落模块、三根 Bypass 拨杆、QA 示波屏
     const slots = [13, 4, -5, -14].map(y => { hull.decal('front', { polys: [R(-32, y, 40, 7)], fill: '#10131a', stroke: '#66748b', sw: .8 }); return hull.decal('front', { polys: [R(-46, y, 6, 3.4)], fill: g }); });
     hull.decal('front', { polys: [R(20, 9, 48, 19)], fill: '#262d39' }); hull.decal('front', { polys: [R(20, -11, 48, 17)], fill: '#0a1a10', stroke: '#66748b', sw: 1 });
@@ -354,9 +400,9 @@ SGVI.MECHS['03'] = {
     hull.decal('back', { polys: [R(12, -5, 76, 20)], fill: '#262d39' }); hull.decal('back', { polys: [C(-14, -5, 8, 12)], fill: '#0b0d11', stroke: '#9fb0c7', sw: 1.4 }); hull.decal('back', { polys: [C(-17, -3, 1.4, 6), C(-11, -3, 1.4, 6), C(-14, -8, 1.4, 6)], fill: '#e2ac52' });
     hull.decal('back', { polys: [[[1, -1], [23, -1], [20, -9], [4, -9]]], fill: '#0b0d11', stroke: '#9fb0c7', sw: 1.2 }); hull.decal('back', { polys: [R(38, -5, 14, 12)], fill: '#0b0d11', stroke: '#9fb0c7', sw: 1.2 });
     hull.decal('back', { line: [-10, -4, 2, 8, 14].map(y => [[-50, y], [-32, y]]), stroke: '#14171d', sw: 2.4 });
-    box(body, [0, 21, -46], [112, 14, 66], 'steel', { top: [.94, .9] }); box(body, [0, 31, -34], [46, 8, 24], 'dark');
+    box(body, [0, 21, -46], [112, 14, 66], 'steel', { top: [.94, .9] }); box(body, [0, 30.2, -31], [40, 6.4, 30], 'dark');
     // 双开盘与锁定卡销
-    const rack = S.g(body, [0, 64, -36], [-13, 0, 0]);
+    const rack = S.g(body, [0, 64, -36], [-13, 0, 0], true);
     const reels = [-34, 34].map((x, k) => {
       const disc = S.cyl(rack, [x, 0, 0], 'z', 33, 7, 18, 'light');
       const spin = ['front', 'back'].flatMap(f => { const sg = f === 'front' ? 1 : -1; return [disc.decal(f, { polys: Array.from({ length: 5 }, (_, i) => [[12, -20], [27, -23], [28.5, 0], [27, 23], [12, 20]].map(([q, a]) => V.polar(q, i * 72 + a))), fill: '#1d1714' }), disc.decal(f, { line: Array.from({ length: 5 }, (_, i) => [-18, 0, 18].map(a => V.polar(20, i * 72 + a))), stroke: '#4a3a30', sw: 1.6 })].map(d => (d.dir = sg, d)); });
@@ -364,12 +410,14 @@ SGVI.MECHS['03'] = {
       const hub = S.cyl(rack, [x, 0, 6.5], 'z', 8, 6, 8, 'steel').decal('front', { polys: V.ngon(3, 4, 0).map(p => C(...p, 1.3, 6)), fill: '#0b0d11' }); hub.dir = 1; S.cyl(rack, [x, 0, -6.5], 'z', 9, 6, 8, 'dark');
       return { spin: [...spin, hub], edge };
     });
-    const bar = box(rack, [0, 0, 12], [60, 6, 3], 'steel'); box(rack, [0, -20, 6], [8, 32, 6], 'dark'); const lock = box(rack, [0, 0, 16], [19, 19, 6], 'steel');
+    const bar = box(rack, [0, 0, 12], [60, 6, 3], 'steel'); box(rack, [0, -20, 6], [8, 32, 6], 'dark'); const lock = box(rack, [0, 0, 16.25], [19, 19, 5.5], 'steel');
     const lk = [lock.decal('front', { polys: [R(0, -2, 9, 7)], fill: g }), lock.decal('front', { line: [[-3, 1], [-3, 5], [3, 5], [3, 1]], stroke: g, sw: 1.8 })];
     // 防滚架与熏黑玻璃
     const dome = [[-72, 28], [-70, 66], [-50, 96], [-20, 106], [20, 106], [50, 96], [70, 66], [72, 28]]; S.tube(body, dome.map(([x, y]) => [x, y, -58]), 3.4, 'steel', 4);
-    for (const s of [-1, 1]) { S.seg(body, [s * 20, 106, -58], [s * 40, 32, 22], 2.4, 4, 'steel'); S.seg(body, [s * 70, 60, -58], [s * 68, 24, -12], 2.4, 4, 'steel'); }
-    const pane = S.plane(body, [[-38, 32, 24], [38, 32, 24], [20, 106, -56], [-20, 106, -56]], '#48707c', { op: .2, stroke: '#7b8fa6' }); pane.decal('front', { polys: [[[-26, -10], [-8, 40], [-2, 40], [-20, -10]]], fill: '#dbeafe', op: .5 });
+    for (const s of [-1, 1]) { S.tube(body, [[s * 20, 105.8, -55.5], [s * 21, 105, -33], [s * 40, 32, 22]], 2.4, 'steel', 4); S.seg(body, [s * 70, 60, -58], [s * 68, 24, -12], 2.4, 4, 'steel'); }
+    // 斜撑和玻璃从开盘上方绕过去，不穿盘
+    S.plane(body, [[-21, 105, -33], [21, 105, -33], [20, 106, -56], [-20, 106, -56]], '#48707c', { op: .2, stroke: '#7b8fa6' });
+    const pane = S.plane(body, [[-38, 32, 24], [38, 32, 24], [21, 105, -33], [-21, 105, -33]], '#48707c', { op: .2, stroke: '#7b8fa6' }); pane.decal('front', { polys: [[[-26, -10], [-8, 40], [-2, 40], [-20, -10]]], fill: '#dbeafe', op: .5 });
     // 方口号角炮塔与天线
     S.cyl(body, [56, 14, 42], 'y', 15, 12, 8, 'dark', { r2: 11 }); const horn = S.g(body, [56, 36, 42]);
     box(horn, [0, 0, -14], [22, 22, 20], 'steel').decal('back', { line: [-6, -2, 2, 6].map(x => [[x, -7], [x, 7]]), stroke: '#14171d', sw: 2 });

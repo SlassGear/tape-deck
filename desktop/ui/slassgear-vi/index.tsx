@@ -16,17 +16,19 @@ export function UnitLogo({ id = UNIT, size, still = false }: { id?: UnitId; size
   return <span className={still ? 'sg-mark sg-still' : 'sg-mark'} aria-hidden="true" dangerouslySetInnerHTML={html} />;
 }
 
-/** Cartridge and pixel wordmark for the top bar; the wordmark takes the text colour. */
-export function UnitLockup({ size = 36, scale = 2 }: { size?: number; scale?: number }) {
+/** Cartridge and pixel wordmark for the top bar; the wordmark takes the text colour.
+ *  Pass `still` while the app is working: without a GPU the loop takes CPU time from the work. */
+export function UnitLockup({ size = 36, scale = 2, still = false }: { size?: number; scale?: number; still?: boolean }) {
   const html = useMemo(() => ({ __html: logo(UNIT, { size, compact: true }) + word(UNIT, scale) }), [size, scale]);
-  return <span className="sg-lockup" role="img" aria-label={unit.name} dangerouslySetInnerHTML={html} />;
+  return <span className={still ? 'sg-lockup sg-still' : 'sg-lockup'} role="img" aria-label={unit.name} dangerouslySetInnerHTML={html} />;
 }
 
-/** The cartridge going into its slot; `error` half ejects it and blinks red. */
-export function UnitLoading({ size = 120, error = false, label }: { size?: number; error?: boolean; label?: string }) {
+/** The cartridge going into its slot; `error` half ejects it and blinks red.
+ *  `once` plays the insertion and then rests, for work that needs the CPU itself. */
+export function UnitLoading({ size = 120, error = false, once = false, label }: { size?: number; error?: boolean; once?: boolean; label?: string }) {
   const html = useMemo(() => ({ __html: loading({ size, error }) }), [size, error]);
   const name = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true };
-  return <span className="sg-mark" {...name} dangerouslySetInnerHTML={html} />;
+  return <span className={once ? 'sg-mark sg-once' : 'sg-mark'} {...name} dangerouslySetInnerHTML={html} />;
 }
 
 /** Nameplate with the 3D machine, loaded when it is first shown. */
