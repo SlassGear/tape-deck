@@ -1,6 +1,6 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-26T13:15:00+08:00",
+  "updated_at": "2026-12-28T16:40:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB) + audio.cpp HTDemucs-6s",
   "overall_score": 97.76,
@@ -9,7 +9,8 @@
     "tier1_static_audit": {
       "score": 100.0,
       "passed": true,
-      "categories": 7,
+      "categories": 8,
+      "mood_colors": 8,
       "ensembles": 10,
       "instruments": 142,
       "modes_and_scales": 17,
@@ -17,9 +18,12 @@
       "structure_blueprints": 9,
       "draft_lyrics_templates": 4,
       "presets": 63,
+      "preset_audio_audition": 63,
+      "audio_distribution_mode": "scheme-a-online-first-sha256-cached",
+      "installer_bundled_audio_mb": 0,
       "music_presets": 57,
       "sfx_presets": 6,
-      "audio_showcases": 37,
+      "audio_showcases": 43,
       "catalog_entries": 43,
       "conflicts": 0
     },
@@ -53,7 +57,7 @@
       "total_presets": 63,
       "music_presets": 57,
       "sfx_presets": 6,
-      "audio_showcases": 37,
+      "audio_showcases": 43,
       "structure_blueprints": 9,
       "v65_world_folk_presets": [
         {"id": "46-guofeng-wuxia-jianghu", "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 118, "score": 95.5, "grade": "S", "in_scale_energy": 0.7172, "scale_lift_pct": 30.1},

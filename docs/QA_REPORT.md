@@ -3,9 +3,9 @@
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（`acemusic v0.4.1`，本地 RTX 4070 SUPER GPU 实测）+ 内置 CPU 听音模型 `PANNs MobileNetV2 ONNX (~20 MB)` + `audio.cpp` `HTDemucs-6s`
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)（含 Rule 1–10）
 - **结构化基准快照**：[`docs/qa_benchmark_summary.json`](qa_benchmark_summary.json)（同步展示于根目录 [`README.md#benchmarks`](../README.md#benchmarks)）
-- **生成时间**：`2026-12-26 13:15:00`
+- **生成时间**：`2026-12-28 16:40:00`
 - **项目综合验收得分**：**97.76 / 100**（门槛 ≥ 90 分：**通过 PASS**）
-- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（142 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · 37 首离线实测音频案例 / 43 条目录项 · Rule 9 段落与转谱契约 57/57 · V7.4 `midpoint/16` 默认 + 三档质量 + 音乐/SFX 隔离 + 案例提示词零污染 + 三级时长适配 · 0 冲突）
+- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（**8 大统一分类**含独立 `game-bgm` 游戏 BGM 与 `game-retro` 复古芯片 · **8 维情感色彩** · 142 乐器与音效积木 · 10 乐团机架 · 17 种标准与非标民族调式 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · **Scheme A 100% 试听覆盖：63/63 预设 SHA-256 清单 + 43/43 案例音频校验（桌面包 0 MB 音频，在线按需拉取并永久缓存）** · Rule 9 段落与转谱契约 57/57 · V7.4 `midpoint/16` 默认 + 三档质量 + 音乐/SFX 隔离 + 案例提示词零污染 + 三级时长适配 · 0 冲突）
 - **Tier 2 · 16 维控制力专项打分（含 V6.1–V6.6、V7.0 `acemusic v0.4.1` 编辑/分轨/MP4、V7.1 自然编排走向与 V7.2 Score-Only 极速写谱转纯器乐 / 实时 QA / 多轨时间轴）**：**96.51 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1** + 轴 11 **93.8** + 轴 12 **94.8** + 轴 13 **96.0** + 轴 14 **97.5** + 轴 15 **96.5** + 轴 16 **97.6**，通过率 **16/16**）
 - **Tier 3 · 63 预设实测音频均分（57 音乐 + 6 影视 SFX）**：**96.77 / 100**（最低分 92.2，通过率 **63/63**；含 V7.3 新增 3 套锁词 8-bit 芯片预设 `61`–`63` 全员 **100.0 S**）
 
@@ -13,13 +13,13 @@
 
 | 检查项 | 结果 |
 | --- | --- |
-| 7 Categories + Icons + Default Ensembles | **PASS** |
+| 8 Categories (`game-bgm` + `game-retro` + 6) + 8 Mood Colors + Icons + Default Ensembles | **PASS** |
 | 10 Ensemble Racks × 5-Channel Native Coverage (含 `nordic-world-folk` 北欧与世界民族乐团) | **PASS** |
 | Bilingual & Link Integrity (142 instruments, 14 motifs, 17 standard & ethnic modes, 24 FX, 25 atmospheres, 4 Draft Lyrics Templates) | **PASS** |
 | 63 Presets Compilation, Icons & Zero Conflict Guard (57 Music + 6 Film SFX) | **PASS** |
 | 63 Presets V4 Modular Expansion & Structure-Duration Fit (9 Blueprints 含 `game-earworm-loop`, 7 Families, 7 Combos) | **PASS** |
 | V7.4 Quality Tiers, Retained V7.3 Isolation, Showcase Purity & 3-Tier Duration Adaptation (Default `midpoint/16` + 3-tier `fast: ab3/15` / `default: midpoint/16` / `high: euler50/50`; Music `abc=True` 57/57, `penalty=1.25`, smart `hissyfilter=0.25`; SFX `abc=False` 6/6, `midpoint/16`, `penalty=1.2`, `hissyfilter=0`, `lock_plan_caption=True`; Locked 8-Bit `61`–`63` vs Untouched `01`–`04`; Showcase zero-bloat guards; `severity: ok \| advisory \| warning`) | **PASS** |
-| 37 Verified Offline Audio Showcases SHA-256 + `ffprobe` Duration Match (43 Total Entries, 10× V7.2 320 kbps MP3) | **PASS** |
+| Scheme A: 63/63 Presets SHA-256 Manifest + 43/43 Showcases 100% Online-First Cached Audio Audition, Mood Tags, Original-Format Recipe Validation & `ffprobe` Duration Match | **PASS** |
 | Rule 9 Section Restoration, Draft Lyrics Templates & `transfer_vocal_to_ins()` Round-Trip Gate (57/57 Music Presets) | **PASS** |
 
 ## 二、Tier 2：提示词、非标调式与 V6/V7 音频/乐谱/分轨驱动 16 维控制力打分矩阵

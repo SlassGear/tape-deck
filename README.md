@@ -79,7 +79,7 @@
   - **Lightweight `ffmpeg` MP4 Video Export**: Export any track to 720p/1080p H.264/AAC `.mp4` with **Waveform**, **Spectrum**, or **Black Screen** visuals in 2–6s — zero extra ML models required.
   - **ABC Cover Transcription**: Optional local [SheetSage2](https://huggingface.co/spaces/chrisdonahue/sheetsage) audio-to-ABC melody transcription with transpose and octave shifting.
 - **Fast Film & Cinema SFX Workflow**: Dedicated `1.0–10.0s` SFX mode with 6 cinema presets, `×4` take bursts, automatic silence trimming (`-45 dBFS`), click-free edge fades (`5ms`/`35ms`), `-1 dBFS` peak normalization, and direct WAV export.
-- **Offline 37-Track Showcase & Online Library**: Ships with **37 real 48 kHz stereo reference tracks** (43 catalog entries = 37 verified audio showcases + 6 text templates, including 8-genre A/B benchmarks, bilingual vocal demos, Film SFX, and 10 V7.2 original **320 kbps MP3** showcases with `score_abc`, `stage_markers`, and precomputed 4-dimension QA) plus SHA-256 verified online template sync from `https://slassgear.com/music/library/index.json`.
+- **Unified 8-Category × 8-Mood Showcase & Online-First Cached Library**: **43 verified audio showcases** (including 8-genre A/B benchmarks, bilingual vocal demos, Film SFX, and 10 V7.2 original **320 kbps MP3** showcases with `score_abc`, `stage_markers`, and precomputed 4-dimension QA) + **63 local modular building-block presets** with 100% SHA-256 verified preview audio streamed & cached on demand from `https://slassgear.com/music/library/index.json` (**0 MB bundled audio in installers**), direct 1-click prompt copy on preset cards & building blocks, and 1-click audition audio download.
 - **One-Click Local Engine & Offline Bundles**: Automatic GPU detection and precision recommendation, Hugging Face / ModelScope and PyPI mirror selection, plus zero-copy offline bundle import.
 - **Bilingual & Themed**: Instant English / Simplified Chinese switching with **Dark Studio**, **Light**, **System**, and optional **SlassGear Tactical Dark (`#14171D` / `#4ADE80`)** themes, and 90–150 % zoom.
 
@@ -211,12 +211,12 @@ Tape Deck 0.1.0 shipped as ACE Music Studio. Newer versions no longer read anyth
 
 Every preset, non-standard scale, and control capability in Tape Deck is objectively scored on local GPU (`RTX 4070 SUPER`, `ACE-Music-V1-Flash`) and enforced by zero-GPU CI gates (`qa check-static` & Rule 8 `qa check-reverse --require-onnx`). Full per-preset acoustic metrics live in [`docs/QA_REPORT.md`](docs/QA_REPORT.md) and [`docs/qa_benchmark_summary.json`](docs/qa_benchmark_summary.json).
 
-### Project QA Summary (`2026-12-26`)
+### Project QA Summary (`2026-12-28`)
 
 | QA Tier / Gate | Measured Score | Pass Rate | Highlights & Enforcement |
 | --- | ---: | ---: | --- |
 | **Overall Composite Score** | **97.76 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
-| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **63 / 63** | 7 categories · 10 ensembles · 142 modules · 17 modes (9 ethnic) · 9 blueprints · 4 draft lyrics templates · **37 verified audio showcases** · **Rule 9 57/57** · V7.4 `midpoint/16` + 3-tier quality & Music-vs-SFX isolation (`qa check-static`) |
+| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **63 / 63** | **8 unified categories** (dedicated `game-bgm` + `game-retro`) · **8 mood colors** · 10 ensembles · 142 modules · 17 modes (9 ethnic) · 9 blueprints · 4 draft lyrics templates · **100% SHA-256 audio audition coverage (`63/63` presets + `43/43` showcases, Scheme A online-first cached, 0 MB in installers)** · **Rule 9 57/57** · V7.4 `midpoint/16` + 3-tier quality & Music-vs-SFX isolation (`qa check-static`) |
 | **Tier 2 · 16-Axis Control Ablations** | **96.51 / 100 (S)** | **16 / 16** | Base 6 axes + Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales, V6.6 ABC skeleton, V7.0 Section Edit (`96.0`) & HTDemucs/MP4 (`97.5`), V7.1 Organic Arc & Vocal→Ins (`96.5`), **V7.2 Score-Only Transfer, Multi-Lane QA Timeline (`97.6`)** |
 | **Tier 3 · All 63 Presets Real GPU Audio** | **96.77 / 100 (S)** | **63 / 63** | 57 full-form music + 6 Film SFX · min **92.2 (A)** · V7.3 locked 8-bit `61`–`63` **3/3 × 100.0 (S)** · all `>= 90.0` (Rule 6 & Rule 10) |
 | **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |
@@ -356,7 +356,7 @@ Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Musi
 - **作品页与队列**：搜索、筛选、排序作品，批量收藏、导出、删除；生成中可以继续提交，排队的任务可单独取消。
 - **音频驱动创作与 V7.0 原生编辑闭环**：拖入 `.mp3`/`.wav`/`.flac` 参考音频即可纯本地离线反推 BPM、24 调式、声学画像与双语提示词（内置 CPU ONNX 乐器识别 + 可选本机 CLI / 多模态 Audio LLM 自由拖拽排序回退）；基于 `acemusic v0.4.1` 支持原生 **从切点续写 / 区间替换·插入·裁剪（可选改词改描述）/ 变奏重渲（Rerender）**、**上传外部音频编码后再编辑**、**Hissyfilter 降噪** 与 **OGG Vorbis** 导出；内置一键 **HTDemucs 4 轨 / 6 轨分轨混音台** 与零额外模型的纯 **`ffmpeg` 波形/频谱/黑屏 MP4 视频导出**；兼容 **SheetSage2 音频扒谱翻唱（ABC）**。
 - **影视音效（Film SFX）极速工作流**：内置 6 套纯影视级 SFX 预设（1.0–10.0s、默认 ×4 连抽、自动裁静音 + 防爆音淡入淡出 + `-1 dBFS` 峰值归一化、WAV 直出）。
-- **免显卡 37 首离线实测音频案例库 + 在线同步**：总计 43 条目录项（37 首实测音频案例 + 6 条文字模板），内置 8 大风格 A/B 对比、中英双副歌人声示范、6 首影视 SFX 与 **10 首 V7.2 原版 320 kbps MP3 预计算 QA 案例**，支持从 `https://slassgear.com/music/library/index.json` 带 SHA-256 校验同步。
+- **统一 8 大分类 × 8 维情感色彩案例库与在线按需缓存（Scheme A）**：本地内置全部积木模块与 **63 套模块化积木预设**（支持卡片 `提示词预览`、整曲 `复制积木词` 与单积木 `复制提示词`），全部 **43 首实测音频案例 + 63 套预设试听音频** 通过 `https://slassgear.com/music/library/index.json` 在线按需拉取并带 SHA-256 校验永久缓存至本机（桌面安装包 **0 MB 音频**），所有试听与生成音频均支持一键下载另存为。
 - **双语与可选 SlassGear 主题**：支持简体中文 / 英语即时切换，内置深色工作室 / 浅色明亮 / 跟随系统，以及可选的 **SlassGear 战术暗色主题（SG-03 示波器绿）**；界面可缩放 90%–150%。
 
 ### 快速安装与使用

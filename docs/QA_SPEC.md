@@ -10,7 +10,7 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 
 ### Rule 1 — Static Catalog & Knowledge Integrity (`100 / 100`, 0 Errors)
 - `audit_music_options_catalog()` MUST return **`score == 100.0`** with **`0` errors**.
-- Every category (`7`), ensemble kit (`10`), instrument/SFX module (`142` / `140+`), motif (`14`), modal flavor (`17` standard & non-standard ethnic scales), emotion, dynamic arc, atmosphere (`25`), mixing/post FX option (`24`), structure blueprint (`9`, including `game-earworm-loop`), built-in 6-section draft lyrics template (`4` `DRAFT_LYRICS_TEMPLATES`), and preset (**`63` presets**: `57` Music + `6` Film SFX) MUST provide valid bilingual (`en` and `zh-CN`) copy, valid `DawIcon` identifiers, and zero dangling ensemble references.
+- Every category (**`8` categories**, with dedicated **`game-bgm` Game BGM** #1 and **`game-retro` Retro 8/16-bit Chiptune** #2), 8 semantic mood colors (`MOOD_COLORS`), ensemble kit (`10`), instrument/SFX module (`142` / `140+`), motif (`14`), modal flavor (`17` standard & non-standard ethnic scales), emotion, dynamic arc, atmosphere (`25`), mixing/post FX option (`24`), structure blueprint (`9`, including `game-earworm-loop`), built-in 6-section draft lyrics template (`4` `DRAFT_LYRICS_TEMPLATES`), and preset (**`63` presets**: `57` Music + `6` Film SFX) MUST provide valid bilingual (`en` and `zh-CN`) copy, valid `DawIcon` identifiers, valid `mood_tags`, **100% SHA-256 verified preset audio manifest coverage (`63/63` in `src/tape_deck/preset_audio_manifest.json` for Scheme A online-first on-demand caching)**, and zero dangling ensemble references.
 - Every preset MUST pass `validate_recipe_integrity()` with `0` errors (no contradictory drumless + real-drums or dry-chip + cathedral-reverb combinations) and maintain lossless V4 modular expansion parity (`preset_to_modular` / `compile_modular_composition`).
 - All default presets (`63/63`) MUST pass the zero-GPU prompt linter (`lint_prompt_and_recipe(...)["score"] >= 80.0`).
 - **V7.4 Quality Defaults, 3-Tier Generation Quality & Music-vs-SFX Isolation Invariants**:
@@ -88,12 +88,10 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 ---
 
 ### Rule 5 — Showcase Catalog SHA-256 + Real `ffprobe` Duration Match
-- `examples/showcase/catalog.json` MUST parse cleanly via `parse_library_index()` with unique IDs, valid schema (`acemusic.template-library` v1), and complete bilingual metadata (**`37` verified audio showcases** + `6` text templates = **`43` catalog entries**; all 10 V7.2 showcases `55`–`64` archived verbatim at original **320 kbps MP3** with `score_abc`, `stage_markers`, and precomputed 4-dimension `qa`).
-- For **every** showcase entry carrying an `audio` record:
-  1. The referenced file MUST exist at `examples/showcase/audio/<filename>`.
-  2. Byte size MUST exactly equal `audio.size`.
-  3. SHA-256 digest MUST exactly equal `audio.sha256`.
-  4. When `ffprobe` is available, real decoded audio duration MUST match the declared `duration` within hard tolerance:
+- `examples/showcase/catalog.json` MUST parse cleanly via `parse_library_index()` with unique IDs, valid schema (`acemusic.template-library` v1), complete bilingual metadata, valid `category_key` (mapped to the 8 unified categories), valid `mood_tags`, optional schema-validated original modular `recipe`, and **100% audio audition coverage (`43 / 43` showcase audio records + `63 / 63` preset audio manifest records** in `src/tape_deck/preset_audio_manifest.json`; all 10 V7.2 showcases `55`–`64` archived at original **320 kbps MP3** with `score_abc`, `stage_markers`, and precomputed 4-dimension `qa`; desktop installers exclude `examples/showcase/audio/` for **0 MB bundled audio**, downloading and SHA-256 caching previews on demand from `slassgear.com`).
+- **Every** showcase entry (`43 / 43`) MUST carry a non-null `audio` record (zero silent/audio-less entries allowed):
+  1. In source checkout / CI, locally present showcase audio files at `examples/showcase/audio/<filename>` MUST match exact `audio.size` and `audio.sha256` (while remote-only SHA-256 manifest records verify metadata format, digest hex, and `/assets/music/<sha256>.<ext>` path invariants).
+  2. When `ffprobe` is available on local showcase files, real decoded audio duration MUST match the declared `duration` within hard tolerance:
      - **Music showcases** (`variant != "sfx"`): `|actual - declared| <= max(4.0, declared * 0.25)` — catches stale `30s` audio masquerading as `60–120s` full-form tracks.
      - **Trimmed SFX showcases** (`variant == "sfx"`): `|actual - declared| <= max(2.0, declared * 0.55)` and `actual >= 0.25s`.
 
