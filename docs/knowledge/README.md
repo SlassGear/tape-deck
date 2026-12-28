@@ -1,6 +1,6 @@
 # Tape Deck 知识库（Knowledge Hub）
 
-> 面向 **Tape Deck V5**（基于本地 `ACE-Music/ACE-Music-V1-Flash` 引擎）的权威参考知识库。本目录与 [`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)（提示词六层实战教学）及 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)（四层质检体系）互补协同，同时由后端模块 [`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 提供结构化双语数据以驱动桌面端内嵌知识面板。
+> 面向 **Tape Deck V8**（基于本地 `ACE-Music/ACE-Music-V1-Flash` 引擎）的权威参考知识库。本目录与 [`docs/DESIGN_INFORMATION_ARCHITECTURE.md`](../DESIGN_INFORMATION_ARCHITECTURE.md)（信息架构与 Calm-UI 规范）、[`docs/MUSICIAN_HANDBOOK.md`](../MUSICIAN_HANDBOOK.md)（提示词六层实战教学）及 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md)（四层质检体系）互补协同，同时由后端模块 [`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 提供结构化双语数据以驱动桌面端内嵌知识面板。
 
 ---
 
@@ -43,5 +43,5 @@
 
 ## 与代码库的同步关系
 
-- **桌面端知识弹窗 / API 数据源**：[`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 中的 `get_knowledge_payload()` 导出与本目录完全对齐的双语（`zh-CN` / `en`）JSON 结构（版本 `5.0`）。
-- **静态与声学 QA 验收**：详见 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md) 与最新实测报告 [`docs/QA_REPORT.md`](../QA_REPORT.md)（54 预设全员通过，12 维控制力，综合分 97.60/100）。
+- **桌面端知识弹窗 / API 数据源**：[`src/tape_deck/knowledge.py`](../../src/tape_deck/knowledge.py) 中的 `get_knowledge_payload()` 导出与本目录完全对齐的双语（`zh-CN` / `en`）JSON 结构（版本 `8.0`，实时统计目录预设与积木数）。
+- **静态与声学 QA 验收**：详见 [`docs/QA_METHODOLOGY.md`](../QA_METHODOLOGY.md) 与最新实测报告 [`docs/QA_REPORT.md`](../QA_REPORT.md)（63 套预设、16 维控制轴、37 首离线精选案例）。

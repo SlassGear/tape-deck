@@ -20,7 +20,8 @@ After adding or updating **any** music style, non-standard scale/mode, preset, g
 ## Keep in the product
 
 - The clickable "ACE Music" link (`https://acemusic.ai`) in the Engine settings subtab and About nameplate modal (moved out of the player dock by explicit user request).
-- "先写乐谱" and the seed / steady strategies stay beside the generate button; never remove a feature without the user's consent.
+- Multi-take count (`x1/x2/x4`) and seed / steady strategies stay beside the generate button with a concise `?` `InfoPopover` explaining their effect; "先写乐谱" (`abc`) defaults ON for remixability and lives inside Output & Render / Engine parameters with a `?` `InfoPopover` (while active custom/edited scores remain visible as a removable status chip beside the generate button). Never remove a feature without the user's consent.
+- Information Architecture & Calm-UI design baseline: see `docs/DESIGN_INFORMATION_ARCHITECTURE.md`.
 
 ## Verification Commands
 
