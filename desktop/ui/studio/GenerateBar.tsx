@@ -1,94 +1,133 @@
 import React from 'react';
-import { ListPlus, Loader2, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
-import { Button } from '../components/ui';
-import type { Locale, ModularComposition } from '../types';
+import { FileMusic, ListMusic, ListPlus, Loader2, SlidersHorizontal, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { Button, cn } from '../components/ui';
+import type { ModularComposition } from '../types';
 import { creationModeOf } from './compositionOps';
-import type { InspectorField } from './Inspector';
+import type { DrawerTab } from './Inspector';
 import type { Translate } from './musicianModel';
-import { durationLabel, keyLabel } from './recipeInfo';
+import { qualityTierOf } from './settingsMeta';
 import { TakeControls } from './TakeControls';
 import type { SetComposition } from './useCompositionHistory';
 
 export interface GenerateBarProps {
   composition: ModularComposition;
   setComposition: SetComposition;
-  locale: Locale;
   t: Translate;
   changed: number;
   warnings: number;
+  takesCount: number;
   submitting: boolean;
   /** Something is being made: another request waits its turn. */
   queueing: boolean;
   /** Why nothing can be made now; a click on the button leads to what is missing. */
   blocked: string | null;
-  /** Hide redundant BPM/Key/Meter/Duration LCD when right Inspector already displays Song settings. */
-  showLcd?: boolean;
-  /** Show the input behind a readout. */
-  onFocusField: (field: InspectorField) => void;
+  activeDrawerTab?: DrawerTab | null;
+  onOpenOutput: () => void;
+  onOpenChanged: () => void;
+  onOpenTakes: () => void;
+  onOpenScore?: () => void;
+  onDropScore?: () => void;
+  onShowWarnings: () => void;
   onGenerate: () => void;
 }
 
 export function GenerateBar({
   composition,
   setComposition,
-  locale,
   t,
   changed,
   warnings,
+  takesCount,
   submitting,
   queueing,
   blocked,
-  showLcd = true,
-  onFocusField,
+  activeDrawerTab = null,
+  onOpenOutput,
+  onOpenChanged,
+  onOpenTakes,
+  onOpenScore,
+  onDropScore,
+  onShowWarnings,
   onGenerate,
 }: GenerateBarProps): React.ReactElement {
-  const sfx = creationModeOf(composition) === 'sfx';
-  const meter = composition.timesignature === 6 ? '6/8' : `${composition.timesignature}/4`;
-  const readouts: Array<{ field: InspectorField; label: string; value: string }> = [
-    ...(sfx
-      ? []
-      : ([
-          { field: 'bpm', label: t('recipe.bpm'), value: composition.bpm ? `${composition.bpm} BPM` : t('recipe.auto') },
-          { field: 'keyscale', label: t('recipe.key'), value: keyLabel(composition.keyscale, locale, t) },
-          { field: 'timesignature', label: t('recipe.meter'), value: meter },
-        ] as const)),
-    { field: 'duration', label: t('recipe.duration'), value: durationLabel(composition.duration, t) },
-  ];
+  const mode = creationModeOf(composition);
+  const sfx = mode === 'sfx';
+  const qualityTier = qualityTierOf(composition.sampler, composition.steps);
+  const formatUpper = composition.format.toUpperCase();
+  const outputLabel = sfx
+    ? formatUpper
+    : t('drawer.outputSummary', { quality: t(`quality.${qualityTier}`), format: formatUpper });
+  const hasScore = Boolean(composition.score.trim());
+  const abcOff = !sfx && !composition.abc && !hasScore;
 
   return (
-    <div data-testid="generate-bar" className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border bg-card px-4 py-2">
-      <div className="flex min-w-0 items-center gap-1">
-        {showLcd && (
-          <div className="daw-lcd flex items-center rounded-lg border border-zinc-800">
-            {readouts.map(r => (
-              <button
-                key={r.field}
-                type="button"
-                data-testid={`lcd-${r.field}`}
-                title={t('pro.readoutHint', { name: r.label })}
-                aria-label={`${r.label}: ${r.value}`}
-                onClick={() => onFocusField(r.field)}
-                className="relative z-10 whitespace-nowrap px-2.5 py-1.5 font-mono text-xs text-zinc-100 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="mr-1 hidden text-zinc-400 xl:inline">{r.label}</span>
-                {r.value}
-              </button>
-            ))}
-          </div>
-        )}
+    <div
+      data-testid="generate-bar"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border bg-card px-4 py-2"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          data-testid="btn-open-output-drawer"
+          aria-pressed={activeDrawerTab === 'output'}
+          onClick={onOpenOutput}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            activeDrawerTab === 'output'
+              ? 'border-selected-border bg-selected text-selected-foreground'
+              : 'border-border bg-background text-foreground hover:bg-accent',
+          )}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="font-mono text-[11px]">{outputLabel}</span>
+          {abcOff && (
+            <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground">
+              {t('drawer.abcOffTag')}
+            </span>
+          )}
+        </button>
+
         {changed > 0 && (
-          <Button variant="ghost" size="xs" data-testid="btn-changed-settings" onClick={() => onFocusField('changed')}>
-            <SlidersHorizontal className="h-3 w-3" />
+          <Button variant="ghost" size="xs" data-testid="btn-changed-settings" onClick={onOpenChanged}>
+            <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
             <span>{t('pro.changed', { count: changed })}</span>
           </Button>
         )}
+
+        <button
+          type="button"
+          data-testid="btn-open-takes-drawer"
+          aria-pressed={activeDrawerTab === 'takes'}
+          onClick={onOpenTakes}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            activeDrawerTab === 'takes'
+              ? 'border-selected-border bg-selected text-selected-foreground'
+              : 'border-border bg-background text-foreground hover:bg-accent',
+          )}
+        >
+          <ListMusic className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span>{t('drawer.tab.takes')}</span>
+          {queueing && (
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-action"
+            />
+          )}
+          {takesCount > 0 && (
+            <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
+              {takesCount}
+            </span>
+          )}
+        </button>
+
         {warnings > 0 && (
           <Button
             variant="ghost"
             size="xs"
             data-testid="btn-show-warnings"
             className="text-warning-foreground"
-            onClick={() => onFocusField('warnings')}
+            onClick={onShowWarnings}
           >
             <TriangleAlert className="h-3 w-3" />
             <span>{t('pro.warnings', { count: warnings })}</span>
@@ -97,6 +136,33 @@ export function GenerateBar({
       </div>
 
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {!sfx && hasScore && (
+          <span
+            data-testid="using-score"
+            className="inline-flex items-center gap-1 rounded-md border border-selected-border bg-selected px-2 py-1 text-xs text-selected-foreground"
+          >
+            <button
+              type="button"
+              onClick={onOpenScore}
+              className="inline-flex items-center gap-1 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+            >
+              <FileMusic className="h-3 w-3 shrink-0" />
+              <span>{t('quick.usingScore')}</span>
+            </button>
+            {onDropScore && (
+              <button
+                type="button"
+                data-testid="btn-drop-score"
+                aria-label={t('quick.dropScore')}
+                title={t('quick.dropScore')}
+                onClick={onDropScore}
+                className="rounded p-0.5 text-selected-foreground/80 hover:bg-background/30 hover:text-selected-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </span>
+        )}
         <TakeControls composition={composition} setComposition={setComposition} t={t} />
         <GenerateButton
           testId="btn-generate"

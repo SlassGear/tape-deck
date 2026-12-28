@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, CopyPlus, Eye, EyeOff, FileMusic, Loader2, RotateCcw, Trash2, TriangleAlert, Wand2, X } from 'lucide-react';
+import { Copy, CopyPlus, Eye, EyeOff, FileMusic, Loader2, RotateCcw, SlidersHorizontal, Trash2, Wand2, X } from 'lucide-react';
 import { PixelSeedLock } from '../components/brand';
-import { Button, InfoPopover, QuietDisclosure, SegmentedTabs, cn } from '../components/ui';
-import { applyBlueprintToComposition } from '../modularUtils';
+import { Button, InfoPopover, QuietDisclosure, cn } from '../components/ui';
 import type {
-  CreationMode,
   EngineCapabilities,
   Locale,
   ModularComposition,
@@ -19,18 +17,14 @@ import {
   creationModeOf,
   duplicateStage,
   findBlock,
-  hasStyle,
   moveBlock,
   removeBlock,
-  setLyrics,
-  switchCreationMode,
   toggleBlock,
   updateStage,
   type LaneId,
 } from './compositionOps';
-import { LYRICS_TEMPLATES } from './quickContent';
 import { SECTION_TYPES, SONG, laneName, sectionLabel, type Selection, type Translate } from './musicianModel';
-import { blockLabel, isAdvisoryStructureHealth, keyLabel, visibleStructureHealth } from './recipeInfo';
+import { blockLabel, keyLabel } from './recipeInfo';
 import {
   QUALITY_TIERS,
   SAMPLER_DEFAULT_STEPS,
@@ -45,6 +39,8 @@ import {
   type SettingKey,
 } from './settingsMeta';
 import type { SetComposition } from './useCompositionHistory';
+
+export type DrawerTab = 'properties' | 'output' | 'takes';
 
 /** Everything the inspector can be asked to show. */
 export type InspectorField =
@@ -71,14 +67,19 @@ export interface InspectorProps {
   changed: SettingKey[];
   /** A new object asks again for the same field. */
   request: { field: InspectorField } | null;
+  activeTab: DrawerTab;
+  onTabChange: (tab: DrawerTab) => void;
+  takes: React.ReactNode;
+  takesCount: number;
+  hasActiveJob?: boolean;
+  /** Overlay over canvas on narrow viewports. */
+  overlay?: boolean;
   onRemoveStage: (id: string) => void;
-  onReplaced: (message: string) => void;
   onOpenScore: () => void;
   onGenerateSkeleton?: () => void;
   generatingSkeleton?: boolean;
   onNotice: (message: string) => void;
-  /** Given in a narrow window, where the inspector lies over the page. */
-  onClose?: () => void;
+  onClose: () => void;
 }
 
 const INPUT =
@@ -98,14 +99,16 @@ const RANGES = {
 } as const;
 
 const isSetting = (field: InspectorField): field is SettingKey => SETTINGS.some(s => s.key === field);
+const OUTPUT_HIDE: SettingKey[] = ['takeCount', 'format'];
 
 /** Holds what is typed until it is a number in range, so "2" on the way to "24" is not corrected. */
-function NumberInput({
+export function NumberInput({
   value,
   min,
   max,
   step,
   onChange,
+  className,
   ...rest
 }: {
   value: number | null;
@@ -151,7 +154,7 @@ function NumberInput({
         setDraft(String(n));
         if (n !== value) onChange(n);
       }}
-      className={cn(INPUT, 'font-mono')}
+      className={cn(INPUT, 'font-mono', className)}
     />
   );
 }
@@ -162,12 +165,14 @@ function Field({
   children,
   hint,
   hintLabel,
+  hintTestId,
 }: {
   label: string;
   htmlFor?: string;
   children: React.ReactNode;
   hint?: string;
   hintLabel?: string;
+  hintTestId?: string;
 }) {
   return (
     <div className="space-y-1">
@@ -176,7 +181,7 @@ function Field({
           {label}
         </label>
         {hint && (
-          <InfoPopover label={hintLabel || label} align="right">
+          <InfoPopover label={hintLabel || label} testId={hintTestId} align="right">
             {hint}
           </InfoPopover>
         )}
@@ -187,25 +192,42 @@ function Field({
 }
 
 export function Inspector(props: InspectorProps): React.ReactElement {
-  const { composition, locale, t, selection, request, onClose } = props;
+  const {
+    composition,
+    setComposition,
+    engineCapabilities,
+    compiled,
+    locale,
+    t,
+    selection,
+    baseline,
+    changed,
+    request,
+    activeTab,
+    onTabChange,
+    takes,
+    takesCount,
+    hasActiveJob = false,
+    overlay = false,
+    onOpenScore,
+    onGenerateSkeleton,
+    generatingSkeleton,
+    onNotice,
+    onClose,
+  } = props;
   const rootRef = useRef<HTMLElement | null>(null);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [forceGroup, setForceGroup] = useState<{ group: SettingGroup; seq: number } | null>(null);
   const handledRequestRef = useRef<InspectorProps['request']>(null);
-
-  useEffect(() => {
-    if (selection.type !== 'song') {
-      setForceGroup(null);
-    }
-  }, [selection.type]);
+  const onTabChangeRef = useRef(onTabChange);
+  onTabChangeRef.current = onTabChange;
 
   useEffect(() => {
     if (!request) return;
     const { field } = request;
     if (isSetting(field) || field === 'changed') {
-      setAdvancedOpen(true);
+      onTabChangeRef.current('output');
       const setting = SETTINGS.find(s => s.key === field);
-      if (setting) {
+      if (setting && field !== 'format') {
         setForceGroup(prev => ({ group: setting.group, seq: (prev?.seq ?? 0) + 1 }));
       }
     }
@@ -238,14 +260,22 @@ export function Inspector(props: InspectorProps): React.ReactElement {
       cancelled = true;
       window.cancelAnimationFrame(raf1);
     };
-  }, [request, advancedOpen, forceGroup]);
+  }, [request, activeTab, forceGroup]);
 
   const stage = selection.type === 'stage' ? composition.stages.find(s => s.id === selection.id) : undefined;
   const found = selection.type === 'block' ? findBlock(composition, selection.uid) : null;
   const lane: LaneId = stage ? { stageId: stage.id } : found?.lane || 'global';
   const where = laneName(composition, lane, locale, t);
   const title = found ? blockLabel(found.block, locale) : where;
-  const isInstrumental = creationModeOf(composition) === 'instrumental';
+  const mode = creationModeOf(composition);
+  const isInstrumental = mode === 'instrumental';
+  const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
+
+  const tabs: Array<{ id: DrawerTab; label: string }> = [
+    { id: 'properties', label: t('drawer.tab.properties') },
+    { id: 'output', label: t('drawer.tab.output') },
+    { id: 'takes', label: t('drawer.tab.takes') },
+  ];
 
   return (
     <aside
@@ -253,40 +283,158 @@ export function Inspector(props: InspectorProps): React.ReactElement {
       data-testid="inspector"
       aria-label={t('pro.inspector')}
       className={cn(
-        'flex w-[300px] shrink-0 flex-col border-l border-border bg-card xl:w-80',
-        onClose && 'absolute inset-y-0 right-0 z-30 shadow-xl',
+        'flex w-[320px] shrink-0 flex-col border-l border-border bg-card xl:w-[352px]',
+        overlay && 'absolute inset-y-0 right-0 z-30 shadow-xl',
       )}
     >
-      <div className="relative shrink-0 border-b border-border px-4 py-2.5">
-        {onClose && (
-          <button
-            type="button"
-            data-testid="btn-close-inspector"
-            aria-label={t('notice.close')}
-            onClick={onClose}
-            className="absolute right-2 top-2 rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-        <h2 className="truncate text-sm font-semibold" data-testid="inspector-title">{title}</h2>
-        <p className="text-[11px] text-muted-foreground" data-testid="inspector-scope">
-          {lane === 'global'
-            ? t('pro.affectsSong')
-            : isInstrumental
-              ? t('pro.affectsHint', { name: where })
-              : t('pro.affectsOnly', { name: where })}
-        </p>
+      {/* Top 3-tab strip + close button */}
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-border px-2.5 py-2">
+        <div role="tablist" aria-label={t('pro.inspector')} className="grid min-w-0 flex-1 grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5">
+          {tabs.map(tab => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`drawer-tab-${tab.id}`}
+                onClick={() => onTabChange(tab.id)}
+                className={cn(
+                  'inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  active
+                    ? 'bg-background font-semibold text-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span className="truncate">{tab.label}</span>
+                {tab.id === 'output' && changed.length > 0 && (
+                  <span
+                    data-testid="drawer-output-changed-badge"
+                    className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-warning/20 px-1 font-mono text-[10px] font-semibold text-warning-foreground"
+                  >
+                    {changed.length}
+                  </span>
+                )}
+                {tab.id === 'takes' && (
+                  <>
+                    {hasActiveJob && (
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-action"
+                      />
+                    )}
+                    {takesCount > 0 && (
+                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{takesCount}</span>
+                    )}
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          data-testid="btn-close-inspector"
+          aria-label={t('notice.close')}
+          onClick={onClose}
+          className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
       </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" key={JSON.stringify(selection)}>
-        {found ? (
-          <BlockFields {...props} uid={found.block.uid} />
-        ) : stage ? (
-          <StageFields {...props} stage={stage} />
-        ) : (
-          <SongFields {...props} advancedOpen={advancedOpen} onAdvancedOpen={setAdvancedOpen} forceGroup={forceGroup} />
-        )}
-      </div>
+
+      {/* Tab body */}
+      {activeTab === 'properties' && (
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" key={JSON.stringify(selection)}>
+          <div className="border-b border-border/70 pb-2.5">
+            <h2 className="truncate text-sm font-semibold" data-testid="inspector-title">
+              {title}
+            </h2>
+            <p className="text-[11px] text-muted-foreground" data-testid="inspector-scope">
+              {lane === 'global'
+                ? t('pro.affectsSong')
+                : isInstrumental
+                  ? t('pro.affectsHint', { name: where })
+                  : t('pro.affectsOnly', { name: where })}
+            </p>
+          </div>
+          {found ? (
+            <BlockFields {...props} uid={found.block.uid} />
+          ) : stage ? (
+            <StageFields {...props} stage={stage} />
+          ) : (
+            <div className="space-y-3 rounded-lg border border-border bg-muted/25 p-3.5">
+              <p className="text-xs leading-relaxed text-muted-foreground">{t('drawer.songPropertiesHint')}</p>
+              <Button
+                variant="outline"
+                size="xs"
+                data-testid="btn-open-output-from-props"
+                onClick={() => onTabChange('output')}
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>{t('drawer.openOutputFromProps')}</span>
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'output' && (
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" data-testid="drawer-panel-output">
+          <Field label={t('pro.title')} htmlFor="song-title">
+            <input
+              id="song-title"
+              data-testid="input-track-title"
+              value={composition.name}
+              onChange={e => edit({ name: e.target.value })}
+              placeholder={t('pro.titlePlaceholder')}
+              className={INPUT}
+            />
+          </Field>
+
+          {mode !== 'sfx' && (
+            <QualityTierControl composition={composition} setComposition={setComposition} t={t} />
+          )}
+
+          <div data-field="format">
+            <Field
+              label={t('setting.format')}
+              htmlFor="output-format"
+              hint={t('hint.format')}
+              hintLabel={t('info.helpLabel')}
+              hintTestId="info-setting-format"
+            >
+              <FormatSelect id="output-format" composition={composition} setComposition={setComposition} t={t} />
+            </Field>
+          </div>
+
+          <AdvancedSettings
+            composition={composition}
+            setComposition={setComposition}
+            engineCapabilities={engineCapabilities}
+            compiled={compiled}
+            locale={locale}
+            t={t}
+            baseline={baseline}
+            changed={changed}
+            hide={OUTPUT_HIDE}
+            hideQualityTier={true}
+            groupedDisclosures={true}
+            forceGroup={forceGroup}
+            onOpenScore={onOpenScore}
+            onGenerateSkeleton={onGenerateSkeleton}
+            generatingSkeleton={generatingSkeleton}
+            onNotice={onNotice}
+          />
+        </div>
+      )}
+
+      {activeTab === 'takes' && (
+        <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="drawer-panel-takes">
+          {takes}
+        </div>
+      )}
     </aside>
   );
 }
@@ -483,274 +631,6 @@ function StageFields({
   );
 }
 
-function SongFields({
-  composition,
-  setComposition,
-  catalog,
-  engineCapabilities,
-  compiled,
-  locale,
-  t,
-  baseline,
-  changed,
-  onReplaced,
-  onOpenScore,
-  onGenerateSkeleton,
-  generatingSkeleton,
-  onNotice,
-  advancedOpen,
-  onAdvancedOpen,
-  forceGroup,
-}: InspectorProps & {
-  advancedOpen: boolean;
-  onAdvancedOpen: (open: boolean) => void;
-  forceGroup?: { group: SettingGroup; seq: number } | null;
-}) {
-  const mode = creationModeOf(composition);
-  const sfx = mode === 'sfx';
-  const hasLockedScore = Boolean((composition.score || '').trim());
-  const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
-  const warnings = compiled?.warnings || [];
-  const health = visibleStructureHealth(composition, compiled?.structure_health);
-  const blueprint = health && catalog?.blueprints?.find(b => b.id === health.suggested_blueprint_id);
-  const durations: Array<number | null> = sfx ? [1.5, 2, 3, 4, 6, 8] : [null, 30, 60, 90, 120, 180, 300];
-
-  return (
-    <>
-      {warnings.length > 0 && (
-        <ul
-          data-field="warnings"
-          data-testid="warning-list"
-          tabIndex={-1}
-          className="space-y-1 rounded-lg border border-warning/35 bg-warning/10 p-2.5 text-xs text-warning-foreground outline-none"
-        >
-          {warnings.map((w, i) => (
-            <li key={i} className="flex gap-1.5">
-              <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" />
-              <span>{w[locale]}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <SegmentedTabs<CreationMode>
-        value={mode}
-        onValueChange={next => {
-          const loses = hasStyle(composition) && (next === 'sfx' || sfx);
-          setComposition(prev => switchCreationMode(prev, next, locale));
-          if (loses) onReplaced(t('quick.typeCleared'));
-        }}
-        className="w-full [&>button]:flex-1"
-        items={(['instrumental', 'vocal', 'sfx'] as const).map(value => ({
-          value,
-          label: t(`recipe.mode.${value}`),
-          testId: `btn-mode-${value}`,
-        }))}
-      />
-
-      <Field label={t('recipe.description')} htmlFor="song-prompt">
-        <textarea
-          id="song-prompt"
-          data-field="freePrompt"
-          data-testid="input-prompt"
-          rows={3}
-          value={composition.freePrompt}
-          onChange={e => edit({ freePrompt: e.target.value })}
-          placeholder={t('pro.promptPlaceholder')}
-          className={AREA}
-        />
-      </Field>
-
-      {!sfx && <SongBasics composition={composition} setComposition={setComposition} locale={locale} t={t} />}
-
-      <Field
-        label={t('recipe.duration')}
-        htmlFor="song-duration"
-        hint={composition.duration === null ? t('studio.durationAutoHint') : undefined}
-        hintLabel={t('info.helpLabel')}
-      >
-        <div className="flex flex-wrap gap-1">
-          {durations.map(sec => (
-            <button
-              key={String(sec)}
-              type="button"
-              data-testid={`btn-${sfx ? 'sfx-' : ''}dur-${sec === null ? 'auto' : String(sec).replace('.', '_')}`}
-              aria-pressed={composition.duration === sec}
-              onClick={() => edit({ duration: sec })}
-              className={PILL}
-            >
-              {sec === null ? t('recipe.auto') : `${sec}s`}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <NumberInput
-            id="song-duration"
-            data-field="duration"
-            data-testid="input-duration"
-            min={sfx ? 1 : 10}
-            max={sfx ? 10 : 600}
-            step={sfx ? 0.5 : 1}
-            value={composition.duration}
-            onChange={duration => {
-              if (duration !== null || !sfx) edit({ duration });
-            }}
-            placeholder={t('recipe.auto')}
-          />
-          <span className="text-xs text-muted-foreground">{t('pro.seconds')}</span>
-        </div>
-        {health && (() => {
-          const isAdvisory = isAdvisoryStructureHealth(health);
-          const isTransfer =
-            mode === 'instrumental' && composition.instrumentalStrategy === 'vocal-score-transfer';
-          return (
-            <div
-              data-testid="structure-health-bar"
-              data-severity={isAdvisory ? 'advisory' : 'warning'}
-              data-field={!isAdvisory && warnings.length === 0 ? 'warnings' : undefined}
-              tabIndex={-1}
-              className={cn(
-                'space-y-2 rounded-lg border p-2.5 text-xs',
-                isAdvisory
-                  ? 'border-border bg-muted/50 text-foreground'
-                  : 'border-warning/35 bg-warning/10 text-warning-foreground',
-              )}
-            >
-              {isAdvisory && (
-                <p className="font-medium text-foreground">{t('structure.advisoryTitle')}</p>
-              )}
-              <p>{health[locale]}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {blueprint && !hasLockedScore && !isTransfer && (
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    data-testid="btn-apply-suggested-blueprint"
-                    onClick={() => {
-                      setComposition(prev => applyBlueprintToComposition(prev, blueprint));
-                      onReplaced(t('pro.blueprintApplied', { name: blueprint.name[locale] }));
-                    }}
-                  >
-                    {t('studio.applyBlueprint')}
-                  </Button>
-                )}
-                <Button
-                  variant="outline"
-                  size="xs"
-                  data-testid="btn-sync-recommended-duration"
-                  onClick={() => edit({ duration: health.recommended_duration })}
-                >
-                  {t('studio.syncRecDuration', { sec: health.recommended_duration })}
-                </Button>
-              </div>
-            </div>
-          );
-        })()}
-      </Field>
-
-      {mode === 'vocal' && (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t('simple.lyricsLang')} htmlFor="song-language">
-              <select
-                id="song-language"
-                data-testid="select-vocal-language"
-                value={composition.language}
-                onChange={e => edit({ language: e.target.value })}
-                className={INPUT}
-              >
-                <option value="">{t('recipe.auto')}</option>
-                <option value="zh">中文</option>
-                <option value="en">English</option>
-                <option value="ja">日本語</option>
-                <option value="ko">한국어</option>
-              </select>
-            </Field>
-            <Field label={t('musician.vocalStyle')} htmlFor="song-vocal">
-              <input
-                id="song-vocal"
-                data-testid="input-vocal-style"
-                value={composition.vocalStyle}
-                onChange={e => edit({ vocalStyle: e.target.value })}
-                placeholder={t('pro.vocalPlaceholder')}
-                className={INPUT}
-              />
-            </Field>
-          </div>
-          <Field label={t('quick.lyricsTemplate')} hint={t('pro.lyricsWhere')} hintLabel={t('info.helpLabel')}>
-            <div className="flex gap-1.5">
-              {(['zh', 'en', 'ja'] as const).map(lang => (
-                <Button
-                  key={lang}
-                  variant="outline"
-                  size="xs"
-                  data-testid={`btn-skeleton-${lang}`}
-                  onClick={() => {
-                    const had = composition.stages.some(s => s.lyrics.trim());
-                    setComposition(prev => ({
-                      ...setLyrics(prev, LYRICS_TEMPLATES[lang]),
-                      language: lang,
-                      duration: prev.duration === null ? null : Math.max(prev.duration, 120),
-                    }));
-                    if (had) onReplaced(t('quick.lyricsReplaced'));
-                  }}
-                >
-                  {{ zh: '中文', en: 'English', ja: '日本語' }[lang]}
-                </Button>
-              ))}
-            </div>
-          </Field>
-        </>
-      )}
-
-      <Field label={t('pro.title')} htmlFor="song-title">
-        <input
-          id="song-title"
-          data-testid="input-track-title"
-          value={composition.name}
-          onChange={e => edit({ name: e.target.value })}
-          placeholder={t('pro.titlePlaceholder')}
-          className={INPUT}
-        />
-      </Field>
-
-      {/* Advanced: the only place with these settings */}
-      <div className="-mx-4 border-t border-border px-4 pt-3">
-        <button
-          type="button"
-          data-testid="advanced-engine-collapsible"
-          aria-expanded={advancedOpen}
-          onClick={() => onAdvancedOpen(!advancedOpen)}
-          className="flex w-full items-center gap-1.5 rounded text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground', !advancedOpen && '-rotate-90')} />
-          <span>{t('pro.advanced')}</span>
-          <span className="ml-auto font-normal text-muted-foreground">
-            {changed.length ? t('pro.changed', { count: changed.length }) : t('pro.advancedDefault')}
-          </span>
-        </button>
-      </div>
-      {advancedOpen && (
-        <AdvancedSettings
-          composition={composition}
-          setComposition={setComposition}
-          engineCapabilities={engineCapabilities}
-          compiled={compiled}
-          locale={locale}
-          t={t}
-          baseline={baseline}
-          changed={changed}
-          forceGroup={forceGroup}
-          onOpenScore={onOpenScore}
-          onGenerateSkeleton={onGenerateSkeleton}
-          generatingSkeleton={generatingSkeleton}
-          onNotice={onNotice}
-        />
-      )}
-    </>
-  );
-}
-
 /** Tempo, key and meter. */
 export function SongBasics({
   composition,
@@ -866,12 +746,14 @@ export function QualityTierControl({
 
 /** Output file format dropdown. */
 export function FormatSelect({
+  id,
   composition,
   setComposition,
   t,
-}: Pick<InspectorProps, 'composition' | 'setComposition' | 't'>): React.ReactElement {
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 't'> & { id?: string }): React.ReactElement {
   return (
     <select
+      id={id}
       aria-label={t('setting.format')}
       data-testid="select-advanced-format"
       value={composition.format}
@@ -1242,7 +1124,7 @@ export function AdvancedSettings({
                         <span className="font-mono">{settingValueLabel(composition, key, t, hissyReady)}</span>
                       )}
                       <InfoPopover label={t('info.helpLabel')} testId={`info-setting-${key}`} align="right">
-                        {t(`hint.${key}`)}
+                        {key === 'abc' ? t('help.abcDefault') : t(`hint.${key}`)}
                       </InfoPopover>
                     </span>
                   </div>

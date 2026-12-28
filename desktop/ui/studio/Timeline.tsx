@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ChevronDown, FileMusic, Plus, Repeat, Sparkles, Trash2, X } from 'lucide-react';
-import { Badge, Button, InfoPopover, Menu, SegmentedTabs, cn } from '../components/ui';
+import { AlertTriangle, ChevronDown, Dice5, FileMusic, Plus, Repeat, Sparkles, Trash2, X } from 'lucide-react';
+import { Badge, Button, InfoPopover, Menu, QuietDisclosure, SegmentedTabs, cn } from '../components/ui';
 import { pickLocalized } from '../i18n';
 import { BLOCK_KIND_COLORS } from '../modularUtils';
-import type { DraftLyricsTemplate, Locale, ModularComposition, ModularStage, MusicBlock } from '../types';
+import type { DraftLyricsTemplate, Locale, ModularComposition, ModularStage, MusicBlock, MusicianCatalog } from '../types';
 import {
   addBlock,
   canPlace,
@@ -19,6 +19,7 @@ import {
   nudgeBlock,
   removeBlock,
   type LaneId,
+  type NewBlockTemplate,
   type NudgeKey,
 } from './compositionOps';
 import {
@@ -35,17 +36,24 @@ import {
   type Translate,
 } from './musicianModel';
 import { blockLabel, countAbcBars, parseAbcSections } from './recipeInfo';
+import { SlotQuickAddPopover } from './SlotQuickAddPopover';
 import type { SetComposition } from './useCompositionHistory';
 
 export interface TimelineProps {
   composition: ModularComposition;
   setComposition: SetComposition;
+  catalog?: MusicianCatalog;
   locale: Locale;
   t: Translate;
   selection: Selection;
   onSelect: (selection: Selection) => void;
   drag: StudioDrag;
+  showSections: boolean;
+  onAddBlock: (tpl: NewBlockTemplate, lane: LaneId) => void;
   onRemoveStage: (id: string) => void;
+  onSurprise?: () => void;
+  /** Optional contextual strip placed right below the Whole Song card (e.g. empty quick-starts). */
+  afterSongSlot?: React.ReactNode;
   arrangementArc?: string;
   draftLyricsTemplates?: DraftLyricsTemplate[];
   onOpenScore?: () => void;
@@ -102,12 +110,17 @@ const isNudge = (key: string): key is NudgeKey => /^Arrow(Left|Right|Up|Down)$/.
 export function Timeline({
   composition,
   setComposition,
+  catalog,
   locale,
   t,
   selection,
   onSelect,
   drag,
+  showSections,
+  onAddBlock,
   onRemoveStage,
+  onSurprise,
+  afterSongSlot,
   arrangementArc,
   draftLyricsTemplates,
   onOpenScore,
@@ -338,6 +351,10 @@ export function Timeline({
     () => (hasLockedScore && lockedSections.length === 0 ? countAbcBars(composition.score) : 0),
     [hasLockedScore, lockedSections.length, composition.score],
   );
+  const customizedStages = useMemo(
+    () => composition.stages.filter(s => s.blocks.length > 0 || s.customCue.trim().length > 0).length,
+    [composition.stages],
+  );
 
   function applyDraftTemplate(tpl: DraftLyricsTemplate) {
     const rec = tpl.recommended_duration;
@@ -368,14 +385,107 @@ export function Timeline({
     }
   }
 
+  const globalHint = laneHint('global');
+
+  const stageRowNode = (
+    <div
+      data-testid="stage-row"
+      onDragOver={e => {
+        if (!movesStage) return;
+        e.preventDefault();
+        const copy = item?.kind === 'stage' && isCopyDrag(e);
+        e.dataTransfer.dropEffect = item?.kind === 'new-stage' || copy ? 'copy' : 'move';
+        hover({ type: 'gap', index: insertionIndex(e, e.currentTarget, '[data-stage]', 'x'), copy });
+      }}
+      onDragLeave={e => {
+        if (movesStage) leave(e);
+      }}
+      onDrop={dropOnGap}
+      className={cn('flex gap-2 overflow-x-auto rounded-xl p-1', movesStage && 'outline-1 outline-dashed outline-ring')}
+    >
+      {composition.stages.map((stage, i) => {
+        const lane: LaneId = { stageId: stage.id };
+        const selected = selection.type === 'stage' && selection.id === stage.id;
+        const secs = showStageTiming ? seconds(stage) : null;
+        const hint = laneHint(lane);
+        return (
+          <section
+            key={stage.id}
+            data-stage
+            data-testid={`stage-drop-zone-${i}`}
+            aria-label={laneName(composition, lane, locale, t)}
+            {...laneHandlers(lane)}
+            onClick={e => {
+              if (!(e.target as Element).closest('[data-block]')) onSelect({ type: 'stage', id: stage.id });
+            }}
+            style={showStageTiming ? { flexGrow: sectionWeight(stage), flexBasis: 0 } : { flexGrow: 1, flexBasis: 0 }}
+            className={cn(
+              'group relative flex min-w-28 flex-col gap-1.5 rounded-lg border bg-card p-2',
+              showStageTiming ? 'min-h-36' : 'min-h-28',
+              selected ? 'border-foreground/50 ring-1 ring-foreground/20' : 'border-border',
+              !stage.enabled && 'opacity-50',
+              item?.kind === 'stage' && item.id === stage.id && 'opacity-40',
+              laneClass(lane),
+            )}
+          >
+            {(gap === i || (gap === composition.stages.length && i === gap - 1)) && (
+              <span
+                data-testid="insert-marker"
+                className={cn('pointer-events-none absolute inset-y-0 w-1 rounded-full bg-primary', gap === i ? '-left-1.5' : '-right-1.5')}
+              />
+            )}
+            <div className="flex items-start justify-between gap-1">
+              <button
+                type="button"
+                draggable
+                data-focus-id={stage.id}
+                data-testid={`stage-header-${i}`}
+                aria-pressed={selected}
+                title={`${stage.tag}\n${t('pro.stageKeys')}`}
+                onDragStart={e => drag.start(e, { kind: 'stage', id: stage.id })}
+                onKeyDown={e => onStageKey(e, i)}
+                className="min-w-0 flex-1 rounded text-left cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className={cn('line-clamp-2 text-xs font-semibold', !stage.enabled && 'line-through')}>
+                  {sectionLabel(stage.tag, locale)}
+                </span>
+              </button>
+              <SlotQuickAddPopover
+                compact
+                catalog={catalog}
+                composition={composition}
+                lane={lane}
+                locale={locale}
+                t={t}
+                onAddBlock={onAddBlock}
+                testId={`btn-quick-add-stage-${i}`}
+                className={cn(
+                  selected
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100',
+                  'transition-opacity',
+                )}
+              />
+            </div>
+            {renderBlocks(stage.blocks, lane)}
+            <p className="line-clamp-3 whitespace-pre-line text-[11px] text-muted-foreground">
+              {(vocal && stage.lyrics.trim()) || stage.customCue}
+            </p>
+            <span className="mt-auto text-[11px] text-muted-foreground">{hint || (secs !== null && `≈${secs}s`)}</span>
+          </section>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div ref={rootRef} className="relative select-none space-y-3" data-testid="musician-timeline" data-dragging={item?.kind}>
-      {/* Whole song */}
+      {/* Whole song combined card: live Music Description + Global Building Blocks */}
       <div
         data-testid="global-drop-zone"
         {...laneHandlers('global')}
         onClick={e => {
-          if (!(e.target as Element).closest('[data-block]')) onSelect(SONG);
+          if (!(e.target as Element).closest('[data-block], textarea, button, input, select')) onSelect(SONG);
         }}
         className={cn(
           'rounded-xl border bg-card p-3',
@@ -383,7 +493,8 @@ export function Timeline({
           laneClass('global'),
         )}
       >
-        <div className="mb-2 flex items-center justify-between gap-2">
+        {/* Top Half: Elevated T0 Music Description */}
+        <div className="mb-1.5 flex items-center justify-between gap-2">
           <button
             type="button"
             data-testid="select-song"
@@ -394,404 +505,409 @@ export function Timeline({
           >
             {t('pro.song')}
           </button>
-          <span className="text-[11px] text-muted-foreground" aria-live="polite">
-            {laneHint('global') || t('pro.songScope')}
-          </span>
-        </div>
-        {composition.freePrompt.trim() && (
-          <p className="mb-2 line-clamp-2 text-xs text-muted-foreground" data-testid="timeline-description">
-            {composition.freePrompt}
-          </p>
-        )}
-        <div className="flex min-h-7 flex-wrap items-center gap-2">
-          {composition.globalBlocks.length === 0 ? (
-            <span className="text-xs text-muted-foreground">{t('pro.songEmpty')}</span>
-          ) : (
-            renderBlocks(composition.globalBlocks, 'global')
+          {onSurprise && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-testid="btn-pro-surprise"
+              onClick={e => {
+                e.stopPropagation();
+                onSurprise();
+              }}
+              className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              <Dice5 className="h-3 w-3" />
+              <span>{t('simple.surpriseMe')}</span>
+            </Button>
           )}
         </div>
-      </div>
+        <textarea
+          id="song-prompt"
+          data-field="freePrompt"
+          data-testid="input-prompt"
+          aria-label={t('recipe.description')}
+          rows={2}
+          value={composition.freePrompt}
+          onChange={e => setComposition(prev => ({ ...prev, freePrompt: e.target.value }))}
+          onClick={e => e.stopPropagation()}
+          placeholder={t('pro.promptPlaceholder')}
+          className="w-full select-text resize-y rounded-md border border-input bg-background px-2.5 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
+        />
 
-      {/* Sections */}
-      <div>
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h3 className="text-xs font-semibold">{t('pro.sections')}</h3>
-            {isHintOnly && strategy === 'organic-arc' && (
-              <InfoPopover
-                label={t('info.helpLabel')}
-                testId="info-sections-hints"
-                align="left"
-              >
-                {t('pro.sectionsAreHints')}
-              </InfoPopover>
-            )}
-            {hasLockedScore && (
-              <>
-                <Badge
-                  variant="secondary"
-                  data-testid="timeline-score-locked-badge"
-                  className="gap-1 border-selected-border bg-selected text-selected-foreground"
-                >
-                  <FileMusic className="h-3 w-3" />
-                  <span>{t('timeline.scoreLocked')}</span>
-                </Badge>
-                <InfoPopover
-                  label={t('info.helpLabel')}
-                  testId="timeline-locked-stage-note"
-                  align="left"
-                >
-                  {t('timeline.lockedStageCardsNote')}
-                </InfoPopover>
-              </>
-            )}
-          </div>
-          <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
-            {movesStage ? t('pro.drop.gap') : showStageTiming ? t('pro.estimated') : null}
-            <Menu
-              label={t('pro.addSection')}
-              testId="btn-add-stage"
-              items={SECTION_TYPES.map(tag => ({
-                id: tag,
-                label: sectionLabel(tag, locale),
-                testId: `add-stage-${tag.toLowerCase()}`,
-                onSelect: () => addSection(tag),
-              }))}
-              className="w-auto gap-1 border border-input bg-background px-2 text-xs text-foreground"
-            >
-              <Plus className="h-3 w-3" />
-              <span>{t('pro.addSection')}</span>
-            </Menu>
-          </span>
-        </div>
-        {isHintOnly && (
-          <div
-            data-testid="timeline-mode-banner"
-            data-mode={strategy === 'vocal-score-transfer' ? 'vocal-score-transfer' : 'instrumental-hints'}
-            className="mb-2 space-y-2.5 rounded-lg border border-border bg-muted/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SegmentedTabs<'organic-arc' | 'vocal-score-transfer'>
-                testId="instrumental-strategy-tabs"
-                value={strategy}
-                onValueChange={next =>
-                  setComposition(prev => {
-                    if (next === 'vocal-score-transfer') {
-                      const restoredPenalty =
-                        prev.loopMode && prev.loopPenalty === 1.05
-                          ? (preLoopPenaltyRef.current ?? 1.25)
-                          : prev.loopPenalty;
-                      if (prev.loopMode) preLoopPenaltyRef.current = null;
-                      return {
-                        ...prev,
-                        instrumentalStrategy: next,
-                        loopMode: false,
-                        loopPenalty: restoredPenalty,
-                      };
-                    }
-                    return {
-                      ...prev,
-                      instrumentalStrategy: next,
-                    };
-                  })
-                }
-                items={[
-                  {
-                    value: 'organic-arc',
-                    label: t('timeline.strategyOrganic'),
-                    testId: 'strategy-tab-organic',
-                  },
-                  {
-                    value: 'vocal-score-transfer',
-                    label: t('timeline.strategyTransfer'),
-                    testId: 'strategy-tab-transfer',
-                  },
-                ]}
-              />
-
-              {strategy === 'organic-arc' && (
-                <button
-                  type="button"
-                  data-testid="btn-toggle-loop-mode"
-                  aria-pressed={Boolean(composition.loopMode)}
-                  onClick={() =>
-                    setComposition(prev => {
-                      const nextLoop = !prev.loopMode;
-                      if (nextLoop) {
-                        preLoopPenaltyRef.current = prev.loopPenalty;
-                        return {
-                          ...prev,
-                          loopMode: true,
-                          loopPenalty: 1.05,
-                        };
-                      }
-                      const restoredPenalty =
-                        prev.loopPenalty === 1.05
-                          ? (preLoopPenaltyRef.current ?? 1.25)
-                          : prev.loopPenalty;
-                      preLoopPenaltyRef.current = null;
-                      return {
-                        ...prev,
-                        loopMode: false,
-                        loopPenalty: restoredPenalty,
-                      };
-                    })
-                  }
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    composition.loopMode
-                      ? 'border-action/40 bg-card dark:bg-action/10 text-action-text'
-                      : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
-                  )}
-                >
-                  <Repeat className="h-3.5 w-3.5" />
-                  <span>{t('timeline.loopModeToggle')}</span>
-                </button>
-              )}
-            </div>
-
-            {strategy === 'organic-arc' ? (
-              arrangementArc?.trim() ? (
-                <button
-                  type="button"
-                  data-testid="timeline-arrangement-arc"
-                  aria-expanded={arcExpanded}
-                  onClick={() => setArcExpanded(v => !v)}
-                  className="flex w-full min-w-0 items-start gap-2 rounded-md border border-selected-border/60 bg-selected/40 px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-selected/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="shrink-0 font-semibold text-selected-foreground">
-                    {t('pro.arrangementArcLabel')}
-                  </span>
-                  <span className={cn('min-w-0 flex-1 leading-relaxed', arcExpanded ? 'break-words' : 'truncate')}>
-                    {arrangementArc.trim()}
-                  </span>
-                  <ChevronDown
-                    className={cn(
-                      'mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform',
-                      !arcExpanded && '-rotate-90',
-                    )}
-                    aria-hidden="true"
-                  />
-                </button>
-              ) : null
-            ) : (
-              <div
-                data-testid="draft-lyrics-panel"
-                className="space-y-2 rounded-md border border-border bg-card p-2.5 text-foreground"
-              >
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span>{t('timeline.draftLyricsTitle')}</span>
-                  <InfoPopover
-                    label={t('info.helpLabel')}
-                    testId="info-draft-lyrics"
-                    align="left"
-                  >
-                    {t('timeline.draftLyricsDesc')}
-                  </InfoPopover>
-                </div>
-
-                {draftLyricsEmpty && (
-                  <div
-                    role="alert"
-                    data-testid="draft-lyrics-empty-warning"
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning-foreground"
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      <span>{t('timeline.draftLyricsRequired')}</span>
-                    </span>
-                    {templates[0] && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        data-testid="btn-quick-fill-draft-lyrics"
-                        onClick={() => applyDraftTemplate(templates[0])}
-                      >
-                        <span>{t('timeline.draftLyricsQuickFill')}</span>
-                      </Button>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-1.5">
-                  {templates.map(tpl => {
-                    const active = activeDraftTemplateId === tpl.id;
-                    return (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        data-testid={`btn-draft-tpl-${tpl.id}`}
-                        aria-pressed={active}
-                        onClick={() => applyDraftTemplate(tpl)}
-                        title={pickLocalized(tpl.summary, locale)}
-                        className={cn(
-                          'rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          active
-                            ? 'border-selected-border bg-selected font-medium text-selected-foreground'
-                            : 'border-border bg-muted/60 text-muted-foreground hover:bg-accent hover:text-foreground',
-                        )}
-                      >
-                        {pickLocalized(tpl.name, locale)}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <textarea
-                  data-testid="input-draft-lyrics"
-                  aria-label={t('timeline.draftLyricsTitle')}
-                  rows={5}
-                  value={composition.draftLyrics || ''}
-                  onChange={e =>
-                    setComposition(prev => ({
-                      ...prev,
-                      draftLyrics: e.target.value,
-                    }))
-                  }
-                  placeholder={t('timeline.draftLyricsPlaceholder')}
-                  className="w-full resize-y rounded-md border border-input bg-background p-2 font-mono text-xs leading-relaxed text-foreground outline-none focus:ring-2 focus:ring-ring"
-                />
-
-                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    data-testid="check-keep-vocal-ref"
-                    checked={Boolean(composition.keepVocalReference)}
-                    onChange={e =>
-                      setComposition(prev => ({
-                        ...prev,
-                        keepVocalReference: e.target.checked,
-                      }))
-                    }
-                    className="h-3.5 w-3.5 accent-foreground"
-                  />
-                  <span>{t('timeline.keepVocalRefLabel')}</span>
-                </label>
-              </div>
-            )}
-          </div>
-        )}
-        {hasLockedScore && (
-          <div
-            data-testid="timeline-locked-sections"
-            className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-selected-border/70 bg-selected/45 px-3 py-2 text-xs text-foreground"
-          >
-            <div className="min-w-0 flex-1">
-              {lockedSections.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-y-1">
-                  {lockedSections.map((sec, idx) => (
-                    <span key={`${sec.name}-${idx}`} className="inline-flex items-center">
-                      {idx > 0 && <span className="mx-1.5 text-muted-foreground">→</span>}
-                      <span className="font-medium">{sectionLabel(sec.name, locale)}</span>
-                      {sec.bars > 0 && (
-                        <span className="ml-1 font-mono text-[11px] text-muted-foreground">
-                          ({t('timeline.bars', { count: sec.bars })})
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <span className="text-muted-foreground">
-                  {t('timeline.scoreLockedHint')}
-                  {lockedBars > 0 && ` · ${t('timeline.bars', { count: lockedBars })}`}
+        {/* Bottom Half: Global Building Blocks + In-Slot Quick Add */}
+        <div className="mt-2.5 border-t border-border/60 pt-2.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="text-[11px] font-medium text-muted-foreground">{t('pro.songBlocks')}</span>
+              {globalHint && (
+                <span className="truncate text-[11px] text-muted-foreground" aria-live="polite">
+                  {globalHint}
                 </span>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {onOpenScore && (
-                <Button variant="outline" size="xs" data-testid="btn-timeline-open-score" onClick={onOpenScore}>
-                  <FileMusic className="h-3 w-3" />
-                  <span>{t('score.open')}</span>
-                </Button>
-              )}
-              {onClearLockedScore && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  data-testid="btn-clear-locked-score"
-                  onClick={onClearLockedScore}
-                >
-                  <X className="h-3 w-3" />
-                  <span>{t('timeline.clearLockedScore')}</span>
-                </Button>
-              )}
-            </div>
+            <SlotQuickAddPopover
+              catalog={catalog}
+              composition={composition}
+              lane="global"
+              locale={locale}
+              t={t}
+              onAddBlock={onAddBlock}
+              testId="btn-quick-add-global"
+            />
           </div>
-        )}
-        <div
-          data-testid="stage-row"
-          onDragOver={e => {
-            if (!movesStage) return;
-            e.preventDefault();
-            const copy = item?.kind === 'stage' && isCopyDrag(e);
-            e.dataTransfer.dropEffect = item?.kind === 'new-stage' || copy ? 'copy' : 'move';
-            hover({ type: 'gap', index: insertionIndex(e, e.currentTarget, '[data-stage]', 'x'), copy });
-          }}
-          onDragLeave={e => {
-            if (movesStage) leave(e);
-          }}
-          onDrop={dropOnGap}
-          className={cn('flex gap-2 overflow-x-auto rounded-xl p-1', movesStage && 'outline-1 outline-dashed outline-ring')}
-        >
-          {composition.stages.map((stage, i) => {
-            const lane: LaneId = { stageId: stage.id };
-            const selected = selection.type === 'stage' && selection.id === stage.id;
-            const secs = showStageTiming ? seconds(stage) : null;
-            const hint = laneHint(lane);
-            return (
-              <section
-                key={stage.id}
-                data-stage
-                data-testid={`stage-drop-zone-${i}`}
-                aria-label={laneName(composition, lane, locale, t)}
-                {...laneHandlers(lane)}
-                onClick={e => {
-                  if (!(e.target as Element).closest('[data-block]')) onSelect({ type: 'stage', id: stage.id });
-                }}
-                style={showStageTiming ? { flexGrow: sectionWeight(stage), flexBasis: 0 } : { flexGrow: 1, flexBasis: 0 }}
-                className={cn(
-                  'relative flex min-w-28 flex-col gap-1.5 rounded-lg border bg-card p-2',
-                  showStageTiming ? 'min-h-36' : 'min-h-28',
-                  selected ? 'border-foreground/50 ring-1 ring-foreground/20' : 'border-border',
-                  !stage.enabled && 'opacity-50',
-                  item?.kind === 'stage' && item.id === stage.id && 'opacity-40',
-                  laneClass(lane),
-                )}
-              >
-                {(gap === i || (gap === composition.stages.length && i === gap - 1)) && (
-                  <span
-                    data-testid="insert-marker"
-                    className={cn('pointer-events-none absolute inset-y-0 w-1 rounded-full bg-primary', gap === i ? '-left-1.5' : '-right-1.5')}
-                  />
-                )}
-                <button
-                  type="button"
-                  draggable
-                  data-focus-id={stage.id}
-                  data-testid={`stage-header-${i}`}
-                  aria-pressed={selected}
-                  title={`${stage.tag}\n${t('pro.stageKeys')}`}
-                  onDragStart={e => drag.start(e, { kind: 'stage', id: stage.id })}
-                  onKeyDown={e => onStageKey(e, i)}
-                  className="w-full rounded text-left cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className={cn('line-clamp-2 text-xs font-semibold', !stage.enabled && 'line-through')}>
-                    {sectionLabel(stage.tag, locale)}
-                  </span>
-                </button>
-                {renderBlocks(stage.blocks, lane)}
-                <p className="line-clamp-3 whitespace-pre-line text-[11px] text-muted-foreground">
-                  {(vocal && stage.lyrics.trim()) || stage.customCue}
-                </p>
-                <span className="mt-auto text-[11px] text-muted-foreground">{hint || (secs !== null && `≈${secs}s`)}</span>
-              </section>
-            );
-          })}
+          <div className="flex min-h-7 flex-wrap items-center gap-2">
+            {composition.globalBlocks.length === 0 ? (
+              <span className="text-xs text-muted-foreground">{t('pro.songEmpty')}</span>
+            ) : (
+              renderBlocks(composition.globalBlocks, 'global')
+            )}
+          </div>
         </div>
       </div>
+
+      {afterSongSlot}
+
+      {/* Sections */}
+      {(showSections || movesStage) && (
+        <div>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className="text-xs font-semibold">{t('pro.sections')}</h3>
+              {isHintOnly && strategy === 'organic-arc' && (
+                <InfoPopover
+                  label={t('info.helpLabel')}
+                  testId="info-sections-hints"
+                  align="left"
+                >
+                  {t('pro.sectionsAreHints')}
+                </InfoPopover>
+              )}
+              {hasLockedScore && (
+                <>
+                  <Badge
+                    variant="secondary"
+                    data-testid="timeline-score-locked-badge"
+                    className="gap-1 border-selected-border bg-selected text-selected-foreground"
+                  >
+                    <FileMusic className="h-3 w-3" />
+                    <span>{t('timeline.scoreLocked')}</span>
+                  </Badge>
+                  <InfoPopover
+                    label={t('info.helpLabel')}
+                    testId="timeline-locked-stage-note"
+                    align="left"
+                  >
+                    {t('timeline.lockedStageCardsNote')}
+                  </InfoPopover>
+                </>
+              )}
+            </div>
+            <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              {movesStage ? t('pro.drop.gap') : showStageTiming ? t('pro.estimated') : null}
+              <Menu
+                label={t('pro.addSection')}
+                testId="btn-add-stage"
+                items={SECTION_TYPES.map(tag => ({
+                  id: tag,
+                  label: sectionLabel(tag, locale),
+                  testId: `add-stage-${tag.toLowerCase()}`,
+                  onSelect: () => addSection(tag),
+                }))}
+                className="w-auto gap-1 border border-input bg-background px-2 text-xs text-foreground"
+              >
+                <Plus className="h-3 w-3" />
+                <span>{t('pro.addSection')}</span>
+              </Menu>
+            </span>
+          </div>
+          {isHintOnly && (
+            <div
+              data-testid="timeline-mode-banner"
+              data-mode={strategy === 'vocal-score-transfer' ? 'vocal-score-transfer' : 'instrumental-hints'}
+              className="mb-2 space-y-2.5 rounded-lg border border-border bg-muted/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SegmentedTabs<'organic-arc' | 'vocal-score-transfer'>
+                  testId="instrumental-strategy-tabs"
+                  value={strategy}
+                  onValueChange={next =>
+                    setComposition(prev => {
+                      if (next === 'vocal-score-transfer') {
+                        const restoredPenalty =
+                          prev.loopMode && prev.loopPenalty === 1.05
+                            ? (preLoopPenaltyRef.current ?? 1.25)
+                            : prev.loopPenalty;
+                        if (prev.loopMode) preLoopPenaltyRef.current = null;
+                        return {
+                          ...prev,
+                          instrumentalStrategy: next,
+                          loopMode: false,
+                          loopPenalty: restoredPenalty,
+                        };
+                      }
+                      return {
+                        ...prev,
+                        instrumentalStrategy: next,
+                      };
+                    })
+                  }
+                  items={[
+                    {
+                      value: 'organic-arc',
+                      label: t('timeline.strategyOrganic'),
+                      testId: 'strategy-tab-organic',
+                    },
+                    {
+                      value: 'vocal-score-transfer',
+                      label: t('timeline.strategyTransfer'),
+                      testId: 'strategy-tab-transfer',
+                    },
+                  ]}
+                />
+
+                {strategy === 'organic-arc' && (
+                  <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-testid="btn-toggle-loop-mode"
+                      aria-pressed={Boolean(composition.loopMode)}
+                      onClick={() =>
+                        setComposition(prev => {
+                          const nextLoop = !prev.loopMode;
+                          if (nextLoop) {
+                            preLoopPenaltyRef.current = prev.loopPenalty;
+                            return {
+                              ...prev,
+                              loopMode: true,
+                              loopPenalty: 1.05,
+                            };
+                          }
+                          const restoredPenalty =
+                            prev.loopPenalty === 1.05
+                              ? (preLoopPenaltyRef.current ?? 1.25)
+                              : prev.loopPenalty;
+                          preLoopPenaltyRef.current = null;
+                          return {
+                            ...prev,
+                            loopMode: false,
+                            loopPenalty: restoredPenalty,
+                          };
+                        })
+                      }
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        composition.loopMode
+                          ? 'border-action/40 bg-card dark:bg-action/10 text-action-text'
+                          : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                      )}
+                    >
+                      <Repeat className="h-3.5 w-3.5" />
+                      <span>{t('timeline.loopModeToggle')}</span>
+                    </button>
+                    <InfoPopover
+                      label={t('info.helpLabel')}
+                      testId="info-loop-mode"
+                      align="right"
+                    >
+                      {t('help.loopMode')}
+                    </InfoPopover>
+                  </span>
+                )}
+              </div>
+
+              {strategy === 'organic-arc' ? (
+                arrangementArc?.trim() ? (
+                  <button
+                    type="button"
+                    data-testid="timeline-arrangement-arc"
+                    aria-expanded={arcExpanded}
+                    onClick={() => setArcExpanded(v => !v)}
+                    className="flex w-full min-w-0 items-start gap-2 rounded-md border border-selected-border/60 bg-selected/40 px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-selected/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="shrink-0 font-semibold text-selected-foreground">
+                      {t('pro.arrangementArcLabel')}
+                    </span>
+                    <span className={cn('min-w-0 flex-1 leading-relaxed', arcExpanded ? 'break-words' : 'truncate')}>
+                      {arrangementArc.trim()}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        'mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform',
+                        !arcExpanded && '-rotate-90',
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : null
+              ) : (
+                <div
+                  data-testid="draft-lyrics-panel"
+                  className="space-y-2 rounded-md border border-border bg-card p-2.5 text-foreground"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <span>{t('timeline.draftLyricsTitle')}</span>
+                    <InfoPopover
+                      label={t('info.helpLabel')}
+                      testId="info-draft-lyrics"
+                      align="left"
+                    >
+                      {t('timeline.draftLyricsDesc')}
+                    </InfoPopover>
+                  </div>
+
+                  {draftLyricsEmpty && (
+                    <div
+                      role="alert"
+                      data-testid="draft-lyrics-empty-warning"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning-foreground"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        <span>{t('timeline.draftLyricsRequired')}</span>
+                      </span>
+                      {templates[0] && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          data-testid="btn-quick-fill-draft-lyrics"
+                          onClick={() => applyDraftTemplate(templates[0])}
+                        >
+                          <span>{t('timeline.draftLyricsQuickFill')}</span>
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {templates.map(tpl => {
+                      const active = activeDraftTemplateId === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          data-testid={`btn-draft-tpl-${tpl.id}`}
+                          aria-pressed={active}
+                          onClick={() => applyDraftTemplate(tpl)}
+                          title={pickLocalized(tpl.summary, locale)}
+                          className={cn(
+                            'rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            active
+                              ? 'border-selected-border bg-selected font-medium text-selected-foreground'
+                              : 'border-border bg-muted/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+                          )}
+                        >
+                          {pickLocalized(tpl.name, locale)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <textarea
+                    data-testid="input-draft-lyrics"
+                    aria-label={t('timeline.draftLyricsTitle')}
+                    rows={5}
+                    value={composition.draftLyrics || ''}
+                    onChange={e =>
+                      setComposition(prev => ({
+                        ...prev,
+                        draftLyrics: e.target.value,
+                      }))
+                    }
+                    placeholder={t('timeline.draftLyricsPlaceholder')}
+                    className="w-full select-text resize-y rounded-md border border-input bg-background p-2 font-mono text-xs leading-relaxed text-foreground outline-none focus:ring-2 focus:ring-ring"
+                  />
+
+                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      data-testid="check-keep-vocal-ref"
+                      checked={Boolean(composition.keepVocalReference)}
+                      onChange={e =>
+                        setComposition(prev => ({
+                          ...prev,
+                          keepVocalReference: e.target.checked,
+                        }))
+                      }
+                      className="h-3.5 w-3.5 accent-foreground"
+                    />
+                    <span>{t('timeline.keepVocalRefLabel')}</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+          {hasLockedScore && (
+            <div
+              data-testid="timeline-locked-sections"
+              className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-selected-border/70 bg-selected/45 px-3 py-2 text-xs text-foreground"
+            >
+              <div className="min-w-0 flex-1">
+                {lockedSections.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-y-1">
+                    {lockedSections.map((sec, idx) => (
+                      <span key={`${sec.name}-${idx}`} className="inline-flex items-center">
+                        {idx > 0 && <span className="mx-1.5 text-muted-foreground">→</span>}
+                        <span className="font-medium">{sectionLabel(sec.name, locale)}</span>
+                        {sec.bars > 0 && (
+                          <span className="ml-1 font-mono text-[11px] text-muted-foreground">
+                            ({t('timeline.bars', { count: sec.bars })})
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground">
+                    {t('timeline.scoreLockedHint')}
+                    {lockedBars > 0 && ` · ${t('timeline.bars', { count: lockedBars })}`}
+                  </span>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {onOpenScore && (
+                  <Button variant="outline" size="xs" data-testid="btn-timeline-open-score" onClick={onOpenScore}>
+                    <FileMusic className="h-3 w-3" />
+                    <span>{t('score.open')}</span>
+                  </Button>
+                )}
+                {onClearLockedScore && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    data-testid="btn-clear-locked-score"
+                    onClick={onClearLockedScore}
+                  >
+                    <X className="h-3 w-3" />
+                    <span>{t('timeline.clearLockedScore')}</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+          {isHintOnly && strategy === 'vocal-score-transfer' ? (
+            <QuietDisclosure
+              compact
+              testId="toggle-transfer-stage-tuning"
+              title={t('timeline.transferStageTuning')}
+              note={
+                customizedStages > 0
+                  ? t('timeline.transferStageNoteCustom', { count: customizedStages })
+                  : t('timeline.transferStageNoteEmpty')
+              }
+              defaultOpen={false}
+              force={Boolean(block || movesStage)}
+              bodyClassName="p-1.5"
+            >
+              {stageRowNode}
+            </QuietDisclosure>
+          ) : (
+            stageRowNode
+          )}
+        </div>
+      )}
 
       {canTrash && (
         <div

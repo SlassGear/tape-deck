@@ -1,28 +1,24 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Pause, Play, Plus, Search, Trash2 } from 'lucide-react';
-import { Button, cn } from '../components/ui';
+import { Check, GripVertical, LayoutTemplate, Plus, Search } from 'lucide-react';
+import { QuietDisclosure, cn } from '../components/ui';
 import { pickLocalized } from '../i18n';
 import { DawIcon } from '../icons';
 import { BLOCK_KIND_COLORS } from '../modularUtils';
 import type {
   BlockKind,
-  CustomModularPreset,
   Locale,
   LocalizedText,
   ModularComposition,
   MusicianCatalog,
-  MusicianPreset,
   MusicianVariationMacro,
-  PlayableItem,
-  StarterCombo,
   StructureBlueprint,
 } from '../types';
 import { INSTRUMENT_ROLES, canPlace, creationModeOf, type LaneId, type NewBlockTemplate } from './compositionOps';
 import { SECTION_TYPES, laneName, sectionLabel, type StudioDrag, type Translate } from './musicianModel';
-import { matchesQuery, presetCategories, presetMatches, presetMeta, presetPlayback } from './presetCatalog';
+import { matchesQuery } from './presetCatalog';
 
-export type LibraryTab = 'presets' | 'sound' | 'color' | 'form';
-const TABS: LibraryTab[] = ['presets', 'sound', 'color', 'form'];
+export type LibraryTab = 'sound' | 'color' | 'form';
+const TABS: LibraryTab[] = ['sound', 'color', 'form'];
 
 export interface ModuleLibraryProps {
   catalog: MusicianCatalog;
@@ -35,21 +31,18 @@ export interface ModuleLibraryProps {
   lane: LaneId;
   onLane: (lane: LaneId) => void;
   drag: StudioDrag;
-  playingId: string | null;
-  onPlay: (item: PlayableItem, queue: PlayableItem[]) => void;
   onAddBlock: (tpl: NewBlockTemplate) => void;
   onAddSection: (tag: string) => void;
-  onLoadPreset: (preset: MusicianPreset) => void;
-  onMixPreset: (preset: MusicianPreset) => void;
-  onLoadCustom: (preset: CustomModularPreset) => void;
-  onDeleteCustom: (id: string) => void;
-  onCombo: (combo: StarterCombo) => void;
   onMacro: (macro: MusicianVariationMacro) => void;
   onBlueprint: (blueprint: StructureBlueprint) => void;
 }
 
-const ROW =
+const DRAG_ROW =
+  'group flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-xs hover:bg-accent cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const ACTION_ROW =
   'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const APPLY_PILL =
+  'shrink-0 rounded border border-border/80 bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground';
 const ROLE_KEYS = {
   lead: 'musician.roleLead',
   harmony: 'musician.roleHarmony',
@@ -57,47 +50,6 @@ const ROLE_KEYS = {
   rhythm: 'musician.roleRhythm',
   texture: 'musician.roleTexture',
 } as const;
-
-function Group({ title, children }: { title: string; children: React.ReactNode }): React.ReactElement | null {
-  if (!React.Children.toArray(children).length) return null;
-  return (
-    <section className="space-y-0.5">
-      <h3 className="px-2 text-[11px] font-semibold text-muted-foreground">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Filters({
-  items,
-  value,
-  onChange,
-  prefix,
-  label,
-}: {
-  items: Array<{ id: string; label: string }>;
-  value: string;
-  onChange: (id: string) => void;
-  prefix: string;
-  label: string;
-}): React.ReactElement {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1 px-1">
-      {items.map(item => (
-        <button
-          key={item.id}
-          type="button"
-          data-testid={`${prefix}-${item.id}`}
-          aria-pressed={value === item.id}
-          onClick={() => onChange(item.id)}
-          className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer"
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function ModuleLibrary({
   catalog,
@@ -109,22 +61,13 @@ export function ModuleLibrary({
   lane,
   onLane,
   drag,
-  playingId,
-  onPlay,
   onAddBlock,
   onAddSection,
-  onLoadPreset,
-  onMixPreset,
-  onLoadCustom,
-  onDeleteCustom,
-  onCombo,
   onMacro,
   onBlueprint,
 }: ModuleLibraryProps): React.ReactElement {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('all');
   const [family, setFamily] = useState('all');
-  const [deleting, setDeleting] = useState<string | null>(null);
 
   const q = query.trim().toLowerCase();
   /** A search looks everywhere: the user should not have to know which tab has it. */
@@ -140,6 +83,8 @@ export function ModuleLibrary({
   const suitedFirst = <T extends { ensembles?: string[] }>(items: T[]) =>
     [...items].sort((a, b) => Number(suits(b)) - Number(suits(a)));
 
+  const dragHint = t('modules.dragOrClickHint');
+
   function moduleRow(tpl: NewBlockTemplate, testId: string, hint?: string) {
     const label = locale === 'zh-CN' ? tpl.labelZh : tpl.labelEn;
     const added = !canPlace(composition, tpl, lane);
@@ -150,12 +95,19 @@ export function ModuleLibrary({
         draggable
         data-testid={testId}
         aria-pressed={added}
-        title={hint ? `${label}\n${hint}` : label}
+        title={hint ? `${label} · ${hint}\n${dragHint}` : `${label}\n${dragHint}`}
         onDragStart={e => drag.start(e, { kind: 'template', block: tpl })}
         onClick={() => onAddBlock(tpl)}
-        className={ROW}
+        className={DRAG_ROW}
       >
-        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tpl.accent || BLOCK_KIND_COLORS[tpl.kind] }} />
+        <GripVertical
+          className="h-3 w-3 shrink-0 text-muted-foreground/45 transition-colors group-hover:text-muted-foreground"
+          aria-hidden="true"
+        />
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ backgroundColor: tpl.accent || BLOCK_KIND_COLORS[tpl.kind] }}
+        />
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {hint && <span className="shrink-0 text-[11px] text-muted-foreground">{hint}</span>}
         {added ? (
@@ -185,23 +137,21 @@ export function ModuleLibrary({
     );
   }
 
-  const presets = catalog.presets.filter(p => (q || category === 'all' || p.category === category) && presetMatches(p, q));
-  const customs = (catalog.custom_presets || []).filter(p => matches(p.name, p.summary));
-  const combos = (catalog.starter_combos || []).filter(c => matches(both(c.name), both(c.summary)));
   const kitsShown = (catalog.ensembles || []).filter(e => (q || family === 'all') && matches(e.id, both(e.name)));
   const roles = INSTRUMENT_ROLES.map(role => ({
     role,
-    rows: suitedFirst((catalog.palettes.instruments[role] || []).filter(o => q || family === 'all' || o.family === family)).flatMap(
-      (o, i) =>
-        matches(o.en, o['zh-CN'])
-          ? [
-              moduleRow(
-                { kind: 'instrument', role, value: o.en, labelZh: o['zh-CN'], labelEn: o.en },
-                `dock-inst-${role}-${i}`,
-                suits(o) ? t('modules.suits') : undefined,
-              ),
-            ]
-          : [],
+    rows: suitedFirst(
+      (catalog.palettes.instruments[role] || []).filter(o => q || family === 'all' || o.family === family),
+    ).flatMap((o, i) =>
+      matches(o.en, o['zh-CN'])
+        ? [
+            moduleRow(
+              { kind: 'instrument', role, value: o.en, labelZh: o['zh-CN'], labelEn: o.en },
+              `dock-inst-${role}-${i}`,
+              suits(o) ? t('modules.suits') : undefined,
+            ),
+          ]
+        : [],
     ),
   }));
   const mixing = paletteRows('mixing', catalog.palettes.mixing_post, 'dock-mix');
@@ -209,20 +159,20 @@ export function ModuleLibrary({
   const modes = (catalog.palettes.mode_flavors || [])
     .filter(m => matches(m.id, m.en, m['zh-CN']))
     .map(m => moduleRow({ kind: 'mode', value: m.id, labelZh: m['zh-CN'], labelEn: m.en }, `dock-mode-${m.id}`));
-  const colors: Array<[string, React.ReactNode[]]> = [
-    ['modules.modes', modes],
-    ['modules.emotions', paletteRows('emotion', catalog.palettes.emotions, 'dock-emo')],
-    ['modules.arcs', paletteRows('arc', catalog.palettes.dynamic_arcs, 'dock-arc')],
-    ['modules.atmospheres', paletteRows('atmosphere', catalog.palettes.atmospheres, 'dock-atmo')],
-    ['modules.motifs', paletteRows('motif', catalog.palettes.motifs, 'dock-motif')],
+  const colors: Array<{ id: string; key: string; defaultOpen: boolean; rows: React.ReactNode[] }> = [
+    { id: 'modes', key: 'modules.modes', defaultOpen: true, rows: modes },
+    { id: 'emotions', key: 'modules.emotions', defaultOpen: true, rows: paletteRows('emotion', catalog.palettes.emotions, 'dock-emo') },
+    { id: 'arcs', key: 'modules.arcs', defaultOpen: false, rows: paletteRows('arc', catalog.palettes.dynamic_arcs, 'dock-arc') },
+    { id: 'atmospheres', key: 'modules.atmospheres', defaultOpen: false, rows: paletteRows('atmosphere', catalog.palettes.atmospheres, 'dock-atmo') },
+    { id: 'motifs', key: 'modules.motifs', defaultOpen: false, rows: paletteRows('motif', catalog.palettes.motifs, 'dock-motif') },
   ];
   const blueprints = (catalog.blueprints || []).filter(b => matches(both(b.name), both(b.summary)));
   const sections = SECTION_TYPES.filter(tag => matches(tag, sectionLabel(tag, 'zh-CN')));
   const nothing =
     q &&
-    ![presets, customs, combos, kitsShown, mixing, macros, blueprints, sections].some(list => list.length) &&
+    ![kitsShown, mixing, macros, blueprints, sections].some(list => list.length) &&
     !roles.some(r => r.rows.length) &&
-    !colors.some(([, rows]) => rows.length);
+    !colors.some(c => c.rows.length);
 
   return (
     <aside
@@ -243,7 +193,7 @@ export function ModuleLibrary({
             className="h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-xs outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
-        <div role="tablist" className={cn('grid grid-cols-4 gap-0.5 rounded-lg bg-muted p-0.5', q && 'opacity-50')}>
+        <div role="tablist" className={cn('grid grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5', q && 'opacity-50')}>
           {TABS.map(name => (
             <button
               key={name}
@@ -281,243 +231,197 @@ export function ModuleLibrary({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-1.5">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2">
         {nothing && <p className="px-2 py-6 text-center text-xs text-muted-foreground">{t('modules.none')}</p>}
-
-        {shows('presets') && (
-          <>
-            <Group title={t('modules.mine')}>
-              {customs.map(p =>
-                deleting === p.id ? (
-                  <div key={p.id} role="alertdialog" className="flex items-center justify-between gap-1 px-2 py-1 text-xs text-destructive">
-                    <span className="truncate">{t('modules.deleteAsk', { name: p.name })}</span>
-                    <span className="flex shrink-0 gap-1">
-                      <Button
-                        variant="destructive"
-                        size="xs"
-                        data-testid="btn-confirm-delete-preset"
-                        onClick={() => {
-                          setDeleting(null);
-                          onDeleteCustom(p.id);
-                        }}
-                      >
-                        {t('studio.delete')}
-                      </Button>
-                      <Button variant="outline" size="xs" autoFocus onClick={() => setDeleting(null)}>
-                        {t('takes.keep')}
-                      </Button>
-                    </span>
-                  </div>
-                ) : (
-                  <div key={p.id} data-testid={`custom-preset-${p.id}`} className="flex items-center">
-                    <button type="button" className={ROW} title={p.summary || p.name} onClick={() => onLoadCustom(p)}>
-                      <DawIcon name={p.icon || 'sparkles'} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{p.name}</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`btn-delete-preset-${p.id}`}
-                      aria-label={`${t('studio.delete')} ${p.name}`}
-                      onClick={() => setDeleting(p.id)}
-                      className="rounded p-1.5 text-muted-foreground hover:text-destructive cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                ),
-              )}
-            </Group>
-            {!q && (
-              <div className="px-1">
-                <select
-                  data-testid="module-category-select"
-                  aria-label={t('modules.tab.presets')}
-                  value={category}
-                  onChange={e => setCategory(e.target.value)}
-                  className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
-                >
-                  <option value="all">{t('musician.categoryAll')}</option>
-                  {presetCategories(catalog, locale).map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div data-testid="musician-preset-grid" className="space-y-0.5">
-              {presets.map(p => {
-                const isPlaying = playingId === `musician:${p.id}`;
-                const name = pickLocalized(p.name, locale);
-                return (
-                  <div
-                    key={p.id}
-                    draggable
-                    data-testid={`musician-preset-${p.id}`}
-                    onDragStart={e => drag.start(e, { kind: 'preset', id: p.id })}
-                    className={cn('group flex items-center rounded-md', composition.basePresetId === p.id && 'bg-accent')}
-                  >
-                    <button
-                      type="button"
-                      data-testid={`btn-load-preset-${p.id}`}
-                      aria-pressed={composition.basePresetId === p.id}
-                      title={`${pickLocalized(p.summary, locale)}\n${t('modules.loadHint')}`}
-                      onClick={() => onLoadPreset(p)}
-                      className={ROW}
-                    >
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-white" style={{ backgroundColor: p.accent }}>
-                        <DawIcon name={p.icon} className="h-3.5 w-3.5" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{name}</span>
-                        <span className="block truncate text-[11px] text-muted-foreground">{presetMeta(p, locale, t)}</span>
-                      </span>
-                    </button>
-                    {p.sample_audio_path && (
-                      <button
-                        type="button"
-                        aria-label={`${t(isPlaying ? 'takes.pause' : 'takes.play')} ${name}`}
-                        onClick={() => onPlay(...presetPlayback(p, catalog, locale, t))}
-                        className={cn(
-                          'shrink-0 rounded p-1 text-muted-foreground hover:text-foreground transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          isPlaying
-                            ? 'opacity-100 text-action-text'
-                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100',
-                        )}
-                      >
-                        {isPlaying ? <Pause className="h-3 w-3 text-action-text" /> : <Play className="h-3 w-3" />}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      data-testid={`btn-mashup-preset-${p.id}`}
-                      aria-label={`${t('modules.mix')} ${name}`}
-                      title={t('modules.mix')}
-                      onClick={() => onMixPreset(p)}
-                      className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <Group title={t('modules.combos')}>
-              {combos.map(c => (
-                <button
-                  key={c.id}
-                  type="button"
-                  data-testid={`btn-combo-${c.id}`}
-                  title={pickLocalized(c.summary, locale)}
-                  onClick={() => onCombo(c)}
-                  className={ROW}
-                >
-                  <DawIcon name={c.icon} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{pickLocalized(c.name, locale)}</span>
-                </button>
-              ))}
-            </Group>
-          </>
-        )}
 
         {shows('sound') && (
           <>
             {!q && (
               <div data-testid="dock-family-filter">
-                <Filters
-                  label={t('modules.tab.sound')}
-                  prefix="dock-family"
+                <select
+                  data-testid="dock-family-select"
+                  aria-label={t('modules.tab.sound')}
                   value={family}
-                  onChange={setFamily}
-                  items={[
-                    { id: 'all', label: t('modules.all') },
-                    ...(catalog.families || []).map(f => ({ id: f.id, label: pickLocalized(f.name, locale) })),
-                  ]}
-                />
+                  onChange={e => setFamily(e.target.value)}
+                  className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="all">{t('modules.allFamilies')}</option>
+                  {(catalog.families || []).map(f => (
+                    <option key={f.id} value={f.id}>
+                      {pickLocalized(f.name, locale)}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
-            <Group title={t('modules.ensembles')}>
-              {kitsShown.map(e =>
-                moduleRow(
-                  { kind: 'ensemble', value: e.id, labelZh: e.name['zh-CN'], labelEn: e.name.en, accent: e.accent },
-                  `dock-ens-${e.id}`,
-                ),
-              )}
-            </Group>
-            {roles.map(({ role, rows }) => (
-              <Group key={role} title={t(ROLE_KEYS[role])}>
-                {rows}
-              </Group>
-            ))}
-            {(q || family === 'all') && <Group title={t('modules.mixing')}>{mixing}</Group>}
+            {kitsShown.length > 0 && (
+              <QuietDisclosure
+                compact
+                persistId="dock-sound-ensembles"
+                testId="dock-sound-toggle-ensembles"
+                title={t('modules.ensembles')}
+                note={String(kitsShown.length)}
+                defaultOpen={true}
+                force={Boolean(q)}
+                bodyClassName="space-y-0.5 px-1 py-1"
+              >
+                {kitsShown.map(e =>
+                  moduleRow(
+                    { kind: 'ensemble', value: e.id, labelZh: e.name['zh-CN'], labelEn: e.name.en, accent: e.accent },
+                    `dock-ens-${e.id}`,
+                  ),
+                )}
+              </QuietDisclosure>
+            )}
+            {roles.map(({ role, rows }) =>
+              rows.length > 0 ? (
+                <QuietDisclosure
+                  key={role}
+                  compact
+                  persistId={`dock-sound-${role}`}
+                  testId={`dock-sound-toggle-${role}`}
+                  title={t(ROLE_KEYS[role])}
+                  note={String(rows.length)}
+                  defaultOpen={role === 'lead'}
+                  force={Boolean(q) || (family !== 'all' && rows.length > 0)}
+                  bodyClassName="space-y-0.5 px-1 py-1"
+                >
+                  {rows}
+                </QuietDisclosure>
+              ) : null,
+            )}
+            {(q || family === 'all') && mixing.length > 0 && (
+              <QuietDisclosure
+                compact
+                persistId="dock-sound-mixing"
+                testId="dock-sound-toggle-mixing"
+                title={t('modules.mixing')}
+                note={String(mixing.length)}
+                defaultOpen={false}
+                force={Boolean(q)}
+                bodyClassName="space-y-0.5 px-1 py-1"
+              >
+                {mixing}
+              </QuietDisclosure>
+            )}
           </>
         )}
 
         {shows('color') && (
           <>
-            <Group title={t('modules.macros')}>
-              {macros.map(m => (
-                <button
-                  key={m.id}
-                  type="button"
-                  data-testid={`musician-macro-${m.id}`}
-                  title={pickLocalized(m.desc, locale)}
-                  onClick={() => onMacro(m)}
-                  className={ROW}
+            {macros.length > 0 && (
+              <section
+                data-testid="dock-macros-section"
+                className="space-y-1 rounded-lg border border-border/80 bg-muted/25 p-1.5"
+              >
+                <h3
+                  className="px-1.5 text-[11px] font-semibold text-muted-foreground"
+                  title={t('modules.actionsClickHint')}
                 >
-                  <DawIcon name={m.icon} className="h-3.5 w-3.5 shrink-0" style={{ color: m.accent }} />
-                  <span className="truncate">{pickLocalized(m.name, locale)}</span>
-                </button>
-              ))}
-            </Group>
-            {colors.map(([key, rows]) => (
-              <Group key={key} title={t(key)}>
-                {rows}
-              </Group>
-            ))}
+                  {t('modules.actionsGroupTitle')}
+                </h3>
+                <div className="space-y-0.5">
+                  {macros.map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      data-testid={`musician-macro-${m.id}`}
+                      title={`${pickLocalized(m.desc, locale)}\n${t('modules.actionsClickHint')}`}
+                      onClick={() => onMacro(m)}
+                      className={ACTION_ROW}
+                    >
+                      <DawIcon name={m.icon} className="h-3.5 w-3.5 shrink-0" style={{ color: m.accent }} />
+                      <span className="min-w-0 flex-1 truncate">{pickLocalized(m.name, locale)}</span>
+                      <span className={APPLY_PILL}>{t('modules.applyAction')}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {colors.map(({ id, key, defaultOpen, rows }) =>
+              rows.length > 0 ? (
+                <QuietDisclosure
+                  key={id}
+                  compact
+                  persistId={`dock-color-${id}`}
+                  testId={`dock-color-toggle-${id}`}
+                  title={t(key)}
+                  note={String(rows.length)}
+                  defaultOpen={defaultOpen}
+                  force={Boolean(q)}
+                  bodyClassName="space-y-0.5 px-1 py-1"
+                >
+                  {rows}
+                </QuietDisclosure>
+              ) : null,
+            )}
           </>
         )}
 
         {shows('form') && (
           <>
-            <Group title={t('modules.sections')}>
-              {sections.map(tag => (
-                <button
-                  key={tag}
-                  type="button"
-                  draggable
-                  data-testid={`dock-section-${tag.toLowerCase()}`}
-                  onDragStart={e => drag.start(e, { kind: 'new-stage', tag })}
-                  onClick={() => onAddSection(tag)}
-                  className={ROW}
-                >
-                  <span className="flex-1">{sectionLabel(tag, locale)}</span>
-                  <Plus className="h-3 w-3 text-muted-foreground" />
-                </button>
-              ))}
-            </Group>
-            <div data-testid="dock-blueprints-section">
-              <Group title={t(creationModeOf(composition) === 'instrumental' ? 'modules.blueprintsInstrumental' : 'modules.blueprints')}>
-                {blueprints.map(b => (
+            {sections.length > 0 && (
+              <section className="space-y-0.5">
+                <h3 className="px-1.5 text-[11px] font-semibold text-muted-foreground">{t('modules.sections')}</h3>
+                {sections.map(tag => (
                   <button
-                    key={b.id}
+                    key={tag}
                     type="button"
-                    data-testid={`btn-blueprint-${b.id}`}
-                    title={pickLocalized(b.summary, locale)}
-                    onClick={() => onBlueprint(b)}
-                    className={ROW}
+                    draggable
+                    data-testid={`dock-section-${tag.toLowerCase()}`}
+                    title={`${sectionLabel(tag, locale)}\n${dragHint}`}
+                    onDragStart={e => drag.start(e, { kind: 'new-stage', tag })}
+                    onClick={() => onAddSection(tag)}
+                    className={DRAG_ROW}
                   >
-                    <DawIcon name={b.icon} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0">
-                      <span className="block truncate">{pickLocalized(b.name, locale)}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">
-                        {t('recipe.sections', { count: b.stages.length })} · {b.recommended_duration}s
-                      </span>
-                    </span>
+                    <GripVertical
+                      className="h-3 w-3 shrink-0 text-muted-foreground/45 transition-colors group-hover:text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 truncate">{sectionLabel(tag, locale)}</span>
+                    <Plus className="h-3 w-3 shrink-0 text-muted-foreground" />
                   </button>
                 ))}
-              </Group>
-            </div>
+              </section>
+            )}
+            {blueprints.length > 0 && (
+              <section
+                data-testid="dock-blueprints-section"
+                className="space-y-1 rounded-lg border border-border/80 bg-muted/25 p-1.5"
+              >
+                <h3
+                  className="px-1.5 text-[11px] font-semibold text-muted-foreground"
+                  title={t('modules.actionsClickHint')}
+                >
+                  {t(creationModeOf(composition) === 'instrumental' ? 'modules.blueprintsInstrumental' : 'modules.blueprints')}
+                </h3>
+                <div className="space-y-0.5">
+                  {blueprints.map(b => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      data-testid={`btn-blueprint-${b.id}`}
+                      title={`${pickLocalized(b.summary, locale)}\n${t('modules.actionsClickHint')}`}
+                      onClick={() => onBlueprint(b)}
+                      className={ACTION_ROW}
+                    >
+                      {b.icon ? (
+                        <DawIcon name={b.icon} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <LayoutTemplate className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{pickLocalized(b.name, locale)}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {t('recipe.sections', { count: b.stages.length })} · {b.recommended_duration}s
+                        </span>
+                      </span>
+                      <span className={APPLY_PILL}>{t('modules.applyAction')}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
           </>
         )}
       </div>
