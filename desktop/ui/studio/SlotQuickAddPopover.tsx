@@ -104,18 +104,24 @@ export function SlotQuickAddPopover({
       const detail = (e as CustomEvent<string>).detail;
       if (detail !== panelId) setOpen(false);
     }
+    function onScroll(e: Event) {
+      if (panelRef.current?.contains(e.target as Node)) return;
+      setOpen(false);
+    }
     function onResize() {
       setOpen(false);
     }
     document.addEventListener('mousedown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('tape-deck:quick-add-open', onOtherOpen);
+    window.addEventListener('tape-deck:info-popover-open', onOtherOpen);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
     return () => {
       window.cancelAnimationFrame(raf);
       document.removeEventListener('mousedown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('tape-deck:quick-add-open', onOtherOpen);
+      window.removeEventListener('tape-deck:info-popover-open', onOtherOpen);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
   }, [open, panelId]);
@@ -215,7 +221,7 @@ export function SlotQuickAddPopover({
     if (next) {
       setQuery('');
       setTab('recommended');
-      window.dispatchEvent(new CustomEvent('tape-deck:quick-add-open', { detail: panelId }));
+      window.dispatchEvent(new CustomEvent('tape-deck:info-popover-open', { detail: panelId }));
     }
   }
 
@@ -243,8 +249,8 @@ export function SlotQuickAddPopover({
         className={cn(
           'inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           compact ? 'h-5 w-5 p-0' : 'h-6 px-2 text-[11px] font-medium',
-          open && 'border-selected-border bg-selected text-selected-foreground',
           className,
+          open && 'pointer-events-auto opacity-100 border-selected-border bg-selected text-selected-foreground',
         )}
       >
         <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -308,7 +314,10 @@ export function SlotQuickAddPopover({
                     type="button"
                     data-testid={`quick-add-item-${item.id}`}
                     aria-pressed={added}
-                    onClick={() => onAddBlock(item.tpl, lane)}
+                    onClick={() => {
+                      onAddBlock(item.tpl, lane);
+                      if (added) setOpen(false);
+                    }}
                     className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span

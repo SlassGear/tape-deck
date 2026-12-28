@@ -101,7 +101,7 @@ export function ModuleLibrary({
         className={DRAG_ROW}
       >
         <GripVertical
-          className="h-3 w-3 shrink-0 text-muted-foreground/45 transition-colors group-hover:text-muted-foreground"
+          className="h-3 w-3 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground"
           aria-hidden="true"
         />
         <span
@@ -240,7 +240,7 @@ export function ModuleLibrary({
               <div data-testid="dock-family-filter">
                 <select
                   data-testid="dock-family-select"
-                  aria-label={t('modules.tab.sound')}
+                  aria-label={t('modules.allFamilies')}
                   value={family}
                   onChange={e => setFamily(e.target.value)}
                   className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
@@ -256,6 +256,7 @@ export function ModuleLibrary({
             )}
             {kitsShown.length > 0 && (
               <QuietDisclosure
+                key={q ? 'ensembles-q' : 'ensembles-browse'}
                 compact
                 persistId="dock-sound-ensembles"
                 testId="dock-sound-toggle-ensembles"
@@ -276,7 +277,7 @@ export function ModuleLibrary({
             {roles.map(({ role, rows }) =>
               rows.length > 0 ? (
                 <QuietDisclosure
-                  key={role}
+                  key={`${role}-${q ? 'q' : family}`}
                   compact
                   persistId={`dock-sound-${role}`}
                   testId={`dock-sound-toggle-${role}`}
@@ -292,6 +293,7 @@ export function ModuleLibrary({
             )}
             {(q || family === 'all') && mixing.length > 0 && (
               <QuietDisclosure
+                key={q ? 'mixing-q' : 'mixing-browse'}
                 compact
                 persistId="dock-sound-mixing"
                 testId="dock-sound-toggle-mixing"
@@ -341,7 +343,7 @@ export function ModuleLibrary({
             {colors.map(({ id, key, defaultOpen, rows }) =>
               rows.length > 0 ? (
                 <QuietDisclosure
-                  key={id}
+                  key={`${id}-${q ? 'q' : 'browse'}`}
                   compact
                   persistId={`dock-color-${id}`}
                   testId={`dock-color-toggle-${id}`}

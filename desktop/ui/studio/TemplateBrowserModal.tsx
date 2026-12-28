@@ -29,6 +29,8 @@ export interface TemplateBrowserModalProps {
   selectedId?: string | null;
   playingId: string | null;
   onClose: () => void;
+  /** Optional fallback focus restorer when the original trigger button unmounts while the modal was open. */
+  onRestoreFocus?: () => void;
   onSelectPreset: (preset: MusicianPreset) => void;
   /** Quick mode toggle-clear when clicking already-selected preset. */
   onClearStyle?: () => void;
@@ -63,6 +65,7 @@ function TemplateBrowserDialog({
   selectedId,
   playingId,
   onClose,
+  onRestoreFocus,
   onSelectPreset,
   onClearStyle,
   onMixPreset,
@@ -78,10 +81,15 @@ function TemplateBrowserDialog({
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onRestoreFocusRef = useRef(onRestoreFocus);
+  onRestoreFocusRef.current = onRestoreFocus;
+  const deletingRef = useRef<string | null>(null);
+  deletingRef.current = deleting;
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement | null;
@@ -90,14 +98,45 @@ function TemplateBrowserDialog({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        if (deletingRef.current) {
+          const id = deletingRef.current;
+          setDeleting(null);
+          window.requestAnimationFrame(() =>
+            document.querySelector<HTMLElement>(`[data-testid="btn-delete-preset-${id}"]`)?.focus(),
+          );
+          return;
+        }
         onCloseRef.current();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = [
+          ...dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])',
+          ),
+        ].filter(el => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKeyDown, true);
-      previousFocusRef.current?.focus?.();
+      const prev = previousFocusRef.current;
+      if (prev?.isConnected) {
+        prev.focus();
+      } else {
+        window.requestAnimationFrame(() => onRestoreFocusRef.current?.());
+      }
     };
   }, []);
 
@@ -154,9 +193,10 @@ function TemplateBrowserDialog({
     filteredCombos.length === 0 &&
     filteredExamples.length === 0;
 
+  const allTotalCount = allPresets.length + customs.length;
   const sourceItems: Array<{ id: BrowserSource; label: string; count?: number; testId: string }> = [
     { id: 'curated', label: t('templates.sourceCurated'), count: curated.length, testId: 'template-source-curated' },
-    { id: 'all', label: t('modules.all'), count: allPresets.length, testId: 'template-source-all' },
+    { id: 'all', label: t('modules.all'), count: allTotalCount, testId: 'template-source-all' },
     ...(customs.length > 0
       ? [{ id: 'mine' as const, label: t('modules.mine'), count: customs.length, testId: 'template-source-mine' }]
       : []),
@@ -177,6 +217,7 @@ function TemplateBrowserDialog({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('templates.modalTitle')}
@@ -188,7 +229,9 @@ function TemplateBrowserDialog({
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-foreground">{t('templates.modalTitle')}</h2>
-            <p className="text-[11px] text-muted-foreground">{t('templates.modalSubtitle')}</p>
+            <p className="text-[11px] text-muted-foreground">
+              {mode === 'musician' ? t('templates.modalSubtitle') : t('templates.modalSubtitleQuick')}
+            </p>
           </div>
           <div className="flex items-center gap-2">
             <div className="relative">
@@ -240,7 +283,7 @@ function TemplateBrowserDialog({
               >
                 <span>{item.label}</span>
                 {item.count !== undefined && (
-                  <span className="font-mono text-[10px] opacity-80">{item.count}</span>
+                  <span className="font-mono text-[10px]">{item.count}</span>
                 )}
               </button>
             );
@@ -284,7 +327,7 @@ function TemplateBrowserDialog({
                 )}
               >
                 <span className="truncate">{t('musician.categoryAll')}</span>
-                <span className="font-mono text-[10px] opacity-75">{allPresets.length}</span>
+                <span className="font-mono text-[10px]">{allTotalCount}</span>
               </button>
               {categories.map(c => {
                 const active = activeSource === 'all' && category === c.id;
@@ -306,7 +349,7 @@ function TemplateBrowserDialog({
                     )}
                   >
                     <span className="truncate">{c.label}</span>
-                    <span className="font-mono text-[10px] opacity-75">{c.count}</span>
+                    <span className="font-mono text-[10px]">{c.count}</span>
                   </button>
                 );
               })}
@@ -441,10 +484,20 @@ function TemplateBrowserDialog({
                                 </button>
                               )}
                             </div>
-                            <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+                            <p
+                              className={cn(
+                                'mt-0.5 truncate font-mono text-[11px]',
+                                chosen ? 'text-selected-foreground/90' : 'text-muted-foreground',
+                              )}
+                            >
                               {presetMeta(p, locale, t)}
                             </p>
-                            <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">
+                            <p
+                              className={cn(
+                                'mt-1 line-clamp-1 text-[11px]',
+                                chosen ? 'text-selected-foreground/90' : 'text-muted-foreground',
+                              )}
+                            >
                               {pickLocalized(p.summary, locale)}
                             </p>
                           </div>
@@ -469,7 +522,7 @@ function TemplateBrowserDialog({
                                 </Button>
                               )}
                               <Button
-                                variant={chosen ? 'secondary' : 'default'}
+                                variant={chosen ? 'default' : 'secondary'}
                                 size="xs"
                                 data-testid={`btn-load-preset-${p.id}`}
                                 aria-pressed={chosen}
@@ -483,7 +536,7 @@ function TemplateBrowserDialog({
                             </>
                           ) : (
                             <Button
-                              variant={chosen ? 'secondary' : 'default'}
+                              variant={chosen ? 'default' : 'secondary'}
                               size="xs"
                               data-testid={`simple-vibe-${p.id}`}
                               aria-pressed={chosen}

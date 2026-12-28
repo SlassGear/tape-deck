@@ -210,6 +210,10 @@ export function MusicianView({
 
   useEffect(() => setLibraryOpen(wide), [wide]);
 
+  useEffect(() => {
+    if (!drawerOpen) setRequest(null);
+  }, [drawerOpen]);
+
   // Preview and warnings; the request itself is compiled again when it is sent.
   useEffect(() => {
     let alive = true;
@@ -242,6 +246,7 @@ export function MusicianView({
     const prevId = prevJobIdRef.current;
     prevJobIdRef.current = job?.id;
     if (job?.id && job.id !== prevId) {
+      setRequest(null);
       setDrawerTab('takes');
       setDrawerOpen(true);
     }
@@ -310,6 +315,7 @@ export function MusicianView({
   }
 
   function toggleDrawerTab(nextTab: DrawerTab) {
+    setRequest(null);
     if (drawerOpen && drawerTab === nextTab) {
       setDrawerOpen(false);
     } else {
@@ -327,6 +333,7 @@ export function MusicianView({
     }
     const existing = laneBlocks(composition, targetLane).find(b => sameBlock(b, tpl));
     if (existing) {
+      setRequest(null);
       setSelection({ type: 'block', uid: existing.uid });
       setDrawerTab('properties');
       setDrawerOpen(true);
@@ -900,6 +907,7 @@ export function MusicianView({
               onSelect={next => {
                 setSelection(next);
                 if (next.type !== 'song') {
+                  setRequest(null);
                   setDrawerTab('properties');
                   setDrawerOpen(true);
                 }
@@ -935,8 +943,12 @@ export function MusicianView({
             baseline={baseline}
             changed={changed}
             request={request}
+            onRequestHandled={() => setRequest(null)}
             activeTab={drawerTab}
-            onTabChange={setDrawerTab}
+            onTabChange={next => {
+              if (next !== 'output') setRequest(null);
+              setDrawerTab(next);
+            }}
             takes={takes}
             takesCount={takesCount}
             hasActiveJob={Boolean(job)}
@@ -984,8 +996,11 @@ export function MusicianView({
             el?.focus();
             onNotice(t('timeline.draftLyricsRequired'));
           } else {
-            setDrawerTab('takes');
-            setDrawerOpen(true);
+            if (!blocked) {
+              setRequest(null);
+              setDrawerTab('takes');
+              setDrawerOpen(true);
+            }
             onGenerate();
           }
         }}
@@ -1017,6 +1032,9 @@ export function MusicianView({
         selectedId={composition.basePresetId}
         playingId={playingId}
         onClose={() => setTemplateModalOpen(false)}
+        onRestoreFocus={() => {
+          rootRef.current?.querySelector<HTMLElement>('[data-testid="btn-open-template-browser"]')?.focus();
+        }}
         onSelectPreset={onLoadPreset}
         onMixPreset={mixPreset}
         onSelectCustom={preset => onLoadComposition(normalizeComposition(preset.composition), preset.name)}

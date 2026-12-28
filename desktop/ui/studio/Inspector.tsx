@@ -67,6 +67,8 @@ export interface InspectorProps {
   changed: SettingKey[];
   /** A new object asks again for the same field. */
   request: { field: InspectorField } | null;
+  /** Called once `request` has been handled so stale deep-links never re-fire on drawer remount. */
+  onRequestHandled?: () => void;
   activeTab: DrawerTab;
   onTabChange: (tab: DrawerTab) => void;
   takes: React.ReactNode;
@@ -203,6 +205,7 @@ export function Inspector(props: InspectorProps): React.ReactElement {
     baseline,
     changed,
     request,
+    onRequestHandled,
     activeTab,
     onTabChange,
     takes,
@@ -220,6 +223,8 @@ export function Inspector(props: InspectorProps): React.ReactElement {
   const handledRequestRef = useRef<InspectorProps['request']>(null);
   const onTabChangeRef = useRef(onTabChange);
   onTabChangeRef.current = onTabChange;
+  const onRequestHandledRef = useRef(onRequestHandled);
+  onRequestHandledRef.current = onRequestHandled;
 
   useEffect(() => {
     if (!request) return;
@@ -252,6 +257,7 @@ export function Inspector(props: InspectorProps): React.ReactElement {
           (el.matches(fallbackButtons) ? el : el.querySelector<HTMLElement>(fallbackButtons)) ||
           el;
         target.focus({ preventScroll: true });
+        onRequestHandledRef.current?.();
       };
       // Second rAF ensures nested QuietDisclosure effect commits before focus lookup.
       window.requestAnimationFrame(focusTarget);

@@ -591,7 +591,7 @@ export function QuickView({
                                 'absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted-foreground hover:text-action-text transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                 isPlaying
                                   ? 'opacity-100 text-action-text'
-                                  : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100',
+                                  : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100',
                               )}
                             >
                               {isPlaying ? <Pause className="h-3 w-3 text-action-text" /> : <Play className="h-3 w-3" />}
@@ -731,6 +731,12 @@ export function QuickView({
         selectedId={composition.basePresetId}
         playingId={playingId}
         onClose={closeModal}
+        onRestoreFocus={() => {
+          const target = document.querySelector<HTMLElement>(
+            '[data-testid="btn-quick-change-style"], [data-testid="btn-quick-browse-templates"]',
+          );
+          target?.focus();
+        }}
         onSelectPreset={chooseStyle}
         onClearStyle={dropStyle}
         onSelectCustom={preset => {

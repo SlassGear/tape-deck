@@ -959,11 +959,12 @@
 
   "templates.modalTitle": "Templates & Styles",
   "templates.modalSubtitle": "Audition presets, start fresh, or mix instruments into your current arrangement.",
+  "templates.modalSubtitleQuick": "Audition verified styles, your custom presets, or showcase examples and apply in one click.",
   "templates.browseAll": "Browse all ({count})…",
   "templates.pickStarter": "Choose template…",
   "templates.changePatch": "Switch template",
   "templates.replaceBtn": "Use as base",
-  "templates.mixBtn": "+ Mix",
+  "templates.mixBtn": "Mix",
   "templates.sourceCurated": "Featured",
   "templates.sourceCombos": "Starter Combos",
   "templates.searchPlaceholder": "Search presets, genres, BPM, keys…",

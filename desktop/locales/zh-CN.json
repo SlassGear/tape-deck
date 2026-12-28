@@ -959,11 +959,12 @@
 
   "templates.modalTitle": "模板与风格库",
   "templates.modalSubtitle": "试听预设成品，以此新建底盘或混搭音色进当前编曲。",
+  "templates.modalSubtitleQuick": "试听内置风格、自定义预设或离线案例，一键套用到当前创作。",
   "templates.browseAll": "浏览全部模板 ({count})…",
   "templates.pickStarter": "选择模板…",
   "templates.changePatch": "换模板",
   "templates.replaceBtn": "以此新建",
-  "templates.mixBtn": "+ 混搭",
+  "templates.mixBtn": "混搭",
   "templates.sourceCurated": "精选",
   "templates.sourceCombos": "入门组合",
   "templates.searchPlaceholder": "搜索模板名称、流派、BPM、调性…",

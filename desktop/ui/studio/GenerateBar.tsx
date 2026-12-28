@@ -78,7 +78,12 @@ export function GenerateBar({
               : 'border-border bg-background text-foreground hover:bg-accent',
           )}
         >
-          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <SlidersHorizontal
+            className={cn(
+              'h-3.5 w-3.5 shrink-0',
+              activeDrawerTab === 'output' ? 'text-selected-foreground' : 'text-muted-foreground',
+            )}
+          />
           <span className="font-mono text-[11px]">{outputLabel}</span>
           {abcOff && (
             <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground">
@@ -106,7 +111,12 @@ export function GenerateBar({
               : 'border-border bg-background text-foreground hover:bg-accent',
           )}
         >
-          <ListMusic className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <ListMusic
+            className={cn(
+              'h-3.5 w-3.5 shrink-0',
+              activeDrawerTab === 'takes' ? 'text-selected-foreground' : 'text-muted-foreground',
+            )}
+          />
           <span>{t('drawer.tab.takes')}</span>
           {queueing && (
             <span

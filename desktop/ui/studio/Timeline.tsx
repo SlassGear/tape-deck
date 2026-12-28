@@ -462,7 +462,7 @@ export function Timeline({
                 className={cn(
                   selected
                     ? 'opacity-100'
-                    : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100',
+                    : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100',
                   'transition-opacity',
                 )}
               />
@@ -898,7 +898,7 @@ export function Timeline({
                   : t('timeline.transferStageNoteEmpty')
               }
               defaultOpen={false}
-              force={Boolean(block || movesStage)}
+              force={Boolean(block || movesStage || selection.type === 'stage')}
               bodyClassName="p-1.5"
             >
               {stageRowNode}
@@ -920,7 +920,7 @@ export function Timeline({
           onDragLeave={leave}
           onDrop={dropOnTrash}
           className={cn(
-            'fixed bottom-[6.75rem] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border-2 border-dashed border-destructive bg-card px-6 py-2 text-xs font-semibold text-destructive shadow-lg',
+            'sticky bottom-2 z-40 mx-auto mt-3 flex w-fit items-center gap-2 rounded-xl border-2 border-dashed border-destructive bg-card px-6 py-2 text-xs font-semibold text-destructive shadow-lg',
             over?.type === 'trash' && 'ring-2 ring-destructive',
           )}
         >
