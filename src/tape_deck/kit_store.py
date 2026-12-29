@@ -135,45 +135,30 @@ def usable() -> dict[str, Path]:
     return {row["id"]: Path(row["path"]) for row in rows if row["state"] in _USABLE and row.get("path")}
 
 
-def forget_deleted() -> None:
-    """A model file chosen in place and deleted since would count as being on a missing disk for ever."""
-    if not all(place["connected"] for place in kit().locations()["models"]):
-        return
-    for ident, row in components().items():
-        if row["kind"] != "model" or kit().status(alone(ident))[0]["state"] != "offline":
-            continue
-        try:
-            kit().install(alone(ident))  # Only its error says which file it was; nothing is fetched.
-        except Exception as exc:
-            chosen = Path(getattr(exc, "values", {}).get("folder", ""))
-            if getattr(exc, "key", "") == "location.offline" and chosen.is_absolute() and chosen.parent.parent.is_dir():
-                kit().choose_model(ident)
-
-
 def take_over(models_dir: Path) -> None:
     """Use what an earlier version or the user put into the weights folder instead of fetching it again."""
-    forget_deleted()
-    if any(models_dir.parent.glob("tape-deck-offline-*.json")):
-        copy_models(models_dir)  # The weights of a bundle are used in it.
-        return
-    for ident, file in _models_in(models_dir, usable()):
-        kit().choose_model(ident, file)
+    try:
+        copy_models(models_dir)
+    except Exception as exc:
+        # Then it is fetched like any other, or that says what is wrong.
+        print(f"[components] Could not take over the models in {models_dir}: {exc}", file=sys.stderr, flush=True)
 
 
 def copy_models(folder: Path, cancelled: Callable[[], bool] | None = None) -> None:
-    """Copy the models of an offline bundle to kakunouko's own folder: all SG tools use that one, the bundle may go."""
+    """Put the models that `folder` has into kakunouko's own folder, which all SG tools use; `folder` may go."""
     place_of = kit().locations()["models"][0]
     if not place_of["connected"]:
         return
-    for ident, file in _models_in(folder, usable(), cancelled):
+    for ident, file in _models_in(folder, cancelled):
         target = Path(place_of["path"]) / components()[ident]["path"]
         if not target.exists():
-            place(file, target, copy=True)
-        kit().install(alone(ident), cancelled=cancelled)  # Checks the copy.
+            place(file, target)
+        kit().install(alone(ident), cancelled=cancelled)  # Checks it.
 
 
-def _models_in(folder: Path, here: dict[str, Path], cancelled: Callable[[], bool] | None = None) -> list[tuple[str, Path]]:
-    """The pinned models that `folder` has and `here` lacks."""
+def _models_in(folder: Path, cancelled: Callable[[], bool] | None = None) -> list[tuple[str, Path]]:
+    """The pinned models that `folder` has and kakunouko lacks. One that is offline was chosen by the user, and stays."""
+    here = {row["id"] for feature in shown_features() for row in kit().status(feature) if row["state"] in (*_USABLE, "offline")}
     found = []
     for ident, row in components().items():
         file, pinned = folder / row.get("path", ""), row["files"][0]

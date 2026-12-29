@@ -45,7 +45,8 @@ def _have(manager: AceMusicManager, method: str) -> dict[str, Path]:
 
 def fetch(manager: AceMusicManager, method: str, feature: str, **options: Any) -> None:
     """Install or repair a feature, without fetching what an earlier version installed."""
-    kit_store.forget_deleted()
+    if method == "install":
+        kit_store.take_over(manager.paths.models_dir)
     wanted = kit_store.without(feature, _have(manager, method))
     if wanted:
         kit_store.kit().call(method, feature=wanted, **options)
@@ -54,14 +55,25 @@ def fetch(manager: AceMusicManager, method: str, feature: str, **options: Any) -
 
 def status(manager: AceMusicManager, feature: str) -> list[dict[str, Any]]:
     rows = kit_store.kit().status(feature)
-    if any(row["state"] == "offline" for row in rows):
-        kit_store.take_over(manager.paths.models_dir)
-        rows = kit_store.kit().status(feature)
     here = in_place(manager)
     return [
         row | {"state": "ready", "path": str(here[row["id"]]), "download_bytes": 0, "disk_bytes": 0}
         if row["id"] in here and row["state"] not in ("ready", "unverified") else row
         for row in rows
+    ]
+
+
+def checkup(manager: AceMusicManager, feature: str, **options: Any) -> list[dict[str, Any]]:
+    """Kakunouko knows nothing of what is in place without it, and would call that missing and look for room and a source."""
+    have = _have(manager, "checkup")
+    wanted = kit_store.without(feature, have)
+    rows = kit_store.kit().call("checkup", feature=wanted or feature, **options)
+    return [
+        row for row in rows
+        if row["values"].get("component") not in have and (wanted or not row["key"].startswith(("source.", "disk.")))
+    ] + [
+        {"key": "component.ready", "level": "ok", "values": {"component": ident, "path": str(have[ident])}}
+        for ident in kit_store.features()[feature] if ident in have
     ]
 
 
@@ -131,6 +143,8 @@ class KitService:
         if method in ("install", "repair"):
             fetch(manager, method, progress=progress, cancelled=cancelled, **params)
             return {}
+        if method == "checkup":
+            return checkup(manager, progress=progress, cancelled=cancelled, **params)
         result = kit_store.kit().call(method, progress=progress, cancelled=cancelled, **params)
         if method in _CHANGING:
             settle(manager)

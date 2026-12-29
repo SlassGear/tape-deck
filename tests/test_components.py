@@ -137,17 +137,35 @@ class PageTests(KitWorld):
 
     def test_files_of_an_older_version_count_as_installed(self) -> None:
         self.put(self.weights / "audio-tagger" / TAGGER, self.files[TAGGER])
-        self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "unverified")
         self.assertEqual(self.call("install", feature="tagger"), {"result": {}})
         self.assertEqual((self.call("status", feature="tagger")["result"][0]["state"], self.requests), ("ready", []))
 
-    def test_a_chosen_file_that_was_deleted_is_fetched_again(self) -> None:
+    def test_files_in_the_weights_folder_are_never_chosen_for_all_tools(self) -> None:
         file = self.put(self.weights / "audio-tagger" / TAGGER, self.files[TAGGER])
-        self.assertEqual(self.call("status", feature="tagger")["result"][0]["path"], str(file))
+        self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "ready")
         file.unlink()
-        self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "missing")
+        self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "ready")
         self.assertEqual(self.call("install", feature="tagger"), {"result": {}})
         self.assertTrue(file.is_file())
+        self.assertEqual(self.requests, [])
+
+    def test_a_file_the_user_chose_stays_chosen_when_it_is_deleted(self) -> None:
+        file = self.put(self.tmp / "mine" / "models" / TAGGER, self.files[TAGGER])
+        self.call("model.choose", component="panns-mnv2", path=str(file))
+        file.unlink()
+        (self.weights / "audio-tagger" / TAGGER).unlink()
+        for _ in range(2):
+            self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "offline")
+            self.assertEqual(self.call("install", feature="tagger")["problem"]["key"], "location.offline")
+        self.assertEqual(self.requests, [])
+
+    def test_the_check_up_agrees_with_the_status(self) -> None:
+        self.put(self.weights / "audio.cpp" / SIX, self.files[SIX])
+        self.put(stems.audiocpp_server_path(), SERVER)
+        self.call("status", feature="htdemucs-6s")
+        found = [row for row in self.call("checkup", feature="htdemucs-6s")["result"] if row["key"].startswith("component.")]
+        self.assertEqual({(row["values"]["component"], row["key"]) for row in found}, {("audiocpp-server", "component.ready"), ("htdemucs-6s", "component.ready")})
+        self.assertIn("component.missing", {row["key"] for row in self.call("checkup", feature="tagger")["result"]})
 
     def test_a_chosen_file_on_a_missing_disk_stays_chosen(self) -> None:
         disk = self.tmp / "disk"

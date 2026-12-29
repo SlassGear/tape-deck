@@ -72,7 +72,7 @@ def run_components(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     kit = kit_store.kit()
     features = kit_store.shown_features()
     result: Any = None
-    if args.action in ("status", "install"):
+    if args.action == "status":
         kit_store.take_over(mgr.paths.models_dir)
     if args.action in ("install", "repair"):
         for feature in [args.feature] if args.feature else features:
