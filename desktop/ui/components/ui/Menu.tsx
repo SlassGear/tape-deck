@@ -29,9 +29,12 @@ export function Menu({ items, label, testId, className, children }: MenuProps): 
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
+  const anchorRef = useRef<DOMRect | null>(null); // Where the button was when the list opened.
+
   useLayoutEffect(() => {
     if (!open || !buttonRef.current || !listRef.current) return;
     const anchor = buttonRef.current.getBoundingClientRect();
+    anchorRef.current = anchor;
     const list = listRef.current.getBoundingClientRect();
     const below = anchor.bottom + 4;
     setPos({
@@ -48,12 +51,18 @@ export function Menu({ items, label, testId, className, children }: MenuProps): 
       if (listRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
       setOpen(false);
     };
+    // The event of a scroll that ended before the click arrives after it, and other panels may scroll too.
+    const onScroll = (e: Event) => {
+      const now = buttonRef.current?.getBoundingClientRect();
+      if (now && now.left === anchorRef.current?.left && now.top === anchorRef.current.top) return;
+      close(e);
+    };
     window.addEventListener('mousedown', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
     return () => {
       window.removeEventListener('mousedown', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
     };
   }, [open]);
