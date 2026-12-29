@@ -126,6 +126,8 @@ app.on('second-instance', () => {
 
 let win = null;
 let worker = null;
+let launchedAt = 0;
+let fatal = null; // Why the worker did not start.
 let prefs = null;
 let exitFlow = null;
 let readyToQuit = false;
@@ -194,7 +196,7 @@ function alive() {
 function offline() {
   for (const waiter of pending.values()) {
     clearTimeout(waiter.timer);
-    waiter.reject(new StudioError('error.offline', 'Worker process offline'));
+    waiter.reject(fatal || new StudioError('error.offline', 'Worker process offline'));
   }
   pending.clear();
 }
@@ -204,7 +206,7 @@ function resolveDefaultHome(repo) {
     return path.resolve(process.env.TAPE_DECK_HOME);
   }
   if (!app.isPackaged && !process.env.TAPE_DECK_IGNORE_CHECKOUT_HOME) {
-    if (existsSync(path.join(repo, 'data-folder.json'))
+    if (existsSync(path.join(repo, 'data-folder.json')) || existsSync(path.join(repo, 'tape-deck-being-moved'))
       || (existsSync(path.join(repo, 'models')) && existsSync(path.join(repo, 'bin', process.platform === 'win32' ? 'acemusic.exe' : 'acemusic')))) {
       return repo;
     }
@@ -267,6 +269,8 @@ function launchWorker() {
     windowsHide: true,
   });
   worker = child;
+  fatal = null;
+  launchedAt = Date.now();
 
   const log = createWriteStream(path.join(homeDir, 'worker.log'), { flags: 'a' });
   for (const notice of moveNotices) {
@@ -279,12 +283,19 @@ function launchWorker() {
   worker.on('exit', () => {
     if (worker !== child) return;
     forceTree();
-    offline();
+    // Its last line, which may say why it ended, can still be on the way.
+    const ended = () => worker === child && offline();
+    child.once('close', ended);
+    setTimeout(ended, 1000);
   });
 
   readline.createInterface({ input: worker.stdout }).on('line', line => {
     try {
       const msg = JSON.parse(line);
+      if (msg.fatal) {
+        fatal = new StudioError(msg.fatal.key, translated(msg.fatal.key, msg.fatal.values) ?? msg.fatal.error);
+        return;
+      }
       const waiter = pending.get(msg.id);
       if (!waiter) return;
       if (msg.progress) {
@@ -312,8 +323,15 @@ function translated(key, values) {
 }
 
 function callWorker(method, params = {}, controlTimeout = 0, progress = undefined, started = undefined) {
+  if (fatal && method === 'state' && !alive() && !exitFlow && Date.now() - launchedAt > 3000) {
+    try {
+      launchWorker(); // The user tries again.
+    } catch (error) {
+      return Promise.reject(new StudioError('error.offline', error.message));
+    }
+  }
   if (!alive() || !worker.stdin.writable) {
-    return Promise.reject(new StudioError('error.offline', 'Worker offline'));
+    return Promise.reject(fatal || new StudioError('error.offline', 'Worker offline'));
   }
   if (exitFlow && !controlTimeout) {
     return Promise.reject(new StudioError('exit.wait', 'Application is shutting down'));

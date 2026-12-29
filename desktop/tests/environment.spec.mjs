@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,9 +14,13 @@ async function answerDialogs(...paths) {
   }, paths);
 }
 
-async function start() {
+async function launch() {
   app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture', SLASSGEAR_HOME: path.join(root, 'slassgear'), HOME: root, USERPROFILE: root });
   page = await app.firstWindow();
+}
+
+async function start() {
+  await launch();
   await ensureZhLocale(page);
 }
 
@@ -108,4 +113,31 @@ test('the data folder moves with the songs, and a missing disk is explained', as
   expect(existsSync(disk)).toBe(false);
   expect(existsSync(path.join(home, 'studio_settings.json'))).toBe(false);
   app.process().kill('SIGKILL');
+});
+
+test('a start during a move from the command line says why, and works afterwards', async () => {
+  await app.close();
+  const src = path.resolve(import.meta.dirname, '../../src');
+  const mover = spawn(process.env.TAPE_DECK_PYTHON || 'python3', ['-c', `
+import sys
+from pathlib import Path
+from tape_deck.data_folder import InUse
+with InUse(Path(sys.argv[1])).alone():
+    print("ready", flush=True)
+    sys.stdin.read()
+`, path.join(dir, 'home')], { env: { ...process.env, PYTHONPATH: src } });
+  try {
+    await new Promise((resolve, reject) => {
+      mover.stdout.once('data', resolve);
+      mover.once('exit', reject);
+    });
+    await launch();
+    await expect(page.getByText(/正在搬移数据|data folder is being moved/).first()).toBeVisible({ timeout: 20_000 });
+  } finally {
+    mover.stdin.end();
+  }
+  await expect(async () => {
+    await page.getByRole('button', { name: /重新接入|Reconnect/ }).click({ timeout: 1000 }).catch(() => {});
+    await expect(page.getByTestId('nav-settings')).toBeVisible({ timeout: 4000 });
+  }).toPass({ timeout: 40_000 });
 });

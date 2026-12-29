@@ -55,7 +55,7 @@ from .constants import (
 )
 from . import data_folder, kit_store
 from .gpu import read_gpu_memory
-from .home_move import finish_move
+from .home_move import HomeMoveError, finish_move
 from .kit_service import KitService
 from .knowledge import get_knowledge_payload
 from .musician import (
@@ -1050,7 +1050,7 @@ class StudioWorker:
         except BaseException:
             refreshing.release()
             raise
-        moved, last = False, ()
+        ended, last = False, ()  # `ended`: this worker must not write into the folder again.
 
         def progress(stage: str, done: int, total: int) -> None:
             nonlocal last
@@ -1062,16 +1062,17 @@ class StudioWorker:
             if not self.fixture_mode and self.manager.service_status().get("running"):
                 self.manager.stop_service()
             data_folder.move(self.base_home, target, use=self.in_use, progress=progress, cancelled=cancel.is_set)
-            moved = True
+            ended = True
             return data_folder.describe(self.base_home)
         except InterruptedError:
             self._update_job(job["id"], status="cancelled", finished_at=time.time())
             raise
         except BaseException as exc:
+            ended = getattr(exc, "key", "") in ("data.error.back", "data.error.inTheWay")
             self._fail_job(job["id"], exc)
             raise
         finally:
-            if not moved:
+            if not ended:
                 self._moving = False
                 refreshing.release()
             self._move_ended.set()
@@ -4746,9 +4747,15 @@ def main(argv: list[str] | None = None) -> int:
         return {"id": rid, "error": str(exc), "key": getattr(exc, "key", None), "values": getattr(exc, "values", {})}
 
     fixture_mode = os.environ.get("TAPE_DECK_TEST_MODE", "").lower() == "fixture"
-    in_use = data_folder.InUse(args.home)  # Before looking up where the data is.
+    try:
+        in_use = data_folder.InUse(args.home)  # Before looking up where the data is.
+        home_dir = data_folder.data_folder(args.home)
+    except HomeMoveError as exc:
+        print(f"[tape-deck] {exc}", file=sys.stderr, flush=True)
+        emit({"fatal": failure(None, exc)})
+        return 1
     worker = StudioWorker(
-        home_dir=data_folder.data_folder(args.home),
+        home_dir=home_dir,
         bundled_showcase_dir=args.showcase,
         fixture_mode=fixture_mode,
     )
