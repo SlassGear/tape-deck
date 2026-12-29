@@ -305,7 +305,8 @@ function launchWorker() {
       pending.delete(msg.id);
       clearTimeout(waiter.timer);
       if ('error' in msg) {
-        waiter.reject(new StudioError(msg.key || 'error.operation', translated(msg.key, msg.values) ?? msg.error));
+        const error = new StudioError(msg.key || 'error.operation', translated(msg.key, msg.values) ?? msg.error);
+        waiter.reject(Object.assign(error, { ended: Boolean(msg.ended) }));
       } else {
         waiter.resolve(msg.result);
       }
@@ -313,6 +314,25 @@ function launchWorker() {
       log.write(`Invalid worker response: ${error.message}\n`);
     }
   });
+}
+
+/** Starts a worker again. When that fails, `fatal` says why to every call, and the page can try again. */
+function relaunchWorker() {
+  try {
+    launchWorker();
+  } catch (error) {
+    launchedAt = Date.now();
+    fatal = new StudioError('error.offline', folderProblem(error) ?? error.message);
+    throw fatal;
+  }
+}
+
+/** What dataFolder() threw, in the language of the app. */
+function folderProblem(error) {
+  if (!error.folder) return null;
+  return error.folder === error.note
+    ? translated('data.error.unreadable', { file: error.note })
+    : translated('data.error.offline', { path: error.folder });
 }
 
 /** Errors with a key have a text in the catalogs, except those of kakunouko. */
@@ -325,9 +345,9 @@ function translated(key, values) {
 function callWorker(method, params = {}, controlTimeout = 0, progress = undefined, started = undefined) {
   if (fatal && method === 'state' && !alive() && !exitFlow && Date.now() - launchedAt > 3000) {
     try {
-      launchWorker(); // The user tries again.
+      relaunchWorker(); // The user tries again.
     } catch (error) {
-      return Promise.reject(new StudioError('error.offline', error.message));
+      return Promise.reject(error);
     }
   }
   if (!alive() || !worker.stdin.writable) {
@@ -379,13 +399,28 @@ async function kitCall(sender, call, method, params) {
 async function moveData(params) {
   movingData = true;
   let result;
+  let problem = null;
   try {
     result = await callWorker('data.move', params);
+  } catch (error) {
+    if (!error.ended) throw error; // Nothing has changed.
+    problem = error;
   } finally {
     movingData = false;
   }
   await stopWorker();
-  if (!exitFlow) launchWorker(); // The window may have been closed just as the move ended.
+  if (exitFlow) return result; // The window may have been closed just as the move ended.
+  try {
+    relaunchWorker();
+    await callWorker('state');
+  } catch (error) {
+    problem = error;
+  }
+  if (problem) {
+    // The page shows songs of a folder that is not in use any more. Loaded again it shows what is, or why nothing is.
+    win?.webContents.reload();
+    throw problem;
+  }
   return result;
 }
 
@@ -622,7 +657,7 @@ app.whenReady().then(async () => {
     if (!error.folder) throw error;
     // Starting with an empty folder instead would look as if all songs were lost.
     const fill = key => prefs.text(key).replaceAll('{path}', error.folder).replaceAll('{note}', error.note);
-    await dialog.showMessageBox({ type: 'error', title: prefs.text('app.title'), message: fill('data.offline.title'), detail: fill('data.offline.detail') });
+    await dialog.showMessageBox({ type: 'error', title: prefs.text('app.title'), message: fill('data.offline.title'), detail: error.folder === error.note ? folderProblem(error) : fill('data.offline.detail') });
     app.quit();
     return;
   }

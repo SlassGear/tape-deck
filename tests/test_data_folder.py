@@ -8,6 +8,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -141,6 +142,126 @@ class DataFolderTests(unittest.TestCase):
         self.addCleanup(again.shutdown)
         self.assertEqual([t["id"] for t in again.tracks], ["a"])
 
+    def test_a_worker_whose_disk_goes_right_after_the_switch_ends(self) -> None:
+        for name, broken in (("describe", "describe"), ("settle", "_drop")):
+            with self.subTest(name), tempfile.TemporaryDirectory(prefix="tape-deck-data-") as tmp:
+                self.fill(Path(tmp).resolve())
+                worker, whole = StudioWorker(home_dir=self.home, fixture_mode=True), self.library()
+                real = getattr(data_folder, broken)
+
+                def gone(*args, real=real):
+                    if (self.home / CHOICE).exists() and self.disk.exists():
+                        self.disk.rename(self.tmp / "unplugged")
+                        raise OSError(errno.EIO, "Input/output error") if real.__name__ == "_drop" else DataFolderError("offline", "gone")
+                    return real(*args)
+
+                with mock.patch.object(data_folder, broken, gone):
+                    try:
+                        self.assertEqual(worker.handle("data.move", {"path": str(self.disk)})["path"], str(self.disk))
+                    except DataFolderError as exc:
+                        self.assertTrue(exc.ended)
+                with self.assertRaisesRegex(DataFolderError, "being moved"):
+                    worker.handle("setup.set", {"port": 1})
+                worker.shutdown()
+                self.assertFalse((self.home / "studio_settings.json").exists())
+                (self.tmp / "unplugged").rename(self.disk)
+                InUse(self.home).close()
+                self.assertEqual(self.library(), whole)
+
+    def test_a_failed_move_leaves_the_worker_working(self) -> None:
+        worker = StudioWorker(home_dir=self.home, fixture_mode=True)
+        self.addCleanup(worker.shutdown)
+        with mock.patch.object(data_folder, "_copy", side_effect=OSError(errno.EIO, "Input/output error")), self.assertRaises(DataFolderError) as caught:
+            worker.handle("data.move", {"path": str(self.disk)})
+        self.assertFalse(caught.exception.ended)
+        worker.handle("setup.set", {"port": 1})
+
+    def test_originals_stay_while_the_copy_is_not_there(self) -> None:
+        """The disk goes away while the copies get their real names, and what was not written yet is lost."""
+        whole, real = self.library(), data_folder._flush
+        for mounted in (False, True):  # An empty folder may be where a disk was.
+            with self.subTest(mounted=mounted):
+                def flush(files: list[Path]) -> None:
+                    real(files)
+                    if (self.home / CHOICE).exists() and self.disk.exists():
+                        incoming = self.disk / data_folder.INCOMING
+                        for path in [p for p in self.disk.iterdir() if p != incoming]:
+                            path.rename(incoming / path.name)
+                        self.disk.rename(self.tmp / "unplugged")
+                        if mounted:
+                            self.disk.mkdir()
+
+                with mock.patch.object(data_folder, "_flush", flush), contextlib.suppress(DataFolderError):
+                    move(self.home, self.disk)
+                self.assertTrue(any(self.home.rglob("song.mp3")))
+                if mounted:
+                    self.disk.rmdir()
+                (self.tmp / "unplugged").rename(self.disk)
+                InUse(self.home).close()
+                self.assertEqual((describe(self.home)["path"], self.library()), (str(self.disk), whole))
+                move(self.home, self.home)
+
+    def test_the_only_copy_is_not_deleted_as_a_leftover(self) -> None:
+        whole = self.library()
+        move(self.home, self.disk)
+        incoming = self.disk / data_folder.INCOMING
+        incoming.mkdir()
+        for path in [p for p in self.disk.iterdir() if p != incoming]:
+            path.rename(incoming / path.name)
+        (incoming / "move.json").write_text(json.dumps({"home": str(self.home)}))
+        InUse(self.home).close()
+        self.assertEqual(self.library(), whole)
+
+    def test_a_folder_that_cannot_be_written_out_keeps_the_originals(self) -> None:
+        real = os.fsync
+
+        def fsync(number: int) -> None:
+            if stat.S_ISDIR(os.fstat(number).st_mode) and (self.home / CHOICE).exists():
+                raise OSError(errno.EIO, "Input/output error")
+            real(number)
+
+        with mock.patch.object(os, "fsync", fsync), self.assertRaises(DataFolderError):
+            move(self.home, self.disk)
+        self.assertTrue((self.home / data_folder.ASIDE / "outputs/library/song.mp3").is_file())
+
+    def test_originals_beat_lone_settings(self) -> None:
+        for where in ("disk", "home"):
+            with self.subTest(where), tempfile.TemporaryDirectory(prefix="tape-deck-data-") as tmp:
+                self.fill(Path(tmp).resolve())
+                whole = self.library()
+                stop = {"side_effect": [None, KeyboardInterrupt]} if where == "disk" else {"return_value": None}
+                with mock.patch.object(data_folder, "_settle", **stop), contextlib.suppress(KeyboardInterrupt, DataFolderError):
+                    if where == "home":
+                        with mock.patch.object(data_folder, "_choose", side_effect=OSError("killed")):
+                            move(self.home, self.disk, use=self.nobody())
+                    else:
+                        move(self.home, self.disk, use=self.nobody())
+                if where == "disk":  # The app ran once on an empty folder in the place of the disk.
+                    self.disk.rename(self.tmp / "unplugged")
+                    self.disk.mkdir()
+                lone = (self.disk if where == "disk" else self.home) / "studio_settings.json"
+                lone.write_text('{"port": 5}')
+                InUse(self.home).close()
+                self.assertEqual((describe(self.home)["path"], self.library()), (str(self.home), whole))
+                self.assertIn('{"port": 5}', [p.read_text() for p in lone.parent.glob("studio_settings*")])
+
+    def nobody(self) -> InUse:
+        use = InUse.__new__(InUse)
+        use._file = -1
+        return use
+
+    def test_a_folder_below_a_missing_one_is_not_made(self) -> None:
+        with self.assertRaisesRegex(DataFolderError, "does not exist"):
+            move(self.home, self.tmp / "missing disk" / "new")
+        self.assertFalse((self.tmp / "missing disk").exists())
+
+    def test_old_data_that_was_left_is_named(self) -> None:
+        with mock.patch("tape_deck.data_folder.shutil.rmtree", side_effect=PermissionError("in use")):
+            move(self.home, self.disk)
+        self.assertEqual(describe(self.home)["left"], str(self.home / data_folder.OLD))
+        InUse(self.home).close()
+        self.assertEqual(describe(self.home)["left"], "")
+
     def test_a_tracked_file_of_a_checkout_survives_the_way_back(self) -> None:
         tracked = self.put("configs/showcase.json", "tracked")
         move(self.home, self.disk)
@@ -206,6 +327,7 @@ class DataFolderTests(unittest.TestCase):
         return {name: data.replace(str(folder).encode(), b"<data>") for name, data in found.items()}
 
     @unittest.skipUnless(hasattr(os, "fork"), "needs fork")
+    @mock.patch("os.fsync", lambda number: None)
     @mock.patch.object(data_folder, "_flush", lambda files: None)  # Hundreds of times would take minutes.
     def test_a_move_cut_off_at_any_step_loses_nothing(self) -> None:
         for back in (False, True):
@@ -250,6 +372,7 @@ class DataFolderTests(unittest.TestCase):
                 self.assertGreater(step, 25)
 
     @unittest.skipUnless(hasattr(os, "fork"), "needs fork")
+    @mock.patch("os.fsync", lambda number: None)
     @mock.patch.object(data_folder, "_flush", lambda files: None)  # Hundreds of times would take minutes.
     def test_a_start_that_is_killed_too_loses_nothing(self) -> None:
         every = int(os.environ.get("TAPE_DECK_TEST_EVERY", "9"))  # 1 for all of them, which takes minutes.
@@ -324,9 +447,7 @@ class DataFolderTests(unittest.TestCase):
 
     def test_another_disk_where_the_copy_was(self) -> None:
         with mock.patch.object(data_folder, "_settle", side_effect=[None, KeyboardInterrupt]), self.assertRaises(KeyboardInterrupt):
-            use = InUse.__new__(InUse)
-            use._file = -1
-            move(self.home, self.disk, use=use)
+            move(self.home, self.disk, use=self.nobody())
         self.disk.rename(self.tmp / "unplugged")
         self.disk.mkdir()
         InUse(self.home).close()
@@ -339,7 +460,7 @@ class DataFolderTests(unittest.TestCase):
         self.disk.mkdir()
         code = "import sys\nfrom pathlib import Path\nfrom tape_deck.data_folder import DataFolderError, move\ntry:\n    move(*map(Path, sys.argv[1:]))\nexcept DataFolderError as e:\n    print(e.key)\n"
         blind = "import tape_deck.data_folder as d\nd._inside = lambda *_: False\n"  # As on a disk without identities.
-        for shown, target in (("outputs", "new"), ("outputs/library", ""), ("outputs/library", "new"), (".cache/uv", "new"), ("models/dit", "a/b")):
+        for shown, target in (("outputs", "new"), ("outputs/library", ""), ("outputs/library", "new"), (".cache/uv", "new"), ("models/dit", "a")):
             for more in ("", blind):
                 if more and not target:
                     continue  # Not empty, which is refused for itself.

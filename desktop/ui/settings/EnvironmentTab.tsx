@@ -81,6 +81,9 @@ interface Place {
   path: string;
   home: string;
   free: number;
+  /** Old data that is still there; `needed` when the copy of it is not complete. */
+  left: string;
+  needed: boolean;
 }
 
 function DataFolder({ state, busy, onApplyState, t }: Pick<EnvironmentTabProps, 'state' | 'busy' | 'onApplyState' | 't'>) {
@@ -142,6 +145,11 @@ function DataFolder({ state, busy, onApplyState, t }: Pick<EnvironmentTabProps, 
               </div>
             )}
           </div>
+        )}
+        {place?.left && (
+          <p role="status" className="break-all text-muted-foreground" data-testid="data-folder-left">
+            {t(place.needed ? 'data.needed' : 'data.left', { path: place.left })}
+          </p>
         )}
         {target !== null && (
           <div className="space-y-2.5 rounded-lg bg-muted/60 p-3">

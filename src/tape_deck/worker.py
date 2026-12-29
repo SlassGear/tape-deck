@@ -1061,14 +1061,19 @@ class StudioWorker:
         try:
             if not self.fixture_mode and self.manager.service_status().get("running"):
                 self.manager.stop_service()
-            data_folder.move(self.base_home, target, use=self.in_use, progress=progress, cancelled=cancel.is_set)
+            now = data_folder.move(self.base_home, target, use=self.in_use, progress=progress, cancelled=cancel.is_set)
             ended = True
-            return data_folder.describe(self.base_home)
+            try:
+                return data_folder.describe(self.base_home)
+            except (OSError, data_folder.DataFolderError):  # The disk is gone since; the next worker says so.
+                return {"path": str(now), "home": str(self.base_home), "free": 0, "left": "", "needed": False}
         except InterruptedError:
             self._update_job(job["id"], status="cancelled", finished_at=time.time())
             raise
         except BaseException as exc:
-            ended = getattr(exc, "key", "") in ("data.error.back", "data.error.inTheWay")
+            ended = ended or not data_folder.is_in(self.base_home, self.home_dir)
+            if isinstance(exc, data_folder.DataFolderError):
+                exc.ended = ended
             self._fail_job(job["id"], exc)
             raise
         finally:
@@ -4744,7 +4749,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     def failure(rid: Any, exc: Exception) -> dict[str, Any]:
-        return {"id": rid, "error": str(exc), "key": getattr(exc, "key", None), "values": getattr(exc, "values", {})}
+        return {"id": rid, "error": str(exc), "key": getattr(exc, "key", None), "values": getattr(exc, "values", {}), "ended": getattr(exc, "ended", False)}
 
     fixture_mode = os.environ.get("TAPE_DECK_TEST_MODE", "").lower() == "fixture"
     try:

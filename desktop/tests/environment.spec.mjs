@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ensureZhLocale, launchApp, makeTempDir, safeCleanup } from './helpers.mjs';
 
@@ -140,4 +140,33 @@ with InUse(Path(sys.argv[1])).alone():
     await page.getByRole('button', { name: /重新接入|Reconnect/ }).click({ timeout: 1000 }).catch(() => {});
     await expect(page.getByTestId('nav-settings')).toBeVisible({ timeout: 4000 });
   }).toPass({ timeout: 40_000 });
+});
+
+test('a disk that goes away right after a move is explained, and the app works when it is back', async () => {
+  const home = path.join(dir, 'home');
+  const song = path.join(home, 'outputs', 'library', 'moved.wav');
+  mkdirSync(path.dirname(song), { recursive: true });
+  writeFileSync(song, 'RIFF');
+  const disk = path.join(root, 'big disk');
+  mkdirSync(disk);
+  await openTab();
+  await answerDialogs(disk);
+  await page.getByTestId('btn-data-move').click();
+  const note = path.join(home, 'data-folder.json');
+  const unplug = watch(home, () => {
+    if (!existsSync(note) || !existsSync(disk)) return;
+    renameSync(disk, `${disk} unplugged`);
+    unplug.close();
+  });
+  await page.getByTestId('btn-data-confirm').click();
+  await expect(page.getByTestId('boot-loading-screen')).toContainText(/现在找不到|cannot be found/, { timeout: 30_000 });
+  expect(existsSync(path.join(home, 'studio_settings.json'))).toBe(false);
+
+  renameSync(`${disk} unplugged`, disk);
+  await expect(async () => {
+    await page.getByRole('button', { name: /重新接入|Reconnect/ }).click({ timeout: 1000 }).catch(() => {});
+    await expect(page.getByTestId('nav-settings')).toBeVisible({ timeout: 4000 });
+  }).toPass({ timeout: 40_000 });
+  expect(await page.evaluate(async () => (await window.aceStudio.call('data.get')).path)).toBe(disk);
+  expect(existsSync(path.join(disk, 'outputs', 'library', 'moved.wav'))).toBe(true);
 });
