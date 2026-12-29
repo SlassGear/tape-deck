@@ -32,6 +32,7 @@ from .musician import (
     apply_recipe_overrides,
     compile_musician_recipe,
     get_musician_catalog,
+    get_preset_or_variant,
 )
 from .presets import PRESET_BY_KEY, STYLE_PRESETS, build_showcase_manifest
 from .qa import evaluate_track_record_qa, run_musician_qa_suite
@@ -300,21 +301,58 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     caption = (args.prompt or "").strip()
     bpm = args.bpm
     keyscale = args.key
+    preset_lyrics = ""
+    preset_language: str | None = None
+    preset_abc: bool | None = None
+    preset_plan_caption: str | None = None
+    preset_plan_lock = False
+    preset_sampling: dict[str, Any] | None = None
+    preset_seed: int | None = None
+    preset_meter: int | None = None
+    preset_duration: int | None = None
+    preset_loop_mode = False
 
     if args.preset:
-        preset = PRESET_BY_KEY.get(args.preset)
-        if not preset:
-            available = ", ".join(PRESET_BY_KEY.keys())
-            raise AceMusicError(f"Unknown preset '{args.preset}'. Available: {available}")
-        base_prompt = preset.ambient_prompt if args.ambient else preset.generic_prompt
-        if caption:
-            caption = f"{base_prompt} {caption}"
+        variant_arg = getattr(args, "variant", None)
+        quick_preset = PRESET_BY_KEY.get(args.preset) if not variant_arg else None
+        if quick_preset is not None:
+            base_prompt = quick_preset.ambient_prompt if args.ambient else quick_preset.generic_prompt
+            if caption:
+                caption = f"{base_prompt} {caption}"
+            else:
+                caption = base_prompt
+            if bpm is None:
+                bpm = max(60, quick_preset.default_bpm - 14) if args.ambient else quick_preset.default_bpm
+            if keyscale is None:
+                keyscale = quick_preset.default_key
         else:
-            caption = base_prompt
-        if bpm is None:
-            bpm = max(60, preset.default_bpm - 14) if args.ambient else preset.default_bpm
-        if keyscale is None:
-            keyscale = preset.default_key
+            resolved_mus, eff_vid = get_preset_or_variant(args.preset, variant_arg)
+            if resolved_mus is None:
+                available = ", ".join(PRESET_BY_KEY.keys())
+                raise AceMusicError(
+                    f"Unknown preset '{args.preset}'"
+                    + (f" (variant '{variant_arg}')" if variant_arg else "")
+                    + f". Quick presets: {available}; or run `tape-deck musician presets`."
+                )
+            compiled_mus = compile_musician_recipe(resolved_mus, prompt_lang="en")
+            opts_mus = compiled_mus["engine_options"]
+            base_prompt = str(opts_mus["caption"])
+            caption = f"{base_prompt} {caption}".strip() if caption else base_prompt
+            if bpm is None:
+                bpm = opts_mus.get("bpm")
+            if keyscale is None:
+                keyscale = opts_mus.get("keyscale")
+            preset_lyrics = str(opts_mus.get("lyrics") or "")
+            preset_language = opts_mus.get("language")
+            preset_abc = opts_mus.get("abc")
+            preset_plan_caption = opts_mus.get("plan_caption")
+            preset_plan_lock = bool(opts_mus.get("plan_caption_prompt", False))
+            preset_sampling = opts_mus.get("sampling")
+            preset_seed = opts_mus.get("seed")
+            preset_meter = opts_mus.get("timesignature")
+            if opts_mus.get("duration") is not None:
+                preset_duration = int(round(float(opts_mus["duration"])))
+            preset_loop_mode = bool(resolved_mus.get("loop_mode", False))
 
     if not caption:
         raise AceMusicError(
@@ -327,6 +365,8 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             lyrics = sys.stdin.read()
         else:
             lyrics = Path(args.lyrics_file).read_text(encoding="utf-8")
+    if not lyrics and preset_lyrics:
+        lyrics = preset_lyrics
 
     fmt = args.format
     if args.output:
@@ -350,38 +390,49 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         is_sfx=False,
         quality=getattr(args, "quality", None),
     )
-    loop_mode = bool(getattr(args, "loop_mode", False))
+    loop_mode = bool(getattr(args, "loop_mode", False) or preset_loop_mode)
     raw_pen = getattr(args, "penalty", None)
-    if loop_mode:
-        if (
-            raw_pen is None
-            or abs(float(raw_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
-            or abs(float(raw_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
-        ):
-            eff_pen = DEFAULT_LOOP_MODE_PENALTY
-        else:
-            eff_pen = float(raw_pen)
+    if raw_pen is None and isinstance(preset_sampling, dict) and isinstance(preset_sampling.get("music"), dict):
+        gen_sampling = dict(preset_sampling)
     else:
-        eff_pen = float(raw_pen) if raw_pen is not None else DEFAULT_MUSIC_LOOP_PENALTY
-    gen_sampling = {
-        "music": {
-            "temperature": 1.0,
-            "penalty": round(max(1.0, min(2.0, eff_pen)), 2),
-            "window": 50,
+        if loop_mode:
+            if (
+                raw_pen is None
+                or abs(float(raw_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
+                or abs(float(raw_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
+            ):
+                eff_pen = DEFAULT_LOOP_MODE_PENALTY
+            else:
+                eff_pen = float(raw_pen)
+        else:
+            eff_pen = float(raw_pen) if raw_pen is not None else DEFAULT_MUSIC_LOOP_PENALTY
+        gen_sampling = {
+            "music": {
+                "temperature": 1.0,
+                "penalty": round(max(1.0, min(2.0, eff_pen)), 2),
+                "window": 50,
+            }
         }
-    }
+
+    eff_language = args.language if args.language is not None else preset_language
+    eff_seed = args.seed if args.seed is not None else preset_seed
+    eff_meter = args.meter if args.meter is not None else preset_meter
+    eff_abc = bool(preset_abc) if (preset_abc is False and args.abc is True) else bool(args.abc)
+    eff_duration = args.duration if args.duration is not None else (preset_duration if preset_duration is not None else 45)
 
     result = mgr.generate(
         caption=caption,
         output_path=output_path,
         lyrics=lyrics,
-        duration=args.duration,
+        duration=eff_duration,
         bpm=bpm,
         keyscale=keyscale,
-        timesignature=args.meter,
-        seed=args.seed,
-        language=args.language,
-        abc=bool(args.abc),
+        timesignature=eff_meter,
+        seed=eff_seed,
+        language=eff_language,
+        abc=eff_abc,
+        plan_caption=preset_plan_caption,
+        plan_caption_prompt=preset_plan_lock,
         sampler=eff_sampler,
         steps=eff_steps,
         sampling=gen_sampling,
@@ -634,6 +685,18 @@ def _build_musician_overrides(args: argparse.Namespace) -> dict[str, Any]:
     return ov
 
 
+def _resolve_musician_cli_preset(args: argparse.Namespace) -> dict[str, Any]:
+    variant_arg = getattr(args, "variant", None)
+    preset_arg = args.preset or MUSICIAN_PRESETS[0]["id"]
+    base, _ = get_preset_or_variant(preset_arg, variant_arg)
+    if not base:
+        raise AceMusicError(
+            f"Unknown musician preset '{args.preset}'"
+            + (f" (variant '{variant_arg}')" if variant_arg else "")
+        )
+    return base
+
+
 def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     action = args.musician_action
     samples_dir = mgr.paths.outputs_dir / "musician_samples"
@@ -650,22 +713,34 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         for p in presets:
             voc = f"Vocal({p['language']})" if not p["instrumental"] else "Inst"
             qa = f" | QA {p['qa_score']}" if p.get("qa_score") is not None else ""
+            variants = p.get("variants") or []
+            var_str = (
+                f" [variants: {', '.join(str(v.get('id')) for v in variants if v.get('id'))}]"
+                if variants
+                else ""
+            )
             print(
                 f"  {p['id']:<30} [{p['category']:<24}] {p['name']['zh-CN']} ({p['name']['en']}) "
-                f"| {p['bpm']} BPM | {p['keyscale']} | {voc}{qa}"
+                f"| {p['bpm']} BPM | {p['keyscale']} | {voc}{qa}{var_str}"
             )
         return 0
 
     if action == "show":
-        preset = PRESET_BY_ID.get(args.preset_id)
+        variant_arg = getattr(args, "variant", None)
+        preset, eff_vid = get_preset_or_variant(args.preset_id, variant_arg)
         if not preset:
-            raise AceMusicError(f"Unknown musician preset '{args.preset_id}'. Run `tape-deck musician presets`.")
+            raise AceMusicError(
+                f"Unknown musician preset '{args.preset_id}'"
+                + (f" (variant '{variant_arg}')" if variant_arg else "")
+                + ". Run `tape-deck musician presets`."
+            )
         compiled = compile_musician_recipe(preset, prompt_lang=args.lang)
-        payload = {"preset": preset, "compiled": compiled}
+        payload = {"preset": preset, "variant_id": eff_vid, "compiled": compiled}
         if args.json:
             print(json.dumps(payload, ensure_ascii=False, indent=2))
         else:
-            print(f"{preset['name']['zh-CN']} ({preset['name']['en']}) [{preset['id']}]")
+            vid_suffix = f"@{eff_vid}" if eff_vid and eff_vid != "default" else ""
+            print(f"{preset['name']['zh-CN']} ({preset['name']['en']}) [{preset['id']}{vid_suffix}]")
             print(f"BPM: {preset['bpm']} | Key: {preset['keyscale']} | Meter: {preset['timesignature']}/4 | Duration: {preset['duration']}s")
             print(f"\n[English Prompt]\n{compiled['prompt_en']}")
             print(f"\n[简体中文提示词]\n{compiled['prompt_zh']}")
@@ -676,9 +751,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         from .abc_skeleton import generate_abc_skeleton
         from .musician import preset_to_modular
 
-        base = PRESET_BY_ID.get(args.preset) if args.preset else MUSICIAN_PRESETS[0]
-        if not base:
-            raise AceMusicError(f"Unknown musician preset '{args.preset}'")
+        base = _resolve_musician_cli_preset(args)
         recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
         comp = preset_to_modular(recipe)
         skel = generate_abc_skeleton(comp)
@@ -699,9 +772,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         return 0
 
     if action == "compile":
-        base = PRESET_BY_ID.get(args.preset) if args.preset else MUSICIAN_PRESETS[0]
-        if not base:
-            raise AceMusicError(f"Unknown musician preset '{args.preset}'")
+        base = _resolve_musician_cli_preset(args)
         recipe = apply_recipe_overrides(base, _build_musician_overrides(args))
         is_sfx_recipe = (
             str(recipe.get("creation_mode") or "").strip().lower() == "sfx"
@@ -731,9 +802,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         return 0
 
     if action == "gen":
-        base = PRESET_BY_ID.get(args.preset) if args.preset else MUSICIAN_PRESETS[0]
-        if not base:
-            raise AceMusicError(f"Unknown musician preset '{args.preset}'")
+        base = _resolve_musician_cli_preset(args)
         form_transfer = bool(getattr(args, "form_transfer", False))
         if form_transfer and (getattr(args, "skeleton", False) or getattr(args, "score_file", None)):
             raise AceMusicError(
@@ -2132,13 +2201,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Generate a music track from a text prompt or preset",
     )
     p_gen.add_argument("prompt", nargs="?", default="", help="Text description of the music to generate")
-    p_gen.add_argument("--preset", default=None, help="Use a built-in genre preset (see `presets`)")
+    p_gen.add_argument("--preset", default=None, help="Use a built-in genre or Musician preset (supports parent@variant or legacy alias)")
+    p_gen.add_argument("--variant", default=None, help="Optional preset variant ID (e.g. boss-phrygian, hd-stereo)")
     p_gen.add_argument(
         "--ambient",
         action="store_true",
         help="When using --preset, select the customized atmospheric/ambient prompt",
     )
-    p_gen.add_argument("-d", "--duration", type=int, default=45, help="Target duration in seconds (default: 45)")
+    p_gen.add_argument("-d", "--duration", type=int, default=None, help="Target duration in seconds (default: 45, or preset duration)")
     p_gen.add_argument("--bpm", type=int, default=None, help="Override tempo in BPM")
     p_gen.add_argument("--key", default=None, help='Override musical key, e.g. "C major" or "D minor"')
     p_gen.add_argument("--meter", type=int, default=None, help="Override beats per bar (3, 4, 6)")
@@ -2202,12 +2272,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_mp.add_argument("--json", action="store_true")
 
     p_ms = mus_sub.add_parser("show", help="Show full editable recipe and compiled en/zh prompts for a preset")
-    p_ms.add_argument("preset_id", help="Preset ID (e.g. 01-8bit-virtuoso)")
+    p_ms.add_argument("preset_id", help="Preset ID (supports parent@variant or legacy alias)")
+    p_ms.add_argument("--variant", default=None, help="Optional preset variant ID (e.g. boss-phrygian, hd-stereo)")
     p_ms.add_argument("--lang", choices=("en", "zh-CN"), default="en")
     p_ms.add_argument("--json", action="store_true")
 
     def _add_recipe_flags(sp: argparse.ArgumentParser) -> None:
-        sp.add_argument("--preset", default="01-8bit-virtuoso", help="Base Musician preset ID")
+        sp.add_argument("--preset", default="01-8bit-virtuoso", help="Base Musician preset ID (supports parent@variant or legacy alias)")
+        sp.add_argument("--variant", default=None, help="Optional preset variant ID (e.g. boss-phrygian, hd-stereo)")
         sp.add_argument("--recipe-json", default=None, help="Inline JSON or path to JSON recipe overrides")
         sp.add_argument("--lang", choices=("en", "zh-CN"), default="en", help="Compiled prompt language")
         sp.add_argument("--bpm", type=int, default=None)

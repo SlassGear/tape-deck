@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ensureZhLocale, lastGenerate, launchApp, makeTempDir, pickTheme, recordGenerate, safeCleanup } from './helpers.mjs';
 import { WHOLE, addNote, readAbc, playedAt, playedLength, removeNote, setLength, setPitch, sliceAbcPrefixBeforeSection, writtenAt } from '../ui/studio/score/abcRoll.ts';
 
@@ -43,11 +44,16 @@ async function openOutputDrawer(page) {
   }
 }
 
-/** Opens Musician Mode's unified TemplateBrowserModal, searches for a preset by id, and loads it (auto-closing the modal). */
-async function loadMusicianPreset(page, id) {
+/** Opens Musician Mode's unified TemplateBrowserModal, searches for a preset by id, optionally selects a variant pill, and loads it (auto-closing the modal). */
+async function loadMusicianPreset(page, id, variantId = null) {
   await page.getByTestId('btn-open-template-browser').click();
   await expect(page.getByTestId('template-browser-modal')).toBeVisible();
   await page.getByTestId('template-modal-search').fill(id);
+  if (variantId) {
+    const pill = page.getByTestId(`preset-variant-pill-${id}-${variantId}`);
+    await pill.click();
+    await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  }
   await page.getByTestId(`btn-load-preset-${id}`).click();
   await expect(page.getByTestId('template-browser-modal')).toBeHidden();
 }
@@ -1913,13 +1919,14 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('input-hissyfilter')).toBeEnabled();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
 
-    // 4. Existing 01-8bit-virtuoso keeps lockPlanCaption: false (with abc: true); new 61-8bit-nes-pure-chip enables lockPlanCaption: true + twin-seeds + abc: true + loopMode: true
+    // 4. Existing 01-8bit-virtuoso keeps lockPlanCaption: false (with abc: true); its nes-pure-locked variant (folded 61-8bit-nes-pure-chip) enables lockPlanCaption: true + twin-seeds + abc: true + loopMode: true + 136 BPM
     await loadMusicianPreset(page, '01-8bit-virtuoso');
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
     await expect(page.getByTestId('chk-lock-plan-caption')).not.toBeChecked();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
 
-    await loadMusicianPreset(page, '61-8bit-nes-pure-chip');
+    await loadMusicianPreset(page, '01-8bit-virtuoso', 'nes-pure-locked');
+    await expect(page.getByTestId('input-bpm')).toHaveValue('136');
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
     await expect(page.getByTestId('chk-lock-plan-caption')).toBeEnabled();
     await expect(page.getByTestId('chk-lock-plan-caption')).toBeChecked();
@@ -1927,7 +1934,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('btn-toggle-loop-mode')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
 
-    // Default 2-take generation for 61-8bit-nes-pure-chip preserves twin-seeds + plan_caption_prompt: true + midpoint/16
+    // Default 2-take generation for 01-8bit-virtuoso@nes-pure-locked preserves twin-seeds + plan_caption_prompt: true + midpoint/16
     await page.getByTestId('btn-generate').click();
     await expect(page.getByTestId('track-card-2')).toBeVisible({ timeout: 25_000 });
     const lockedPresetPayload = await lastGenerate(app());
@@ -2863,27 +2870,32 @@ test('V8.2 Unified Template & Showcase Library, 8 Categories (Game BGM), Mood Fi
 
     await page.getByTestId('template-cat-game-bgm').click();
     await expect(page.getByTestId('musician-preset-57-guofeng-changan-loop')).toBeVisible();
-    await expect(page.getByTestId('musician-preset-59-guofeng-boss-demon-loop')).toBeVisible();
+    await expect(page.getByTestId('musician-preset-55-guofeng-battle-epic')).toBeVisible();
+    const bossLoopPill = page.getByTestId('preset-variant-pill-55-guofeng-battle-epic-boss-loop');
+    await expect(bossLoopPill).toBeVisible();
+    await bossLoopPill.click();
+    await expect(bossLoopPill).toHaveAttribute('aria-pressed', 'true');
     // Verify CloudDownload + size badge on online-only preset (Scheme A: 0 MB bundled preset audio)
     await expect(page.getByTestId('preset-cloud-badge-06-cozy-pixel-farm')).toBeVisible();
-    // Cross-filter with Mood Color: heroic-battle keeps boss battle, filters out cozy farm
+    // Cross-filter with Mood Color: heroic-battle keeps 55-guofeng-battle-epic (with boss-loop active), filters out cozy farm
     await page.getByTestId('mood-filter-heroic-battle').click();
-    await expect(page.getByTestId('musician-preset-59-guofeng-boss-demon-loop')).toBeVisible();
+    await expect(page.getByTestId('musician-preset-55-guofeng-battle-epic')).toBeVisible();
+    await expect(bossLoopPill).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('musician-preset-06-cozy-pixel-farm')).toHaveCount(0);
 
-    // Audition preset inside modal, copy preset prompt & download via preset card download button
-    await expect(page.getByTestId('btn-copy-preset-prompt-59-guofeng-boss-demon-loop')).toBeVisible();
-    await page.getByTestId('btn-copy-preset-prompt-59-guofeng-boss-demon-loop').click();
-    await expect(page.getByTestId('btn-copy-preset-prompt-59-guofeng-boss-demon-loop')).toContainText(/已复制|Copied/i);
-    await page.getByTestId('btn-play-style-59-guofeng-boss-demon-loop').click();
+    // Audition preset variant inside modal, copy preset prompt & download via preset card download button
+    await expect(page.getByTestId('btn-copy-preset-prompt-55-guofeng-battle-epic')).toBeVisible();
+    await page.getByTestId('btn-copy-preset-prompt-55-guofeng-battle-epic').click();
+    await expect(page.getByTestId('btn-copy-preset-prompt-55-guofeng-battle-epic')).toContainText(/已复制|Copied/i);
+    await page.getByTestId('btn-play-style-55-guofeng-battle-epic').click();
     await expect(page.getByTestId('player-title')).toContainText(/魔尊|Boss/i);
     await expect(page.getByTestId('btn-dock-download')).toBeEnabled();
-    await page.getByTestId('btn-download-preset-59-guofeng-boss-demon-loop').click();
+    await page.getByTestId('btn-download-preset-55-guofeng-battle-epic').click();
     await expect(page.getByTestId('banner-notice')).toContainText(/exported|已导出/i, { timeout: 10_000 });
     expect(existsSync(exportPath)).toBeTruthy();
 
     // Load preset into Musician Mode and verify whole-song block prompt copy + single-block prompt copy
-    await page.getByTestId('btn-load-preset-59-guofeng-boss-demon-loop').click();
+    await page.getByTestId('btn-load-preset-55-guofeng-battle-epic').click();
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
     await expect(page.getByTestId('btn-copy-blocks-prompt')).toBeVisible();
     await page.getByTestId('btn-copy-blocks-prompt').click();
@@ -3111,5 +3123,185 @@ test('V8.4 Mandatory ONNX Reverse Diagnostics, Modal/Spectral Readouts & Track Q
     await expect(diagStrip.getByTestId('qa-diag-pill-spectral-bands')).toContainText('56/39/5%');
     await expect(diagStrip.getByTestId('qa-diag-pill-onnx-audit')).toContainText('video-game');
     await expect(diagStrip.getByTestId('qa-diag-pill-modal-fit')).toContainText('78%');
+  });
+});
+
+test('V8.5 Preset Variants: Inline Card Switcher, Smart Alias Search, Active Workspace Switcher & 3-Theme Contrast', async () => {
+  await withApp('v85-preset-variants', async ({ app, page }) => {
+    const stubAudioPath = fileURLToPath(
+      new URL('../../examples/showcase/audio/01_8bit-bgm_generic.mp3', import.meta.url),
+    );
+    await app().evaluate(({ ipcMain }, audioPath) => {
+      const original = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.v85DownloadedSamples = [];
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', async (event, method, params) => {
+        if (method === 'musician.downloadSample') {
+          globalThis.v85DownloadedSamples.push(params?.id || '');
+          const stateRes = await original(event, 'state', {});
+          return {
+            ok: true,
+            data: { id: params?.id || '', audio_path: audioPath, state: stateRes.data },
+          };
+        }
+        return original(event, method, params);
+      });
+    }, stubAudioPath);
+
+    // 1. Open TemplateBrowserModal under game-retro and verify inline variant strip on #70 KAGE + zero clutter on single-style #02
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await page.getByTestId('btn-open-template-browser').click();
+    const modal = page.getByTestId('template-browser-modal');
+    await expect(modal).toBeVisible();
+    await modal.getByTestId('template-cat-game-retro').click();
+
+    const kageCard = modal.getByTestId('musician-preset-70-kage-cyber-ninja-8bit');
+    await expect(kageCard).toBeVisible();
+    const kageStrip = modal.getByTestId('preset-variant-strip-70-kage-cyber-ninja-8bit');
+    await expect(kageStrip).toBeVisible();
+    const pillDefault = modal.getByTestId('preset-variant-pill-70-kage-cyber-ninja-8bit-default');
+    const pillBoss = modal.getByTestId('preset-variant-pill-70-kage-cyber-ninja-8bit-boss-phrygian');
+    const pillHd = modal.getByTestId('preset-variant-pill-70-kage-cyber-ninja-8bit-hd-stereo');
+    await expect(pillDefault).toHaveAttribute('aria-pressed', 'true');
+    await expect(pillBoss).toHaveAttribute('aria-pressed', 'false');
+    await expect(pillHd).toHaveAttribute('aria-pressed', 'false');
+    await expect(kageCard).toContainText('156 BPM');
+
+    // Click boss-phrygian pill -> card updates live to 150 BPM, E minor & variant-specific prompt preview
+    await modal.getByTestId('disclosure-preset-prompt-70-kage-cyber-ninja-8bit').click();
+    const promptPreview = kageCard.locator('p.select-text');
+    await expect(promptPreview).toBeVisible();
+    const defaultPromptText = (await promptPreview.textContent()) || '';
+    await pillBoss.click();
+    await expect(pillBoss).toHaveAttribute('aria-pressed', 'true');
+    await expect(pillDefault).toHaveAttribute('aria-pressed', 'false');
+    await expect(kageCard).toContainText('150 BPM');
+    await expect(kageCard).toContainText(/E (?:minor|小调)/i);
+    const bossPromptText = (await promptPreview.textContent()) || '';
+    expect(bossPromptText.trim().length).toBeGreaterThan(20);
+    expect(bossPromptText).not.toBe(defaultPromptText);
+
+    // Audition variant while boss-phrygian is selected -> downloads/plays @boss-phrygian cleanly
+    await modal.getByTestId('btn-play-style-70-kage-cyber-ninja-8bit').click();
+    await expect(page.getByTestId('player-title')).toContainText(/暗夜|Boss/i, { timeout: 10_000 });
+    const downloadedIds = await app().evaluate(() => globalThis.v85DownloadedSamples);
+    expect(downloadedIds).toContain('70-kage-cyber-ninja-8bit@boss-phrygian');
+
+    // Single-style preset (#02 Twilight Town) has NO variant strip (Calm-UI zero clutter)
+    await expect(modal.getByTestId('musician-preset-02-8bit-twilight-town')).toBeVisible();
+    await expect(modal.getByTestId('preset-variant-strip-02-8bit-twilight-town')).toHaveCount(0);
+
+    // 2. Smart legacy alias search: searching folded ID or tag surfaces parent #01 and auto-selects gameboy-locked
+    const searchInput = modal.getByTestId('template-modal-search');
+    await searchInput.fill('63-8bit-gameboy-chiptune-locked');
+    await expect(modal.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
+    await expect(
+      modal.getByTestId('preset-variant-pill-01-8bit-virtuoso-gameboy-locked'),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await searchInput.fill('Game Boy');
+    await expect(modal.getByTestId('musician-preset-01-8bit-virtuoso')).toBeVisible();
+    await expect(
+      modal.getByTestId('preset-variant-pill-01-8bit-virtuoso-gameboy-locked'),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // 3. Load #70 (boss-phrygian) into Musician Mode -> verify active-variant-switcher & 1-click live switch to hd-stereo
+    await searchInput.fill('');
+    await modal.getByTestId('template-cat-game-retro').click();
+    await expect(pillBoss).toHaveAttribute('aria-pressed', 'true');
+    await modal.getByTestId('btn-load-preset-70-kage-cyber-ninja-8bit').click();
+    await expect(modal).toBeHidden();
+
+    await expect(page.getByTestId('active-variant-switcher')).toBeVisible();
+    await expect(page.getByTestId('active-variant-pill-boss-phrygian')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('musician-style-summary')).toContainText(/暗夜|Boss/i);
+    await expect(page.getByTestId('input-bpm')).toHaveValue('150');
+
+    await page.getByTestId('active-variant-pill-hd-stereo').click();
+    await expect(page.getByTestId('active-variant-pill-hd-stereo')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('active-variant-pill-boss-phrygian')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('musician-style-summary')).toContainText(/立体声|HD/i);
+    await expect(page.getByTestId('input-bpm')).toHaveValue('156');
+
+    // 4. Switch to Quick Create -> quick-style-summary shows active variant title + active-variant-switcher visible; 1-click switch back to default
+    await page.getByTestId('mode-switch-simple').click();
+    await expect(page.getByTestId('quick-style-summary')).toBeVisible();
+    await expect(page.getByTestId('quick-style-summary')).toContainText(/立体声|HD/i);
+    await expect(page.getByTestId('active-variant-switcher')).toBeVisible();
+    await expect(page.getByTestId('active-variant-pill-hd-stereo')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByTestId('active-variant-pill-default').click();
+    await expect(page.getByTestId('active-variant-pill-default')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('active-variant-pill-hd-stereo')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('quick-style-summary')).toContainText(/赤影|KAGE|Cyber Ninja/i);
+
+    // 5. Automated WCAG AA (>= 4.5:1) contrast audit on active & inactive active-variant-pill-* across light, dark, slassgear
+    const measureContrast = async locator =>
+      locator.evaluate(el => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parse = str => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = str;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const comp = (f, b) => [
+          Math.round(f[0] * f[3] + b[0] * (1 - f[3])),
+          Math.round(f[1] * f[3] + b[1] * (1 - f[3])),
+          Math.round(f[2] * f[3] + b[2] * (1 - f[3])),
+        ];
+        const layers = [];
+        for (let cur = el; cur; cur = cur.parentElement) {
+          const c = parse(getComputedStyle(cur).backgroundColor);
+          if (c[3] > 0) layers.unshift(c);
+          if (c[3] >= 0.999) break;
+        }
+        let rgb = [255, 255, 255];
+        for (const l of layers) rgb = comp(l, rgb);
+        return { fg: parse(getComputedStyle(el).color).slice(0, 3), bg: rgb };
+      });
+
+    for (const theme of ['light', 'dark', 'slassgear']) {
+      await pickTheme(page, theme);
+      await page.waitForTimeout(150);
+      const activeSample = await measureContrast(page.getByTestId('active-variant-pill-default'));
+      const inactiveSample = await measureContrast(page.getByTestId('active-variant-pill-boss-phrygian'));
+      const activeRatio = contrast(activeSample.fg, activeSample.bg);
+      const inactiveRatio = contrast(inactiveSample.fg, inactiveSample.bg);
+      expect(
+        activeRatio,
+        `${theme}:active-variant-pill-default contrast ${activeRatio.toFixed(2)}`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        inactiveRatio,
+        `${theme}:active-variant-pill-boss-phrygian contrast ${inactiveRatio.toFixed(2)}`,
+      ).toBeGreaterThanOrEqual(4.5);
+
+      // Also verify card inline preset-variant-pill-* contrast inside TemplateBrowserModal across all 3 themes
+      await page.getByTestId('btn-quick-change-style').click();
+      await expect(modal).toBeVisible();
+      await modal.getByTestId('template-cat-game-retro').click();
+      const cardActive = await measureContrast(
+        modal.getByTestId('preset-variant-pill-70-kage-cyber-ninja-8bit-default'),
+      );
+      const cardInactive = await measureContrast(
+        modal.getByTestId('preset-variant-pill-70-kage-cyber-ninja-8bit-boss-phrygian'),
+      );
+      const cardActiveRatio = contrast(cardActive.fg, cardActive.bg);
+      const cardInactiveRatio = contrast(cardInactive.fg, cardInactive.bg);
+      expect(
+        cardActiveRatio,
+        `${theme}:preset-variant-pill-default contrast ${cardActiveRatio.toFixed(2)}`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        cardInactiveRatio,
+        `${theme}:preset-variant-pill-boss-phrygian contrast ${cardInactiveRatio.toFixed(2)}`,
+      ).toBeGreaterThanOrEqual(4.5);
+      await page.keyboard.press('Escape');
+      await expect(modal).toBeHidden();
+    }
+    await pickTheme(page, 'dark');
   });
 });

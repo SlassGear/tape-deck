@@ -58,6 +58,7 @@ from .home_move import finish_move
 from .knowledge import get_knowledge_payload
 from .musician import (
     PRESET_AUDIO_MANIFEST,
+    PRESET_ID_ALIASES,
     compile_modular_composition,
     compile_musician_recipe,
     get_musician_catalog,
@@ -192,6 +193,9 @@ def _fmt_mmss(seconds: float) -> str:
 
 _SAFE_TRACK_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _SAFE_STEM_NAME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}")
+_SAFE_PRESET_AUDIO_KEY_RE = re.compile(
+    r"[A-Za-z0-9][A-Za-z0-9_-]{0,80}(?:@[A-Za-z0-9][A-Za-z0-9_-]{0,60})?"
+)
 _ACEMUSIC_LATENT_FRAME_RATE = 25.0
 
 
@@ -1479,10 +1483,33 @@ class StudioWorker:
             return {"id": entry_id, "audio_path": str(path), "state": self.state()}
 
         if method == "musician.downloadSample":
-            preset_id = str(params.get("id") or "").strip()
+            raw_id = str(params.get("id") or "").strip()
+            variant_id = str(params.get("variant_id") or params.get("variant") or "").strip()
+            if not raw_id or not _SAFE_PRESET_AUDIO_KEY_RE.fullmatch(raw_id):
+                raise AceMusicError(f"Invalid preset audition sample id: {raw_id!r}")
+            if variant_id and not _SAFE_PRESET_AUDIO_KEY_RE.fullmatch(variant_id):
+                raise AceMusicError(f"Invalid preset variant id: {variant_id!r}")
+            if variant_id and variant_id != "default" and "@" not in raw_id:
+                preset_id = f"{raw_id}@{variant_id}"
+            elif raw_id.endswith("@default"):
+                preset_id = raw_id[: -len("@default")]
+            else:
+                preset_id = raw_id
             audio_rec = PRESET_AUDIO_MANIFEST.get(preset_id)
+            legacy_stem: str | None = None
+            if not audio_rec and preset_id in PRESET_ID_ALIASES:
+                parent_id, vid = PRESET_ID_ALIASES[preset_id]
+                legacy_stem = preset_id
+                preset_id = f"{parent_id}@{vid}"
+                audio_rec = PRESET_AUDIO_MANIFEST.get(preset_id)
             if not audio_rec:
                 raise AceMusicError(f"Unknown preset audition sample: {preset_id}")
+            if "@" in preset_id and legacy_stem is None:
+                p_part, v_part = preset_id.split("@", 1)
+                for old_id, (alias_p, alias_v) in PRESET_ID_ALIASES.items():
+                    if alias_p == p_part and alias_v == v_part:
+                        legacy_stem = old_id
+                        break
             # 1. Check SHA-256 local cache first (matching get_musician_catalog order)
             local_path: Path | None = self.library.resolve_audio_record(audio_rec)
             # 2. Fall back to local sample directories (user outputs/musician_samples or dev showcase audio)
@@ -1491,15 +1518,31 @@ class StudioWorker:
                 if self.bundled_showcase_dir:
                     sample_dirs.append(self.bundled_showcase_dir / "audio")
                     sample_dirs.append(self.bundled_showcase_dir.parent / "musician_samples")
-                stems = [preset_id] + ([preset_id.replace("-", "_", 1)] if "-" in preset_id else [])
+                raw_stems = [preset_id]
+                if legacy_stem:
+                    raw_stems.append(legacy_stem)
+                rec_fname = str(audio_rec.get("filename") or "").strip()
+                if rec_fname and "/" not in rec_fname and "\\" not in rec_fname and ".." not in rec_fname:
+                    raw_stems.append(Path(rec_fname).stem)
+                stems: list[str] = []
+                for s in raw_stems:
+                    if not s or "/" in s or "\\" in s or ".." in s:
+                        continue
+                    if s not in stems:
+                        stems.append(s)
+                    if "-" in s:
+                        alt = s.replace("-", "_", 1)
+                        if alt not in stems:
+                            stems.append(alt)
                 for d in sample_dirs:
                     if not d.is_dir():
                         continue
+                    d_root = d.resolve()
                     for stem in stems:
                         for ext in ("mp3", "wav", "flac"):
-                            cand = d / f"{stem}.{ext}"
-                            if cand.is_file() and cand.stat().st_size > 1024:
-                                local_path = cand.resolve()
+                            cand = (d_root / f"{stem}.{ext}").resolve()
+                            if cand.is_relative_to(d_root) and cand.is_file() and cand.stat().st_size > 1024:
+                                local_path = cand
                                 break
                         if local_path:
                             break

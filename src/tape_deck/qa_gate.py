@@ -18,8 +18,10 @@ from .musician import (
     MUSICIAN_PRESETS,
     PRESET_AUDIO_MANIFEST,
     PRESET_BY_ID,
+    PRESET_ID_ALIASES,
     analyze_structure_duration_fit,
     compile_musician_recipe,
+    iter_all_preset_variants,
     preset_to_modular,
 )
 from .qa import analyze_abc_melody_health, audit_music_options_catalog, evaluate_track
@@ -533,65 +535,73 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
         "id": "tier1_catalog_audit",
         "name": "Tier-1 Music Catalog Audit (100/100)",
         "passed": c1_passed,
-        "details": {"score": audit.get("score"), "preset_count": audit.get("preset_count")},
+        "details": {
+            "score": audit.get("score"),
+            "preset_count": audit.get("preset_count"),
+            "variant_count": audit.get("variant_count"),
+            "total_recipe_count": audit.get("total_recipe_count"),
+        },
         "errors": c1_errors,
         "warnings": c1_warnings,
     })
     all_errors.extend(c1_errors)
     all_warnings.extend(c1_warnings)
 
-    # ---- Check 2: Preset Lyrics, SFX & Structure-Duration Fit Rules ----
+    # ---- Check 2: Preset Lyrics, SFX & Structure-Duration Fit Rules (all presets + variants) ----
     c2_errors: list[str] = []
     c2_warnings: list[str] = []
-    for p in MUSICIAN_PRESETS:
-        pid = p["id"]
+    all_preset_variants = iter_all_preset_variants(MUSICIAN_PRESETS)
+    non_default_variant_count = sum(1 for _, _, vid in all_preset_variants if vid != "default")
+    for p, pid, vid in all_preset_variants:
+        label = pid if vid == "default" else f"{pid}@{vid}"
         compiled = compile_musician_recipe(p, prompt_lang="en")
         opts = compiled["engine_options"]
         stages, lyric_lines, shorthand = _parse_lyrics_sections(compiled["compiled_lyrics"])
         if shorthand:
-            c2_errors.append(f"Preset {pid} contains shorthand repetition tag(s): {', '.join(shorthand)}")
+            c2_errors.append(f"Preset {label} contains shorthand repetition tag(s): {', '.join(shorthand)}")
 
         is_sfx = p.get("creation_mode") == "sfx" or p.get("category") == "sfx-cinema-film"
         if is_sfx:
             if p.get("creation_mode") != "sfx":
-                c2_errors.append(f"SFX preset {pid} missing creation_mode='sfx'")
+                c2_errors.append(f"SFX preset {label} missing creation_mode='sfx'")
             if opts.get("abc") is not False:
-                c2_errors.append(f"SFX preset {pid} must set abc=False")
+                c2_errors.append(f"SFX preset {label} must set abc=False")
             if opts.get("plan_caption_prompt") is not True:
-                c2_errors.append(f"SFX preset {pid} must set plan_caption_prompt=True")
+                c2_errors.append(f"SFX preset {label} must set plan_caption_prompt=True")
             dur = float(p.get("duration") or 0.0)
             if not (1.0 <= dur <= 10.0):
-                c2_errors.append(f"SFX preset {pid} duration {dur}s outside [1.0, 10.0]s")
+                c2_errors.append(f"SFX preset {label} duration {dur}s outside [1.0, 10.0]s")
         else:
             if not p.get("instrumental", True):
                 if not str(p.get("language") or "").strip():
-                    c2_errors.append(f"Vocal preset {pid} missing language code")
+                    c2_errors.append(f"Vocal preset {label} missing language code")
                 if not stages or not lyric_lines:
-                    c2_errors.append(f"Vocal preset {pid} missing section tags or singable lyrics")
+                    c2_errors.append(f"Vocal preset {label} missing section tags or singable lyrics")
             fit = analyze_structure_duration_fit(preset_to_modular(p))
             if fit.get("status") != "ok":
-                c2_errors.append(f"Preset {pid} structure/duration fit failed ({fit.get('status')}): {fit.get('en')}")
+                c2_errors.append(f"Preset {label} structure/duration fit failed ({fit.get('status')}): {fit.get('en')}")
         mood_tags = p.get("mood_tags") or []
         if not isinstance(mood_tags, list) or not mood_tags or any(t not in MOOD_COLOR_IDS for t in mood_tags):
-            c2_errors.append(f"Preset {pid} missing or invalid mood_tags: {mood_tags!r}")
+            c2_errors.append(f"Preset {label} missing or invalid mood_tags: {mood_tags!r}")
 
     from .musician import _PRESET_MOOD_TAGS
 
-    dangling_mood_keys = sorted(set(_PRESET_MOOD_TAGS) - set(PRESET_BY_ID))
+    known_mood_ids = set(PRESET_BY_ID) | set(PRESET_ID_ALIASES)
+    dangling_mood_keys = sorted(set(_PRESET_MOOD_TAGS) - known_mood_ids)
     if dangling_mood_keys:
         c2_errors.append(f"_PRESET_MOOD_TAGS has dangling preset IDs: {', '.join(dangling_mood_keys)}")
     missing_mood_keys = sorted(set(PRESET_BY_ID) - set(_PRESET_MOOD_TAGS))
     if missing_mood_keys:
         c2_errors.append(f"_PRESET_MOOD_TAGS missing preset IDs: {', '.join(missing_mood_keys)}")
 
-    # Enforce 100% online/offline audition audio manifest coverage across all built-in presets
+    # Enforce 100% online/offline audition audio manifest coverage across all presets AND all @variant keys
     sha_re = re.compile(r"^[a-f0-9]{64}$")
     missing_preset_audio: list[str] = []
-    for p in MUSICIAN_PRESETS:
-        pid = p["id"]
-        rec = PRESET_AUDIO_MANIFEST.get(pid)
+    for p, pid, vid in all_preset_variants:
+        audio_key = pid if vid == "default" else f"{pid}@{vid}"
+        rec = PRESET_AUDIO_MANIFEST.get(audio_key)
         if not isinstance(rec, dict):
-            missing_preset_audio.append(pid)
+            missing_preset_audio.append(audio_key)
             continue
         digest = str(rec.get("sha256") or "")
         ext = str(rec.get("format") or "mp3").lower()
@@ -602,19 +612,21 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
             or size < 1024
             or rec.get("path") != f"/assets/music/{digest}.{ext}"
         ):
-            c2_errors.append(f"Preset {pid} has invalid sample_audio manifest entry")
+            c2_errors.append(f"Preset {audio_key} has invalid sample_audio manifest entry")
     if missing_preset_audio:
         c2_errors.append(
-            f"Presets missing audition audio manifest ({len(missing_preset_audio)}): {', '.join(missing_preset_audio[:8])}"
+            f"Presets/variants missing audition audio manifest ({len(missing_preset_audio)}): {', '.join(missing_preset_audio[:8])}"
         )
 
     checks.append({
         "id": "preset_lyrics_and_sfx_rules",
-        "name": f"Preset Lyrics, SFX, Moods & 100% Audio Manifest Rules ({len(MUSICIAN_PRESETS)} presets)",
+        "name": f"Preset Lyrics, SFX, Moods & 100% Audio Manifest Rules ({len(MUSICIAN_PRESETS)} presets + {non_default_variant_count} variants = {len(all_preset_variants)} recipes)",
         "passed": len(c2_errors) == 0,
         "details": {
             "preset_count": len(MUSICIAN_PRESETS),
-            "preset_audio_manifest_coverage": f"{len(MUSICIAN_PRESETS) - len(missing_preset_audio)}/{len(MUSICIAN_PRESETS)}",
+            "variant_count": non_default_variant_count,
+            "total_recipe_count": len(all_preset_variants),
+            "preset_audio_manifest_coverage": f"{len(all_preset_variants) - len(missing_preset_audio)}/{len(all_preset_variants)}",
         },
         "errors": c2_errors,
         "warnings": c2_warnings,
@@ -733,12 +745,12 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
         all_errors.extend(c4_errors)
         all_warnings.extend(c4_warnings)
 
-    # ---- Check 5: Default Prompt Lint Sweep Across All Presets ----
+    # ---- Check 5: Default Prompt Lint Sweep Across All Presets & Variants ----
     c5_errors: list[str] = []
     c5_warnings: list[str] = []
     min_lint_score = 100.0
-    for p in MUSICIAN_PRESETS:
-        pid = p["id"]
+    for p, pid, vid in all_preset_variants:
+        label = pid if vid == "default" else f"{pid}@{vid}"
         compiled = compile_musician_recipe(p, prompt_lang="en")
         opts = compiled["engine_options"]
         cmode = str(p.get("creation_mode") or ("instrumental" if p.get("instrumental", True) else "vocal"))
@@ -755,14 +767,19 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
         min_lint_score = min(min_lint_score, lint_res["score"])
         if not lint_res["passed"]:
             c5_errors.append(
-                f"Preset {pid} failed prompt lint ({lint_res['score']}/100): {'; '.join(lint_res['issues'])}"
+                f"Preset {label} failed prompt lint ({lint_res['score']}/100): {'; '.join(lint_res['issues'])}"
             )
 
     checks.append({
         "id": "default_prompt_lint_pass",
-        "name": f"Default Prompt Lint Sweep ({len(MUSICIAN_PRESETS)} presets >= 80)",
+        "name": f"Default Prompt Lint Sweep ({len(all_preset_variants)} recipes >= 80)",
         "passed": len(c5_errors) == 0,
-        "details": {"preset_count": len(MUSICIAN_PRESETS), "min_score": round(min_lint_score, 1)},
+        "details": {
+            "preset_count": len(MUSICIAN_PRESETS),
+            "variant_count": non_default_variant_count,
+            "total_recipe_count": len(all_preset_variants),
+            "min_score": round(min_lint_score, 1),
+        },
         "errors": c5_errors,
         "warnings": c5_warnings,
     })
@@ -1028,16 +1045,22 @@ def evaluate_section_restoration(
 
 
 def run_section_restoration_gate(preset_ids: list[str] | None = None) -> dict[str, Any]:
-    """Run Rule 9 Section Structure Restoration Gate across all non-SFX presets (zero-GPU)."""
+    """Run Rule 9 Section Structure Restoration Gate across all non-SFX presets & variants (zero-GPU)."""
     from .abc_skeleton import generate_abc_skeleton
     from .musician import compile_modular_composition
 
-    targets = [
-        p
-        for p in MUSICIAN_PRESETS
-        if not (p.get("creation_mode") == "sfx" or p.get("category") == "sfx-cinema-film")
-        and (preset_ids is None or p["id"] in preset_ids)
-    ]
+    wanted = set(preset_ids) if preset_ids is not None else None
+    targets: list[tuple[dict[str, Any], str]] = []
+    for p, pid, vid in iter_all_preset_variants(MUSICIAN_PRESETS):
+        if p.get("creation_mode") == "sfx" or p.get("category") == "sfx-cinema-film":
+            continue
+        label = pid if vid == "default" else f"{pid}@{vid}"
+        legacy_id = str(p.get("legacy_preset_id") or "")
+        if wanted is not None and not (
+            label in wanted or (vid == "default" and pid in wanted) or (legacy_id and legacy_id in wanted)
+        ):
+            continue
+        targets.append((p, label))
 
     errors: list[str] = []
     warnings: list[str] = []
@@ -1045,8 +1068,7 @@ def run_section_restoration_gate(preset_ids: list[str] | None = None) -> dict[st
     min_score = 100.0
     passed_count = 0
 
-    for p in targets:
-        pid = p["id"]
+    for p, label in targets:
         comp = preset_to_modular(p)
         enabled_stages = [s for s in comp.get("stages") or [] if s.get("enabled", True)]
         skel = generate_abc_skeleton(comp)
@@ -1062,10 +1084,10 @@ def run_section_restoration_gate(preset_ids: list[str] | None = None) -> dict[st
             passed_count += 1
         else:
             errors.append(
-                f"Preset {pid} failed Rule 9 section restoration ({ev['score']}/100): {'; '.join(ev['issues'])}"
+                f"Preset {label} failed Rule 9 section restoration ({ev['score']}/100): {'; '.join(ev['issues'])}"
             )
         per_preset.append({
-            "id": pid,
+            "id": label,
             "expected_sections": len(enabled_stages),
             "actual_sections": ev["actual_section_count"],
             "score": ev["score"],
@@ -1074,7 +1096,7 @@ def run_section_restoration_gate(preset_ids: list[str] | None = None) -> dict[st
 
     # Verify instrumental customCue sanitization & zxx contract cannot regress
     custom_cue_zxx_safe = True
-    sample_inst = next((p for p in targets if p.get("instrumental", True)), None)
+    sample_inst = next((p for p, _ in targets if p.get("instrumental", True)), None)
     if sample_inst is not None:
         comp = preset_to_modular(sample_inst)
         if comp.get("stages"):

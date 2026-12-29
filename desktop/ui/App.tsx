@@ -26,7 +26,13 @@ import { SettingsView } from './SettingsView';
 import type { SettingsTab } from './settings/types';
 import { WorksView, type EncodeUploadInput } from './WorksView';
 import { createTranslator, pickLocalized } from './i18n';
-import { applyStarterCombo, libraryEntryToModular, trackToModular } from './modularUtils';
+import {
+  applyStarterCombo,
+  findPresetAndVariant,
+  libraryEntryToModular,
+  presetAudioKey,
+  trackToModular,
+} from './modularUtils';
 import { MusicianView } from './studio/MusicianView';
 import { ScoreDialog } from './studio/score/ScoreDialog';
 import { QuickView } from './studio/QuickView';
@@ -638,7 +644,15 @@ export function App() {
       const next = applyPresetStyle(doc.composition, preset, state?.musician, prefs.locale);
       return { composition: forMusician ? next : quickStyle(doc.composition, next, state?.musician, prefs.locale), reference: null };
     });
-    showNotice(t('quick.styleLoaded', { name: pickLocalized(preset.name, prefs.locale) }), true);
+    const activeVariant =
+      preset.active_variant_id && preset.variants && preset.variants.length > 1
+        ? preset.variants.find(v => v.id === preset.active_variant_id)
+        : undefined;
+    const baseName = pickLocalized(preset.name, prefs.locale);
+    const displayName = activeVariant
+      ? `${baseName} · ${pickLocalized(activeVariant.tag, prefs.locale)}`
+      : baseName;
+    showNotice(t('quick.styleLoaded', { name: displayName }), true);
   }
 
   function handleLoadCustom(preset: CustomModularPreset) {
@@ -919,9 +933,10 @@ export function App() {
   function resolvePresetAudioPath(preset: MusicianPreset): Promise<string | null> {
     if (preset.sample_audio_path) return Promise.resolve(preset.sample_audio_path);
     if (!preset.sample_audio) return Promise.resolve(null);
-    return dedupAudioDownload(`preset:${preset.id}`, () =>
+    const audioKey = presetAudioKey(preset);
+    return dedupAudioDownload(`preset:${audioKey}`, () =>
       window.aceStudio.call<{ audio_path: string; state: AppState }>('musician.downloadSample', {
-        id: preset.id,
+        id: audioKey,
       }),
     );
   }
@@ -930,32 +945,46 @@ export function App() {
     const intent = ++playIntentRef.current;
     const audioPath = await resolvePresetAudioPath(preset);
     if (!audioPath || playIntentRef.current !== intent) return;
+    const audioKey = presetAudioKey(preset);
+    const activeVariant =
+      preset.active_variant_id && preset.variants && preset.variants.length > 1
+        ? preset.variants.find(v => v.id === preset.active_variant_id && !v.is_default && v.id !== 'default')
+        : undefined;
+    const meta = presetMeta(preset, prefs.locale, t);
     const target: PlayableItem = {
-      id: `musician:${preset.id}`,
+      id: `musician:${audioKey}`,
       title: pickLocalized(preset.name, prefs.locale),
-      subtitle: presetMeta(preset, prefs.locale, t),
+      subtitle: activeVariant ? `${pickLocalized(activeVariant.tag, prefs.locale)} · ${meta}` : meta,
       audioPath,
       accent: preset.accent,
     };
+    const isVariant = audioKey !== preset.id;
     const allReady = (stateRef.current?.musician?.presets || [])
-      .filter(p => p.sample_audio_path || p.id === preset.id)
+      .filter(p => p.sample_audio_path || (!isVariant && p.id === preset.id))
       .map(p => ({
         id: `musician:${p.id}`,
         title: pickLocalized(p.name, prefs.locale),
         subtitle: presetMeta(p, prefs.locale, t),
-        audioPath: p.id === preset.id ? audioPath : p.sample_audio_path!,
+        audioPath: !isVariant && p.id === preset.id ? audioPath : p.sample_audio_path!,
         accent: p.accent,
       }));
-    playItem(target, allReady.length > 0 ? allReady : [target]);
+    const queue = isVariant
+      ? [target, ...allReady.filter(item => item.id !== target.id)]
+      : allReady.length > 0
+        ? allReady
+        : [target];
+    playItem(target, queue);
   }
 
   async function handleDownloadPreset(preset: MusicianPreset) {
     const audioPath = await resolvePresetAudioPath(preset);
     if (!audioPath) return;
+    const audioKey = presetAudioKey(preset);
     const title = pickLocalized(preset.name, prefs.locale);
     const extMatch = /\.([a-z0-9]+)$/i.exec(audioPath);
     const ext = extMatch ? extMatch[1].toLowerCase() : 'mp3';
-    await handleDownloadAudioFile(audioPath, title, `${preset.id}.${ext}`);
+    const safeStem = audioKey.replace('@', '-');
+    await handleDownloadAudioFile(audioPath, title, `${safeStem}.${ext}`);
   }
 
   async function handleDownloadLibraryEntry(entry: LibraryEntry) {
@@ -1856,8 +1885,8 @@ export function App() {
             t={t}
             onSelectStoryMode={(mode, presetId) => {
               if (presetId && mode !== 'reverse') {
-                const p = state.musician?.presets.find(x => x.id === presetId);
-                if (p) handleLoadPreset(p, mode === 'pro');
+                const match = findPresetAndVariant(state.musician, presetId);
+                if (match) handleLoadPreset(match.resolved, mode === 'pro');
               }
               openStudio(mode);
             }}

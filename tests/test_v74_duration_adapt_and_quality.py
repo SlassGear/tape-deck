@@ -818,12 +818,18 @@ class TestV74DurationStructureFit(unittest.TestCase):
         self.assertEqual(sfx_long["severity"], "warning")
 
     def test_all_73_music_presets_and_6_sfx_presets_return_status_ok(self) -> None:
+        from tape_deck.musician import iter_all_preset_variants
+
         music_presets = [p for p in MUSICIAN_PRESETS if p.get("creation_mode") != "sfx"]
-        self.assertEqual(len(music_presets), 73)
-        for p in MUSICIAN_PRESETS:
+        self.assertEqual(len(music_presets), 61)
+        all_recipes = iter_all_preset_variants(MUSICIAN_PRESETS)
+        self.assertEqual(len(all_recipes), 81)
+        all_music = [p for p, _, _ in all_recipes if p.get("creation_mode") != "sfx"]
+        self.assertEqual(len(all_music), 75)
+        for p, pid, vid in all_recipes:
             fit = analyze_structure_duration_fit(preset_to_modular(p))
-            self.assertEqual(fit["status"], "ok", f"Preset {p['id']} failed duration fit: {fit}")
-            self.assertEqual(fit["severity"], "ok", f"Preset {p['id']} non-ok severity: {fit}")
+            self.assertEqual(fit["status"], "ok", f"Recipe {pid}@{vid} failed duration fit: {fit}")
+            self.assertEqual(fit["severity"], "ok", f"Recipe {pid}@{vid} non-ok severity: {fit}")
 
 
 if __name__ == "__main__":

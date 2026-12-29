@@ -833,6 +833,31 @@ export interface MusicianVariationMacro {
   add_mixing?: string[];
 }
 
+export interface PresetSampleAudio {
+  sha256: string;
+  size: number;
+  format: string;
+  path: string;
+  filename: string;
+}
+
+export interface PresetVariant {
+  id: string;
+  tag: LocalizedText;
+  is_default?: boolean;
+  legacy_preset_id?: string;
+  audio_key?: string;
+  sample_audio?: PresetSampleAudio | null;
+  sample_audio_path?: string | null;
+  sample_audio_ready?: boolean;
+  compiled?: {
+    prompt_en: string;
+    prompt_zh: string;
+    compiled_lyrics: string;
+  };
+  overrides?: Partial<Omit<MusicianPreset, 'id' | 'variants'>>;
+}
+
 export interface MusicianPreset {
   id: string;
   category: string;
@@ -884,13 +909,9 @@ export interface MusicianPreset {
   };
   sample_audio_path?: string | null;
   sample_audio_ready?: boolean;
-  sample_audio?: {
-    sha256: string;
-    size: number;
-    format: string;
-    path: string;
-    filename: string;
-  } | null;
+  sample_audio?: PresetSampleAudio | null;
+  variants?: PresetVariant[];
+  active_variant_id?: string;
   mood_tags?: string[];
   qa_score?: number | null;
   qa_grade?: string | null;
@@ -937,6 +958,7 @@ export interface MusicianCatalog {
     mixing_post: MusicianPaletteOption[];
   };
   presets: MusicianPreset[];
+  preset_aliases?: Record<string, { preset_id: string; variant_id: string }>;
 }
 
 export type BlockKind =
@@ -975,6 +997,7 @@ export interface ModularComposition {
   id?: string;
   name: string;
   basePresetId?: string | null;
+  baseVariantId?: string;
   creationMode?: CreationMode;
   icon?: string;
   accent?: string;

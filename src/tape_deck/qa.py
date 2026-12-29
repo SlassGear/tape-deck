@@ -23,6 +23,7 @@ from .musician import (
     MUSICIAN_CATEGORIES,
     MUSICIAN_PALETTES,
     MUSICIAN_PRESETS,
+    PRESET_AUDIO_MANIFEST,
     PRESET_BY_ID,
     STARTER_COMBOS,
     STRUCTURE_BLUEPRINTS,
@@ -30,6 +31,8 @@ from .musician import (
     apply_recipe_overrides,
     compile_modular_composition,
     compile_musician_recipe,
+    get_preset_or_variant,
+    iter_all_preset_variants,
     preset_to_modular,
     validate_recipe_integrity,
 )
@@ -152,31 +155,64 @@ def audit_music_options_catalog() -> dict[str, Any]:
         "passed": len(pal_errors) == 0,
     })
 
-    # 4. All 48 Presets Integrity, Icons, Bilingual Compile, Structure-Duration Fit & Zero Contradictions
+    # 4. All Presets & Non-Default Variants Integrity, Icons, Bilingual Compile, Structure-Duration Fit & Audio Manifest
     preset_errors: list[str] = []
     modular_errors: list[str] = []
     structure_errors: list[str] = []
+    variant_errors: list[str] = []
+    non_default_variant_count = 0
+
     for p in MUSICIAN_PRESETS:
         pid = p["id"]
+        if isinstance(p.get("variants"), list):
+            vlist = p["variants"]
+            if not vlist or vlist[0].get("id") != "default" or not vlist[0].get("is_default"):
+                variant_errors.append(f"Preset {pid} variants[0] must be id='default' with is_default=True")
+            seen_vids: set[str] = set()
+            for idx_v, v in enumerate(vlist):
+                vid = str(v.get("id") or "").strip()
+                if not vid or vid in seen_vids:
+                    variant_errors.append(f"Preset {pid} has missing or duplicate variant id: {vid!r}")
+                    continue
+                seen_vids.add(vid)
+                tag = v.get("tag")
+                if not isinstance(tag, dict) or not str(tag.get("zh-CN") or "").strip() or not str(tag.get("en") or "").strip():
+                    variant_errors.append(f"Preset {pid}@{vid} missing bilingual tag")
+                if idx_v > 0:
+                    non_default_variant_count += 1
+                    if v.get("is_default"):
+                        variant_errors.append(f"Preset {pid}@{vid} must have is_default=False")
+                    expected_akey = f"{pid}@{vid}"
+                    if v.get("audio_key") != expected_akey:
+                        variant_errors.append(f"Preset {pid}@{vid} audio_key={v.get('audio_key')!r} != {expected_akey!r}")
+                    if expected_akey not in PRESET_AUDIO_MANIFEST:
+                        variant_errors.append(f"Preset variant {expected_akey} missing from PRESET_AUDIO_MANIFEST")
+
+    all_recipes = iter_all_preset_variants(MUSICIAN_PRESETS)
+    for p, pid, vid in all_recipes:
+        label = pid if vid == "default" else f"{pid}@{vid}"
+        name = p.get("name")
+        if not isinstance(name, dict) or not str(name.get("zh-CN") or "").strip() or not str(name.get("en") or "").strip():
+            preset_errors.append(f"Preset {label} missing bilingual name")
         if p.get("icon") not in _VALID_ICONS:
-            preset_errors.append(f"Preset {pid} invalid icon: {p.get('icon')}")
+            preset_errors.append(f"Preset {label} invalid icon: {p.get('icon')}")
         if p.get("ensemble_id") not in ENSEMBLE_BY_ID:
-            preset_errors.append(f"Preset {pid} invalid ensemble_id: {p.get('ensemble_id')}")
+            preset_errors.append(f"Preset {label} invalid ensemble_id: {p.get('ensemble_id')}")
         c_en = compile_musician_recipe(p, prompt_lang="en")
         c_zh = compile_musician_recipe(p, prompt_lang="zh-CN")
         if len(c_en["prompt_en"]) < 50 or len(c_zh["prompt_zh"]) < 35:
-            preset_errors.append(f"Preset {pid} compiled prompt too short")
+            preset_errors.append(f"Preset {label} compiled prompt too short")
         for w in validate_recipe_integrity(p):
             if w["severity"] == "error":
-                preset_errors.append(f"Preset {pid} conflict: {w['en']}")
+                preset_errors.append(f"Preset {label} conflict: {w['en']}")
             else:
-                warnings.append(f"Preset {pid}: {w['en']}")
+                warnings.append(f"Preset {label}: {w['en']}")
         # V3/V4 Modular equivalence + structure-duration fit check
         mod = preset_to_modular(p)
         mc_en = compile_modular_composition(mod, prompt_lang="en")
         mc_zh = compile_modular_composition(mod, prompt_lang="zh-CN")
         if len(mc_en["prompt_en"]) < 50 or len(mc_zh["prompt_zh"]) < 35:
-            modular_errors.append(f"Preset {pid} modular compile prompt too short")
+            modular_errors.append(f"Preset {label} modular compile prompt too short")
         po_old = c_en["engine_options"]
         po_mod = mc_en["engine_options"]
         if (
@@ -184,15 +220,17 @@ def audit_music_options_catalog() -> dict[str, Any]:
             or po_mod.get("keyscale") != po_old.get("keyscale")
             or po_mod.get("duration") != po_old.get("duration")
         ):
-            modular_errors.append(f"Preset {pid} modular metadata mismatch")
+            modular_errors.append(f"Preset {label} modular metadata mismatch")
         sh = analyze_structure_duration_fit(mod)
         if sh["status"] != "ok":
-            structure_errors.append(f"Preset {pid} structure/duration mismatch: {sh['en']}")
+            structure_errors.append(f"Preset {label} structure/duration mismatch: {sh['en']}")
+    errors.extend(variant_errors)
     errors.extend(preset_errors)
     errors.extend(modular_errors)
     errors.extend(structure_errors)
-    checks.append({"name": f"{len(MUSICIAN_PRESETS)} Presets Compilation, Icons & Zero Conflict Guard", "passed": len(preset_errors) == 0})
-    checks.append({"name": f"{len(MUSICIAN_PRESETS)} Presets V4 Modular Expansion & Structure-Duration Fit ({len(STRUCTURE_BLUEPRINTS)} Blueprints, {len(INSTRUMENT_FAMILIES)} Families, {len(STARTER_COMBOS)} Combos)", "passed": len(modular_errors) == 0 and len(structure_errors) == 0})
+    total_recipe_count = len(MUSICIAN_PRESETS) + non_default_variant_count
+    checks.append({"name": f"{len(MUSICIAN_PRESETS)} Presets + {non_default_variant_count} Variants ({total_recipe_count} Recipes) Compilation, Icons & Zero Conflict Guard", "passed": len(preset_errors) == 0 and len(variant_errors) == 0})
+    checks.append({"name": f"{total_recipe_count} Recipes V4 Modular Expansion & Structure-Duration Fit ({len(STRUCTURE_BLUEPRINTS)} Blueprints, {len(INSTRUMENT_FAMILIES)} Families, {len(STARTER_COMBOS)} Combos)", "passed": len(modular_errors) == 0 and len(structure_errors) == 0})
 
     score = max(0.0, round(100.0 - 15.0 * len(errors) - 1.0 * len(warnings), 1))
     return {
@@ -207,6 +245,8 @@ def audit_music_options_catalog() -> dict[str, Any]:
         "mode_count": len(MUSICIAN_PALETTES["mode_flavors"]),
         "mixing_count": len(MUSICIAN_PALETTES["mixing_post"]),
         "preset_count": len(MUSICIAN_PRESETS),
+        "variant_count": non_default_variant_count,
+        "total_recipe_count": total_recipe_count,
         "checks": checks,
         "errors": errors,
         "warnings": warnings,
@@ -1341,9 +1381,23 @@ def evaluate_track_record_qa(
                 "issues": issues,
             }
 
-        # Music track: build accurate recipe from preset or synthetic freestyle/modular composition
-        if template_id and template_id in PRESET_BY_ID:
-            recipe = copy.deepcopy(PRESET_BY_ID[template_id])
+        # Music track: build accurate recipe from preset (including variant/legacy alias) or synthetic composition
+        comp_for_variant = (
+            recipe_payload.get("composition")
+            if isinstance(recipe_payload, dict) and isinstance(recipe_payload.get("composition"), dict)
+            else {}
+        )
+        req_variant_id = str(
+            track.get("variant_id") or comp_for_variant.get("baseVariantId") or ""
+        ).strip() or None
+        resolved_tpl: dict[str, Any] | None = None
+        if template_id:
+            if req_variant_id and req_variant_id != "default":
+                resolved_tpl, _ = get_preset_or_variant(template_id, req_variant_id)
+            if resolved_tpl is None:
+                resolved_tpl = PRESET_BY_ID.get(template_id)
+        if resolved_tpl is not None:
+            recipe = copy.deepcopy(resolved_tpl)
             if track.get("bpm") not in (None, ""):
                 recipe["bpm"] = track["bpm"]
             if str(track.get("keyscale") or "").strip():

@@ -9,11 +9,15 @@ import {
 import {
   applyBlueprintToComposition,
   createEmptyComposition,
+  findPresetAndVariant,
   libraryEntryToModular,
+  presetAudioKey,
   presetToModular,
+  resolvePresetVariant,
   trackToModular,
 } from '../ui/modularUtils.ts';
 import {
+  applyPresetStyle,
   clearStyle,
   emptyComposition,
   normalizeComposition,
@@ -1036,5 +1040,340 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
       expect(dropped.globalBlocks.filter(b => b.kind === 'mode')).toEqual([]);
       expect(dropped.keyscale).toBe('');
     }
+  });
+});
+
+test.describe('V8.5 Preset Variants unit tests', () => {
+  function makeV85Catalog() {
+    const kageDefaultAudio = {
+      sha256: '1'.repeat(64),
+      size: 980_000,
+      format: 'mp3',
+      path: `/assets/music/${'1'.repeat(64)}.mp3`,
+      filename: '70-kage-cyber-ninja-8bit.mp3',
+    };
+    const kageBossAudio = {
+      sha256: '2'.repeat(64),
+      size: 940_000,
+      format: 'mp3',
+      path: `/assets/music/${'2'.repeat(64)}.mp3`,
+      filename: '70-kage-cyber-ninja-8bit@boss-phrygian.mp3',
+    };
+    const kageHdAudio = {
+      sha256: '3'.repeat(64),
+      size: 960_000,
+      format: 'mp3',
+      path: `/assets/music/${'3'.repeat(64)}.mp3`,
+      filename: '70-kage-cyber-ninja-8bit@hd-stereo.mp3',
+    };
+    const nesLockedAudio = {
+      sha256: '4'.repeat(64),
+      size: 946_302,
+      format: 'mp3',
+      path: `/assets/music/${'4'.repeat(64)}.mp3`,
+      filename: '01-8bit-virtuoso@nes-pure-locked.mp3',
+    };
+
+    const kagePreset = {
+      id: '70-kage-cyber-ninja-8bit',
+      category: 'game-retro',
+      name: { 'zh-CN': '赤影战士 · 1990 红白机 D 多利亚忍者芯片 (锁词)', en: 'KAGE Shadow Ninja · Locked 1990 NES 2A03 Stage 1' },
+      summary: { 'zh-CN': '156 BPM 原版 Stage 1', en: '156 BPM original Stage 1' },
+      accent: '#22c55e',
+      style: { 'zh-CN': '纯干硬件 NES 2A03 忍者芯片', en: 'Authentic dry NES 2A03 ninja chiptune' },
+      instruments: {
+        lead: ['NES 2A03 50% pulse-wave lead channel'],
+        harmony: ['NES 2A03 25% square-wave counter-melody'],
+        bass: ['NES 2A03 quantized triangle-wave bass channel'],
+        rhythm: ['NES 2A03 LFSR noise-channel percussion'],
+        texture: ['authentic dry NES hardware chip blip accents'],
+      },
+      emotion: { 'zh-CN': '英气疾走', en: 'heroic urgent' },
+      dynamic_arc: { 'zh-CN': '立即切入主旋律', en: 'immediate soaring main theme' },
+      atmosphere: { 'zh-CN': '雨夜港口要塞', en: 'rain-swept harbor fortress' },
+      mixing_post: ['authentic dry console chip acoustics'],
+      instrumental: true,
+      vocal_style: { 'zh-CN': '', en: '' },
+      language: '',
+      bpm: 156,
+      keyscale: 'D minor',
+      timesignature: 4,
+      duration: 55,
+      seed: 19904,
+      abc: true,
+      lock_plan_caption: true,
+      loop_mode: true,
+      loop_penalty: 1.2,
+      sections: [{ tag: 'Hook A1', cue: 'D minor ninja lead', lyrics: '' }],
+      sample_audio: kageDefaultAudio,
+      sample_audio_path: '/tmp/cache/70-kage-cyber-ninja-8bit.mp3',
+      sample_audio_ready: true,
+      variants: [
+        {
+          id: 'default',
+          tag: { 'zh-CN': '原版 Stage 1', en: 'Stage 1 Pure 2A03' },
+          is_default: true,
+          audio_key: '70-kage-cyber-ninja-8bit',
+          overrides: {},
+          sample_audio: kageDefaultAudio,
+          sample_audio_path: '/tmp/cache/70-kage-cyber-ninja-8bit.mp3',
+          sample_audio_ready: true,
+        },
+        {
+          id: 'boss-phrygian',
+          tag: { 'zh-CN': '暗夜 Boss', en: 'Boss E Phrygian' },
+          is_default: false,
+          audio_key: '70-kage-cyber-ninja-8bit@boss-phrygian',
+          overrides: {
+            name: { 'zh-CN': '赤影战士 · 暗夜忍术 Boss 战', en: 'KAGE Shadow Shinobi · Boss E Phrygian' },
+            accent: '#ef4444',
+            bpm: 150,
+            keyscale: 'E minor',
+            mode_flavor: 'phrygian',
+            lock_plan_caption: true,
+            instruments: {
+              lead: ['screaming bright NES 2A03 50% pulse-wave lead melody'],
+            },
+            sections: [{ tag: 'Hook A1', cue: 'E Phrygian b2 boss riff', lyrics: '' }],
+          },
+          sample_audio: kageBossAudio,
+        },
+        {
+          id: 'hd-stereo',
+          tag: { 'zh-CN': 'HD 轻立体声', en: 'HD Light-Stereo' },
+          is_default: false,
+          audio_key: '70-kage-cyber-ninja-8bit@hd-stereo',
+          overrides: {
+            name: { 'zh-CN': '赤影战士 · HD 合集轻立体声版', en: 'KAGE Shadow Ninja · HD OST Light-Stereo Edition' },
+            accent: '#10b981',
+            bpm: 156,
+            keyscale: 'D minor',
+            lock_plan_caption: false,
+          },
+          sample_audio: kageHdAudio,
+          sample_audio_path: '/tmp/cache/70-kage-hd-stereo.mp3',
+          sample_audio_ready: true,
+        },
+      ],
+    };
+
+    const virtuosoPreset = {
+      id: '01-8bit-virtuoso',
+      category: 'game-retro',
+      name: { 'zh-CN': '8-bit 经典像素冒险', en: '8-Bit Classic Adventure' },
+      summary: { 'zh-CN': '经典冒险芯片', en: 'Classic adventure chip' },
+      accent: '#38bdf8',
+      style: { 'zh-CN': '8-bit 经典冒险', en: '8-bit classic adventure' },
+      instruments: { lead: ['pulse lead'], harmony: [], bass: ['triangle bass'], rhythm: [], texture: [] },
+      emotion: { 'zh-CN': '明快', en: 'bright' },
+      dynamic_arc: { 'zh-CN': '递进', en: 'building' },
+      atmosphere: { 'zh-CN': '像素世界', en: 'pixel world' },
+      mixing_post: [],
+      instrumental: true,
+      vocal_style: { 'zh-CN': '', en: '' },
+      language: '',
+      bpm: 128,
+      keyscale: 'C major',
+      timesignature: 4,
+      duration: 75,
+      seed: 7101,
+      abc: true,
+      lock_plan_caption: false,
+      loop_mode: false,
+      sections: [],
+      variants: [
+        {
+          id: 'default',
+          tag: { 'zh-CN': '经典冒险', en: 'Classic Adventure' },
+          is_default: true,
+          audio_key: '01-8bit-virtuoso',
+          overrides: {},
+        },
+        {
+          id: 'nes-pure-locked',
+          tag: { 'zh-CN': 'NES 2A03 锁词', en: 'Locked NES 2A03' },
+          is_default: false,
+          audio_key: '01-8bit-virtuoso@nes-pure-locked',
+          legacy_preset_id: '61-8bit-nes-pure-chip',
+          overrides: {
+            name: { 'zh-CN': '8-bit 纯血红白机 · 锁词芯片 (NES 2A03)', en: '8-Bit Pure NES 2A03 · Locked Chip' },
+            bpm: 136,
+            duration: 60,
+            lock_plan_caption: true,
+            loop_mode: true,
+            loop_penalty: 1.05,
+          },
+          sample_audio: nesLockedAudio,
+        },
+      ],
+    };
+
+    const singlePreset = {
+      id: '02-8bit-twilight-town',
+      category: 'game-retro',
+      name: { 'zh-CN': '黄昏小镇', en: 'Twilight Town' },
+      summary: { 'zh-CN': '温柔怀旧', en: 'Nostalgic town' },
+      accent: '#10b981',
+      style: { 'zh-CN': '怀旧像素', en: 'Nostalgic pixel' },
+      instruments: { lead: [], harmony: [], bass: [], rhythm: [], texture: [] },
+      emotion: { 'zh-CN': '', en: '' },
+      dynamic_arc: { 'zh-CN': '', en: '' },
+      atmosphere: { 'zh-CN': '', en: '' },
+      mixing_post: [],
+      instrumental: true,
+      vocal_style: { 'zh-CN': '', en: '' },
+      language: '',
+      bpm: 108,
+      keyscale: 'G major',
+      timesignature: 4,
+      duration: 30,
+      seed: 7102,
+      abc: true,
+      lock_plan_caption: false,
+      sections: [],
+    };
+
+    const catalog = {
+      count: 3,
+      preset_aliases: {
+        '61-8bit-nes-pure-chip': { preset_id: '01-8bit-virtuoso', variant_id: 'nes-pure-locked' },
+      },
+      categories: [],
+      palettes: {
+        instruments: { lead: [], harmony: [], bass: [], rhythm: [], texture: [] },
+        emotions: [],
+        dynamic_arcs: [],
+        atmospheres: [],
+        mixing_post: [],
+      },
+      presets: [kagePreset, virtuosoPreset, singlePreset],
+    };
+
+    return { catalog, kagePreset, virtuosoPreset, singlePreset, kageDefaultAudio, kageBossAudio, kageHdAudio };
+  }
+
+  test('resolvePresetVariant returns base fields for default and merges overrides/sample_audio without leaking stale parent sample_audio_path', () => {
+    const { kagePreset, singlePreset, kageDefaultAudio, kageBossAudio, kageHdAudio } = makeV85Catalog();
+
+    const baseDefault = resolvePresetVariant(kagePreset, 'default');
+    expect(baseDefault.id).toBe('70-kage-cyber-ninja-8bit');
+    expect(baseDefault.active_variant_id).toBe('default');
+    expect(baseDefault.bpm).toBe(156);
+    expect(baseDefault.keyscale).toBe('D minor');
+    expect(baseDefault.lock_plan_caption).toBe(true);
+    expect(baseDefault.sample_audio).toEqual(kageDefaultAudio);
+    expect(baseDefault.sample_audio_path).toBe('/tmp/cache/70-kage-cyber-ninja-8bit.mp3');
+    expect(baseDefault.sample_audio_ready).toBe(true);
+
+    // Non-default variant with distinct online-only sample_audio must NOT inherit stale parent sample_audio_path
+    const boss = resolvePresetVariant(kagePreset, 'boss-phrygian');
+    expect(boss.id).toBe('70-kage-cyber-ninja-8bit');
+    expect(boss.active_variant_id).toBe('boss-phrygian');
+    expect(boss.bpm).toBe(150);
+    expect(boss.keyscale).toBe('E minor');
+    expect(boss.accent).toBe('#ef4444');
+    expect(boss.instruments.lead).toEqual(['screaming bright NES 2A03 50% pulse-wave lead melody']);
+    expect(boss.instruments.bass).toEqual(['NES 2A03 quantized triangle-wave bass channel']);
+    expect(boss.sections).toEqual([{ tag: 'Hook A1', cue: 'E Phrygian b2 boss riff', lyrics: '' }]);
+    expect(boss.sample_audio).toEqual(kageBossAudio);
+    expect(boss.sample_audio_path).toBeNull();
+    expect(boss.sample_audio_ready).toBe(false);
+
+    // Non-default variant with explicit sample_audio_path retains its own cached path & overrides lock_plan_caption -> false
+    const hd = resolvePresetVariant(kagePreset, 'hd-stereo');
+    expect(hd.id).toBe('70-kage-cyber-ninja-8bit');
+    expect(hd.active_variant_id).toBe('hd-stereo');
+    expect(hd.bpm).toBe(156);
+    expect(hd.lock_plan_caption).toBe(false);
+    expect(hd.sample_audio).toEqual(kageHdAudio);
+    expect(hd.sample_audio_path).toBe('/tmp/cache/70-kage-hd-stereo.mp3');
+    expect(hd.sample_audio_ready).toBe(true);
+
+    // Single-style preset without variants has active_variant_id: undefined
+    expect(resolvePresetVariant(singlePreset, 'default').active_variant_id).toBeUndefined();
+  });
+
+  test('findPresetAndVariant resolves direct presetId, inline parent@variant, and legacy preset_aliases', () => {
+    const { catalog, kagePreset, virtuosoPreset } = makeV85Catalog();
+
+    const direct = findPresetAndVariant(catalog, '70-kage-cyber-ninja-8bit');
+    expect(direct?.preset.id).toBe(kagePreset.id);
+    expect(direct?.variantId).toBe('default');
+    expect(direct?.resolved.bpm).toBe(156);
+
+    const inlineBoss = findPresetAndVariant(catalog, '70-kage-cyber-ninja-8bit@boss-phrygian');
+    expect(inlineBoss?.preset.id).toBe(kagePreset.id);
+    expect(inlineBoss?.variantId).toBe('boss-phrygian');
+    expect(inlineBoss?.resolved.bpm).toBe(150);
+    expect(inlineBoss?.resolved.keyscale).toBe('E minor');
+
+    const explicitHd = findPresetAndVariant(catalog, '70-kage-cyber-ninja-8bit', 'hd-stereo');
+    expect(explicitHd?.preset.id).toBe(kagePreset.id);
+    expect(explicitHd?.variantId).toBe('hd-stereo');
+    expect(explicitHd?.resolved.lock_plan_caption).toBe(false);
+
+    const legacyAlias = findPresetAndVariant(catalog, '61-8bit-nes-pure-chip');
+    expect(legacyAlias?.preset.id).toBe(virtuosoPreset.id);
+    expect(legacyAlias?.variantId).toBe('nes-pure-locked');
+    expect(legacyAlias?.resolved.bpm).toBe(136);
+    expect(legacyAlias?.resolved.lock_plan_caption).toBe(true);
+    expect(legacyAlias?.resolved.loop_mode).toBe(true);
+
+    // Also falls back to variant.legacy_preset_id even when preset_aliases is omitted
+    const noAliasCatalog = { ...catalog, preset_aliases: undefined };
+    const viaLegacyField = findPresetAndVariant(noAliasCatalog, '61-8bit-nes-pure-chip');
+    expect(viaLegacyField?.preset.id).toBe('01-8bit-virtuoso');
+    expect(viaLegacyField?.variantId).toBe('nes-pure-locked');
+    expect(viaLegacyField?.resolved.bpm).toBe(136);
+
+    expect(findPresetAndVariant(catalog, 'nonexistent-preset')).toBeNull();
+  });
+
+  test('presetAudioKey returns base id for default and parent@variant for non-default variants', () => {
+    const { kagePreset, singlePreset } = makeV85Catalog();
+
+    expect(presetAudioKey(kagePreset)).toBe('70-kage-cyber-ninja-8bit');
+    expect(presetAudioKey(resolvePresetVariant(kagePreset, 'default'))).toBe('70-kage-cyber-ninja-8bit');
+    expect(presetAudioKey(resolvePresetVariant(kagePreset, 'boss-phrygian'))).toBe('70-kage-cyber-ninja-8bit@boss-phrygian');
+    expect(presetAudioKey(resolvePresetVariant(kagePreset, 'hd-stereo'))).toBe('70-kage-cyber-ninja-8bit@hd-stereo');
+    expect(presetAudioKey(singlePreset)).toBe('02-8bit-twilight-town');
+  });
+
+  test('presetToModular and applyPresetStyle propagate baseVariantId accurately', () => {
+    const { catalog, kagePreset, singlePreset } = makeV85Catalog();
+
+    const defaultMod = presetToModular(resolvePresetVariant(kagePreset, 'default'), catalog, 'en');
+    expect(defaultMod.basePresetId).toBe('70-kage-cyber-ninja-8bit');
+    expect(defaultMod.baseVariantId).toBe('default');
+    expect(defaultMod.bpm).toBe(156);
+
+    const bossResolved = resolvePresetVariant(kagePreset, 'boss-phrygian');
+    const bossMod = presetToModular(bossResolved, catalog, 'en');
+    expect(bossMod.basePresetId).toBe('70-kage-cyber-ninja-8bit');
+    expect(bossMod.baseVariantId).toBe('boss-phrygian');
+    expect(bossMod.bpm).toBe(150);
+    expect(bossMod.keyscale).toBe('E minor');
+    expect(bossMod.lockPlanCaption).toBe(true);
+    expect(bossMod.takeStrategy).toBe('twin-seeds');
+
+    const singleMod = presetToModular(singlePreset, catalog, 'en');
+    expect(singleMod.basePresetId).toBe('02-8bit-twilight-town');
+    expect(singleMod.baseVariantId).toBeUndefined();
+
+    // applyPresetStyle preserves user-written prompt, clears seed, and updates baseVariantId on live switch
+    const start = { ...emptyComposition('instrumental'), freePrompt: 'Custom ninja boss cue' };
+    const appliedBoss = applyPresetStyle(start, bossResolved, catalog, 'en');
+    expect(appliedBoss.basePresetId).toBe('70-kage-cyber-ninja-8bit');
+    expect(appliedBoss.baseVariantId).toBe('boss-phrygian');
+    expect(appliedBoss.bpm).toBe(150);
+    expect(appliedBoss.seed).toBe('');
+    expect(appliedBoss.freePrompt).toBe('Custom ninja boss cue');
+
+    const appliedHd = applyPresetStyle(appliedBoss, resolvePresetVariant(kagePreset, 'hd-stereo'), catalog, 'en');
+    expect(appliedHd.basePresetId).toBe('70-kage-cyber-ninja-8bit');
+    expect(appliedHd.baseVariantId).toBe('hd-stereo');
+    expect(appliedHd.bpm).toBe(156);
+    expect(appliedHd.lockPlanCaption).toBe(false);
+    expect(appliedHd.freePrompt).toBe('Custom ninja boss cue');
   });
 });

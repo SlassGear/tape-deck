@@ -551,5 +551,103 @@
     "format": "mp3",
     "path": "/assets/music/7d692ccc078cdadb7aa9bfeab6b274b9df48a7e6cffdabe286cb750649a45025.mp3",
     "filename": "79-guofeng-operatic-vocal-battle.mp3"
+  },
+  "01-8bit-virtuoso@nes-pure-locked": {
+    "sha256": "7a159bced9b3f13cd8203d203f50b9596eafebff18ab149fcf4310439435c03e",
+    "size": 946302,
+    "format": "mp3",
+    "path": "/assets/music/7a159bced9b3f13cd8203d203f50b9596eafebff18ab149fcf4310439435c03e.mp3",
+    "filename": "01-8bit-virtuoso@nes-pure-locked.mp3"
+  },
+  "01-8bit-virtuoso@gameboy-locked": {
+    "sha256": "34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb",
+    "size": 866472,
+    "format": "mp3",
+    "path": "/assets/music/34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb.mp3",
+    "filename": "01-8bit-virtuoso@gameboy-locked.mp3"
+  },
+  "03-8bit-boss-battle@dungeon-locked": {
+    "sha256": "a8fe23b2269ad1b1dcabe2a461a20eb70d898c1b6484adbe74e04869027eb047",
+    "size": 1121009,
+    "format": "mp3",
+    "path": "/assets/music/a8fe23b2269ad1b1dcabe2a461a20eb70d898c1b6484adbe74e04869027eb047.mp3",
+    "filename": "03-8bit-boss-battle@dungeon-locked.mp3"
+  },
+  "34-cyberpunk-synthwave@outrun-highway": {
+    "sha256": "857acc1f2999ea29d0ce7def24888eae4f10e7adad4a3d456967f3df4b77fcae",
+    "size": 3599040,
+    "format": "mp3",
+    "path": "/assets/music/857acc1f2999ea29d0ce7def24888eae4f10e7adad4a3d456967f3df4b77fcae.mp3",
+    "filename": "34-cyberpunk-synthwave@outrun-highway.mp3"
+  },
+  "46-guofeng-wuxia-jianghu@jiangnan-sizhu": {
+    "sha256": "4bc3370e23805029e500518acd50331db3d2588fcfe0901f783bba5ea945c860",
+    "size": 1438658,
+    "format": "mp3",
+    "path": "/assets/music/4bc3370e23805029e500518acd50331db3d2588fcfe0901f783bba5ea945c860.mp3",
+    "filename": "46-guofeng-wuxia-jianghu@jiangnan-sizhu.mp3"
+  },
+  "46-guofeng-wuxia-jianghu@zen-courtyard": {
+    "sha256": "9a4277b07797a81a4ab8947dca5d6820c6584cc5d99984e793daa9dacb71dae1",
+    "size": 1426955,
+    "format": "mp3",
+    "path": "/assets/music/9a4277b07797a81a4ab8947dca5d6820c6584cc5d99984e793daa9dacb71dae1.mp3",
+    "filename": "46-guofeng-wuxia-jianghu@zen-courtyard.mp3"
+  },
+  "48-japanese-koto-hirajoshi@zen-shakuhachi": {
+    "sha256": "5f6172945f744035ddb78fcde1faa1b2326286bfd090bc0913312b9a81fb8cb5",
+    "size": 1427791,
+    "format": "mp3",
+    "path": "/assets/music/5f6172945f744035ddb78fcde1faa1b2326286bfd090bc0913312b9a81fb8cb5.mp3",
+    "filename": "48-japanese-koto-hirajoshi@zen-shakuhachi.mp3"
+  },
+  "48-japanese-koto-hirajoshi@matsuri-shamisen": {
+    "sha256": "c381c45163deaa6e599b07809f3e8cc9450909e7c0f27ea2084de7dc1d1e6867",
+    "size": 1434061,
+    "format": "mp3",
+    "path": "/assets/music/c381c45163deaa6e599b07809f3e8cc9450909e7c0f27ea2084de7dc1d1e6867.mp3",
+    "filename": "48-japanese-koto-hirajoshi@matsuri-shamisen.mp3"
+  },
+  "51-nordic-viking-ritual@fjord-ballad": {
+    "sha256": "9b9f7bae268857b96740b578e56bd1c3095a8a6fe127593bf6fa092d8571e616",
+    "size": 1430299,
+    "format": "mp3",
+    "path": "/assets/music/9b9f7bae268857b96740b578e56bd1c3095a8a6fe127593bf6fa092d8571e616.mp3",
+    "filename": "51-nordic-viking-ritual@fjord-ballad.mp3"
+  },
+  "55-guofeng-battle-epic@score-transfer": {
+    "sha256": "e1376bf33c307fdd7e717fea3e641f54c92821f525f50bb34c6b7a18b31bda0d",
+    "size": 3999360,
+    "format": "mp3",
+    "path": "/assets/music/e1376bf33c307fdd7e717fea3e641f54c92821f525f50bb34c6b7a18b31bda0d.mp3",
+    "filename": "55-guofeng-battle-epic@score-transfer.mp3"
+  },
+  "55-guofeng-battle-epic@boss-loop": {
+    "sha256": "52a1edc7043d5105c076816c1a3ff16b018600ccb1234e2be0051f9e49832fa3",
+    "size": 2192640,
+    "format": "mp3",
+    "path": "/assets/music/52a1edc7043d5105c076816c1a3ff16b018600ccb1234e2be0051f9e49832fa3.mp3",
+    "filename": "55-guofeng-battle-epic@boss-loop.mp3"
+  },
+  "57-guofeng-changan-loop@wuxia-action": {
+    "sha256": "9327cfe7145a4151cd9ba15fc507b5a96d9daf720cd6acdcb46d1696fe3a4014",
+    "size": 1995840,
+    "format": "mp3",
+    "path": "/assets/music/9327cfe7145a4151cd9ba15fc507b5a96d9daf720cd6acdcb46d1696fe3a4014.mp3",
+    "filename": "57-guofeng-changan-loop@wuxia-action.mp3"
+  },
+  "70-kage-cyber-ninja-8bit@boss-phrygian": {
+    "sha256": "9664e07475a09bb24635c0e3d39b6ef66d7878bbe430cdc65795af1ec4decb1c",
+    "size": 2180160,
+    "format": "mp3",
+    "path": "/assets/music/9664e07475a09bb24635c0e3d39b6ef66d7878bbe430cdc65795af1ec4decb1c.mp3",
+    "filename": "70-kage-cyber-ninja-8bit@boss-phrygian.mp3"
+  },
+  "70-kage-cyber-ninja-8bit@hd-stereo": {
+    "sha256": "736795981f1f38dfe870ae2af29a3a4d156b842cf5a83531f6583bffd733a1b7",
+    "size": 2171520,
+    "format": "mp3",
+    "path": "/assets/music/736795981f1f38dfe870ae2af29a3a4d156b842cf5a83531f6583bffd733a1b7.mp3",
+    "filename": "70-kage-cyber-ninja-8bit@hd-stereo.mp3"
   }
 }

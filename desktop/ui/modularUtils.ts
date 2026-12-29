@@ -45,6 +45,7 @@ export function createEmptyComposition(): ModularComposition {
   return {
     name: '',
     basePresetId: null,
+    baseVariantId: undefined,
     creationMode: 'instrumental',
     icon: 'sparkles',
     accent: '#38bdf8',
@@ -120,6 +121,153 @@ function lookupZh(catalog: MusicianCatalog | undefined, value: string): string {
     if (f) return f['zh-CN'];
   }
   return value;
+}
+
+export function resolvePresetVariant(
+  preset: MusicianPreset,
+  variantId?: string | null,
+): MusicianPreset {
+  const variants = preset.variants;
+  if (!variants || variants.length === 0) {
+    return { ...preset, active_variant_id: undefined };
+  }
+  const defaultVariant = variants.find(v => v.is_default || v.id === 'default') || variants[0];
+  const defaultId = defaultVariant?.id || 'default';
+  if (!variantId || variantId === 'default' || (variantId === defaultId && defaultVariant?.is_default)) {
+    return {
+      ...preset,
+      active_variant_id: defaultId,
+    };
+  }
+  const variant = variants.find(
+    v => v.id === variantId || (v.legacy_preset_id && v.legacy_preset_id === variantId),
+  );
+  if (!variant || variant.is_default || variant.id === 'default') {
+    return {
+      ...preset,
+      active_variant_id: variant?.id || defaultId,
+    };
+  }
+  const ov = variant.overrides || {};
+  const mergedInstruments = ov.instruments
+    ? {
+        lead: ov.instruments.lead ?? preset.instruments.lead,
+        harmony: ov.instruments.harmony ?? preset.instruments.harmony,
+        bass: ov.instruments.bass ?? preset.instruments.bass,
+        rhythm: ov.instruments.rhythm ?? preset.instruments.rhythm,
+        texture: ov.instruments.texture ?? preset.instruments.texture,
+      }
+    : preset.instruments;
+  const mergedSections = ov.sections
+    ? ov.sections.map(sec => ({ ...sec }))
+    : preset.sections;
+  const resolvedSampleAudio =
+    variant.sample_audio !== undefined
+      ? variant.sample_audio
+      : ov.sample_audio !== undefined
+        ? ov.sample_audio
+        : preset.sample_audio;
+  const explicitPath =
+    variant.sample_audio_path !== undefined
+      ? variant.sample_audio_path
+      : ov.sample_audio_path !== undefined
+        ? ov.sample_audio_path
+        : undefined;
+  const sameAudio =
+    !resolvedSampleAudio ||
+    (preset.sample_audio != null && resolvedSampleAudio.sha256 === preset.sample_audio.sha256);
+  const resolvedSampleAudioPath =
+    explicitPath !== undefined ? explicitPath : sameAudio ? preset.sample_audio_path : null;
+  const resolvedSampleAudioReady =
+    variant.sample_audio_ready !== undefined
+      ? variant.sample_audio_ready
+      : ov.sample_audio_ready !== undefined
+        ? ov.sample_audio_ready
+        : Boolean(resolvedSampleAudioPath);
+  const resolvedCompiled = variant.compiled ?? ov.compiled ?? preset.compiled;
+  return {
+    ...preset,
+    ...ov,
+    id: preset.id,
+    variants: preset.variants,
+    instruments: mergedInstruments,
+    sections: mergedSections,
+    sample_audio: resolvedSampleAudio ?? preset.sample_audio,
+    sample_audio_path: resolvedSampleAudioPath,
+    sample_audio_ready: resolvedSampleAudioReady,
+    compiled: resolvedCompiled,
+    active_variant_id: variant.id,
+  };
+}
+
+export function findPresetAndVariant(
+  catalog: MusicianCatalog | undefined,
+  presetId: string | undefined | null,
+  variantId?: string | null,
+): { preset: MusicianPreset; variantId: string; resolved: MusicianPreset } | null {
+  if (!catalog || !presetId) return null;
+  const raw = presetId.trim();
+  if (!raw) return null;
+
+  let lookupId = raw;
+  let targetVariantId = variantId || undefined;
+  const atIdx = raw.indexOf('@');
+  if (atIdx > 0) {
+    lookupId = raw.slice(0, atIdx);
+    if (!targetVariantId) {
+      targetVariantId = raw.slice(atIdx + 1) || undefined;
+    }
+  }
+
+  let preset = catalog.presets.find(p => p.id === lookupId);
+  if (!preset && catalog.preset_aliases) {
+    const alias = catalog.preset_aliases[lookupId];
+    if (alias) {
+      preset = catalog.presets.find(p => p.id === alias.preset_id);
+      if (!targetVariantId) {
+        targetVariantId = alias.variant_id;
+      }
+    }
+  }
+  if (!preset) {
+    for (const candidate of catalog.presets) {
+      const legacyVar = candidate.variants?.find(v => v.legacy_preset_id === lookupId);
+      if (legacyVar) {
+        preset = candidate;
+        if (!targetVariantId) {
+          targetVariantId = legacyVar.id;
+        }
+        break;
+      }
+    }
+  }
+  if (!preset) return null;
+
+  const resolved = resolvePresetVariant(preset, targetVariantId);
+  return {
+    preset,
+    variantId: resolved.active_variant_id || 'default',
+    resolved,
+  };
+}
+
+export function presetAudioKey(preset: MusicianPreset): string {
+  const vid = preset.active_variant_id;
+  if (!vid || vid === 'default') return preset.id;
+  const variant = preset.variants?.find(v => v.id === vid);
+  if (variant?.is_default) return preset.id;
+  return variant?.audio_key || `${preset.id}@${vid}`;
+}
+
+export function formatSelectedPresetId(
+  presetId: string | undefined | null,
+  variantId?: string | null,
+): string | null {
+  if (!presetId) return null;
+  if (variantId && variantId !== 'default') {
+    return `${presetId}@${variantId}`;
+  }
+  return presetId;
 }
 
 export function presetToModular(
@@ -205,6 +353,7 @@ export function presetToModular(
   return {
     name: pickLocalized(preset.name, locale),
     basePresetId: preset.id,
+    baseVariantId: preset.active_variant_id || (preset.variants?.length ? 'default' : undefined),
     baseStageCues: undefined,
     creationMode: cmode,
     icon: preset.icon || 'music',
@@ -279,6 +428,7 @@ export function applyBlueprintToComposition(
   return {
     ...current,
     basePresetId: isSfx !== wasSfx ? null : current.basePresetId,
+    baseVariantId: isSfx !== wasSfx ? undefined : current.baseVariantId,
     baseStageCues: undefined,
     creationMode: isSfx ? 'sfx' : wasSfx ? blueprint.mode : current.creationMode || blueprint.mode,
     instrumental: isSfx ? true : blueprint.mode === 'vocal' ? false : current.instrumental,
@@ -311,13 +461,14 @@ export function applyStarterCombo(
   catalog: MusicianCatalog,
   locale: Locale
 ): ModularComposition | null {
-  const base = catalog.presets.find(p => p.id === combo.base_preset_id);
+  const baseMatch = findPresetAndVariant(catalog, combo.base_preset_id);
+  const base = baseMatch?.resolved;
   if (!base) return null;
   let comp = presetToModular(base, catalog, locale, combo.duration);
   if (combo.mashup_preset_id) {
-    const extra = catalog.presets.find(p => p.id === combo.mashup_preset_id);
-    if (extra) {
-      comp = mergePresetIntoComposition(comp, extra, catalog, locale);
+    const extraMatch = findPresetAndVariant(catalog, combo.mashup_preset_id);
+    if (extraMatch) {
+      comp = mergePresetIntoComposition(comp, extraMatch.resolved, catalog, locale);
     }
   }
   const bp = catalog.blueprints?.find(b => b.id === combo.blueprint_id);
@@ -573,8 +724,10 @@ export function libraryEntryToModular(
     entry.variant === 'sfx' ||
     (entry.duration != null && entry.duration <= 10);
   const isZh = /[\u4e00-\u9fff]/.test(entry.lyrics || '');
-  const presetId = entry.preset_id || entry.id;
-  const matchingPreset = catalog?.presets?.find(p => p.id === presetId);
+  const rawPresetId = entry.preset_id || entry.id;
+  const presetMatch = findPresetAndVariant(catalog, rawPresetId);
+  const presetId = presetMatch ? presetMatch.preset.id : rawPresetId;
+  const matchingPreset = presetMatch?.resolved;
   const rawStrategy =
     entry.form_method || matchingPreset?.form_method || matchingPreset?.instrumental_strategy;
   const instrumentalStrategy: 'organic-arc' | 'vocal-score-transfer' =
@@ -606,6 +759,7 @@ export function libraryEntryToModular(
     ...base,
     name: pickLocalized(entry.title, locale),
     basePresetId: presetId,
+    baseVariantId: presetMatch?.resolved.active_variant_id,
     baseStageCues: parsedCues.length > 0 ? parsedCues : undefined,
     creationMode: isSfx ? 'sfx' : entry.instrumental ? 'instrumental' : 'vocal',
     accent: entry.accent || '#38bdf8',

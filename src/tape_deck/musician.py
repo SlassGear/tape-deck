@@ -22,6 +22,13 @@ from .catalog_v72 import (
     DRAFT_LYRICS_TEMPLATE_BY_ID,
     DRAFT_LYRICS_TEMPLATES,
 )
+from .catalog_variants import (
+    VARIANT_EXTRA_EN_TO_ZH,
+    apply_preset_variants,
+    get_preset_or_variant,
+    iter_all_preset_variants,
+    resolve_preset_variant,
+)
 from .constants import (
     DEFAULT_LOOP_MODE_PENALTY,
     DEFAULT_MUSIC_LOOP_PENALTY,
@@ -1464,6 +1471,53 @@ for _p in MUSICIAN_PRESETS:
     _p["mood_tags"] = [t for t in _assigned if t in MOOD_COLOR_IDS] or ["bright-playful"]
 
 
+class _PresetRegistry(dict[str, dict[str, Any]]):
+    """Top-level preset registry that transparently resolves `@variant` and legacy alias IDs."""
+
+    def __init__(
+        self,
+        presets_map: dict[str, dict[str, Any]],
+        *,
+        aliases: dict[str, tuple[str, str]],
+    ) -> None:
+        super().__init__(presets_map)
+        self._aliases = dict(aliases)
+
+    def __missing__(self, key: str) -> dict[str, Any]:
+        resolved, _ = get_preset_or_variant(key, preset_by_id=self, aliases=self._aliases)
+        if resolved is not None:
+            return resolved
+        raise KeyError(key)
+
+    def __contains__(self, key: object) -> bool:
+        if super().__contains__(key):
+            return True
+        if not isinstance(key, str):
+            return False
+        resolved, _ = get_preset_or_variant(key, preset_by_id=self, aliases=self._aliases)
+        return resolved is not None
+
+    def get(self, key: str, default: Any = None) -> Any:  # type: ignore[override]
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        resolved, _ = get_preset_or_variant(key, preset_by_id=self, aliases=self._aliases)
+        return resolved if resolved is not None else default
+
+
+# Apply V8.5 variant folding: 67 top-level archetype presets (9 with variants[]), 12 legacy aliases, 81 total recipes
+MUSICIAN_PRESETS, PRESET_ID_ALIASES = apply_preset_variants(MUSICIAN_PRESETS)
+PRESET_BY_ID: dict[str, dict[str, Any]] = _PresetRegistry(
+    {p["id"]: p for p in MUSICIAN_PRESETS},
+    aliases=PRESET_ID_ALIASES,
+)
+
+
+def resolve_preset_by_id(preset_id: str, variant_id: str | None = None) -> dict[str, Any] | None:
+    """Resolve a preset by top-level ID, `parent@variant` key, or legacy alias ID."""
+    resolved, _ = get_preset_or_variant(preset_id, variant_id, preset_by_id=PRESET_BY_ID, aliases=PRESET_ID_ALIASES)
+    return resolved
+
+
 def _build_en_to_zh_map() -> dict[str, str]:
     mapping: dict[str, str] = {}
     for role_items in MUSICIAN_PALETTES["instruments"].values():
@@ -1473,6 +1527,8 @@ def _build_en_to_zh_map() -> dict[str, str]:
         for entry in MUSICIAN_PALETTES[group]:
             mapping[entry["en"].lower()] = entry["zh-CN"]
     for k, v in _EXTRA_EN_TO_ZH.items():
+        mapping[k.lower()] = v
+    for k, v in VARIANT_EXTRA_EN_TO_ZH.items():
         mapping[k.lower()] = v
     return mapping
 
@@ -1966,8 +2022,23 @@ def _append_loop_mode_phrasing(
     return prompt_en, prompt_zh
 
 
-def compile_musician_recipe(recipe: dict[str, Any], *, prompt_lang: str = "en") -> dict[str, Any]:
+def compile_musician_recipe(
+    recipe: dict[str, Any],
+    *,
+    prompt_lang: str = "en",
+    variant_id: str | None = None,
+) -> dict[str, Any]:
     """Compile a structured MusicianRecipe into bilingual prompts, lyrics, warnings, and API options."""
+    if variant_id is not None and str(variant_id).strip():
+        vid = str(variant_id).strip()
+        if recipe.get("variants") or vid == "default":
+            recipe = resolve_preset_variant(recipe, vid)
+        elif recipe.get("id"):
+            resolved, _ = get_preset_or_variant(
+                str(recipe["id"]), vid, preset_by_id=PRESET_BY_ID, aliases=PRESET_ID_ALIASES
+            )
+            if resolved is not None:
+                recipe = resolved
     style = recipe.get("style") or {}
     style_en = str(style.get("en") or style.get("zh-CN") or "Modern instrumental music").strip()
     style_zh = str(style.get("zh-CN") or style_en).strip()
@@ -2279,7 +2350,7 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
             else (DEFAULT_SFX_LOOP_PENALTY if is_sfx else DEFAULT_MUSIC_LOOP_PENALTY)
         )
     )
-    return {
+    out: dict[str, Any] = {
         "name": str((preset.get("name") or {}).get("zh-CN") or preset.get("id") or "Custom Track"),
         "basePresetId": preset.get("id"),
         "creationMode": cmode,
@@ -2318,6 +2389,9 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
         "takeStrategy": "twin-seeds" if is_sfx else "safe-vs-creative",
         "sfxPost": {"trimSilence": True, "fadeEdges": True, "normalize": True},
     }
+    if preset.get("active_variant_id"):
+        out["baseVariantId"] = str(preset.get("active_variant_id") or "default")
+    return out
 
 
 def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en") -> dict[str, Any]:
@@ -2434,7 +2508,12 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     # stage cues are actually seen by the LM planner, we fold dragged local_vals AND non-boilerplate customCue
     # into `stage_summaries_en` (cleanly truncated/deduplicated so unmodified presets & showcases stay bloat-free).
     base_preset_id = str(comp.get("basePresetId") or "").strip()
-    base_preset = PRESET_BY_ID.get(base_preset_id) if base_preset_id else None
+    base_variant_id = str(comp.get("baseVariantId") or "").strip() or None
+    base_preset = (
+        resolve_preset_by_id(base_preset_id, base_variant_id)
+        if base_preset_id
+        else None
+    )
     base_default_cues: set[str] = set(_BLUEPRINT_DEFAULT_CUES)
     for sec in ((base_preset or {}).get("sections") or []):
         c_norm = _sanitize_bracket_text(str(sec.get("cue") or "")).lower()
@@ -2789,6 +2868,39 @@ def get_musician_catalog(
 
     cache_dir_path = Path(cache_audio_dir).resolve() if cache_audio_dir and Path(cache_audio_dir).is_dir() else None
 
+    def _resolve_sample_path(audio_meta: dict[str, Any] | None, stems_candidates: list[str]) -> str | None:
+        # 1. Online-downloaded SHA-256 cache (~/.tape-deck/music-library/audio/<sha256>.mp3)
+        if cache_dir_path and isinstance(audio_meta, dict):
+            digest = str(audio_meta.get("sha256") or "")
+            ext = str(audio_meta.get("format") or "mp3").lower()
+            try:
+                size = int(audio_meta.get("size") or 0)
+            except (TypeError, ValueError):
+                size = 0
+            if re.fullmatch(r"[0-9a-f]{64}", digest) and ext in ("mp3", "flac", "wav") and size > 0:
+                cached = (cache_dir_path / f"{digest}.{ext}").resolve()
+                if cached.is_relative_to(cache_dir_path) and cached.is_file() and cached.stat().st_size == size:
+                    return str(cached)
+
+        # 2. Local sample directories (user outputs/musician_samples or dev showcase audio)
+        expanded_stems: list[str] = []
+        for s in stems_candidates:
+            if not s or "/" in s or "\\" in s or ".." in s:
+                continue
+            if s not in expanded_stems:
+                expanded_stems.append(s)
+            if "-" in s:
+                alt = s.replace("-", "_", 1)
+                if alt not in expanded_stems:
+                    expanded_stems.append(alt)
+        for d in search_dirs:
+            for stem in expanded_stems:
+                for ext in ("mp3", "wav", "flac"):
+                    cand = (d / f"{stem}.{ext}").resolve()
+                    if cand.is_relative_to(d) and cand.is_file() and cand.stat().st_size > 1024:
+                        return str(cand)
+        return None
+
     presets_out: list[dict[str, Any]] = []
     for raw in MUSICIAN_PRESETS:
         item = deepcopy(raw)
@@ -2801,40 +2913,37 @@ def get_musician_catalog(
         pid = str(item["id"])
         audio_meta = PRESET_AUDIO_MANIFEST.get(pid)
         item["sample_audio"] = dict(audio_meta) if isinstance(audio_meta, dict) else None
-
-        sample_path: str | None = None
-        # 1. Online-downloaded SHA-256 cache (~/.tape-deck/music-library/audio/<sha256>.mp3)
-        if cache_dir_path and isinstance(audio_meta, dict):
-            digest = str(audio_meta.get("sha256") or "")
-            ext = str(audio_meta.get("format") or "mp3").lower()
-            try:
-                size = int(audio_meta.get("size") or 0)
-            except (TypeError, ValueError):
-                size = 0
-            if re.fullmatch(r"[0-9a-f]{64}", digest) and ext in ("mp3", "flac", "wav") and size > 0:
-                cached = (cache_dir_path / f"{digest}.{ext}").resolve()
-                if cached.is_relative_to(cache_dir_path) and cached.is_file() and cached.stat().st_size == size:
-                    sample_path = str(cached)
-
-        # 2. Local sample directories (user outputs/musician_samples or dev showcase audio)
-        if not sample_path:
-            stems = [pid]
-            if "-" in pid:
-                stems.append(pid.replace("-", "_", 1))
-            for d in search_dirs:
-                for stem in stems:
-                    for ext in ("mp3", "wav", "flac"):
-                        cand = d / f"{stem}.{ext}"
-                        if cand.is_file() and cand.stat().st_size > 1024:
-                            sample_path = str(cand.resolve())
-                            break
-                    if sample_path:
-                        break
-                if sample_path:
-                    break
-
+        sample_path = _resolve_sample_path(audio_meta, [pid])
         item["sample_audio_path"] = sample_path
         item["sample_audio_ready"] = sample_path is not None
+
+        if isinstance(item.get("variants"), list):
+            for v in item["variants"]:
+                if not isinstance(v, dict):
+                    continue
+                vid = str(v.get("id") or "")
+                if v.get("is_default") or vid == "default":
+                    v["compiled"] = dict(item["compiled"])
+                else:
+                    resolved_v = resolve_preset_variant(raw, vid)
+                    compiled_v = compile_musician_recipe(resolved_v, prompt_lang="en")
+                    v["compiled"] = {
+                        "prompt_en": compiled_v["prompt_en"],
+                        "prompt_zh": compiled_v["prompt_zh"],
+                        "compiled_lyrics": compiled_v["compiled_lyrics"],
+                    }
+                v_audio_key = str(v.get("audio_key") or (pid if v.get("is_default") else f"{pid}@{vid}"))
+                v_audio_meta = PRESET_AUDIO_MANIFEST.get(v_audio_key)
+                v["sample_audio"] = dict(v_audio_meta) if isinstance(v_audio_meta, dict) else None
+                v_stems = [v_audio_key]
+                if v.get("legacy_preset_id"):
+                    v_stems.append(str(v["legacy_preset_id"]))
+                if v.get("is_default"):
+                    v_stems.append(pid)
+                v_path = _resolve_sample_path(v_audio_meta, v_stems)
+                v["sample_audio_path"] = v_path
+                v["sample_audio_ready"] = v_path is not None
+
         qa_rec = qa_by_id.get(item["id"])
         if qa_rec:
             item["qa_score"] = qa_rec.get("total_score")
@@ -2845,6 +2954,10 @@ def get_musician_catalog(
         presets_out.append(item)
     return {
         "count": len(presets_out),
+        "preset_aliases": {
+            old_id: {"preset_id": pid, "variant_id": vid}
+            for old_id, (pid, vid) in PRESET_ID_ALIASES.items()
+        },
         "categories": MUSICIAN_CATEGORIES,
         "mood_colors": MOOD_COLORS,
         "ensembles": ENSEMBLE_KITS,

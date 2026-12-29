@@ -24,6 +24,7 @@ import {
 import { Badge, Button, Card, InfoPopover, QuietDisclosure, cn } from '../components/ui';
 import { pickLocalized } from '../i18n';
 import { DawIcon } from '../icons';
+import { presetAudioKey, resolvePresetVariant } from '../modularUtils';
 import { QaScoreBadge, TrackTimelineView } from '../player/TrackTimelineView';
 import type {
   CustomModularPreset,
@@ -34,6 +35,7 @@ import type {
   MusicianCatalog,
   MusicianPreset,
   PlayableItem,
+  PresetVariant,
   StarterCombo,
 } from '../types';
 import type { Translate } from './musicianModel';
@@ -206,9 +208,18 @@ export function UnifiedTemplateBrowser({
   const [category, setCategory] = useState<string>('all');
   const [mood, setMood] = useState<string>('all');
   const [query, setQuery] = useState('');
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, { variantId: string; query: string }>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedTimelines, setExpandedTimelines] = useState<Record<string, boolean>>({});
   const [internalDeleting, setInternalDeleting] = useState<string | null>(null);
+
+  const [selectedBaseId, selectedVariantFromId] = useMemo(() => {
+    if (!selectedId) return [null, null];
+    const at = selectedId.indexOf('@');
+    if (at > 0) return [selectedId.slice(0, at), selectedId.slice(at + 1) || null];
+    return [selectedId, null];
+  }, [selectedId]);
+  const effectiveSelectedVariantId = selectedVariantFromId;
 
   const deleting = deletingId !== undefined ? deletingId : internalDeleting;
   const setDeleting = onDeletingIdChange ?? setInternalDeleting;
@@ -249,8 +260,64 @@ export function UnifiedTemplateBrowser({
       return m ? [id, m.name['zh-CN'], m.name.en] : [id];
     });
 
+  const variantMatchesQuery = (v: PresetVariant) =>
+    matchesQuery(
+      query,
+      v.id,
+      v.legacy_preset_id,
+      v.tag?.['zh-CN'],
+      v.tag?.en,
+      v.overrides?.name?.['zh-CN'],
+      v.overrides?.name?.en,
+      v.overrides?.summary?.['zh-CN'],
+      v.overrides?.summary?.en,
+      v.overrides?.mode_flavor,
+      v.overrides?.keyscale,
+      v.overrides?.bpm != null ? String(v.overrides.bpm) : undefined,
+      v.overrides?.style?.['zh-CN'],
+      v.overrides?.style?.en,
+    );
+
+  const defaultPresetMatchesQuery = (p: MusicianPreset) => {
+    const defVar = p.variants?.find(v => v.is_default || v.id === 'default') || p.variants?.[0];
+    return (
+      presetMatches(p, query) ||
+      matchesQuery(
+        query,
+        ...moodQueryTexts(p.mood_tags),
+        defVar?.tag?.['zh-CN'],
+        defVar?.tag?.en,
+        defVar?.legacy_preset_id,
+      )
+    );
+  };
+
   const presetMatchesQuery = (p: MusicianPreset) =>
-    presetMatches(p, query) || matchesQuery(query, ...moodQueryTexts(p.mood_tags));
+    defaultPresetMatchesQuery(p) || Boolean(p.variants?.some(variantMatchesQuery));
+
+  function getActiveVariantId(p: MusicianPreset): string {
+    const variants = p.variants;
+    if (!variants || variants.length <= 1) {
+      return variants?.[0]?.id || 'default';
+    }
+    const defaultVar = variants.find(v => v.is_default || v.id === 'default') || variants[0];
+    const defaultId = defaultVar.id;
+    const manual = selectedVariants[p.id];
+    if (manual && manual.query === q) {
+      return manual.variantId;
+    }
+    if (q) {
+      if (!defaultPresetMatchesQuery(p)) {
+        const matchedVariant = variants.find(v => v.id !== defaultId && variantMatchesQuery(v));
+        if (matchedVariant) return matchedVariant.id;
+      }
+    }
+    if (selectedBaseId === p.id && effectiveSelectedVariantId) {
+      const matchedSelected = variants.find(v => v.id === effectiveSelectedVariantId);
+      if (matchedSelected) return matchedSelected.id;
+    }
+    return defaultId;
+  }
 
   const entryMatchesQuery = (e: LibraryEntry) =>
     matchesQuery(
@@ -561,22 +628,36 @@ export function UnifiedTemplateBrowser({
   }
 
   function renderPresetCard(p: MusicianPreset) {
+    const hasVariants = Boolean(p.variants && p.variants.length > 1);
+    const activeVid = getActiveVariantId(p);
+    const activePreset = hasVariants ? resolvePresetVariant(p, activeVid) : p;
+    const activeVariant = hasVariants ? p.variants!.find(v => v.id === activeVid) : undefined;
+    const isDefaultVariant = !hasVariants || activeVid === 'default' || Boolean(activeVariant?.is_default);
     const meta = curatedOf(p.id);
-    const friendly = mode === 'quick' && !searching && activeSource === 'curated' && meta;
+    const friendly = mode === 'quick' && !searching && activeSource === 'curated' && meta && isDefaultVariant;
     const name = friendly
       ? locale === 'zh-CN'
         ? meta.labelZh
         : meta.labelEn
-      : pickLocalized(p.name, locale);
-    const isPlaying = playingId === `musician:${p.id}`;
-    const chosen = selectedId === p.id;
-    const hasAudio = Boolean(p.sample_audio_path || p.sample_audio);
-    const isOnlineOnly = !p.sample_audio_path && Boolean(p.sample_audio);
+      : pickLocalized(activePreset.name, locale);
+    const audioKey = presetAudioKey(activePreset);
+    const isPlaying = playingId === `musician:${audioKey}`;
+    const chosen = selectedBaseId === p.id;
+    const exactVariantChosen =
+      chosen &&
+      (!hasVariants ||
+        (effectiveSelectedVariantId || 'default') === activeVid ||
+        (isDefaultVariant && !effectiveSelectedVariantId));
+    const hasAudio = Boolean(activePreset.sample_audio_path || activePreset.sample_audio);
+    const isOnlineOnly = !activePreset.sample_audio_path && Boolean(activePreset.sample_audio);
     const presetPromptText =
-      (locale === 'zh-CN' ? p.compiled?.prompt_zh : p.compiled?.prompt_en) ||
-      p.compiled?.prompt_en ||
-      pickLocalized(p.style, locale);
-    const presetCopyId = `preset:${p.id}`;
+      (locale === 'zh-CN' ? activePreset.compiled?.prompt_zh : activePreset.compiled?.prompt_en) ||
+      activePreset.compiled?.prompt_en ||
+      pickLocalized(activePreset.style, locale);
+    const presetCopyId = `preset:${audioKey}`;
+    const baseMeta = presetMeta(activePreset, locale, t);
+    const durText = hasVariants && activePreset.creation_mode !== 'sfx' ? formatDuration(activePreset.duration) : null;
+    const cardMetaLine = durText ? `${baseMeta} · ${durText}` : baseMeta;
     return (
       <div
         key={p.id}
@@ -589,7 +670,7 @@ export function UnifiedTemplateBrowser({
         )}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span
               className={cn(
                 'rounded border px-1.5 py-0.5 text-[10px] font-medium',
@@ -600,17 +681,31 @@ export function UnifiedTemplateBrowser({
             >
               {t('templates.badgeModularPatch')}
             </span>
-            {isOnlineOnly && p.sample_audio && (
+            {hasVariants && activePreset.lock_plan_caption && (
+              <span
+                data-testid={`preset-lock-badge-${p.id}`}
+                title={t('hint.lockPlanCaption')}
+                className={cn(
+                  'rounded border px-1.5 py-0.5 text-[10px] font-medium',
+                  chosen
+                    ? 'border-selected-border/70 bg-selected/80 text-selected-foreground/90'
+                    : 'border-border/70 bg-muted/40 text-muted-foreground',
+                )}
+              >
+                {t('setting.lockPlanCaption')}
+              </span>
+            )}
+            {isOnlineOnly && activePreset.sample_audio && (
               <span
                 data-testid={`preset-cloud-badge-${p.id}`}
                 className={cn(
                   'inline-flex items-center gap-0.5 text-[10px]',
                   chosen ? 'text-selected-foreground/90' : 'text-muted-foreground',
                 )}
-                title={t('templates.onlineAudioHint', { size: formatAudioSize(p.sample_audio.size) })}
+                title={t('templates.onlineAudioHint', { size: formatAudioSize(activePreset.sample_audio.size) })}
               >
                 <CloudDownload className="h-3 w-3" />
-                <span className="font-mono">{formatAudioSize(p.sample_audio.size)}</span>
+                <span className="font-mono">{formatAudioSize(activePreset.sample_audio.size)}</span>
               </span>
             )}
           </div>
@@ -621,7 +716,7 @@ export function UnifiedTemplateBrowser({
                 data-testid={`btn-download-preset-${p.id}`}
                 aria-label={`${t('library.downloadAudio')} ${name}`}
                 title={t('library.downloadAudio')}
-                onClick={() => onDownloadPreset(p)}
+                onClick={() => onDownloadPreset(activePreset)}
                 className="shrink-0 rounded-md border border-border bg-card px-1.5 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Download className="h-3 w-3" />
@@ -632,7 +727,7 @@ export function UnifiedTemplateBrowser({
                 type="button"
                 data-testid={`btn-play-style-${p.id}`}
                 aria-label={`${t(isPlaying ? 'takes.pause' : 'takes.play')} ${name}`}
-                onClick={() => onPlayPreset(p)}
+                onClick={() => onPlayPreset(activePreset)}
                 className={cn(
                   'shrink-0 rounded-md border px-1.5 py-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   isPlaying
@@ -649,9 +744,9 @@ export function UnifiedTemplateBrowser({
         <div className="flex items-start gap-2.5">
           <span
             className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white"
-            style={{ backgroundColor: p.accent }}
+            style={{ backgroundColor: activePreset.accent }}
           >
-            <DawIcon name={meta?.icon || p.icon} className="h-3.5 w-3.5" />
+            <DawIcon name={meta?.icon || activePreset.icon} className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0 flex-1">
             <h4 className="truncate text-xs font-semibold text-foreground">{name}</h4>
@@ -661,7 +756,7 @@ export function UnifiedTemplateBrowser({
                 chosen ? 'text-selected-foreground/90' : 'text-muted-foreground',
               )}
             >
-              {presetMeta(p, locale, t)}
+              {cardMetaLine}
             </p>
             <p
               className={cn(
@@ -669,10 +764,46 @@ export function UnifiedTemplateBrowser({
                 chosen ? 'text-selected-foreground/90' : 'text-muted-foreground',
               )}
             >
-              {pickLocalized(p.summary, locale)}
+              {pickLocalized(activePreset.summary, locale)}
             </p>
           </div>
         </div>
+
+        {hasVariants && p.variants && (
+          <div
+            data-testid={`preset-variant-strip-${p.id}`}
+            role="group"
+            aria-label={t('templates.variantsLabel')}
+            title={t('templates.variantCount', { count: p.variants.length })}
+            className="flex flex-wrap items-center gap-1 rounded-md border border-border/70 bg-muted/40 p-1"
+          >
+            {p.variants.map(v => {
+              const isSelectedVariant = activeVid === v.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  data-testid={`preset-variant-pill-${p.id}-${v.id}`}
+                  aria-pressed={isSelectedVariant}
+                  onClick={() =>
+                    setSelectedVariants(prev => ({
+                      ...prev,
+                      [p.id]: { variantId: v.id, query: q },
+                    }))
+                  }
+                  className={cn(
+                    'rounded border px-2 py-0.5 text-[11px] leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    isSelectedVariant
+                      ? 'border-selected-border bg-selected font-semibold text-selected-foreground'
+                      : 'border-border/80 bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  {pickLocalized(v.tag, locale)}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {presetPromptText && (
           <QuietDisclosure
@@ -703,7 +834,7 @@ export function UnifiedTemplateBrowser({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-2">
-          {renderMoodPills(p.mood_tags)}
+          {renderMoodPills(activePreset.mood_tags)}
           <div className="ml-auto flex items-center gap-1.5">
             {mode === 'musician' ? (
               <>
@@ -714,7 +845,7 @@ export function UnifiedTemplateBrowser({
                     data-testid={`btn-mashup-preset-${p.id}`}
                     title={t('modules.mix')}
                     onClick={() => {
-                      onMixPreset(p);
+                      onMixPreset(activePreset);
                       onClose?.();
                     }}
                   >
@@ -723,12 +854,12 @@ export function UnifiedTemplateBrowser({
                   </Button>
                 )}
                 <Button
-                  variant={chosen ? 'default' : 'secondary'}
+                  variant={exactVariantChosen ? 'default' : 'secondary'}
                   size="xs"
                   data-testid={`btn-load-preset-${p.id}`}
-                  aria-pressed={chosen}
+                  aria-pressed={exactVariantChosen}
                   onClick={() => {
-                    onSelectPreset(p);
+                    onSelectPreset(activePreset);
                     onClose?.();
                   }}
                 >
@@ -737,24 +868,24 @@ export function UnifiedTemplateBrowser({
               </>
             ) : mode === 'quick' ? (
               <Button
-                variant={chosen ? 'default' : 'secondary'}
+                variant={exactVariantChosen ? 'default' : 'secondary'}
                 size="xs"
                 data-testid={`simple-vibe-${p.id}`}
-                aria-pressed={chosen}
+                aria-pressed={exactVariantChosen}
                 onClick={() => {
-                  if (chosen && onClearStyle) onClearStyle();
-                  else onSelectPreset(p);
+                  if (exactVariantChosen && onClearStyle) onClearStyle();
+                  else onSelectPreset(activePreset);
                   onClose?.();
                 }}
               >
-                <span>{chosen ? t('simple.clearStyle') : t('templates.replaceBtn')}</span>
+                <span>{exactVariantChosen ? t('simple.clearStyle') : t('templates.replaceBtn')}</span>
               </Button>
             ) : (
               <Button
                 variant="secondary"
                 size="xs"
                 data-testid={`btn-load-preset-${p.id}`}
-                onClick={() => onSelectPreset(p)}
+                onClick={() => onSelectPreset(activePreset)}
               >
                 <Sparkles className="h-3 w-3" />
                 <span>{t('library.useTemplate')}</span>

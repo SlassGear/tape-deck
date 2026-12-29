@@ -117,12 +117,18 @@ class AbcSkeletonGeneratorTests(unittest.TestCase):
         self.assertEqual(res["sections"][-1]["end_seconds"], res["estimated_seconds"])
 
     def test_all_79_presets_non_sfx_generate_valid_skeletons(self) -> None:
+        from tape_deck.musician import iter_all_preset_variants
+
         catalog = get_musician_catalog()
         presets = catalog["presets"]
-        self.assertEqual(len(presets), 79)
+        self.assertEqual(len(presets), 67)
+
+        all_recipes = iter_all_preset_variants(presets)
+        self.assertEqual(len(all_recipes), 81)
 
         checked = 0
-        for preset in presets:
+        for preset, pid, vid in all_recipes:
+            label = pid if vid == "default" else f"{pid}@{vid}"
             if preset.get("creation_mode") == "sfx":
                 continue
             comp = preset_to_modular(preset)
@@ -134,10 +140,10 @@ class AbcSkeletonGeneratorTests(unittest.TestCase):
             checked += 1
 
             # Headers accepted by acemusic/options.py:score_metas
-            self.assertIsNotNone(_ACEMUSIC_KEY_RE.search(abc), f"Invalid K: for {preset['id']}")
-            self.assertIsNotNone(_ACEMUSIC_METER_RE.search(abc), f"Invalid M: for {preset['id']}")
-            self.assertIsNotNone(_ACEMUSIC_TEMPO_RE.search(abc), f"Invalid Q: for {preset['id']}")
-            self.assertIn("L:1/16\n", abc, f"Missing L:1/16 for {preset['id']}")
+            self.assertIsNotNone(_ACEMUSIC_KEY_RE.search(abc), f"Invalid K: for {label}")
+            self.assertIsNotNone(_ACEMUSIC_METER_RE.search(abc), f"Invalid M: for {label}")
+            self.assertIsNotNone(_ACEMUSIC_TEMPO_RE.search(abc), f"Invalid Q: for {label}")
+            self.assertIn("L:1/16\n", abc, f"Missing L:1/16 for {label}")
             self.assertIn('V: Vocal clef=treble name="Vocal Melody" snm="Vocal"', abc)
             self.assertIn('V: Ins clef=treble name="Ins Melody" snm="Inst."', abc)
 
@@ -145,31 +151,31 @@ class AbcSkeletonGeneratorTests(unittest.TestCase):
             t_match = re.search(r"^T:(.*)$", abc, re.M)
             self.assertIsNotNone(t_match)
             assert t_match is not None
-            self.assertTrue(t_match.group(1).isascii(), f"Non-ASCII T: for {preset['id']}: {t_match.group(1)!r}")
+            self.assertTrue(t_match.group(1).isascii(), f"Non-ASCII T: for {label}: {t_match.group(1)!r}")
 
             # Exact bar tick count on every bar of every voice
             ok, errs = validate_abc_bar_ticks(abc)
-            self.assertTrue(ok, f"Preset {preset['id']} failed bar ticks: {errs}")
+            self.assertTrue(ok, f"Recipe {label} failed bar ticks: {errs}")
 
             # Matches requested enabled stage count
             enabled_stages = [s for s in comp.get("stages", []) if s.get("enabled", True)]
             expected_count = len(enabled_stages) if enabled_stages else 6
-            self.assertEqual(len(res["sections"]), expected_count, f"Stage count mismatch for {preset['id']}")
+            self.assertEqual(len(res["sections"]), expected_count, f"Stage count mismatch for {label}")
 
             # Every section marker is in ACE-Music's 6-token vocabulary
             section_comments = re.findall(r"^%\s*(\S+)\s*$", abc, re.M)
-            self.assertEqual(len(section_comments), expected_count, f"Comment count mismatch for {preset['id']}")
+            self.assertEqual(len(section_comments), expected_count, f"Comment count mismatch for {label}")
             for mk in section_comments:
-                self.assertIn(mk, NATIVE_ABC_MARKERS, f"Non-native marker {mk!r} in {preset['id']}")
+                self.assertIn(mk, NATIVE_ABC_MARKERS, f"Non-native marker {mk!r} in {label}")
 
             # Passes acemusic completed_abc_prefix cleanly
             completed = _completed_abc_prefix(abc)
-            self.assertEqual(completed.strip(), abc.strip(), f"completed_abc_prefix truncated {preset['id']}")
+            self.assertEqual(completed.strip(), abc.strip(), f"completed_abc_prefix truncated {label}")
 
             # Passes abcRoll.ts token grammar
             _assert_abcroll_compatible(self, abc)
 
-        self.assertGreaterEqual(checked, 73)
+        self.assertEqual(checked, 75)
 
     def test_all_19_catalog_modes_and_aliases_across_all_time_signatures(self) -> None:
         catalog = get_musician_catalog()

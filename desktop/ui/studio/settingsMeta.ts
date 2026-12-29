@@ -1,4 +1,4 @@
-import { SAMPLER_DEFAULT_STEPS, presetToModular } from '../modularUtils';
+import { SAMPLER_DEFAULT_STEPS, findPresetAndVariant, presetToModular } from '../modularUtils';
 import type { Locale, ModularComposition, MusicianCatalog } from '../types';
 import { creationModeOf, emptyComposition } from './compositionOps';
 
@@ -70,7 +70,7 @@ export function settingsBaseline(
   locale: Locale,
 ): ModularComposition {
   const mode = creationModeOf(comp);
-  const preset = catalog?.presets.find(p => p.id === comp.basePresetId);
+  const preset = findPresetAndVariant(catalog, comp.basePresetId, comp.baseVariantId)?.resolved;
   const base = preset ? presetToModular(preset, catalog, locale) : emptyComposition(mode);
   return { ...(creationModeOf(base) === mode ? base : emptyComposition(mode)), seed: '', promptLang: 'en' };
 }

@@ -1,6 +1,7 @@
 import {
   BLOCK_KIND_COLORS,
   createEmptyComposition,
+  findPresetAndVariant,
   makeUid,
   parseLyricsIntoStages,
   presetToModular,
@@ -302,7 +303,7 @@ function withStyle(
   }
   const written = comp.freePrompt.trim();
   const keepsDescription = Boolean(written) && written !== comp.autoPrompt?.trim();
-  const previous = catalog?.presets.find(p => p.id === comp.basePresetId);
+  const previous = findPresetAndVariant(catalog, comp.basePresetId, comp.baseVariantId)?.resolved;
   const untouched = comp.duration === (previous ? previous.duration : emptyComposition(mode).duration);
   return {
     ...next,

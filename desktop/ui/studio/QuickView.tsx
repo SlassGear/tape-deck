@@ -20,7 +20,7 @@ import {
   readDndPayload,
   readDroppedTextFile,
 } from '../dndUtils';
-import { parseLyricsIntoStages } from '../modularUtils';
+import { findPresetAndVariant, formatSelectedPresetId, parseLyricsIntoStages } from '../modularUtils';
 import type {
   AppState,
   CreationMode,
@@ -171,7 +171,7 @@ export function QuickView({
   const styled = hasStyle(composition);
   const baseline = useMemo(
     () => settingsBaseline(composition, catalog, locale),
-    [composition.basePresetId, mode, catalog, locale],
+    [composition.basePresetId, composition.baseVariantId, mode, catalog, locale],
   );
   const hissyReady = Boolean(state.engine_capabilities?.hissyfilter_ready);
   const changed = changedSettings(composition, baseline, hissyReady);
@@ -302,8 +302,11 @@ export function QuickView({
       const entry = state.library.entries.find(x => x.id === payload.entryId);
       if (entry) chooseExample(entry);
     } else if (payload?.type === 'vibe') {
-      const preset = catalog?.presets.find(p => p.id === payload.presetId);
-      if (preset) chooseStyle(preset);
+      const match = findPresetAndVariant(
+        catalog,
+        typeof payload.presetId === 'string' ? payload.presetId : null,
+      );
+      if (match) chooseStyle(match.resolved);
     }
   }
 
@@ -647,7 +650,7 @@ export function QuickView({
         library={state.library}
         locale={locale}
         t={t}
-        selectedId={composition.basePresetId}
+        selectedId={formatSelectedPresetId(composition.basePresetId, composition.baseVariantId)}
         currentPlayable={currentPlayable}
         playing={playing}
         currentTime={currentTime}

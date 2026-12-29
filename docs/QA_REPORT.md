@@ -5,9 +5,9 @@
 - **结构化基准快照**：[`docs/qa_benchmark_summary.json`](qa_benchmark_summary.json)（同步展示于根目录 [`README.md#benchmarks`](../README.md#benchmarks)）
 - **生成时间**：`2026-12-29 12:00:00`
 - **项目综合验收得分**：**97.57 / 100**（门槛 ≥ 90 分：**通过 PASS**）
-- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（**8 大统一分类**含独立 `game-bgm` 游戏 BGM 与 `game-retro` 复古芯片 · **8 维情感色彩** · **163** 乐器与音效积木 · 10 乐团机架 · **20** 动机 · **19** 种标准/非标民族与游戏调式 · **29** 混音后期 · **41** 氛围场景 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · **Scheme A 100% 试听覆盖：79/79 预设 SHA-256 清单 + 52/52 案例音频校验（桌面包 0 MB 音频，在线按需拉取并永久缓存）** · Rule 9 段落与转谱契约 73/73 · V7.4 `midpoint/16` 默认 + 三档质量 + 音乐/SFX 隔离 + V8.3 反电影化游戏 OST 与 0 显存 CPU 声乐风格逆向 + **V8.4 提示词陷阱静态拦截（79/79 均 `100.0 / 0 warnings`）与 Windows/Linux 双平台强制 ONNX 门禁** · 0 冲突）
+- **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（**8 大统一分类**含独立 `game-bgm` 游戏 BGM 与 `game-retro` 复古芯片 · **8 维情感色彩** · **163** 乐器与音效积木 · 10 乐团机架 · **20** 动机 · **19** 种标准/非标民族与游戏调式 · **29** 混音后期 · **41** 氛围场景 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · **V8.5 Preset Variants 变体家族：`67` 顶层原型预设（`61` 音乐 + `6` 影视 SFX）+ `14` 内联子变体（覆盖 `9` 大原型家族）= `81` 套实测可用配方（`75` 音乐 + `6` 影视 SFX）+ `12` 条向后兼容 `PRESET_ID_ALIASES`** · **Scheme A 100% 试听覆盖：`81/81` 配方音频覆盖（`93` 条清单键含 `12` 条历史兼容键）+ `52/52` 案例音频校验（桌面包 `0 MB` 音频，在线库共 `103` 个唯一 SHA-256 MP3 对象，按需拉取并永久缓存）** · Rule 9 段落与转谱契约 **`75/75`（`100.0`）** · V7.4 `midpoint/16` 默认 + 三档质量 + 音乐/SFX 隔离 + V8.3 反电影化游戏 OST 与 0 显存 CPU 声乐风格逆向 + **V8.4 提示词陷阱静态拦截（`81/81` 均 `100.0 / 0 warnings`）与 Windows/Linux 双平台强制 ONNX 门禁** · 0 冲突）
 - **Tier 2 · 18 维控制力专项打分（含 V6.1–V6.6、V7.0 `acemusic v0.4.1` 编辑/分轨/MP4、V7.1 自然编排走向、V7.2 Score-Only 极速写谱转纯器乐 / 实时 QA / 多轨时间轴、V8.3 反电影化游戏 OST & 声乐逆向与 V8.4 强制 CPU ONNX 12-TET 调式逆向 / 闭环 QA /《赤影战士》真调式重制）**：**96.43 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1** + 轴 11 **93.8** + 轴 12 **94.8** + 轴 13 **96.0** + 轴 14 **97.5** + 轴 15 **96.5** + 轴 16 **97.6** + 轴 17 **95.2** + **轴 18 96.4**，通过率 **18/18**）
-- **Tier 3 · 79 预设实测音频均分（73 音乐 + 6 影视 SFX）**：**96.29 / 100**（最低分 92.2，通过率 **79/79**；含 V7.3 3 套锁词 8-bit 芯片预设 `61`–`63` 全员 **100.0 S**、V8.3/V8.4 16 套游戏 OST 预设 `64`–`79` 均分 **94.42**、0 issues，其中 `#70` 已升级为 V8.4 `K1-Pure2A03` 实测 **95.6 S**）
+- **Tier 3 · 81 配方实测音频均分（67 顶层预设 + 14 内联子变体 = 75 音乐 + 6 影视 SFX）**：**96.27 / 100**（总分 `7797.6 / 81 = 96.2667 → 96.27`，最低分 `92.2 A`，通过率 **`81/81`**；含 V7.3 3 套锁词 8-bit 芯片子变体 `61`–`63` 全员 **100.0 S**、V8.3/V8.4 16 套游戏 OST `64`–`79` 均分 **94.42**、0 issues，以及 **V8.5 `#70`《赤影战士 / KAGE》全部 3 个变体 K1 `95.6 S` / K2 `95.6 S` / K3 `95.0 S` 同步上线并配备 Scheme A SHA-256 试听音频**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
 
@@ -16,11 +16,11 @@
 | 8 Categories (`game-bgm` + `game-retro` + 6) + 8 Mood Colors + Icons + Default Ensembles | **PASS** |
 | 10 Ensemble Racks × 5-Channel Native Coverage (含 `nordic-world-folk` 北欧与世界民族乐团) | **PASS** |
 | Bilingual & Link Integrity (163 instruments, 20 motifs, 19 standard/ethnic/game modes, 29 FX, 41 atmospheres, 4 Draft Lyrics Templates) | **PASS** |
-| 79 Presets Compilation, Icons & Zero Conflict Guard (73 Music + 6 Film SFX) | **PASS** |
-| 79 Presets V4 Modular Expansion & Structure-Duration Fit (9 Blueprints 含 `game-earworm-loop`, 7 Families, 7 Combos) | **PASS** |
-| V7.4 Quality Tiers, Retained V7.3 Isolation, Showcase Purity, 3-Tier Duration Adaptation & V8.4 Static Prompt-Trap Lint (Default `midpoint/16` + 3-tier `fast/default/high`; Music `abc=True` 73/73, SFX isolated 6/6; Locked `61`–`63` + V8.3/V8.4 Locked `70`/`73`; Acoustic Negative-Mention Trap, Retro Chip Modern Buzzword Pollution & ABC Collapse Lint `79/79` = `100.0 / 0 warnings`) | **PASS** |
-| Scheme A: 79/79 Presets SHA-256 Manifest + 52/52 Showcases 100% Online-First Cached Audio Audition, Mood Tags, Original-Format Recipe Validation & `ffprobe` Duration Match | **PASS** |
-| Rule 9 Section Restoration, Draft Lyrics Templates & `transfer_vocal_to_ins()` Round-Trip Gate (73/73 Music Presets) | **PASS** |
+| V8.5 Preset Variants: 67 Top-Level Archetype Presets (61 Music + 6 SFX) + 14 Inline Sub-Variants across 9 Families = 81 Verified Recipes (75 Music + 6 Film SFX) + 12 `PRESET_ID_ALIASES` & Zero Conflict Guard | **PASS** |
+| 81 Recipes V4 Modular Expansion, Lossless Variant Override Parity & Structure-Duration Fit (9 Blueprints 含 `game-earworm-loop`, 7 Families, 7 Combos) | **PASS** |
+| V7.4 Quality Tiers, Retained V7.3 Isolation, Showcase Purity, 3-Tier Duration Adaptation & V8.4 Static Prompt-Trap Lint (Default `midpoint/16` + 3-tier `fast/default/high`; Music `abc=True` 75/75, SFX isolated 6/6; Locked `61`–`63` + V8.3/V8.4 Locked `70`/`70@boss-phrygian`/`73`; Acoustic Negative-Mention Trap, Retro Chip Modern Buzzword Pollution & ABC Collapse Lint `81/81` = `100.0 / 0 warnings`) | **PASS** |
+| Scheme A: 81/81 Recipe SHA-256 Audio Coverage (`93` Manifest Keys incl. `12` Preserved Legacy Keys, `0 MB` in Installers, `103` Unique SHA-256 MP3 Objects Online) + 52/52 Showcases Online-First Cached Audio Audition, Mood Tags, Original-Format Recipe Validation & `ffprobe` Duration Match | **PASS** |
+| Rule 9 Section Restoration, Draft Lyrics Templates & `transfer_vocal_to_ins()` Round-Trip Gate (75/75 Music Recipes, `min 100.0`) | **PASS** |
 
 ## 二、Tier 2：提示词、非标调式与 V6/V7/V8 音频/乐谱/分轨/声乐与调式逆向 18 维控制力打分矩阵
 
@@ -59,7 +59,18 @@
 | V7.1 自然阶段编排走向预览 & 乐谱一键 `Vocal → Ins` 转纯音乐（2026-12-25，RTX 4070 SUPER 真机 + 35/35 E2E） | **PASS** | **95.0** | ① 自然阶段编排时间轴 **35/35**：移除主横幅机械 6 段骨架推销按钮，将拖拽的阶段乐器与提示实时编译为自然中英编排走向并直观预览（`timeline-arrangement-arc`），机械骨架降级至检查器高级实验草稿；② `ScoreDialog` 一键 `Vocal → Ins` 转纯音乐 **35/35**：查看态/编辑态一键将人声旋律移至 `V: Ins` 并保留和弦、自动清洗人声预设风格词并切为纯音乐，支持单步 `Ctrl+Z` 撤销与竞态防护；③ 真机闭环与对比度 **25/30**：RTX 4070 SUPER 真机自然编排 **97.6 (S)**、`Vocal → Ins` 转纯音乐 **96.2 (S)**（58 音符/21 和弦/0 时长漂移），3 主题对比度全过 AA/AAA |
 | V7.2 双路线纯器乐、原生 4 主题多轨时间轴 `TrackTimelineView` & 实时 QA 评分卡（2026-12-25，RTX 4070 SUPER 真机 + 4 主题 Playwright E2E） | **PASS** | **96.0** | ① 双路线曲式工具链 **30/30**：方法① 自然阶段编排走向 + Game Loop 开关（`game-earworm-loop`, `loop_penalty=1.05`）与方法② Score-Only 极速写谱转纯器乐（`11.45s` 写谱 + `4.12ms` 转谱 + 可选 `keep_vocal_reference` 同时间戳 A/B）+ 4 套内置 6 段 `DRAFT_LYRICS_TEMPLATES`；② 原生 4 主题同步多轨时间轴 `TrackTimelineView` **30/30**：波形拖动 + 播放头 + 轨 A（实际 ABC 段落/小节/和弦）+ 轨 B（计划阶段）+ 循环/A-B 切换，Light / Dark / System / SlassGear 4 主题语义 Token 与 WCAG AA 对比度全过；③ Rule 10 实时 QA 评分卡与 37 首离线案例 **30/30**：generate/retake/replace/rerender/saveMix 自动后置打分 + `track.evaluateQa` RPC，10 首 V7.2 320 kbps MP3 案例预计算 QA 全数上线；④ 覆盖范围 **6/10**：桌面端 E2E 跑在演示固件态，Score-Only 与 10 首 V7.2 案例音频均已在 RTX 4070 SUPER 真机独立全量实测验收 |
 
-## 三、Tier 3：79 种预设实测质检明细（73 音乐 + 6 影视 SFX）
+## 三、Tier 3：81 种实测可用配方质检明细（67 顶层预设 + 14 内联子变体 = 75 音乐 + 6 影视 SFX）
+
+> **V8.5 Preset Variants 9 大原型家族说明**：全库收纳为 **`67` 顶层原型预设**（`61` 音乐 + `6` 影视 SFX）+ **`14` 个内联子变体** = **`81` 套唯一实测可用配方**（`75` 音乐 + `6` 影视 SFX），并保留 **`12` 条向后兼容 `PRESET_ID_ALIASES`**（以下历史编号 `32 / 33 / 43 / 47 / 49 / 52 / 56 / 58 / 59 / 61 / 62 / 63` 已无损折叠至对应母预设的 `variants[]` 并继续支持原 ID、`<parent>@<variant>` 与 CLI `--variant` 直达）：
+> 1. `70-kage-cyber-ninja-8bit`（K1 `default` **95.6 S** + `boss-phrygian` K2 **95.6 S** + `hd-stereo` K3 **95.0 S**）
+> 2. `01-8bit-virtuoso`（+ `nes-pure-locked` [`61`]、`gameboy-locked` [`63`]）
+> 3. `03-8bit-boss-battle`（+ `dungeon-locked` [`62`]）
+> 4. `55-guofeng-battle-epic`（+ `score-transfer` [`56`]、`boss-loop` [`59`]）
+> 5. `57-guofeng-changan-loop`（+ `wuxia-action` [`58`]）
+> 6. `46-guofeng-wuxia-jianghu`（+ `jiangnan-sizhu` [`47`]、`zen-courtyard` [`32`]）
+> 7. `48-japanese-koto-hirajoshi`（+ `zen-shakuhachi` [`33`]、`matsuri-shamisen` [`49`]）
+> 8. `51-nordic-viking-ritual`（+ `fjord-ballad` [`52`]）
+> 9. `34-cyberpunk-synthwave`（+ `outrun-highway` [`43`]）
 
 | # | Preset ID | 名称 | 乐团编制 | BPM / 调式 | 时长 | 总分 | 等级 | 乐理/时长 | 工程/声能 | 语义/频谱 | 声学/包络 | 实测特征 (RMS / 质心 / 宽场 / Onset) |
 | --- | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
@@ -132,7 +143,9 @@
 | 67 | `67-metroidvania-melancholy-chamber` | 幽邃遗迹 · 银河城 3/4 室内乐循环 | `jazz-acoustic-salon` | 88 / A minor (`aeolian`, 3/4) | 59.35s | **94.5** | A | 30.0 | 25.0 | 19.5 | 20.0 | -18.43 dBFS / 693.8 Hz / W=0.1765 / 2.24 Hz · 3/4 Loop · vocal=false (0.005) |
 | 68 | `68-nintendo-bigband-fusion-race` | 彩虹漂移 · 任天堂大乐队爵士竞速 | `jazz-acoustic-salon` | 136 / F major (`mixolydian`) | 55.03s | **95.2** | S | 30.0 | 25.0 | 20.2 | 20.0 | -19.61 dBFS / 3215.0 Hz / W=0.1536 / 5.47 Hz · ONNX=`swing,jazz,soundtrack,electronic` |
 | 69 | `69-bloodstained-gothic-castle` | 血月古堡 · 巴洛克羽管键琴恶魔城 | `symphony-orchestra` | 132 / D minor (`harmonic-minor`) | 64.20s | **94.6** | A | 30.0 | 25.0 | 19.6 | 20.0 | -18.84 dBFS / 2322.8 Hz / W=0.3012 / 3.55 Hz · ONNX=`video-game,soundtrack,metal,rock` |
-| 70 | `70-kage-cyber-ninja-8bit` | 赤影战士 · 1990 红白机 D 多利亚忍者芯片 (锁词) | `nes-2a03-chip` | 156 / D minor (`dorian`) | 54.40s | **95.6** | S | 30.0 | 25.0 | 20.6 | 20.0 | -19.32 dBFS / 3209.5 Hz / W=0.0666 / 3.12 Hz · `lock_plan_caption=True` (`p=1.20`) · L/M/H=`43.1/49.2/7.6%` (`lead-forward`) · ABC=`8 pcs / 6.6% repeats` · ONNX=`electronic,video-game,soundtrack,techno` |
+| 70 | `70-kage-cyber-ninja-8bit` | 赤影战士 · 1990 红白机 D 多利亚忍者芯片 (锁词 · K1 默认) | `nes-2a03-chip` | 156 / D minor (`dorian`) | 54.40s | **95.6** | S | 30.0 | 25.0 | 20.6 | 20.0 | -19.32 dBFS / 3209.5 Hz / W=0.0666 / 3.12 Hz · `lock_plan_caption=True` (`p=1.20`) · L/M/H=`43.1/49.2/7.6%` (`lead-forward`) · ABC=`8 pcs / 6.6% repeats` · ONNX=`electronic,video-game,soundtrack,techno` |
+| 70@boss-phrygian | `70-kage-cyber-ninja-8bit@boss-phrygian` | 赤影战士 · 暗夜忍术 Boss 战 (E 弗里吉亚 + 平调子 · K2) | `nes-2a03-chip` | 150 / E minor (`phrygian`) | 54.44s | **95.6** | S | 30.0 | 25.0 | 20.6 | 20.0 | -18.68 dBFS / 2252.6 Hz / W=0.1092 / 4.55 Hz · `lock_plan_caption=True` (`p=1.20`) · L/M/H=`54.5/42.6/2.9%` (`lead-forward`) · ABC=`8 pcs / 53.7% repeats` · ONNX=**TOP-1 `video-game`**,`soundtrack,electronic,techno,trance` |
+| 70@hd-stereo | `70-kage-cyber-ninja-8bit@hd-stereo` | 赤影战士 · HD 合集轻立体声版 (自然写谱 8-bit · K3) | `nes-2a03-chip` | 156 / D minor (`dorian`) | 54.24s | **95.0** | S | 30.0 | 25.0 | 20.0 | 20.0 | -19.65 dBFS / 2731.1 Hz / W=0.1523 / 4.55 Hz · `lock_plan_caption=False` (`p=1.22`) · L/M/H=`34.2/57.0/8.8%` (`lead-forward`) · ABC=`7 pcs / 6.1% repeats` · ONNX=`metal,electronic,video-game,soundtrack,techno` |
 | 71 | `71-tactical-mech-desperation` | 幽闭战术 · 机甲战棋大提琴脉冲 | `analog-synth-rig` | 98 / C minor (`phrygian`) | 59.78s | **95.0** | S | 30.0 | 25.0 | 20.0 | 20.0 | -17.28 dBFS / 1792.1 Hz / W=0.1657 / 4.25 Hz · ONNX=`electronic,techno,electronica,trance,house` |
 | 72 | `72-katana-noir-dark-synth` | 武士零 · 重侧链暗黑合成波循环 | `analog-synth-rig` | 122 / F minor (`dorian`) | 59.54s | **95.5** | S | 30.0 | 25.0 | 20.5 | 20.0 | -17.66 dBFS / 2542.7 Hz / W=0.0987 / 3.83 Hz · ONNX=`electronic,techno,trance,electronica,edm` |
 | 73 | `73-witcher-slavic-white-voice` | 猎魔异教战歌 · 斯拉夫白嗓原声民谣 | `nordic-world-folk` | 128 / E minor (`ukrainian-dorian`) | 60.02s | **94.6** | A | 30.0 | 25.0 | 19.6 | 20.0 | -19.35 dBFS / 2806.7 Hz / W=0.1376 / 2.95 Hz · `lock_plan_caption=True` · ONNX=`asian,folk` · vocal=`0.496` (`solo-vocal/soul-pop-lead/dry-upfront`) |
@@ -163,7 +176,12 @@
 > **V8.4 强制 CPU ONNX 12-TET 调式逆向、闭环 ABC/频段/ONNX 单曲 QA 与 1990《赤影战士 / KAGE》真调式重制宿主机验收（`2026-12-29`）**：
 > - **Rule 8 强制 ONNX 门禁与抛物线 12-TET 色度图升级**：`qa check-reverse` 默认强制 ONNX（Linux 与 Windows 双平台同步执行），实测 **`PASS`**，均分 **`97.86 / 100 (S)`**（`min = 92.6`，`fp = 0`），13 首音乐精准定调从 **`6/13` 跃升至 `9/13`**；显式降级 `qa check-reverse --allow-fallback` 实测 **`PASS`**，均分 **`80.30 / 100`**（`min = 29.0`，`fp = 2 <= 2`）。
 > - **闭环单曲 QA 精准堵死 `lock_plan_caption` 自评漏洞**：新增 `analyze_abc_melody_health` + 频段低频臃肿守卫 + ONNX 音频实听审计（输出 `diagnostics` 并兼容 4 项 `breakdown` / 7 项 `metrics`），将旧版 `#70` 由虚高 `95.6 (S)` 精准压回 **`79.1 (C · FAIL)`**（`3 pitch classes / 94% repeats across 284 notes` + `low=71.5%/79.2%, mid=22.1%/17.6%`, ONNX `dubstep`），且对全部 15 首干净 V8.3 OST 保持 **`0/15` 误报**。
-> - **1990《赤影战士》K1 / K2 / K3 真调式重制全员 S 级（`outputs/experiments/v84_kage_remake/kage_v84_results.json`）**：新 `#70`（`K1-Pure2A03`，`D minor / Dorian`, `156 BPM`, `loop_penalty=1.20`, `lock_plan_caption=True`, `seed=19904`, `54.40s`）实测 **`95.6 (S · PASS)`**（`W=0.0666`, 逆向 `L/M/H=43.1/49.2/7.6%`, `ABC 8 pcs / 6.6% repeats`, ONNX `electronic,video-game,soundtrack,techno`, `issues=[]`, 静态 Lint `100.0 / 0 warnings`）；`K2`（Boss `E Phrygian + Hirajoshi`, `150 BPM`, 锁词）实测 **`95.6 (S · PASS)`**（`W=0.1092`, `L/M/H=54.5/42.6/2.9%`, **TOP-1 `video-game`**）；`K3`（HD 微立体声 `dOV6OLdp0m0` 听感, `156 BPM`, 非锁词）实测 **`95.0 (S · PASS)`**（`L/M/H=34.2/57.0/8.8%`, `ABC 7 pcs / 6.1% repeats`, ONNX `metal,electronic,video-game`）。最新全项目综合基准为 **`97.57 / 100 (S)`**（Tier 1 `100.0` · Tier 2 18 维 `96.43` · Tier 3 79 预设 `96.29`）。
+> - **1990《赤影战士》K1 / K2 / K3 真调式重制全员 S 级（`outputs/experiments/v84_kage_remake/kage_v84_results.json`）**：新 `#70`（`K1-Pure2A03`，`D minor / Dorian`, `156 BPM`, `loop_penalty=1.20`, `lock_plan_caption=True`, `seed=19904`, `54.40s`）实测 **`95.6 (S · PASS)`**（`W=0.0666`, 逆向 `L/M/H=43.1/49.2/7.6%`, `ABC 8 pcs / 6.6% repeats`, ONNX `electronic,video-game,soundtrack,techno`, `issues=[]`, 静态 Lint `100.0 / 0 warnings`）；`K2`（Boss `E Phrygian + Hirajoshi`, `150 BPM`, 锁词）实测 **`95.6 (S · PASS)`**（`W=0.1092`, `L/M/H=54.5/42.6/2.9%`, **TOP-1 `video-game`**）；`K3`（HD 微立体声 `dOV6OLdp0m0` 听感, `156 BPM`, 非锁词）实测 **`95.0 (S · PASS)`**（`L/M/H=34.2/57.0/8.8%`, `ABC 7 pcs / 6.1% repeats`, ONNX `metal,electronic,video-game`）。
+>
+> **V8.5 Preset Variants 变体家族架构与 81 配方全量验收（`2026-12-29`）**：
+> - **9 大原型变体家族 + 12 条向后兼容别名**：将 `12` 个同源姐妹预设无损折叠进 `8` 个母原型，并在 `70-kage-cyber-ninja-8bit` 上正式合入 `boss-phrygian`（K2 `95.6 S`）与 `hd-stereo`（K3 `95.0 S`），全库收敛为 **`67` 顶层原型预设（`61` 音乐 + `6` 影视 SFX）+ `14` 内联子变体 = `81` 套唯一实测可用配方（`75` 音乐 + `6` 影视 SFX）+ `12` 条 `PRESET_ID_ALIASES`**。
+> - **Scheme A 100% 试听音频覆盖与零回归静态门禁**：`src/tape_deck/preset_audio_manifest.json` 达成 **`81/81`** 配方音频覆盖（`93` 条清单键含 `12` 条历史兼容键，桌面安装包 `0 MB` 音频，在线库共 `103` 个唯一 SHA-256 MP3 对象）；`qa check-static` 全项 **`100.0 / 100`**（`81/81` Prompt Lint `min 100.0`、`75/75` Rule 9 段落还原 `100.0`、`81/81` SHA-256 清单校验、`52/52` 案例库校验）。
+> - **Tier 3 均分与全项目综合基准**：原 79 套总分 `7607.0` 纳入 `#70` 2 套新上线子变体 K2（`95.6`）与 K3（`95.0`）后总分 `7797.6`，81 配方实测均分 **`96.27 / 100 (S)`**（`7797.6 / 81 = 96.2667`，`81/81` PASS，最低 **`92.2 A`**）；最新全项目综合基准保持 **`97.57 / 100 (S)`**（Tier 1 `100.0` · Tier 2 18 维 `96.43` · Tier 3 81 配方 `96.27`，`(100.0 + 96.43 + 96.27) / 3 = 97.5667`）。
 
 ## 四、双语试听与回归命令
 

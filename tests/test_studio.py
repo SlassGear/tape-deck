@@ -286,8 +286,8 @@ class MusicianModeTests(unittest.TestCase):
         cat_keys = [c["key"] for c in MUSICIAN_CATEGORIES]
         self.assertEqual(cat_keys[0], "game-bgm")
         self.assertEqual(cat_keys[1], "game-retro")
-        self.assertEqual(len(MUSICIAN_PRESETS), 79)
-        self.assertEqual(len(PRESET_BY_ID), 79)
+        self.assertEqual(len(MUSICIAN_PRESETS), 67)
+        self.assertEqual(len(PRESET_BY_ID), 67)
 
         counts: dict[str, int] = {}
         for p in MUSICIAN_PRESETS:
@@ -301,7 +301,7 @@ class MusicianModeTests(unittest.TestCase):
             self.assertEqual(c_en["engine_options"]["keyscale"], p["keyscale"] or None)
             self.assertTrue(c_en["compiled_lyrics"].startswith("["), p["id"])
         for cat in MUSICIAN_CATEGORIES:
-            self.assertGreaterEqual(counts.get(cat["key"], 0), 6, cat["key"])
+            self.assertGreaterEqual(counts.get(cat["key"], 0), 5, cat["key"])
 
     def test_v82_100_percent_audition_and_mood_colors(self) -> None:
         import hashlib
@@ -312,7 +312,7 @@ class MusicianModeTests(unittest.TestCase):
         self.assertEqual({m["id"] for m in cat["mood_colors"]}, MOOD_COLOR_IDS)
         self.assertEqual(len(cat["categories"]), 8)
         self.assertEqual(cat["categories"][0]["key"], "game-bgm")
-        self.assertEqual(len(PRESET_AUDIO_MANIFEST), 79)
+        self.assertEqual(len(PRESET_AUDIO_MANIFEST), 93)
         for p in cat["presets"]:
             sa = p.get("sample_audio")
             self.assertIsInstance(sa, dict, f"Preset {p['id']} missing sample_audio manifest")
@@ -420,7 +420,7 @@ class MusicianModeTests(unittest.TestCase):
                 fixture_mode=True,
             )
             st = worker.handle("state", {})
-            self.assertEqual(st["musician"]["count"], 79)
+            self.assertEqual(st["musician"]["count"], 67)
             self.assertEqual(len(st["musician"]["blueprints"]), 9)
             self.assertEqual(len(st["musician"]["families"]), 7)
             self.assertEqual(len(st["musician"]["starter_combos"]), 7)
@@ -454,7 +454,9 @@ class MusicianModeTests(unittest.TestCase):
         audit = audit_music_options_catalog()
         self.assertTrue(audit["passed"], f"Catalog audit failed: {audit['errors']} | {audit['warnings']}")
         self.assertEqual(audit["ensemble_count"], 10)
-        self.assertEqual(audit["preset_count"], 79)
+        self.assertEqual(audit["preset_count"], 67)
+        self.assertEqual(audit["variant_count"], 14)
+        self.assertEqual(audit["total_recipe_count"], 81)
         self.assertGreaterEqual(audit["instrument_option_count"], 100)
         self.assertGreaterEqual(audit["score"], 95.0)
 

@@ -4,6 +4,7 @@ import { Button, cn } from '../components/ui';
 import { DND_MIME_VIBE, writeDndPayload } from '../dndUtils';
 import { pickLocalized } from '../i18n';
 import { DawIcon } from '../icons';
+import { findPresetAndVariant, resolvePresetVariant } from '../modularUtils';
 import type {
   Locale,
   ModularComposition,
@@ -57,10 +58,13 @@ export function StylePickerStrip({
   const allPresets = catalog?.presets || [];
   const styled = hasStyle(composition);
   const summary = compositionSummary(composition, locale, t);
-  const activePreset = useMemo(
-    () => allPresets.find(p => p.id === composition.basePresetId) || null,
-    [allPresets, composition.basePresetId],
+  const activeMatch = useMemo(
+    () => findPresetAndVariant(catalog, composition.basePresetId, composition.baseVariantId),
+    [catalog, composition.basePresetId, composition.baseVariantId],
   );
+  const activeBasePreset = activeMatch?.preset || null;
+  const activePreset = activeMatch?.resolved || null;
+  const currentVariantId = activeMatch?.variantId || 'default';
   const quickVibes = useMemo(
     () =>
       CURATED_VIBES.slice(0, 6).flatMap(meta => {
@@ -79,63 +83,101 @@ export function StylePickerStrip({
   const clearTestId = isQuick ? 'btn-simple-clear-style' : 'btn-musician-clear-style';
 
   if (styled) {
+    const hasVariants = Boolean(activeBasePreset?.variants && activeBasePreset.variants.length > 1);
     return (
-      <div
-        data-testid={summaryTestId}
-        onClick={e => e.stopPropagation()}
-        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2"
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          {activePreset ? (
-            <span
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white"
-              style={{ backgroundColor: activePreset.accent }}
+      <div className="space-y-1.5" onClick={e => e.stopPropagation()}>
+        <div
+          data-testid={summaryTestId}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {activePreset ? (
+              <span
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white"
+                style={{ backgroundColor: activePreset.accent }}
+              >
+                <DawIcon name={activePreset.icon} className="h-3.5 w-3.5" />
+              </span>
+            ) : (
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground">
+                <Sparkles className="h-3.5 w-3.5" />
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-foreground">
+                {activePreset
+                  ? pickLocalized(activePreset.name, locale)
+                  : composition.name || t('quick.customStyle')}
+              </p>
+              <p className="truncate text-[11px] text-muted-foreground" title={summary}>
+                {summary}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="xs"
+              data-testid={changeTestId}
+              aria-haspopup="dialog"
+              onClick={onOpenBrowser}
             >
-              <DawIcon name={activePreset.icon} className="h-3.5 w-3.5" />
-            </span>
-          ) : (
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground">
-              <Sparkles className="h-3.5 w-3.5" />
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold text-foreground">
-              {activePreset
-                ? pickLocalized(activePreset.name, locale)
-                : composition.name || t('quick.customStyle')}
-            </p>
-            <p className="truncate text-[11px] text-muted-foreground" title={summary}>
-              {summary}
-            </p>
+              {isQuick ? t('quick.changeStyle') : t('templates.changePatch')}
+            </Button>
+            {isQuick && onOpenMusician && (
+              <Button variant="ghost" size="xs" data-testid="btn-switch-to-pro" onClick={onOpenMusician}>
+                <span>{t('quick.openMusician')}</span>
+                <ArrowRight className="h-3 w-3" />
+              </Button>
+            )}
+            <button
+              type="button"
+              data-testid={clearTestId}
+              aria-label={t('simple.clearStyle')}
+              title={t('simple.clearStyle')}
+              onClick={onClearStyle}
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-3 w-3" />
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="xs"
-            data-testid={changeTestId}
-            aria-haspopup="dialog"
-            onClick={onOpenBrowser}
+        {hasVariants && activeBasePreset?.variants && (
+          <div
+            data-testid="active-variant-switcher"
+            role="group"
+            aria-label={t('templates.switchVariant')}
+            className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-muted/30 px-3 py-1.5"
           >
-            {isQuick ? t('quick.changeStyle') : t('templates.changePatch')}
-          </Button>
-          {isQuick && onOpenMusician && (
-            <Button variant="ghost" size="xs" data-testid="btn-switch-to-pro" onClick={onOpenMusician}>
-              <span>{t('quick.openMusician')}</span>
-              <ArrowRight className="h-3 w-3" />
-            </Button>
-          )}
-          <button
-            type="button"
-            data-testid={clearTestId}
-            aria-label={t('simple.clearStyle')}
-            title={t('simple.clearStyle')}
-            onClick={onClearStyle}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <X className="h-3 w-3" />
-          </button>
-        </div>
+            <span className="text-[11px] font-medium text-muted-foreground">
+              {t('templates.variantsLabel')}
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {activeBasePreset.variants.map(v => {
+                const isCurrent = currentVariantId === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    data-testid={`active-variant-pill-${v.id}`}
+                    aria-pressed={isCurrent}
+                    onClick={() => {
+                      if (!isCurrent) onSelectPreset(resolvePresetVariant(activeBasePreset, v.id));
+                    }}
+                    className={cn(
+                      'rounded-md border px-2 py-0.5 text-[11px] leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      isCurrent
+                        ? 'border-selected-border bg-selected font-semibold text-selected-foreground'
+                        : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
+                    )}
+                  >
+                    {pickLocalized(v.tag, locale)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

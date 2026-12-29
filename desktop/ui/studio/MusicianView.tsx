@@ -21,6 +21,7 @@ import {
   applyBlueprintToComposition,
   applyMacroToComposition,
   applyStarterCombo,
+  formatSelectedPresetId,
   mergePresetIntoComposition,
 } from '../modularUtils';
 import type {
@@ -277,7 +278,7 @@ export function MusicianView({
     !(composition.draftLyrics || '').trim();
   const baseline = useMemo(
     () => settingsBaseline(composition, catalog, locale),
-    [composition.basePresetId, mode, catalog, locale],
+    [composition.basePresetId, composition.baseVariantId, mode, catalog, locale],
   );
   const hissyReady = Boolean(state.engine_capabilities?.hissyfilter_ready);
   const changed = changedSettings(composition, baseline, hissyReady);
@@ -1031,7 +1032,7 @@ export function MusicianView({
         library={state.library}
         locale={locale}
         t={t}
-        selectedId={composition.basePresetId}
+        selectedId={formatSelectedPresetId(composition.basePresetId, composition.baseVariantId)}
         currentPlayable={currentPlayable}
         playing={playing}
         currentTime={currentTime}

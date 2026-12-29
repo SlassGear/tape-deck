@@ -51,7 +51,7 @@
 
 ## Overview
 
-**Tape Deck (`SG-03`)** is a cross-platform, offline-first desktop application and CLI for local AI music composition, sound effect design, and audio-driven remixing. It runs **48 kHz stereo** inference locally on your own GPU (powered by [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)), requires zero cloud subscriptions, and ships with an offline **37-track audio showcase** (43 catalog entries including 6 text templates, with 10 V7.2 320 kbps featured showcases) you can audition without a GPU.
+**Tape Deck (`SG-03`)** is a cross-platform, offline-first desktop application and CLI for local AI music composition, sound effect design, and audio-driven remixing. It runs **48 kHz stereo** inference locally on your own GPU (powered by [ACE-Music-V1-Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)), requires zero cloud subscriptions, and ships with **52 verified audio showcases** plus **67 top-level archetype presets + 14 inline sub-variants = 81 verified playable recipes** (`75` Music + `6` Film SFX) you can audition without a GPU (Scheme A online-first SHA-256 cached audio; `0 MB` bundled in installers).
 
 > **Upgrading from ACE Music Studio?** See [Upgrading from ACE Music Studio](#upgrading-from-ace-music-studio).
 
@@ -60,8 +60,8 @@
 ## Features
 
 - **Three ways to make a track**:
-  - **Quick create**: Starts blank: write one sentence or pick a style, then compare two takes. All **63 styles** and your own presets can be searched and auditioned on the page; score first (on by default for music in V7.3), ×1/×2/×4 and **New seeds** or **Safe + creative** sit next to the generate button. Styles, showcase examples, `.txt`/`.lrc` lyrics and reference audio can be dropped anywhere on the editor.
-  - **V7.4 3-Tier Generation Quality (`midpoint/16` Default) & Music-vs-SFX Isolation**: Music & SFX both default to the balanced official production solver **`midpoint / 16`** (`32 NFE`), while Studio UI and CLI (`--quality {fast,default,high}`) offer 3 one-click music quality tiers — **Fast (`ab3 / 15`, 16 NFE, ~2× faster drafting)**, **Default (`midpoint / 16`, 32 NFE)**, and **High (`euler50 / 50`, 50 NFE, fine high-frequency detail, ~1.6× slower)** — with manual `sampler`/`steps` overrides right below (`Custom` badge when deviating). All V7.3 music defaults remain active: **`abc = True`** across all 57 music presets, blank Quick Create, Worker, and CLI (`--no-abc` to disable), **`loop_penalty = 1.25`** (Game Loop Mode `1.05` while preserving explicit overrides), and smart **`hissyfilter = 0.25`** (auto-enabled at 25% when installed locally, auto-off when missing or set to `0%`). Film & Cinema SFX remains strictly isolated on **`midpoint / 16`**, **`abc = False`**, **`loop_penalty = 1.2`**, **`hissyfilter = 0`**, and **`lock_plan_caption = True`** to preserve broadband noise and explosions.
+  - **Quick create**: Starts blank: write one sentence or pick a style, then compare two takes. All **67 top-level styles** (with **14 inline sub-variants** across **9 archetype families** = **81 verified playable recipes**) and your own presets can be searched and auditioned on the page; score first (on by default for music in V7.3), ×1/×2/×4 and **New seeds** or **Safe + creative** sit next to the generate button. Styles, showcase examples, `.txt`/`.lrc` lyrics and reference audio can be dropped anywhere on the editor.
+  - **V7.4 3-Tier Generation Quality (`midpoint/16` Default) & Music-vs-SFX Isolation**: Music & SFX both default to the balanced official production solver **`midpoint / 16`** (`32 NFE`), while Studio UI and CLI (`--quality {fast,default,high}`) offer 3 one-click music quality tiers — **Fast (`ab3 / 15`, 16 NFE, ~2× faster drafting)**, **Default (`midpoint / 16`, 32 NFE)**, and **High (`euler50 / 50`, 50 NFE, fine high-frequency detail, ~1.6× slower)** — with manual `sampler`/`steps` overrides right below (`Custom` badge when deviating). All V7.3 music defaults remain active: **`abc = True`** across all 75 music recipes, blank Quick Create, Worker, and CLI (`--no-abc` to disable), **`loop_penalty = 1.25`** (Game Loop Mode `1.05` while preserving explicit overrides), and smart **`hissyfilter = 0.25`** (auto-enabled at 25% when installed locally, auto-off when missing or set to `0%`). Film & Cinema SFX remains strictly isolated on **`midpoint / 16`**, **`abc = False`**, **`loop_penalty = 1.2`**, **`hissyfilter = 0`**, and **`lock_plan_caption = True`** to preserve broadband noise and explosions.
   - **V7.4 Restored Showcase Prompt Purity & 3-Tier Duration-Structure Adaptation**: Applying any offline showcase (`01`–`64`) keeps unmodified prompts 100% verbatim via `baseStageCues`, duplicate-progression guard, and CJK-in-EN guard (`01-8bit-bgm-ambient`: `327 / 327` chars, zero bloat). Duration-structure health uses 3 severity tiers (`ok | advisory | warning`): **Strict (`structure_enforced=True`)** covers vocal songs, locked ABC scores, and **Method ② (`vocal-score-transfer` with `draftLyrics`)** (clicking built-in 6-section templates auto-syncs `<75s`/`>140s` durations to `100–105s` with Undo, leaving `Auto` untouched); **Soft Advisory (`structure_enforced=False`)** gives Method ① plain instrumentals non-blocking density tips plus 1-click duration/blueprint sync (and a generous `30–95s` window in Game Loop Mode).
   - **Tracks keep their whole recipe**: **Edit again** brings back the description, modules, sections, lyrics and settings a track was made from, and shows what has changed since. Replacing actions can be undone (`Ctrl+Z`).
   - **Two Proven Instrumental Form Methods (V7.2)**:
@@ -71,7 +71,7 @@
   - **Scores you can go on from & 1-Click Instrumental Transfer**: See a track's score as sheet music, a piano roll or ABC, listen to it, change notes, or click **Turn instrumental** (YuE2-style `Vocal → Ins` note transfer keeping chords) to render any vocal melody purely instrumentally.
   - **Works and queue**: Search, filter and sort your tracks, and favourite, export or delete many at once. New requests wait in line while one is rendering.
   - **Song reverse**: Start from a song you like, see its tempo, key, sections and instruments, and choose what to keep and what to change.
-  - **Musician**: A searchable library, a timeline and an inspector. Drag modules onto the whole song or one section (or click, or use the keyboard); the inspector shows only what is selected and says what it affects. Advanced engine settings live in one place that lists what you changed. Ships with **63 QA-verified presets** (57 full-form music — including 3 V7.3 locked-caption hardware 8-bit chiptune loops `61`–`63`, high-energy Guofeng battle & seamless Game Earworm Loop presets, Chinese Guofeng, Japanese traditional, Viking-age Nordic Neo-Folk, Celtic & Silk Road folk — plus 6 Film SFX), **10 ensembles**, **17 musical modes & non-standard ethnic scales**, **142 instrument/SFX modules**, **9 song forms** (including `game-earworm-loop`), and **4 curated 6-section draft lyrics templates**.
+  - **Musician**: A searchable library, a timeline and an inspector. Drag modules onto the whole song or one section (or click, or use the keyboard); the inspector shows only what is selected and says what it affects. Advanced engine settings live in one place that lists what you changed. Ships with **67 top-level archetype presets + 14 inline sub-variants across 9 archetype families = 81 QA-verified playable recipes** (`75` full-form music — including `#70` KAGE 3 variants K1/K2/K3, locked-caption hardware 8-bit chiptune loops, anti-cinematic Game OSTs, high-energy Guofeng battle & seamless Game Earworm Loop presets, Chinese Guofeng, Japanese traditional, Viking-age Nordic Neo-Folk, Celtic & Silk Road folk — plus `6` Film SFX, with `12` backward-compatible `PRESET_ID_ALIASES`), **10 ensembles**, **19 musical modes & non-standard ethnic/game scales**, **163 instrument/SFX modules**, **9 song forms** (including `game-earworm-loop`), and **4 curated 6-section draft lyrics templates**.
 - **Audio-Driven Creation Loop**:
   - **Style Reverse (`Audio → Style`)**: Drop any `.mp3`/`.wav`/`.flac`/`.ogg`/`.m4a`/`.aac` reference track for instant offline MIR profiling (BPM, 24-key detection, spectral/rhythm/space descriptors, Top-3 preset matches, bilingual prompts), with optional OpenAI-compatible Multimodal Audio LLM enrichment and automatic local fallback.
   - **Native Edit Suite (`acemusic v0.4.1`)**: Visual 3-tab edit dialog supporting **Continue from Cut Point** (with ABC score-prefix retake), **Native Section Replace / Insert / Cut** (with optional lyric & caption edits and sample-exact preservation outside the join), and **Rerender Variation** (`strength` + `hissyfilter`), plus **Upload & Encode External Audio** (`POST /api/sessions/{id}/encode`) and **Ogg Vorbis (`.ogg`)** output.
@@ -79,7 +79,7 @@
   - **Lightweight `ffmpeg` MP4 Video Export**: Export any track to 720p/1080p H.264/AAC `.mp4` with **Waveform**, **Spectrum**, or **Black Screen** visuals in 2–6s — zero extra ML models required.
   - **ABC Cover Transcription**: Optional local [SheetSage2](https://huggingface.co/spaces/chrisdonahue/sheetsage) audio-to-ABC melody transcription with transpose and octave shifting.
 - **Fast Film & Cinema SFX Workflow**: Dedicated `1.0–10.0s` SFX mode with 6 cinema presets, `×4` take bursts, automatic silence trimming (`-45 dBFS`), click-free edge fades (`5ms`/`35ms`), `-1 dBFS` peak normalization, and direct WAV export.
-- **Unified 8-Category × 8-Mood Showcase & Online-First Cached Library**: **43 verified audio showcases** (including 8-genre A/B benchmarks, bilingual vocal demos, Film SFX, and 10 V7.2 original **320 kbps MP3** showcases with `score_abc`, `stage_markers`, and precomputed 4-dimension QA) + **63 local modular building-block presets** with 100% SHA-256 verified preview audio streamed & cached on demand from `https://slassgear.com/music/library/index.json` (**0 MB bundled audio in installers**), direct 1-click prompt copy on preset cards & building blocks, and 1-click audition audio download.
+- **Unified 8-Category × 8-Mood Showcase & Online-First Cached Library**: **52 verified audio showcases** (including 8-genre A/B benchmarks, bilingual vocal demos, Film SFX, 10 V7.2 original **320 kbps MP3** showcases, and 9 V8.3 Game OST showcases with `score_abc`, `stage_markers`, and precomputed 4-dimension QA) + **67 top-level archetype presets & 14 inline sub-variants (`81` unique verified recipes, `93` manifest keys incl. `12` legacy aliases, `103` unique SHA-256 MP3 objects online)** with 100% SHA-256 verified preview audio streamed & cached on demand from `https://slassgear.com/music/library/index.json` (**0 MB bundled audio in installers**), direct 1-click prompt copy on preset cards & building blocks, and 1-click audition audio download.
 - **One-Click Local Engine & Offline Bundles**: Automatic GPU detection and precision recommendation, Hugging Face / ModelScope and PyPI mirror selection, plus zero-copy offline bundle import.
 - **Bilingual & Themed**: Instant English / Simplified Chinese switching with **Dark Studio**, **Light**, **System**, and optional **SlassGear Tactical Dark (`#14171D` / `#4ADE80`)** themes, and 90–150 % zoom.
 
@@ -109,7 +109,7 @@ Grab the latest installer from [GitHub Releases](https://github.com/SlassGear/ta
 
 ### 2. Audition Offline or Deploy Local Engine
 
-1. Open **Tape Deck** and browse **Templates & Showcase** to audition all 37 bundled audio tracks offline — no GPU needed.
+1. Open **Tape Deck** and browse **Templates & Showcase** to audition all 52 verified audio showcases and 81 preset/variant recipes — no GPU needed.
 2. To generate new tracks locally, open **Engine & Settings** and click **One-Click Auto Deploy & Download** (or **Import Offline Bundle** if you already have the model weights), then click **Start Local Service**.
 
 ### 3. Run from Source
@@ -147,7 +147,7 @@ The command is `tape-deck` (or `./tape-deck` from a source checkout).
 ./tape-deck gen --preset lofi-chill --ambient -d 45 --seed 42 --quality fast --no-abc -o outputs/tracks/lofi.flac
 ./tape-deck gen "Warm jazz piano trio, brushed drums, instrumental" --bpm 92 --key "B♭ major" -o outputs/tracks/jazz.mp3
 
-# Musician Mode (79 presets, 19 modes/scales, 9 blueprints, 4 draft lyrics templates, Score-Only transfer & Loop mode, 100-pt QA)
+# Musician Mode (67 top-level presets + 14 inline variants = 81 recipes, 19 modes/scales, 9 blueprints, 4 draft lyrics templates, Score-Only transfer & Loop mode, 100-pt QA)
 ./tape-deck musician presets
 ./tape-deck musician compile --preset 08-lofi-tokyo-rain --bpm 72 --key "D minor" --lang en --json
 ./tape-deck musician skeleton --preset 46-guofeng-wuxia-jianghu -o outputs/tracks/wuxia_skeleton.abc
@@ -155,6 +155,7 @@ The command is `tape-deck` (or `./tape-deck` from a source checkout).
 ./tape-deck musician gen --preset 56-guofeng-battle-anthem --form-transfer -o outputs/tracks/battle_ins.mp3
 ./tape-deck musician gen --preset 59-guofeng-boss-demon-loop --loop-mode -o outputs/tracks/boss_loop.mp3
 ./tape-deck musician gen --preset 61-8bit-nes-pure-chip -o outputs/tracks/nes_chip.mp3
+./tape-deck musician gen --preset 70-kage-cyber-ninja-8bit --variant boss-phrygian
 ./tape-deck score to-instrumental song.abc -o song_instrumental.abc --json
 
 # Fast Film & Cinema SFX (auto silence trim + fade + -1 dBFS normalize)
@@ -216,11 +217,13 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | QA Tier / Gate | Measured Score | Pass Rate | Highlights & Enforcement |
 | --- | ---: | ---: | --- |
 | **Overall Composite Score** | **97.57 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md`, `qa_benchmark_summary.json` & CI |
-| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **79 / 79** | **8 unified categories** (dedicated `game-bgm` + `game-retro`) · **8 mood colors** · 10 ensembles · **163** modules · **20** motifs · **19** modes (10 ethnic + JRPG Royal Road) · **29** mixing · **41** atmospheres · 9 blueprints · 4 draft lyrics templates · **100% SHA-256 audio audition coverage (`79/79` presets + `52/52` showcases, Scheme A online-first cached, 0 MB in installers)** · **Rule 9 73/73** · V7.4 `midpoint/16` + 3-tier quality · **V8.4 static prompt-trap & ABC collapse lint (`79/79 = 100.0 / 0 warnings`)** (`qa check-static`) |
+| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **81 / 81** | **67 top-level archetype presets** (`61` Music + `6` SFX) + **14 inline sub-variants** across **9 families** = **81 unique verified recipes** (`75` Music + `6` SFX) + **12 `PRESET_ID_ALIASES`** · **8 unified categories** · **8 mood colors** · 10 ensembles · **163** modules · **20** motifs · **19** modes · **29** mixing · **41** atmospheres · 9 blueprints · 4 draft lyrics templates · **100% Scheme A SHA-256 audio coverage (`81/81` recipes, `93` manifest keys, `103` unique SHA-256 MP3 objects online, `0 MB` in installers + `52/52` showcases)** · **Rule 9 `75/75` (`100.0`)** · **Prompt Lint `81/81` (`min 100.0 / 0 warnings`)** (`qa check-static`) |
 | **Tier 2 · 18-Axis Control Ablations** | **96.43 / 100 (S)** | **18 / 18** | Base 6 axes + Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales, V6.6 ABC skeleton, V7.0 Section Edit (`96.0`) & HTDemucs/MP4 (`97.5`), V7.1 Organic Arc & Vocal→Ins (`96.5`), V7.2 Score-Only Transfer & Multi-Lane QA Timeline (`97.6`), V8.3 Anti-Cinematic Game OST & 0-VRAM Vocal Reverse (`95.2`), **V8.4 Mandatory CPU ONNX 12-TET Modal Reverse, Closed-Loop QA & 1990 KAGE Remake (`96.4`)** |
-| **Tier 3 · All 79 Presets Real GPU Audio** | **96.29 / 100 (S)** | **79 / 79** | 73 full-form music + 6 Film SFX · min **92.2 (A)** · V7.3 locked 8-bit `61`–`63` **3/3 × 100.0 (S)** · V8.3/V8.4 Game OST `64`–`79` **16/16 avg 94.42 (0 issues)** incl. V8.4 `#70` K1-Pure2A03 **95.6 (S)** · all `>= 90.0` (Rule 6 & Rule 10) |
+| **Tier 3 · All 81 Verified Recipes Real GPU Audio** | **96.27 / 100 (S)** | **81 / 81** | `67` top-level presets + `14` inline sub-variants (`75` full-form music + `6` Film SFX) · min **92.2 (A)** · **V8.5 `#70` KAGE 3 variants live: K1 `95.6 (S)` / K2 `95.6 (S)` / K3 `95.0 (S)`** · V7.3 locked 8-bit `3/3 × 100.0 (S)` · V8.3/V8.4 Game OST `64`–`79` **16/16 avg 94.42 (0 issues)** · all `>= 90.0` (Rule 6 & Rule 10) |
 | **Rule 8 · Mandatory CPU ONNX Reverse Gate** | **97.86 / 100 (S)** | **9 / 13 Exact Keys** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM, mandatory by default via `OnnxTaggerRequiredError` + `deploy` auto-install) · 12-TET parabolic chromagram lifted exact keys **`6/13 → 9/13`** · `min 92.6`, **`fp = 0`** · enforced on **both Linux & Windows CI**; explicit `--allow-fallback` smoke **`80.30`** (`fp = 2 <= 2`) |
 | **Desktop Capabilities** (not in the composite) | **92.7 / 100 (A)** | **9 / 9** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing 92 · quick create & queue 91 · ABC skeleton & score retake 93 · V7.0 Section Edit/Stems/MP4 94 · V7.1 Organic Stage-Arc & Vocal→Ins 95 · V7.2 Dual-Form Timeline & Real-Time QA Scorecard 96 *(V8.4 adds modal/spectral reverse cards & closed-loop QA diagnostics UI)* |
+
+- **V8.5 Preset Variants Highlights**: Organizes the catalog into **`67` top-level archetype presets** (`61` Music + `6` Film SFX) + **`14` inline sub-variants** across **`9` archetype families** (`70-kage-cyber-ninja-8bit` K1 `95.6 S` / `boss-phrygian` K2 `95.6 S` / `hd-stereo` K3 `95.0 S`, `01-8bit-virtuoso`, `03-8bit-boss-battle`, `55-guofeng-battle-epic`, `57-guofeng-changan-loop`, `46-guofeng-wuxia-jianghu`, `48-japanese-koto-hirajoshi`, `51-nordic-viking-ritual`, `34-cyberpunk-synthwave`) = **`81` total verified playable recipes** (`75` Music + `6` Film SFX) + **`12` backward-compatible `PRESET_ID_ALIASES`**, selectable via Studio variant chips, `parent@variant`, or CLI `--variant`. Scheme A manifest covers **`81/81` recipes** (`93` manifest keys incl. `12` legacy keys, `0 MB` in installers, `103` unique SHA-256 MP3 objects online), lifting Tier 3 to **`81/81` PASS (`96.27 / 100 S`, `min 92.2 A`)** while holding overall composite at **`97.57 / 100 (S)`** and Tier 1 static gate at **`100.0 / 100`** (`81/81` Prompt Lint `min 100.0`, `75/75` Rule 9 `100.0`, `52/52` showcases).
 
 ### V8.4 Highlights: Mandatory CPU ONNX 12-TET Modal Reverse, Closed-Loop Track QA & 1990 KAGE Remake
 
@@ -298,7 +301,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | `53-celtic-highland-reel` (凯尔特高地风笛) | Celtic Dorian | D minor / 120 | **98.6 (S)** | **69.2%** (**+10.8%**) |
 | `54-silk-road-hijaz-caravan` (丝路希贾兹乌德琴) | Maqam Hijaz (`1-b2-3-4-5-b6-b7`) | D minor / 102 | **96.2 (S)** | **52.2%** (see [`07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md`](docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md) for `G minor` relative-anchor tip) |
 
-> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 79-preset & 18-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
+> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 81-recipe (`67` presets + `14` variants) & 18-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
 
 ---
 
@@ -310,7 +313,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | [docs/knowledge/README.md](docs/knowledge/README.md) | Curated engine guide, music theory, world/ethnic non-standard scales & audio models |
 | [docs/QA_SPEC.md](docs/QA_SPEC.md) | Machine-enforced 10-rule hard QA admission specification (CI enforced) |
 | [docs/QA_METHODOLOGY.md](docs/QA_METHODOLOGY.md) | Multi-axis ablation & objective acoustic scoring methodology |
-| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.57/100** project scorecard across all **79 presets** & **18 control axes** |
+| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.57/100** project scorecard across all **81 verified recipes** (`67` presets + `14` variants) & **18 control axes** |
 | [docs/qa_benchmark_summary.json](docs/qa_benchmark_summary.json) | Machine-readable JSON benchmark snapshot synced with `QA_REPORT.md` |
 
 ---
@@ -375,15 +378,15 @@ Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Musi
 
 ### 核心特性
 
-- **三种创作方式**：默认进入 **「快速创作」**：从空白开始，写一句话或选一个风格，生成两首对比；全部 **63 个风格**和自己的预设都能在页内搜索和试听，「先写乐谱」（V7.3 音乐默认开启）、×1/×2/×4、「多种子抽卡 / 稳健 + 灵感」就在生成按钮旁边；风格、案例、`.txt`/`.lrc` 歌词和参考音频都能直接拖进编辑区。**「歌曲逆向」** 从一首参考歌曲开始，听出速度、调、段落和配器，再选择沿用和改变哪些。**「音乐家」** 由素材库、时间轴和检查器组成：模块可拖放、点击或用键盘放到整曲或某一段；检查器只显示选中对象的设置并写明影响范围；高级设置集中在一处，标出改过哪些。内置 **63 套实测质检预设**（57 音乐含 3 套 V7.3 纯硬件锁词 8-bit 芯片预设 `61`–`63` + 6 影视 SFX）、10 套乐团、17 种标准与非标民族调式、142 乐器/音效模块、**9 套曲式**（含 `game-earworm-loop` 游戏洗脑循环）与 **4 套内置 6 段转谱草稿词模板**。
-- **V7.4 三档生成质量（恢复 `midpoint / 16` 默认）、案例提示词零污染 & 三级时长-曲式适配**：音乐与 SFX 统一恢复官方生产默认 **`midpoint / 16`（32 NFE）**，桌面端与 CLI（`--quality {fast,default,high}`）新增 **生成质量** 三档选择器——**快速（`ab3 / 15`，16 NFE，草稿提速 ~2×）**、**默认（`midpoint / 16`，32 NFE）**、**高（`euler50 / 50`，50 NFE，高频细节更细腻，约 1.6× 耗时）**，下方保留手动 `sampler / steps` 覆盖（偏离三档显示 `Custom` 徽标）。完整保留 V7.3 品质默认项：**`abc = True`**（57 首音乐预设 + 空白创作 + Worker + CLI，支持 `--no-abc` 关闭）、**`loop_penalty = 1.25`**（游戏循环模式 `1.05`）、智能 **`hissyfilter = 0.25`**（已装时自动开启 25%，未装或设为 `0%` 时关闭）及 **影视 SFX 严格隔离**（`midpoint / 16`、`abc = False`、`loop_penalty = 1.2`、`hissyfilter = 0`、`lock_plan_caption = True`）。同步修复离线案例套用膨胀/中英混拼问题（`baseStageCues` + 防重复推进与防 CJK 混入守卫，原样案例 100% 零膨胀），并升级三级时长-曲式适配（`ok | advisory | warning`：人声/锁谱 ABC/方法② `vocal-score-transfer` 走严格校验并自动同步内置 6 段草稿词模板越界时长至 `100–105s`；方法①纯器乐提供非阻断温和提示与一键同步，游戏循环模式支持 `30–95s`）。RTX 4070 SUPER 默认 `midpoint/16` 实测 `01-8bit-bgm-ambient` 达 **`95.6 (S)`**（`327/327` 字符零膨胀、`38.61s`）、`56-guofeng-battle-anthem` 方法②达 **`97.4 (S)`**（`47.12s`、`99.84s`）；3 套锁词 8-bit 循环预设（`61`–`63`，原 `01`–`04` 保持非锁词）在高质量档 `euler50/50` 实测 **3/3 满分 `100.0 (S)`**。
+- **三种创作方式**：默认进入 **「快速创作」**：从空白开始，写一句话或选一个风格，生成两首对比；全部 **67 个顶层原型风格**（含 **9 大原型家族、14 个内联子变体 = 81 套实测可用配方** 与 **12 条向后兼容别名**）和自己的预设都能在页内搜索和试听，「先写乐谱」（V7.3 音乐默认开启）、×1/×2/×4、「多种子抽卡 / 稳健 + 灵感」就在生成按钮旁边；风格、案例、`.txt`/`.lrc` 歌词和参考音频都能直接拖进编辑区。**「歌曲逆向」** 从一首参考歌曲开始，听出速度、调、段落和配器，再选择沿用和改变哪些。**「音乐家」** 由素材库、时间轴和检查器组成：模块可拖放、点击或用键盘放到整曲或某一段；检查器只显示选中对象的设置并写明影响范围；高级设置集中在一处，标出改过哪些。内置 **67 套顶层原型预设 + 14 个内联子变体 = 81 套实测质检配方**（`75` 音乐含 `#70`《赤影战士》K1/K2/K3 三变体、锁词 8-bit 芯片、反电影化游戏 OST 与世界民乐 + `6` 影视 SFX）、10 套乐团、**19 种标准与非标民族/游戏调式**、**163 乐器/音效模块**、**9 套曲式**（含 `game-earworm-loop` 游戏洗脑循环）与 **4 套内置 6 段转谱草稿词模板**。
+- **V7.4 三档生成质量（恢复 `midpoint / 16` 默认）、案例提示词零污染 & 三级时长-曲式适配**：音乐与 SFX 统一恢复官方生产默认 **`midpoint / 16`（32 NFE）**，桌面端与 CLI（`--quality {fast,default,high}`）新增 **生成质量** 三档选择器——**快速（`ab3 / 15`，16 NFE，草稿提速 ~2×）**、**默认（`midpoint / 16`，32 NFE）**、**高（`euler50 / 50`，50 NFE，高频细节更细腻，约 1.6× 耗时）**，下方保留手动 `sampler / steps` 覆盖（偏离三档显示 `Custom` 徽标）。完整保留 V7.3 品质默认项：**`abc = True`**（75 套音乐配方 + 空白创作 + Worker + CLI，支持 `--no-abc` 关闭）、**`loop_penalty = 1.25`**（游戏循环模式 `1.05`）、智能 **`hissyfilter = 0.25`**（已装时自动开启 25%，未装或设为 `0%` 时关闭）及 **影视 SFX 严格隔离**（`midpoint / 16`、`abc = False`、`loop_penalty = 1.2`、`hissyfilter = 0`、`lock_plan_caption = True`）。同步修复离线案例套用膨胀/中英混拼问题（`baseStageCues` + 防重复推进与防 CJK 混入守卫，原样案例 100% 零膨胀），并升级三级时长-曲式适配（`ok | advisory | warning`：人声/锁谱 ABC/方法② `vocal-score-transfer` 走严格校验并自动同步内置 6 段草稿词模板越界时长至 `100–105s`；方法①纯器乐提供非阻断温和提示与一键同步，游戏循环模式支持 `30–95s`）。RTX 4070 SUPER 默认 `midpoint/16` 实测 `01-8bit-bgm-ambient` 达 **`95.6 (S)`**（`327/327` 字符零膨胀、`38.61s`）、`56-guofeng-battle-anthem` 方法②达 **`97.4 (S)`**（`47.12s`、`99.84s`）；3 套锁词 8-bit 循环预设（`61`–`63`，原 `01`–`04` 保持非锁词）在高质量档 `euler50/50` 实测 **3/3 满分 `100.0 (S)`**。
 - **V7.2 双路线纯器乐、原生 4 主题同步多轨时间轴 & 实时 100 分 QA 评分卡**：支持 **方法① 自然阶段编排走向 + 游戏循环模式（`loop_penalty=1.05`）** 与 **方法② Score-Only 极速 6 段写谱转纯器乐**（RTX 4070 SUPER 实测 `11.45s` 纯写谱 + `4.12 ms` `Vocal → Ins` 转谱 → `99.0 S` 纯器乐，可选 `keep_vocal_reference` 同时间戳 A/B 试听）；每首作品自动后置计算 4 维 100 分量化 QA（`S/A/B/C` + 可操作 `issues[]` + `track.evaluateQa` RPC），并在 `TrackTimelineView` 中同步展示波形进度条、轨 A（实际 ABC 段落/小节/和弦）与轨 B（计划阶段编排）。
 - **作品保存完整配方**：「继续编辑」还原描述、模块、段落、歌词和设置，并列出和当前编辑相比改了什么；替换类操作可用 `Ctrl+Z` 撤销。
 - **乐谱可续作与一键转纯音乐**：作品的乐谱能以五线谱、钢琴卷帘或 ABC 查看、试听和修改，并支持借鉴 YuE2 的 **「转纯音乐（保留主旋律）」**（将 `V: Vocal` 主旋律无损移至 `V: Ins` 并保留和弦、清空唱词重渲纯器乐）。时间轴阶段拖拽乐器与提示会自然合成为中英编排走向句，保留模型自由作曲乐感而不强行锁死机械 6 段。
 - **作品页与队列**：搜索、筛选、排序作品，批量收藏、导出、删除；生成中可以继续提交，排队的任务可单独取消。
 - **音频驱动创作与 V7.0 原生编辑闭环**：拖入 `.mp3`/`.wav`/`.flac` 参考音频即可纯本地离线反推 BPM、24 调式、声学画像与双语提示词（内置 CPU ONNX 乐器识别 + 可选本机 CLI / 多模态 Audio LLM 自由拖拽排序回退）；基于 `acemusic v0.4.1` 支持原生 **从切点续写 / 区间替换·插入·裁剪（可选改词改描述）/ 变奏重渲（Rerender）**、**上传外部音频编码后再编辑**、**Hissyfilter 降噪** 与 **OGG Vorbis** 导出；内置一键 **HTDemucs 4 轨 / 6 轨分轨混音台** 与零额外模型的纯 **`ffmpeg` 波形/频谱/黑屏 MP4 视频导出**；兼容 **SheetSage2 音频扒谱翻唱（ABC）**。
 - **影视音效（Film SFX）极速工作流**：内置 6 套纯影视级 SFX 预设（1.0–10.0s、默认 ×4 连抽、自动裁静音 + 防爆音淡入淡出 + `-1 dBFS` 峰值归一化、WAV 直出）。
-- **统一 8 大分类 × 8 维情感色彩案例库与在线按需缓存（Scheme A）**：本地内置全部积木模块与 **63 套模块化积木预设**（支持卡片 `提示词预览`、整曲 `复制积木词` 与单积木 `复制提示词`），全部 **43 首实测音频案例 + 63 套预设试听音频** 通过 `https://slassgear.com/music/library/index.json` 在线按需拉取并带 SHA-256 校验永久缓存至本机（桌面安装包 **0 MB 音频**），所有试听与生成音频均支持一键下载另存为。
+- **统一 8 大分类 × 8 维情感色彩案例库与在线按需缓存（Scheme A）**：本地内置全部积木模块与 **67 套顶层原型预设 + 14 个内联子变体（81 套唯一配方，12 条兼容别名）**（支持卡片 `提示词预览`、整曲 `复制积木词` 与单积木 `复制提示词`），全部 **52 首实测音频案例 + 81 套配方试听音频（93 条清单键、在线库 103 个唯一 SHA-256 MP3 对象）** 通过 `https://slassgear.com/music/library/index.json` 在线按需拉取并带 SHA-256 校验永久缓存至本机（桌面安装包 **0 MB 音频**），所有试听与生成音频均支持一键下载另存为。
 - **双语与可选 SlassGear 主题**：支持简体中文 / 英语即时切换，内置深色工作室 / 浅色明亮 / 跟随系统，以及可选的 **SlassGear 战术暗色主题（SG-03 示波器绿）**；界面可缩放 90%–150%。
 
 ### 快速安装与使用
@@ -392,7 +395,7 @@ Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Musi
    - **Windows x64**：`Tape-Deck-<version>-win-x64.exe`（安装版）或 `.zip`（便携版）
    - **Windows 离线包（夸克网盘 · 含安装包 + 原生 `acemusic.exe` + 8.6 GiB 权重）**：[SG-03 Tape Deck ｜ 持续更新](https://pan.quark.cn/s/75f503d5dd39)（永久有效、无提取码）
    - **Linux x64**：`Tape-Deck-<version>-linux-x86_64.AppImage` 或 `.tar.gz`
-2. 启动后可直接进入「**模板与案例库**」免显卡离线试听全部 37 首实测音频案例并一键套用。
+2. 启动后可直接进入「**模板与案例库**」免显卡离线试听全部 52 首实测音频案例与 81 套预设/变体配方并一键套用。
 3. 需要本地 NVIDIA 显卡（6–8 GB 及以上显存）生成新音乐时，进入「**引擎与设置**」点击「**一键自动部署环境与模型**」（内置 ModelScope 与清华 PyPI 镜像源）或「**导入离线包**」，启动服务即可创作。
 
 ### 常用命令行与开发指令
@@ -402,6 +405,7 @@ Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Musi
 ./tape-deck doctor
 ./tape-deck deploy --source modelscope
 ./tape-deck gen --preset 8bit-bgm -d 30 -o outputs/tracks/game.mp3
+./tape-deck musician gen --preset 70-kage-cyber-ninja-8bit --variant boss-phrygian
 ./tape-deck sfx --preset 37-sfx-cinema-boom-braam --takes 4 -f wav
 ./tape-deck reverse reference.mp3 --json
 ./tape-deck qa check-static

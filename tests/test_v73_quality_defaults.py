@@ -78,14 +78,21 @@ def _fake_gen_result(**kwargs: Any) -> GenerationResult:
 
 class TestV73PresetsAndCatalog(unittest.TestCase):
     def test_preset_counts_abc_and_lock_plan_invariants(self) -> None:
-        self.assertEqual(len(MUSICIAN_PRESETS), 79)
+        from tape_deck.musician import iter_all_preset_variants
+
+        self.assertEqual(len(MUSICIAN_PRESETS), 67)
         sfx_presets = [p for p in MUSICIAN_PRESETS if p.get("creation_mode") == "sfx"]
         music_presets = [p for p in MUSICIAN_PRESETS if p.get("creation_mode") != "sfx"]
         self.assertEqual(len(sfx_presets), 6)
-        self.assertEqual(len(music_presets), 73)
+        self.assertEqual(len(music_presets), 61)
 
-        for p in music_presets:
-            self.assertIs(p.get("abc"), True, f"Music preset {p['id']} must have abc=True")
+        all_recipes = [p for p, _, _ in iter_all_preset_variants(MUSICIAN_PRESETS)]
+        self.assertEqual(len(all_recipes), 81)
+        all_music = [p for p in all_recipes if p.get("creation_mode") != "sfx"]
+        self.assertEqual(len(all_music), 75)
+
+        for p in all_music:
+            self.assertIs(p.get("abc"), True, f"Music recipe {p['id']}@{p.get('active_variant_id')} must have abc=True")
 
         for p in sfx_presets:
             self.assertIs(p.get("abc"), False, f"SFX preset {p['id']} must have abc=False")
