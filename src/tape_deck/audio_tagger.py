@@ -49,6 +49,25 @@ PANNS_MOOD_THRESHOLD = 0.06
 PANNS_VOCAL_THRESHOLD = 0.16
 PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD = 0.35
 
+# High-frequency (3-10 kHz) broadband noise-percussion gating thresholds for 8-bit chiptune tracks
+HF_NOISE_PERC_SFM_THRESHOLD = 0.20
+HF_NOISE_PERC_SPIKE_THRESHOLD = 0.045
+
+# Official AudioSet 527-class watch indices exposed verbatim as mean window probabilities
+AUDIOSET_WATCH_INDICES: dict[str, tuple[int, ...]] = {
+    "guitar": (140, 141),
+    "bass_guitar": (142,),
+    "piano": (152, 153, 154),
+    "synth": (158, 159),
+    "drum_kit": (162,),
+    "drum_machine": (163,),
+    "snare": (165,),
+    "kick": (168,),
+    "cymbal": (171,),
+    "hihat": (172,),
+    "video_game": (272,),
+}
+
 _INSTALL_LOCK = threading.Lock()
 
 
@@ -719,8 +738,35 @@ def _decode_mono_32k_f32(audio_path: Path, max_seconds: float = PANNS_MAX_SECOND
     raise RuntimeError(f"Unable to decode '{audio_path.name}' to 32 kHz mono PCM for ONNX tagger.")
 
 
-def _extract_audioset_batch_probs(raw_outputs: list[Any], np_mod: Any) -> Any:
-    """Extract per-window [W, 527] probabilities and aggregate via 0.65*max + 0.35*mean."""
+def _detect_hf_noise_percussion_32k(
+    samples: Any,
+    sr: int = PANNS_SAMPLE_RATE,
+) -> dict[str, Any]:
+    """Detect high-frequency (3-10 kHz) broadband noise-channel percussion directly on 32 kHz mono PCM.
+
+    Delegates to ``qa_chiptune.compute_hf_noise_percussion_from_samples`` so ``audio_tagger`` and
+    ``ChiptuneHardwareAnalyzer`` share one single FFT/threshold implementation.
+    Conservatively defaults to ``has_noise_percussion=True`` only when numpy is unavailable.
+    """
+    from .qa_chiptune import compute_hf_noise_percussion_from_samples
+
+    res = compute_hf_noise_percussion_from_samples(
+        samples,
+        sr,
+        min_sfm_burst=HF_NOISE_PERC_SFM_THRESHOLD,
+        min_hi_spike=HF_NOISE_PERC_SPIKE_THRESHOLD,
+    )
+    if not res.get("available", False):
+        return {"has_noise_percussion": True, "sfm_burst": 0.0, "hi_spike": 0.0}
+    return {
+        "has_noise_percussion": bool(res.get("has_noise_percussion", False)),
+        "sfm_burst": float(res.get("sfm_burst", 0.0)),
+        "hi_spike": float(res.get("hi_spike", 0.0)),
+    }
+
+
+def _extract_audioset_window_matrix(raw_outputs: list[Any], np_mod: Any) -> Any:
+    """Extract per-window [W, 527] sigmoid probabilities from raw ONNX outputs."""
     selected = None
     for out in raw_outputs:
         arr = np_mod.asarray(out, dtype=np_mod.float32)
@@ -740,7 +786,12 @@ def _extract_audioset_batch_probs(raw_outputs: list[Any], np_mod: Any) -> Any:
     v_max = float(mat.max())
     if v_min < -0.05 or v_max > 1.05:
         mat = 1.0 / (1.0 + np_mod.exp(-np_mod.clip(mat, -30.0, 30.0)))
+    return mat
 
+
+def _extract_audioset_batch_probs(raw_outputs: list[Any], np_mod: Any) -> Any:
+    """Extract per-window [W, 527] probabilities and aggregate via 0.65*max + 0.35*mean."""
+    mat = _extract_audioset_window_matrix(raw_outputs, np_mod)
     if mat.shape[0] == 1:
         return mat[0]
     p_max = mat.max(axis=0)
@@ -843,6 +894,7 @@ def tag_audio_instruments(
                 target_len = shape[0]
 
             wav_full = np.asarray(samples, dtype=np.float32)
+            hf_noise_percussion = _detect_hf_noise_percussion_32k(samples, sr=PANNS_SAMPLE_RATE)
             total_n = int(wav_full.size)
 
             # Slice up to PANNS_NUM_WINDOWS representative windows across the entire track
@@ -863,7 +915,7 @@ def tag_audio_instruments(
             if isinstance(shape, (list, tuple)) and len(shape) == 1:
                 feed = windows[0]
                 raw_outputs = session.run(None, {inp_name: feed})
-                probs = _extract_audioset_batch_probs(raw_outputs, np)
+                mat = _extract_audioset_window_matrix(raw_outputs, np)
             else:
                 batch_dim_fixed_one = (
                     isinstance(shape, (list, tuple))
@@ -873,15 +925,27 @@ def tag_audio_instruments(
                 )
                 if batch_dim_fixed_one and len(windows) > 1:
                     per_win = [
-                        _extract_audioset_batch_probs(session.run(None, {inp_name: w.reshape(1, -1)}), np)
+                        _extract_audioset_window_matrix(session.run(None, {inp_name: w.reshape(1, -1)}), np)[0]
                         for w in windows
                     ]
                     mat = np.stack(per_win, axis=0)
-                    probs = 0.65 * mat.max(axis=0) + 0.35 * mat.mean(axis=0)
                 else:
                     feed = np.stack(windows, axis=0)
                     outputs = session.run(None, {inp_name: feed})
-                    probs = _extract_audioset_batch_probs(outputs, np)
+                    mat = _extract_audioset_window_matrix(outputs, np)
+
+            probs = mat[0] if mat.shape[0] == 1 else (0.65 * mat.max(axis=0) + 0.35 * mat.mean(axis=0))
+            mean_probs = mat[0] if mat.shape[0] == 1 else mat.mean(axis=0)
+            n_classes = int(mean_probs.size)
+            watch_scores: dict[str, float] = {}
+            for wkey, idxs in AUDIOSET_WATCH_INDICES.items():
+                best_val = 0.0
+                for idx in idxs:
+                    if idx < n_classes:
+                        val = float(mean_probs[idx])
+                        if math.isfinite(val) and val > best_val:
+                            best_val = val
+                watch_scores[wkey] = round(max(0.0, min(1.0, best_val)), 4)
 
             # 1. Verified Instruments
             tags: list[dict[str, Any]] = []
@@ -972,8 +1036,11 @@ def tag_audio_instruments(
                         genre_synth = [
                             ("NES 8-bit square-wave synth lead", "lead", "chip", vg_c),
                             ("bouncy triangle-wave chiptune bass", "bass", "chip", round(vg_c * 0.9, 3)),
-                            ("crisp 8-bit noise-channel drums", "rhythm", "drums", round(vg_c * 0.85, 3)),
                         ]
+                        if hf_noise_percussion["has_noise_percussion"]:
+                            genre_synth.append(
+                                ("crisp 8-bit noise-channel drums", "rhythm", "drums", round(vg_c * 0.85, 3))
+                            )
                     elif elec_p >= 0.12 and g_map.get("funk", 0.0) < 0.06 and g_map.get("jazz", 0.0) < 0.06 and g_map.get("traditional", 0.0) < 0.06:
                         el_c = round(min(0.85, elec_p * 2.1), 3)
                         genre_synth = [
@@ -1013,6 +1080,8 @@ def tag_audio_instruments(
                     "vocals": vocals,
                     "windows_analyzed": len(windows),
                     "model_path": model_path,
+                    "watch_scores": watch_scores,
+                    "hf_noise_percussion": hf_noise_percussion,
                 }
             if require_onnx:
                 return {
@@ -1023,6 +1092,8 @@ def tag_audio_instruments(
                     "vocals": vocals,
                     "windows_analyzed": len(windows),
                     "model_path": model_path,
+                    "watch_scores": watch_scores,
+                    "hf_noise_percussion": hf_noise_percussion,
                 }
         except Exception as exc:
             if require_onnx:
@@ -1040,6 +1111,8 @@ def tag_audio_instruments(
         "vocals": {"has_vocals": False, "confidence": 0.0, "label": None, "profile": None},
         "windows_analyzed": 0,
         "model_path": model_path,
+        "watch_scores": {},
+        "hf_noise_percussion": None,
     }
 
 

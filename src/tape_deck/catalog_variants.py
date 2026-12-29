@@ -27,6 +27,7 @@ _VARIANT_OVERRIDE_FIELDS: tuple[str, ...] = (
     "motif",
     "ensemble_id",
     "mode_flavor",
+    "purity_profile",
     "bpm",
     "keyscale",
     "timesignature",
@@ -53,7 +54,8 @@ VARIANT_EXTRA_EN_TO_ZH: dict[str, str] = {
     "screaming bright NES 2A03 50% pulse-wave lead melody": "高穿透 50% 脉宽方波红白机主奏旋律",
     "NES 2A03 25% square-wave rapid baroque-ninja counterpoint arpeggios": "25% 脉宽方波高速巴洛克忍者对位琶音",
     "galloping syncopated NES triangle-wave bassline": "疾走切分红白机三角波低音线",
-    "rapid 8-bit noise-channel snare rolls, 16th hi-hats, and gritty low-bit DPCM kick and snare": "高速 8-bit 噪声通道军鼓滚奏、十六分踩镲与粗糙低比特 DPCM 底鼓军鼓",
+    "rapid 8-bit 15-bit LFSR noise-channel ticks and triangle pitch-drop chip pulse": "高速 8-bit 15-bit LFSR 噪声通道节拍与三角波俯冲脉冲",
+    "strictly monophonic raw dry NES hardware chip output with zero acoustic instruments": "纯单声道干声 NES 硬件芯片直出（零原声乐器）",
     "bright dual NES square-wave lead channels in soaring octave and third harmonies": "双声部明亮红白机方波八度与三度和声高亢主奏",
     "fast 8-bit pulse-wave minor arpeggios": "高速 8-bit 脉冲波小调琶音",
     "active galloping NES triangle-wave rock bassline": "活跃疾走红白机三角波摇滚低音线",
@@ -71,35 +73,36 @@ _KAGE_EXTRA_VARIANTS: tuple[dict[str, Any], ...] = (
                 "en": "KAGE Shadow Shinobi · Boss E Phrygian (NES 2A03)",
             },
             "summary": {
-                "zh-CN": "150 BPM《赤影战士 / KAGE》暗夜 Boss 战纯干 NES 2A03 锁词 8-bit 芯片循环：E 弗里吉亚 ♭2 + 日本平调子 ♭6 半音锐刺、高穿透双声部方波对决、疾走三角波与 LFSR/DPCM 滚奏。",
-                "en": "150 BPM authentic dry 1990 Famicom NES 2A03 dark shinobi boss loop (lock_plan_caption=True) in E Phrygian + Japanese Hirajoshi semitone tension, dual square-wave counterpoint duel, galloping triangle bass, and LFSR/DPCM drums.",
+                "zh-CN": "150 BPM《赤影战士 / KAGE》暗夜 Boss 战纯干 NES 2A03 锁词 8-bit 芯片循环：E 弗里吉亚和声进行 (Em-F-G-F-Em / Em-C-D-B7) + 日本平调子 ♭6 半音锐刺、高穿透双声部方波对决、疾走三角波与 15-bit LFSR 噪声脉冲。",
+                "en": "150 BPM authentic dry 1990 Famicom NES 2A03 dark shinobi boss loop (lock_plan_caption=True) in E Phrygian (Em-F-G-F-Em and Em-C-D-B7) + Japanese Hirajoshi semitone tension, dual square-wave counterpoint duel, galloping triangle bass, and 15-bit LFSR noise-channel ticks.",
             },
             "accent": "#ef4444",
+            "purity_profile": "nes-2a03-pure",
             "mode_flavor": "phrygian",
             "motif": {
                 "en": "blistering 1990 Natsume-style dual square-wave boss lead melody with chromatic passes and rapid arpeggios",
-                "zh-CN": "凌厉 1990 Natsume 风双声部方波吉他式主奏与半音锐刺琶音",
+                "zh-CN": "凌厉 1990 Natsume 风双声部方波主奏与半音锐刺琶音",
             },
             "style": {
-                "zh-CN": "纯干硬件直出的 1990 红白机 NES 2A03 五通道暗夜忍者 Boss 战 8-bit 芯片摇滚循环配乐（零原声乐器）",
-                "en": "Authentic 1990 Japanese Famicom NES 2A03 5-channel hardware 8-bit dark shinobi boss battle chiptune rock loop with zero acoustic instruments",
+                "zh-CN": "纯干硬件直出的 1990 红白机 NES 2A03 五通道暗夜忍者 Boss 战 8-bit 芯片循环配乐，E 弗里吉亚和声推进 (Em-F-G-F-Em 与 Em-C-D-B7)，纯单声道干声直出、零原声乐器",
+                "en": "Authentic 1990 Japanese Famicom NES 2A03 5-channel hardware 8-bit dark shinobi boss battle chiptune loop, driving E Phrygian progression (Em-F-G-F-Em and Em-C-D-B7) with dual-square boss melody and rapid arpeggios, strictly monophonic raw dry console chip output with zero acoustic instruments",
             },
             "instruments": {
                 "lead": ["screaming bright NES 2A03 50% pulse-wave lead melody"],
                 "harmony": ["NES 2A03 25% square-wave rapid baroque-ninja counterpoint arpeggios"],
                 "bass": ["galloping syncopated NES triangle-wave bassline"],
                 "rhythm": [
-                    "rapid 8-bit noise-channel snare rolls, 16th hi-hats, and gritty low-bit DPCM kick and snare"
+                    "rapid 8-bit 15-bit LFSR noise-channel ticks and triangle pitch-drop chip pulse"
                 ],
-                "texture": ["authentic dry NES hardware chip blip accents with zero acoustic instruments"],
+                "texture": ["strictly monophonic raw dry NES hardware chip output with zero acoustic instruments"],
             },
             "emotion": {
                 "zh-CN": "凌厉、潜伏、压迫、不屈与 1990 红白机暗夜忍者 Boss 决战燃魂",
                 "en": "fierce, stealthy, relentless, urgent 1990 Famicom ninja boss showdown energy",
             },
             "dynamic_arc": {
-                "zh-CN": "E 弗里吉亚与日本平调子 ♭2/♭6 锐利方波 Boss 主旋律瞬间切入，疾走三角波咬合，双声部方波巴洛克式对决后经 ♭2 回主音军鼓滚奏无缝循环",
-                "en": "immediate sharp E Phrygian and Japanese Hirajoshi singing square-wave boss riff over galloping triangle bass, dual-square counterpoint duel, intense climbing b2-to-tonic turnaround with crisp noise snare rolls, and seamless authentic dry 8-bit loop return",
+                "zh-CN": "E 弗里吉亚和声进行 (Em-F-G-F-Em 与 Em-C-D-B7) 驱动双声部方波 Boss 主旋律与高速琶音瞬间切入，疾走三角波咬合，双声部方波巴洛克式对决后经 ♭2 回主音 LFSR 噪声脉冲无缝干声循环",
+                "en": "driving E Phrygian progression (Em-F-G-F-Em and Em-C-D-B7) with dual-square boss melody and rapid arpeggios over galloping triangle bass, dual-square counterpoint duel, intense climbing b2-to-tonic turnaround with crisp 15-bit LFSR noise-channel bursts, and seamless authentic monophonic dry 8-bit loop return",
             },
             "atmosphere": {
                 "zh-CN": "1990 红白机月夜古堡天台暗影忍者 Boss 决战舞台",
@@ -107,7 +110,7 @@ _KAGE_EXTRA_VARIANTS: tuple[dict[str, Any], ...] = (
             },
             "mixing_post": [
                 "authentic dry console chip acoustics",
-                "crisp punchy modern transient snap",
+                "raw dry hardware console chip transient",
             ],
             "bpm": 150,
             "keyscale": "E minor",
@@ -119,22 +122,22 @@ _KAGE_EXTRA_VARIANTS: tuple[dict[str, Any], ...] = (
             "sections": [
                 {
                     "tag": "Hook A1",
-                    "cue": "sharp E Phrygian and Hirajoshi b2-to-tonic 50% square-wave boss riff over galloping triangle bass and DPCM kick",
+                    "cue": "sharp E Phrygian (Em-F-G-F-Em) and Hirajoshi b2-to-tonic 50% square-wave boss riff over galloping triangle bass and triangle pitch-drop chip pulse",
                     "lyrics": "",
                 },
                 {
                     "tag": "Hook A2",
-                    "cue": "blistering 25% square-wave baroque-ninja counterpoint arpeggios dueling the lead melody",
+                    "cue": "blistering 25% square-wave baroque-ninja counterpoint arpeggios driving through Em-C-D-B7 harmony",
                     "lyrics": "",
                 },
                 {
                     "tag": "Turnaround B",
-                    "cue": "intense high-register chromatic climb with F-to-E b2 semitone bite and rapid noise snare rolls",
+                    "cue": "intense high-register chromatic climb with F-to-E b2 semitone bite and rapid 15-bit LFSR noise-channel ticks",
                     "lyrics": "",
                 },
                 {
                     "tag": "Loop Return",
-                    "cue": "full 5-channel 1990 NES 2A03 dry hardware shinobi boss theme locking seamlessly back to bar one",
+                    "cue": "full 5-channel 1990 NES 2A03 dry monophonic hardware shinobi boss theme locking seamlessly back to bar one",
                     "lyrics": "",
                 },
             ],
@@ -155,6 +158,7 @@ _KAGE_EXTRA_VARIANTS: tuple[dict[str, Any], ...] = (
                 "en": "156 BPM 1990 Famicom NES action-rock stage loop with subtle retro studio stereo room bloom (lock_plan_caption=False) in D Dorian with C# leading-tone turnarounds, dual-square octave/third harmonies, galloping triangle bass, and punchy retro DPCM drums.",
             },
             "accent": "#10b981",
+            "purity_profile": "retro-chip-hybrid",
             "mode_flavor": "dorian",
             "motif": {
                 "en": "unforgettable soaring singing 8-bit square-wave guitar-style lead melody with harmonized thirds and fast 16th-note runs",
@@ -363,7 +367,7 @@ def _compute_variant_overrides(parent: dict[str, Any], child: dict[str, Any]) ->
             elif key == "loop_penalty":
                 if parent.get(key) not in (None, 1.25):
                     overrides[key] = None
-            elif key in ("music_temperature", "form_method", "draft_lyrics_template_id"):
+            elif key in ("music_temperature", "form_method", "draft_lyrics_template_id", "purity_profile"):
                 if parent.get(key) is not None:
                     overrides[key] = None
     return overrides
@@ -469,7 +473,7 @@ def resolve_preset_variant(
 
     overrides = matched.get("overrides") or {}
     for key, val in overrides.items():
-        if val is None and key in ("loop_penalty", "music_temperature", "form_method", "draft_lyrics_template_id"):
+        if val is None and key in ("loop_penalty", "music_temperature", "form_method", "draft_lyrics_template_id", "purity_profile"):
             resolved.pop(key, None)
         else:
             resolved[key] = deepcopy(val)

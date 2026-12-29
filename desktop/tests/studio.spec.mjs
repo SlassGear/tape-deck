@@ -3305,3 +3305,329 @@ test('V8.5 Preset Variants: Inline Card Switcher, Smart Alias Search, Active Wor
     await pickTheme(page, 'dark');
   });
 });
+
+test('V8.6 3-Domain QA Scorecard, Hardware Purity Diagnostics, Advisory Warnings vs Hard Defects, 1-Click NES 2A03 Render & 3-Theme Contrast', async () => {
+  await withApp('v86-qa-3domain-nes', async ({ app, page }) => {
+    const stubAudioPath = fileURLToPath(
+      new URL('../../examples/showcase/audio/01_8bit-bgm_generic.mp3', import.meta.url),
+    );
+    const kageScoreAbc = [
+      'X:1',
+      'T:#70 KAGE Cyber Ninja Boss',
+      'M:4/4',
+      'L:1/8',
+      'Q:1/4=150',
+      'K:Em',
+      'V: Ins',
+      '[P:Intro]',
+      '"Em" E2 G2 B2 e2 | "Em" d2 B2 G2 E2 |',
+      '[P:Chorus]',
+      '"Em" e2 g2 b2 g2 | "Em" f2 e2 d2 B2 |]',
+    ].join('\n');
+
+    await app().evaluate(
+      ({ ipcMain }, { audioPath, scoreAbc }) => {
+        const original = ipcMain._invokeHandlers.get('ace:call');
+        const fatalText = '35-95Hz 现代低音鼓能量过重: 21.6% (门禁 <=8.0%)';
+        const warningText = '单和弦停滞: 34/34 小节均停留在 Em (参考建议)';
+        const extraIssueText = '额外常规提示';
+
+        const seededTrack = {
+          id: 'v86-kage-boss-test',
+          title: '#70 KAGE Cyber Ninja Boss (ACE-Step)',
+          prompt: 'NES 2A03 8-bit cyber ninja boss battle chiptune',
+          lyrics: '',
+          instrumental: true,
+          creation_mode: 'music',
+          genre_key: '70-kage-cyber-ninja-8bit',
+          template_id: '70-kage-cyber-ninja-8bit',
+          audio_path: audioPath,
+          filename: 'v86-kage-boss-test.mp3',
+          format: 'mp3',
+          duration: 32,
+          duration_seconds: 32,
+          bpm: 150,
+          keyscale: 'E minor',
+          timesignature: 4,
+          score_abc: scoreAbc,
+          purity_profile: 'nes-2a03-pure',
+          created_at: '2026-12-29T12:00:00Z',
+          qa: {
+            total_score: 79.9,
+            grade: 'C',
+            passed: false,
+            kind: 'music',
+            analyzer_domain: 'chiptune_hardware',
+            purity_profile: 'nes-2a03-pure',
+            breakdown: {
+              plan_adherence: 21.5,
+              audio_fidelity: 14.0,
+              semantic_alignment: 22.4,
+              acoustic_profile: 22.0,
+            },
+            metrics: {
+              rms_dbfs: -13.2,
+              crest_db: 11.4,
+              stereo_width: 0.24,
+              onset_density_hz: 7.4,
+            },
+            fatal_issues: [fatalText],
+            warnings: [warningText],
+            issues: [fatalText, extraIssueText],
+            remediations: [
+              {
+                id: 'switch_nes_2a03_synth',
+                action: 'render_nes_2a03',
+                severity: 'fatal',
+                label_en: 'Render with True 5-ch NES 2A03 Hardware Synth',
+                label_zh: '切换真 5 通道 NES 2A03 硬件波形渲染',
+              },
+            ],
+            diagnostics: {
+              hardware_purity: {
+                profile: 'nes-2a03-pure',
+                severity: 'fatal',
+                total_score: 28.0,
+                grade: 'F',
+                metrics: {
+                  sub_20_75_pct: 14.2,
+                  kick_35_95_pct: 21.6,
+                  kick_spike: 0.227,
+                  side_ratio: 0.244,
+                  hf_sfm_burst: 0.146,
+                },
+              },
+            },
+          },
+        };
+
+        globalThis.v86Tracks = [seededTrack];
+        globalThis.v86RenderCalls = [];
+
+        const mergeTracks = baseTracks => {
+          const existing = Array.isArray(baseTracks) ? baseTracks : [];
+          const injectedIds = new Set(globalThis.v86Tracks.map(t => t.id));
+          return [...globalThis.v86Tracks, ...existing.filter(t => !injectedIds.has(t.id))];
+        };
+
+        ipcMain.removeHandler('ace:call');
+        ipcMain.handle('ace:call', async (event, method, params) => {
+          if (method === 'track.renderNesHardware') {
+            globalThis.v86RenderCalls.push({ ...(params || {}) });
+            const drumMode = params?.drum_mode || 'full_5ch_dpcm';
+            const pureTrack = {
+              id: 'v86-kage-boss-nes-2a03',
+              parent_track_id: params?.id || seededTrack.id,
+              title: '#70 KAGE Cyber Ninja Boss (NES 2A03)',
+              prompt: seededTrack.prompt,
+              lyrics: '',
+              instrumental: true,
+              creation_mode: 'music',
+              genre_key: seededTrack.genre_key,
+              template_id: seededTrack.template_id,
+              audio_path: audioPath,
+              filename: 'v86-kage-boss-nes-2a03.mp3',
+              format: 'mp3',
+              duration: 32,
+              duration_seconds: 32,
+              bpm: 150,
+              keyscale: 'E minor',
+              timesignature: 4,
+              score_abc: params?.score_abc || scoreAbc,
+              render_engine: 'nes-2a03-hardware',
+              nes_drum_mode: drumMode,
+              purity_profile: 'nes-2a03-pure',
+              created_at: '2026-12-29T12:05:00Z',
+              qa: {
+                total_score: 100.0,
+                grade: 'S',
+                passed: true,
+                kind: 'music',
+                analyzer_domain: 'chiptune_hardware',
+                purity_profile: 'nes-2a03-pure',
+                breakdown: {
+                  plan_adherence: 25.0,
+                  audio_fidelity: 25.0,
+                  semantic_alignment: 25.0,
+                  acoustic_profile: 25.0,
+                },
+                metrics: {
+                  rms_dbfs: -14.0,
+                  crest_db: 12.1,
+                  stereo_width: 0.0,
+                  onset_density_hz: 7.5,
+                },
+                fatal_issues: [],
+                warnings: [],
+                issues: [],
+                remediations: [],
+                diagnostics: {
+                  hardware_purity: {
+                    profile: 'nes-2a03-pure',
+                    severity: 'ok',
+                    total_score: 100.0,
+                    grade: 'S',
+                    metrics: {
+                      sub_20_75_pct: 0.4,
+                      kick_35_95_pct: 1.8,
+                      kick_spike: 0.042,
+                      side_ratio: 0.0,
+                      hf_sfm_burst: 0.34,
+                    },
+                  },
+                },
+              },
+            };
+            globalThis.v86Tracks = [
+              pureTrack,
+              ...globalThis.v86Tracks.filter(t => t.id !== pureTrack.id),
+            ];
+            const stateRes = await original(event, 'state', {});
+            const nextState = stateRes?.data
+              ? { ...stateRes.data, tracks: mergeTracks(stateRes.data.tracks) }
+              : undefined;
+            return {
+              ok: true,
+              data: { id: pureTrack.id, track: pureTrack, state: nextState },
+            };
+          }
+
+          const res = await original(event, method, params);
+          if (method === 'state' && res?.ok && res.data) {
+            res.data = { ...res.data, tracks: mergeTracks(res.data.tracks) };
+          }
+          return res;
+        });
+      },
+      { audioPath: stubAudioPath, scoreAbc: kageScoreAbc },
+    );
+
+    // 1. Navigate to Works and open the seeded #70 KAGE track's QA scorecard
+    await page.getByTestId('nav-works').click();
+    await expect(page.getByTestId('works-view')).toBeVisible();
+    const kageCard = page.getByTestId('track-card-0');
+    await expect(kageCard).toBeVisible({ timeout: 10_000 });
+    await expect(kageCard).toContainText('#70 KAGE Cyber Ninja Boss');
+    await expect(kageCard).toContainText('79.9');
+
+    await page.getByTestId('btn-details-track-0').click();
+    const qaCard = kageCard.getByTestId('track-qa-card');
+    await expect(qaCard).toBeVisible();
+    const qaToggle = qaCard.getByTestId('btn-toggle-qa-breakdown');
+    if ((await qaToggle.getAttribute('aria-expanded')) === 'false') {
+      await qaToggle.click();
+    }
+
+    // 2. Verify 3-domain badge, hardware purity telemetry, fatal vs advisory separation, deduplication, and 4 breakdown bars
+    const domainBadge = qaCard.getByTestId('qa-domain-badge');
+    await expect(domainBadge).toBeVisible();
+    await expect(domainBadge).toContainText('8-Bit');
+
+    const diagStrip = qaCard.getByTestId('qa-diagnostics-strip');
+    await expect(diagStrip).toBeVisible();
+    const purityPill = diagStrip.getByTestId('qa-hardware-purity');
+    await expect(purityPill).toBeVisible();
+    await expect(purityPill).toContainText('F (28)');
+    await expect(purityPill).toContainText('14.2%');
+    await expect(purityPill).toContainText('0.227');
+    await expect(purityPill).toContainText(/side 0\.24/);
+    await expect(purityPill).toContainText('0.15');
+
+    const fatalBox = qaCard.getByTestId('qa-fatal-issues');
+    const advisoryBox = qaCard.getByTestId('qa-advisory-warnings');
+    const generalBox = qaCard.getByTestId('qa-issues-box');
+    await expect(fatalBox).toBeVisible();
+    await expect(fatalBox).toContainText('35-95Hz 现代低音鼓能量过重: 21.6% (门禁 <=8.0%)');
+    await expect(advisoryBox).toBeVisible();
+    await expect(advisoryBox).toContainText('单和弦停滞: 34/34 小节均停留在 Em (参考建议)');
+    await expect(generalBox).toBeVisible();
+    await expect(generalBox).toContainText('额外常规提示');
+    await expect(generalBox).not.toContainText('35-95Hz 现代低音鼓能量过重');
+
+    await expect(qaCard.getByTestId('qa-breakdown-bar')).toHaveCount(4);
+    await expect(qaCard.getByTestId('btn-qa-remediation-switch_nes_2a03_synth')).toBeVisible();
+
+    // 3. Automated WCAG AA (>= 4.5:1) contrast audit across light, dark, and slassgear themes
+    const measureContrast = async locator =>
+      locator.evaluate(el => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parse = str => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = str;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const comp = (f, b) => [
+          Math.round(f[0] * f[3] + b[0] * (1 - f[3])),
+          Math.round(f[1] * f[3] + b[1] * (1 - f[3])),
+          Math.round(f[2] * f[3] + b[2] * (1 - f[3])),
+        ];
+        const layers = [];
+        for (let cur = el; cur; cur = cur.parentElement) {
+          const c = parse(getComputedStyle(cur).backgroundColor);
+          if (c[3] > 0) layers.unshift(c);
+          if (c[3] >= 0.999) break;
+        }
+        let rgb = [255, 255, 255];
+        for (const l of layers) rgb = comp(l, rgb);
+        return { fg: parse(getComputedStyle(el).color).slice(0, 3), bg: rgb };
+      });
+
+    const contrastTargets = [
+      ['qa-domain-badge', domainBadge],
+      ['qa-hardware-purity', purityPill],
+      ['qa-fatal-issues', fatalBox],
+      ['qa-advisory-warnings', advisoryBox],
+    ];
+    for (const theme of ['light', 'dark', 'slassgear']) {
+      await pickTheme(page, theme);
+      await page.waitForTimeout(150);
+      for (const [label, locator] of contrastTargets) {
+        const sample = await measureContrast(locator);
+        const ratio = contrast(sample.fg, sample.bg);
+        expect(ratio, `${theme}:${label} contrast ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    await pickTheme(page, 'dark');
+
+    // 4. Switch NES drum mode lfsr_only -> full_5ch_dpcm and click 1-click NES 2A03 hardware render
+    const drumSelect = qaCard.getByTestId('select-nes-drum-mode');
+    await expect(drumSelect).toBeVisible();
+    await drumSelect.selectOption('lfsr_only');
+    await expect(drumSelect).toHaveValue('lfsr_only');
+    await drumSelect.selectOption('full_5ch_dpcm');
+    await expect(drumSelect).toHaveValue('full_5ch_dpcm');
+
+    await qaCard.getByTestId('btn-render-nes-hardware').click();
+
+    // Verify RPC params received by mock worker
+    await expect
+      .poll(async () => app().evaluate(() => globalThis.v86RenderCalls.length), { timeout: 10_000 })
+      .toBe(1);
+    const renderCalls = await app().evaluate(() => globalThis.v86RenderCalls);
+    expect(renderCalls[0]).toMatchObject({
+      id: 'v86-kage-boss-test',
+      drum_mode: 'full_5ch_dpcm',
+      score_abc: kageScoreAbc,
+    });
+
+    // Verify the brand-new 100.0 (S) pure NES 2A03 track appears at the top of Works
+    const pureCard = page.getByTestId('track-card-0');
+    await expect(pureCard).toContainText('#70 KAGE Cyber Ninja Boss (NES 2A03)', { timeout: 10_000 });
+    await expect(pureCard).toContainText('100.0');
+    await expect(pureCard).toContainText('S');
+
+    await page.getByTestId('btn-details-track-0').click();
+    const pureQaCard = pureCard.getByTestId('track-qa-card');
+    await expect(pureQaCard).toBeVisible();
+    const pureToggle = pureQaCard.getByTestId('btn-toggle-qa-breakdown');
+    if ((await pureToggle.getAttribute('aria-expanded')) === 'false') {
+      await pureToggle.click();
+    }
+    await expect(pureQaCard.getByTestId('qa-domain-badge')).toContainText('8-Bit');
+    await expect(pureQaCard.getByTestId('qa-hardware-purity')).toContainText('S (100)');
+    await expect(pureQaCard.getByTestId('qa-fatal-issues')).toHaveCount(0);
+    await expect(pureQaCard.getByTestId('qa-advisory-warnings')).toHaveCount(0);
+  });
+});

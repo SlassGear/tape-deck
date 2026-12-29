@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowLeftRight,
+  Cpu,
   Gauge,
+  Info,
   Loader2,
   Pause,
   Play,
@@ -15,7 +18,9 @@ import { blockLabel, formatClock, parseAbcSections } from '../studio/recipeInfo'
 import type {
   Locale,
   ModularStage,
+  NesDrumMode,
   StageMarker,
+  TrackQaHardwarePurity,
   TrackQaScore,
   TrackRecord,
 } from '../types';
@@ -68,8 +73,12 @@ export interface TrackTimelineViewProps {
   stages?: ModularStage[] | null;
   stageMarkers?: StageMarker[] | null;
   qa?: TrackQaScore | null;
+  purityProfile?: string | null;
+  initialNesDrumMode?: NesDrumMode | string | null;
   onEvaluateQa?: () => void;
   evaluatingQa?: boolean;
+  onRenderNesHardware?: (drumMode: NesDrumMode) => void | Promise<void>;
+  nesRendering?: boolean;
   transferStats?: TrackRecord['transfer_stats'];
   arrangementArc?: string;
   locale: Locale;
@@ -207,14 +216,26 @@ function buildDiagnosticPills(qa: TrackQaScore, t: Translate): DiagnosticPill[] 
         title: m.reason || undefined,
       });
     } else {
-      pills.push({
-        id: 'abc-melody',
-        label: t('qa.diag.abcOk', { classes: m.unique_pitch_classes }),
-        tone: 'ok',
-        title: t('qa.diag.abcOkHint', {
+      const hintParts = [
+        t('qa.diag.abcOkHint', {
           notes: m.total_notes,
           pitches: m.unique_pitches,
         }),
+      ];
+      if (typeof m.bar_count === 'number' && m.bar_count > 0) {
+        hintParts.push(`${m.bar_count} bars`);
+      }
+      if (typeof m.unique_chords === 'number' && m.unique_chords > 0) {
+        hintParts.push(`${m.unique_chords} chords`);
+      }
+      if (m.warnings && m.warnings.length > 0) {
+        hintParts.push(m.warnings.join('; '));
+      }
+      pills.push({
+        id: 'abc-melody',
+        label: t('qa.diag.abcOk', { classes: m.unique_pitch_classes }),
+        tone: m.warnings && m.warnings.length > 0 ? 'warn' : 'ok',
+        title: hintParts.join(' · '),
       });
     }
   }
@@ -283,6 +304,86 @@ function buildDiagnosticPills(qa: TrackQaScore, t: Translate): DiagnosticPill[] 
   return pills;
 }
 
+function normalizeNesDrumMode(mode?: string | null): NesDrumMode {
+  if (mode === 'lfsr_only' || mode === 'none' || mode === 'full_5ch_dpcm') return mode;
+  return 'full_5ch_dpcm';
+}
+
+function isChiptunePurityProfile(profile?: string | null): boolean {
+  const p = (profile || '').trim().toLowerCase();
+  return p.startsWith('nes-') || p.startsWith('gameboy-') || p.startsWith('retro-chip');
+}
+
+function qaDomainLabel(domain: string, t: Translate): string {
+  if (domain === 'chiptune_hardware' || domain === 'standard_music' || domain === 'film_sfx') {
+    return t(`qa.domain.${domain}`);
+  }
+  return domain;
+}
+
+function formatHardwarePurityTelemetry(hp: TrackQaHardwarePurity): string {
+  const m = hp.metrics;
+  const parts: string[] = [];
+  if (m) {
+    const num = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null;
+    const sub = num(m.sub_20_75_pct);
+    if (sub !== null) parts.push(`20-75Hz ${sub.toFixed(1)}%`);
+    const spike = num(m.kick_spike);
+    if (spike !== null) parts.push(`spike ${spike.toFixed(3)}`);
+    const side = num(m.side_ratio);
+    if (side !== null) parts.push(`side ${side.toFixed(2)}`);
+    const sfm = num(m.hf_sfm_burst ?? m.sfm_burst);
+    if (sfm !== null) parts.push(`LFSR sfm ${sfm.toFixed(2)}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : hp.profile || hp.purity_profile || '';
+}
+
+function partitionQaIssues(qa?: TrackQaScore | null): {
+  fatalIssues: string[];
+  advisoryWarnings: string[];
+  generalIssues: string[];
+  totalCount: number;
+} {
+  if (!qa) {
+    return { fatalIssues: [], advisoryWarnings: [], generalIssues: [], totalCount: 0 };
+  }
+  const seen = new Set<string>();
+  const takeUnique = (items?: string[] | null): string[] => {
+    const out: string[] = [];
+    for (const raw of items || []) {
+      const s = String(raw || '').trim();
+      if (!s || seen.has(s)) continue;
+      seen.add(s);
+      out.push(s);
+    }
+    return out;
+  };
+
+  const fatalSource =
+    qa.fatal_issues !== undefined
+      ? qa.fatal_issues
+      : qa.diagnostics?.hardware_purity?.fatal_issues ?? [];
+  const warningSource =
+    qa.warnings !== undefined
+      ? qa.warnings
+      : [
+          ...(qa.diagnostics?.hardware_purity?.warnings ?? []),
+          ...(qa.diagnostics?.abc_melody?.warnings ?? []),
+        ];
+
+  const fatalIssues = takeUnique(fatalSource);
+  const advisoryWarnings = takeUnique(warningSource);
+  const generalIssues = takeUnique(qa.issues);
+
+  return {
+    fatalIssues,
+    advisoryWarnings,
+    generalIssues,
+    totalCount: fatalIssues.length + advisoryWarnings.length + generalIssues.length,
+  };
+}
+
 export function TrackTimelineView({
   title: _title,
   audioPath,
@@ -300,8 +401,12 @@ export function TrackTimelineView({
   stages,
   stageMarkers,
   qa,
+  purityProfile,
+  initialNesDrumMode,
   onEvaluateQa,
   evaluatingQa = false,
+  onRenderNesHardware,
+  nesRendering = false,
   transferStats,
   arrangementArc,
   locale,
@@ -385,12 +490,38 @@ export function TrackTimelineView({
   const breakdownRows = useMemo(() => (qa ? buildBreakdownRows(qa, t) : []), [qa, t]);
   const metricReadouts = useMemo(() => (qa ? formatMetricReadouts(qa, t) : []), [qa, t]);
   const diagnosticPills = useMemo(() => (qa ? buildDiagnosticPills(qa, t) : []), [qa, t]);
-  const qaIssuesCount = qa?.issues?.length ?? 0;
-  const [qaExpanded, setQaExpanded] = useState<boolean>(() => qaIssuesCount > 0);
+  const hardwarePurity = qa?.diagnostics?.hardware_purity ?? null;
+  const {
+    fatalIssues,
+    advisoryWarnings,
+    generalIssues,
+    totalCount: qaIssuesCount,
+  } = useMemo(() => partitionQaIssues(qa), [qa]);
+  const remediations = qa?.remediations ?? [];
+  const effectivePurityProfile =
+    qa?.purity_profile || hardwarePurity?.profile || hardwarePurity?.purity_profile || purityProfile || '';
+  const showNesHardwareStrip = Boolean(
+    onRenderNesHardware &&
+      scoreAbc &&
+      scoreAbc.trim() &&
+      (qa?.analyzer_domain === 'chiptune_hardware' ||
+        remediations.some(r => r.action === 'render_nes_2a03') ||
+        isChiptunePurityProfile(effectivePurityProfile)),
+  );
+  const [nesDrumMode, setNesDrumMode] = useState<NesDrumMode>(() =>
+    normalizeNesDrumMode(initialNesDrumMode),
+  );
+  const [qaExpanded, setQaExpanded] = useState<boolean>(
+    () => qaIssuesCount > 0 || remediations.length > 0,
+  );
 
   useEffect(() => {
-    setQaExpanded(qaIssuesCount > 0);
-  }, [audioPath, qaIssuesCount]);
+    setQaExpanded(qaIssuesCount > 0 || remediations.length > 0);
+  }, [audioPath, qaIssuesCount, remediations.length]);
+
+  useEffect(() => {
+    setNesDrumMode(normalizeNesDrumMode(initialNesDrumMode));
+  }, [audioPath, initialNesDrumMode]);
 
   const gradeTextClass = !qa
     ? 'text-foreground'
@@ -399,6 +530,52 @@ export function TrackTimelineView({
       : qa.grade === 'B'
         ? 'text-foreground'
         : 'text-warning-foreground';
+
+  const nesHardwareStrip = showNesHardwareStrip && onRenderNesHardware ? (
+    <div
+      data-testid="qa-nes-hardware-strip"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-600/35 bg-emerald-50/70 px-2.5 py-2 text-[11px] text-emerald-950 dark:border-emerald-500/35 dark:bg-emerald-950/35 dark:text-emerald-100"
+    >
+      <div className="flex min-w-0 items-center gap-1.5 font-medium">
+        <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
+        <span className="truncate">{t('qa.nesRender.title')}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <label className="sr-only" htmlFor={`nes-drum-${audioPath || 'track'}`}>
+          {t('qa.nesRender.drumModeLabel')}
+        </label>
+        <select
+          id={`nes-drum-${audioPath || 'track'}`}
+          data-testid="select-nes-drum-mode"
+          aria-label={t('qa.nesRender.drumModeLabel')}
+          value={nesDrumMode}
+          disabled={nesRendering}
+          onChange={e => setNesDrumMode(normalizeNesDrumMode(e.target.value))}
+          className="h-7 rounded-md border border-input bg-background px-2 text-[11px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer"
+        >
+          <option value="full_5ch_dpcm">{t('qa.nesRender.drumFull')}</option>
+          <option value="lfsr_only">{t('qa.nesRender.drumLfsrOnly')}</option>
+          <option value="none">{t('qa.nesRender.drumNone')}</option>
+        </select>
+        <Button
+          type="button"
+          variant="default"
+          size="xs"
+          data-testid="btn-render-nes-hardware"
+          disabled={nesRendering}
+          onClick={() => void onRenderNesHardware(nesDrumMode)}
+          className="h-7 bg-action px-2.5 text-[11px] font-semibold text-action-foreground hover:bg-action/90"
+        >
+          {nesRendering ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Cpu className="h-3 w-3" />
+          )}
+          <span>{t(nesRendering ? 'qa.nesRender.rendering' : 'qa.nesRender.actionBtn')}</span>
+        </Button>
+      </div>
+    </div>
+  ) : null;
 
   const hasCompactHeader = Boolean(
     activeAbcSec || activeStage || transferStats || onSwapAB || onToggleLoop,
@@ -804,7 +981,7 @@ export function TrackTimelineView({
       )}
 
       {/* 5. Integrated Quantitative QA Scorecard (1-line summary at rest; auto-expands on issues) */}
-      {(qa || onEvaluateQa) && (
+      {(qa || onEvaluateQa || showNesHardwareStrip) && (
         <section
           data-testid="track-qa-card"
           className="rounded-md border border-border bg-card text-foreground"
@@ -820,7 +997,7 @@ export function TrackTimelineView({
               title={
                 <span
                   title={t('timeline.qaExpand')}
-                  className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums"
+                  className="inline-flex flex-wrap items-center gap-1.5 font-mono text-xs tabular-nums"
                 >
                   <Gauge className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="font-semibold text-foreground">
@@ -830,20 +1007,37 @@ export function TrackTimelineView({
                     ·
                   </span>
                   <span className={cn('font-semibold', gradeTextClass)}>{qa.grade}</span>
+                  {qa.analyzer_domain && (
+                    <span
+                      data-testid="qa-domain-badge"
+                      className={cn(
+                        'inline-flex items-center rounded border px-1.5 py-0.5 font-sans text-[10px] font-medium leading-tight',
+                        qa.analyzer_domain === 'chiptune_hardware'
+                          ? 'border-emerald-600/40 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/45 dark:text-emerald-200'
+                          : 'border-border bg-secondary text-secondary-foreground',
+                      )}
+                    >
+                      {qaDomainLabel(qa.analyzer_domain, t)}
+                    </span>
+                  )}
                 </span>
               }
               note={
                 <span
                   className={cn(
                     'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-tight',
-                    qaIssuesCount > 0
-                      ? 'border-warning/40 bg-card dark:bg-warning/15 text-warning-foreground'
-                      : 'border-border bg-card dark:bg-muted/60 text-muted-foreground',
+                    fatalIssues.length > 0
+                      ? 'border-red-600/50 bg-red-50 text-red-800 dark:border-red-400/50 dark:bg-red-950/55 dark:text-red-200'
+                      : qaIssuesCount > 0
+                        ? 'border-warning/40 bg-card dark:bg-warning/15 text-warning-foreground'
+                        : 'border-border bg-card dark:bg-muted/60 text-muted-foreground',
                   )}
                 >
-                  {qaIssuesCount > 0 && (
+                  {fatalIssues.length > 0 ? (
+                    <AlertCircle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  ) : qaIssuesCount > 0 ? (
                     <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                  )}
+                  ) : null}
                   <span>
                     {qaIssuesCount > 0
                       ? t('timeline.qaSummaryIssues', { count: qaIssuesCount })
@@ -921,8 +1115,8 @@ export function TrackTimelineView({
                 </div>
               )}
 
-              {/* V8.4 Compact QA Diagnostics Strip (ABC Melody, Spectral Bands, ONNX Audit, Modal Fit) */}
-              {diagnosticPills.length > 0 && (
+              {/* V8.4 / V8.6 Compact QA Diagnostics Strip (ABC Melody, Spectral Bands, ONNX Audit, Modal Fit, Hardware Purity) */}
+              {(diagnosticPills.length > 0 || hardwarePurity) && (
                 <div
                   data-testid="qa-diagnostics-strip"
                   className="flex flex-wrap items-center gap-1.5 pt-0.5"
@@ -935,9 +1129,9 @@ export function TrackTimelineView({
                       className={cn(
                         'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-tight',
                         pill.tone === 'danger'
-                          ? 'border-destructive/50 bg-card text-destructive'
+                          ? 'border-red-600/50 bg-red-50 text-red-800 dark:border-red-400/50 dark:bg-red-950/55 dark:text-red-200'
                           : pill.tone === 'warn'
-                            ? 'border-warning/40 bg-card dark:bg-warning/15 text-warning-foreground'
+                            ? 'border-amber-600/45 bg-amber-50 text-amber-900 dark:border-amber-400/45 dark:bg-amber-950/45 dark:text-amber-200'
                             : 'border-border bg-muted/70 text-foreground',
                       )}
                     >
@@ -947,11 +1141,80 @@ export function TrackTimelineView({
                       <span>{pill.label}</span>
                     </span>
                   ))}
+
+                  {hardwarePurity && (
+                    <span
+                      data-testid="qa-hardware-purity"
+                      title={`${hardwarePurity.profile || hardwarePurity.purity_profile || 'chiptune'} · ${hardwarePurity.total_score.toFixed(1)} (${hardwarePurity.grade})`}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium leading-tight',
+                        hardwarePurity.severity === 'fatal'
+                          ? 'border-red-600/50 bg-red-50 text-red-800 dark:border-red-400/50 dark:bg-red-950/55 dark:text-red-200'
+                          : hardwarePurity.severity === 'warning'
+                            ? 'border-amber-600/45 bg-amber-50 text-amber-900 dark:border-amber-400/45 dark:bg-amber-950/45 dark:text-amber-200'
+                            : 'border-emerald-600/40 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/45 dark:text-emerald-200',
+                      )}
+                    >
+                      {hardwarePurity.severity === 'fatal' ? (
+                        <AlertCircle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                      ) : hardwarePurity.severity === 'warning' ? (
+                        <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Cpu className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>
+                        {t('qa.hardwarePurity.label')} {hardwarePurity.grade} (
+                        {hardwarePurity.total_score.toFixed(0)}) ·{' '}
+                        {formatHardwarePurityTelemetry(hardwarePurity)}
+                      </span>
+                    </span>
+                  )}
                 </div>
               )}
 
-              {/* Actionable QA Diagnostics Issues */}
-              {qa.issues && qa.issues.length > 0 && (
+              {/* V8.6 Tier 1: Red Hard Defects */}
+              {fatalIssues.length > 0 && (
+                <div
+                  data-testid="qa-fatal-issues"
+                  className="space-y-1 rounded-md border border-red-600/50 bg-red-50 px-2.5 py-2 text-[11px] text-red-900 dark:border-red-400/50 dark:bg-red-950/50 dark:text-red-200"
+                >
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('qa.fatalTitle')}</span>
+                  </div>
+                  <ul className="list-disc space-y-0.5 pl-4 leading-snug">
+                    {fatalIssues.map((issue, i) => (
+                      <li key={i}>{issue}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* V8.6 Tier 2: Amber Non-Blocking Advisory Warnings */}
+              {advisoryWarnings.length > 0 && (
+                <div
+                  data-testid="qa-advisory-warnings"
+                  className="space-y-1 rounded-md border border-amber-600/45 bg-amber-50/90 px-2.5 py-2 text-[11px] text-amber-900 dark:border-amber-400/40 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t('qa.advisoryTitle')}</span>
+                    </span>
+                    <span className="rounded border border-amber-600/35 bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-900 dark:border-amber-400/35 dark:bg-amber-900/45 dark:text-amber-200">
+                      {t('qa.advisoryBadge')}
+                    </span>
+                  </div>
+                  <ul className="list-disc space-y-0.5 pl-4 leading-snug">
+                    {advisoryWarnings.map((warn, i) => (
+                      <li key={i}>{warn}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Remaining Deduplicated General QA Diagnostics Issues */}
+              {generalIssues.length > 0 && (
                 <div
                   data-testid="qa-issues-box"
                   className="space-y-1 rounded-md border border-warning/40 bg-card dark:bg-warning/10 px-2.5 py-2 text-[11px] text-warning-foreground"
@@ -961,36 +1224,85 @@ export function TrackTimelineView({
                     <span>{t('qa.issuesTitle')}</span>
                   </div>
                   <ul className="list-disc space-y-0.5 pl-4 leading-snug">
-                    {qa.issues.map((issue, i) => (
+                    {generalIssues.map((issue, i) => (
                       <li key={i}>{issue}</li>
                     ))}
                   </ul>
                 </div>
               )}
+
+              {/* V8.6 Structured Remediation Action Pills */}
+              {remediations.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {remediations.map(r => {
+                    const label =
+                      locale === 'zh-CN'
+                        ? r.label_zh || r.label_en
+                        : r.label_en || r.label_zh;
+                    const isNesAction = r.action === 'render_nes_2a03';
+                    const canInvoke = isNesAction && Boolean(onRenderNesHardware);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        data-testid={`btn-qa-remediation-${r.id}`}
+                        disabled={nesRendering || !canInvoke}
+                        onClick={() => {
+                          if (isNesAction && onRenderNesHardware) {
+                            void onRenderNesHardware(nesDrumMode);
+                          }
+                        }}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60',
+                          canInvoke ? 'cursor-pointer' : 'cursor-default',
+                          r.severity === 'fatal'
+                            ? 'border-red-600/50 bg-red-50 text-red-900 hover:bg-red-100 dark:border-red-400/50 dark:bg-red-950/60 dark:text-red-100 dark:hover:bg-red-900/60'
+                            : 'border-amber-600/45 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-400/45 dark:bg-amber-950/50 dark:text-amber-100 dark:hover:bg-amber-900/50',
+                        )}
+                      >
+                        {isNesAction && nesRendering ? (
+                          <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                        ) : isNesAction ? (
+                          <Cpu className="h-3 w-3 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="h-3 w-3 shrink-0" />
+                        )}
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* V8.6 1-Click True 5-Channel NES 2A03 Hardware Re-Render Strip */}
+              {nesHardwareStrip}
             </QuietDisclosure>
           ) : (
-            <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Gauge className="h-3.5 w-3.5 shrink-0" />
-                <span>{t('qa.notEvaluatedYet')}</span>
-              </div>
+            <div className="space-y-2 px-2.5 py-2">
               {onEvaluateQa && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  data-testid="btn-evaluate-qa"
-                  disabled={evaluatingQa}
-                  onClick={onEvaluateQa}
-                >
-                  {evaluatingQa ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Gauge className="h-3 w-3" />
-                  )}
-                  <span>{t(evaluatingQa ? 'qa.evaluating' : 'qa.evaluateBtn')}</span>
-                </Button>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Gauge className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t('qa.notEvaluatedYet')}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    data-testid="btn-evaluate-qa"
+                    disabled={evaluatingQa}
+                    onClick={onEvaluateQa}
+                  >
+                    {evaluatingQa ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Gauge className="h-3 w-3" />
+                    )}
+                    <span>{t(evaluatingQa ? 'qa.evaluating' : 'qa.evaluateBtn')}</span>
+                  </Button>
+                </div>
               )}
+              {nesHardwareStrip}
             </div>
           )}
         </section>

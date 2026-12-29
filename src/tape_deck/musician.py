@@ -128,7 +128,7 @@ ENSEMBLE_KITS: list[dict[str, Any]] = [
             "rhythm": ["crisp noise-channel 8-bit drums"],
             "texture": ["sparkling high chiptune chimes"],
         },
-        "recommended_mixing": ["authentic dry console chip acoustics", "crisp punchy modern transient snap"],
+        "recommended_mixing": ["authentic dry console chip acoustics", "raw dry hardware console chip transient"],
     },
     {
         "id": "snes-16bit-rpg",
@@ -503,6 +503,7 @@ MUSICIAN_PALETTES: dict[str, Any] = {
     ],
     "mixing_post": [
         {"en": "authentic dry console chip acoustics", "zh-CN": "纯正干爽复古芯片直出", "ensembles": ["nes-2a03-chip"], "conflicts_with": ["cavernous cathedral hall reverb"]},
+        {"en": "raw dry hardware console chip transient", "zh-CN": "纯硬件干声芯片原始瞬态", "ensembles": ["nes-2a03-chip"], "conflicts_with": ["cavernous cathedral hall reverb"]},
         {"en": "subtle retro spatial chip reverb", "zh-CN": "轻度复古芯片空间混响", "ensembles": ["nes-2a03-chip", "snes-16bit-rpg"]},
         {"en": "warm analog tape saturation", "zh-CN": "温暖模拟磁带饱和", "ensembles": ["lofi-tape-rig", "analog-synth-rig", "snes-16bit-rpg", "pop-rock-band"]},
         {"en": "gentle tape wow-and-flutter", "zh-CN": "柔和磁带微颤音高漂移", "ensembles": ["lofi-tape-rig"]},
@@ -511,7 +512,7 @@ MUSICIAN_PALETTES: dict[str, Any] = {
         {"en": "cavernous cathedral hall reverb", "zh-CN": "宏大教堂长混响", "ensembles": ["symphony-orchestra", "analog-synth-rig", "guofeng-folk-ensemble"], "conflicts_with": ["authentic dry console chip acoustics"]},
         {"en": "muffled low-pass high-cut lo-fi warmth", "zh-CN": "低通高频收敛 Lofi 暖糊质感", "ensembles": ["lofi-tape-rig"]},
         {"en": "tight sidechain compression groove", "zh-CN": "紧致侧链抽吸压缩", "ensembles": ["analog-synth-rig", "pop-rock-band"]},
-        {"en": "crisp punchy modern transient snap", "zh-CN": "清脆干练现代瞬态混音", "ensembles": ["nes-2a03-chip", "pop-rock-band", "analog-synth-rig"]},
+        {"en": "crisp punchy modern transient snap", "zh-CN": "清脆干练现代瞬态混音", "ensembles": ["pop-rock-band", "analog-synth-rig"]},
         {"en": "wide cinematic stereo panorama", "zh-CN": "宽阔电影级立体声场", "ensembles": ["symphony-orchestra", "analog-synth-rig", "pop-rock-band", "guofeng-folk-ensemble"]},
         {"en": "close-miked intimate wooden room bloom", "zh-CN": "近场贴耳木质房润拾音", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig"]},
         {"en": "vintage tube-mic warm coloration", "zh-CN": "复古电子管话筒暖色染色", "ensembles": ["jazz-acoustic-salon", "lofi-tape-rig", "pop-rock-band"]},
@@ -557,6 +558,7 @@ def _preset(
     energy: str = "medium",
     percussive: bool = True,
     stereo_wide: bool = True,
+    purity_profile: str | None = None,
 ) -> dict[str, Any]:
     default_sections = sections or [
         {"tag": "Intro", "cue": f"{lead[0]} opening motif", "lyrics": ""},
@@ -564,7 +566,7 @@ def _preset(
         {"tag": "Development", "cue": f"{', '.join(harmony[:1] + texture[:1])}, fuller arrangement", "lyrics": ""},
         {"tag": "Outro", "cue": "clean musical cadence and tail", "lyrics": ""},
     ]
-    return {
+    preset_obj: dict[str, Any] = {
         "id": pid,
         "category": category,
         "name": {"zh-CN": name_zh, "en": name_en},
@@ -600,6 +602,9 @@ def _preset(
             "vocal": not instrumental,
         },
     }
+    if purity_profile:
+        preset_obj["purity_profile"] = purity_profile
+    return preset_obj
 
 
 # 36 Studio-Crafted Editable Musician Presets (6 families x 6 presets)
@@ -619,6 +624,7 @@ MUSICIAN_PRESETS: list[dict[str, Any]] = [
         "明媚经典像素动作冒险关卡", "sunlit retro pixel platformer stage",
         ["authentic dry console chip acoustics", "crisp punchy modern transient snap"],
         bpm=132, keyscale="C major", duration=30, seed=7101, energy="high", percussive=True, stereo_wide=False,
+        purity_profile="retro-chip-hybrid",
     ),
     _preset(
         "02-8bit-twilight-town", "game-retro",
@@ -634,6 +640,7 @@ MUSICIAN_PRESETS: list[dict[str, Any]] = [
         "黄昏灯火点亮的青石板像素小镇", "lantern-lit cobblestone pixel RPG town at twilight",
         ["subtle retro spatial chip reverb", "warm analog tape saturation"],
         bpm=108, keyscale="G major", duration=30, seed=7102, energy="medium", percussive=False, stereo_wide=True,
+        purity_profile="retro-chip-hybrid",
     ),
     _preset(
         "03-8bit-boss-battle", "game-retro",
@@ -649,6 +656,7 @@ MUSICIAN_PRESETS: list[dict[str, Any]] = [
         "像素城堡最终决战大厅", "retro pixel fortress final boss arena",
         ["authentic dry console chip acoustics", "crisp punchy modern transient snap"],
         bpm=154, keyscale="E minor", duration=30, seed=7103, energy="high", percussive=True, stereo_wide=False,
+        purity_profile="retro-chip-hybrid",
     ),
     _preset(
         "04-16bit-snes-fantasy", "game-retro",
@@ -664,6 +672,7 @@ MUSICIAN_PRESETS: list[dict[str, Any]] = [
         "辽阔奇幻大陆的晴朗大地图", "vast sunny 16-bit fantasy kingdom overworld",
         ["subtle retro spatial chip reverb", "warm analog tape saturation"],
         bpm=120, keyscale="D major", duration=30, seed=7104, energy="high", percussive=True, stereo_wide=True,
+        purity_profile="retro-chip-hybrid",
     ),
     _preset(
         "05-cyber-stealth-bgm", "game-bgm",
@@ -1955,7 +1964,7 @@ def apply_recipe_overrides(base_recipe: dict[str, Any], overrides: dict[str, Any
     for simple_key in (
         "creation_mode", "category",
         "bpm", "keyscale", "timesignature", "duration", "seed", "language",
-        "ensemble_id", "mode_flavor", "icon", "user_direction",
+        "ensemble_id", "mode_flavor", "icon", "user_direction", "purity_profile",
         "music_temperature", "loop_penalty", "cfg_scale", "quality", "sampler", "steps",
         "score", "score_semitones", "score_octaves",
     ):
@@ -2247,7 +2256,7 @@ def compile_musician_recipe(
         if recipe.get("score_octaves") not in (None, ""):
             engine_options["score_octaves"] = int(recipe["score_octaves"])
 
-    return {
+    compiled_out: dict[str, Any] = {
         "prompt_en": prompt_en,
         "prompt_zh": prompt_zh,
         "active_prompt": active_caption,
@@ -2256,6 +2265,10 @@ def compile_musician_recipe(
         "warnings": validate_recipe_integrity(recipe),
         "engine_options": engine_options,
     }
+    purity_profile = str(recipe.get("purity_profile") or "").strip()
+    if purity_profile:
+        compiled_out["purity_profile"] = purity_profile
+    return compiled_out
 
 
 def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
@@ -2391,6 +2404,10 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
     }
     if preset.get("active_variant_id"):
         out["baseVariantId"] = str(preset.get("active_variant_id") or "default")
+    purity_profile = str(preset.get("purity_profile") or "").strip()
+    if purity_profile:
+        out["purity_profile"] = purity_profile
+        out["purityProfile"] = purity_profile
     return out
 
 
@@ -2795,7 +2812,8 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         "active": arc_sentence_zh if prompt_lang == "zh-CN" else arc_sentence_en,
         "stage_count": accepted_stage_count,
     }
-    return {
+    purity_profile = str(comp.get("purity_profile") or comp.get("purityProfile") or "").strip()
+    out_mod: dict[str, Any] = {
         "prompt_en": prompt_en,
         "prompt_zh": prompt_zh,
         "active_prompt": active_caption,
@@ -2806,6 +2824,9 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         "arrangement_arc": arrangement_arc,
         "engine_options": engine_options,
     }
+    if purity_profile:
+        out_mod["purity_profile"] = purity_profile
+    return out_mod
 
 
 def load_preset_audio_manifest() -> dict[str, dict[str, Any]]:

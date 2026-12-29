@@ -63,6 +63,7 @@ from .musician import (
     compile_musician_recipe,
     get_musician_catalog,
 )
+from .nes_synth import NES_DRUM_MODES, SUPPORTED_NES_FORMATS, render_abc_to_nes_2a03
 from .qa import evaluate_track_record_qa
 from .score_transfer import (
     build_instrumental_render_prompt,
@@ -108,6 +109,25 @@ V: Vocal
 V: Ins
 A4z4E8|F4z4C8|
 """
+
+
+def _keyscale_from_abc_key(abc_key: str | None) -> str:
+    raw = str(abc_key or "").strip()
+    if not raw:
+        return "C major"
+    m = re.match(
+        r"^([A-Ga-g])([#b♯♭]?)\s*(m|min|minor|dor|dorian|phr|phryg|phrygian|loc|locr|locrian|"
+        r"maj|major|ion|ionian|lyd|lydian|mix|mixolydian)?$",
+        raw,
+        re.IGNORECASE,
+    )
+    if not m:
+        return raw
+    root = m.group(1).upper() + (m.group(2) or "").replace("♯", "#").replace("♭", "b")
+    mode = (m.group(3) or "").lower()
+    if mode in ("m", "min", "minor", "dor", "dorian", "phr", "phryg", "phrygian", "loc", "locr", "locrian"):
+        return f"{root} minor"
+    return f"{root} major"
 
 
 def _abc_key_from_keyscale(keyscale: str | None) -> str:
@@ -4294,6 +4314,166 @@ class StudioWorker:
                 self._save_tracks()
             return {"track": mix_rec, "state": self.state()}
 
+        if method == "track.renderNesHardware":
+            tid = str(params.get("id") or params.get("track_id") or "").strip()
+            score_abc = str(params.get("score_abc") or "").strip()
+            drum_mode = str(params.get("drum_mode") or "full_5ch_dpcm").strip()
+            style_hint = str(params.get("style_hint") or "auto").strip() or "auto"
+            audio_format = str(params.get("audio_format") or "mp3").strip().lower().lstrip(".")
+            title_override = str(params.get("title") or "").strip()
+
+            if drum_mode not in NES_DRUM_MODES:
+                raise AceMusicError(
+                    f"Invalid drum_mode {drum_mode!r}; expected one of {', '.join(NES_DRUM_MODES)}."
+                )
+            if style_hint not in ("auto", "stage1", "boss"):
+                raise AceMusicError(
+                    f"Invalid style_hint {style_hint!r}; expected one of auto, stage1, boss."
+                )
+            if audio_format not in SUPPORTED_NES_FORMATS:
+                raise AceMusicError(
+                    f"Unsupported audio_format {audio_format!r}; expected one of {', '.join(SUPPORTED_NES_FORMATS)}."
+                )
+
+            parent: dict[str, Any] | None = None
+            parent_recipe: dict[str, Any] | None = None
+            if tid:
+                with self._lock:
+                    found = next((dict(t) for t in self.tracks if t.get("id") == tid), None)
+                if found is None and not score_abc:
+                    raise AceMusicError(f"Track not found: {tid}")
+                if found is not None:
+                    parent_recipe = found.get("recipe") if isinstance(found.get("recipe"), dict) else None
+                    parent = found
+
+            if not score_abc and parent is not None:
+                score_abc = str(parent.get("score_abc") or "").strip()
+                if not score_abc and parent.get("score_path"):
+                    sp = Path(str(parent["score_path"])).expanduser()
+                    if sp.is_file():
+                        score_abc = sp.read_text(encoding="utf-8", errors="replace").strip()
+                if not score_abc and parent.get("audio_path"):
+                    sidecar = Path(str(parent["audio_path"])).expanduser().with_suffix(".meta.json")
+                    if sidecar.is_file():
+                        try:
+                            sc_meta = json.loads(sidecar.read_text(encoding="utf-8"))
+                            score_abc = str(sc_meta.get("score_abc") or "").strip()
+                        except Exception:
+                            pass
+
+            if not score_abc:
+                raise AceMusicError("No ABC score available for NES 2A03 hardware rendering.")
+
+            base_title = title_override or (str(parent.get("title") or "").strip() if parent else "") or "NES 2A03 Track"
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            slug = _slugify(base_title)
+            out_path = self.manager.paths.tracks_dir / f"{ts}_{slug}_nes2a03_{drum_mode}.{audio_format}"
+
+            t0 = time.monotonic()
+            render_info = render_abc_to_nes_2a03(
+                score_abc,
+                out_path,
+                drum_mode=drum_mode,
+                style_hint=style_hint,
+                audio_format=audio_format,
+            )
+            elapsed = round(time.monotonic() - t0, 3)
+
+            rendered_bpm = int(round(float(render_info["bpm"])))
+            rendered_dur = float(render_info["duration_seconds"])
+            rendered_keyscale = _keyscale_from_abc_key(render_info.get("key"))
+            if parent and str(parent.get("keyscale") or "").strip():
+                parent_ks = str(parent["keyscale"]).strip()
+                if parent_ks.split()[0].lower() == rendered_keyscale.split()[0].lower():
+                    rendered_keyscale = parent_ks
+            meter_raw = (parent.get("timesignature") if parent else None) or 4
+            try:
+                meter_int = int(str(meter_raw).split("/")[0])
+            except (TypeError, ValueError):
+                meter_int = 4
+
+            default_nes_prompt = (
+                "Authentic dry mono NES 2A03 8-bit chiptune hardware render featuring pulse-wave lead, "
+                "square-wave arpeggios, 4-bit triangle-wave bass, and LFSR noise percussion, instrumental."
+            )
+            parent_prompt = str(parent.get("prompt") or "").strip() if parent else ""
+            rec_prompt = default_nes_prompt
+            rec_title = title_override or (
+                f"{parent['title']} (NES 2A03 · {drum_mode})"
+                if parent and parent.get("title")
+                else f"NES 2A03 Hardware ({drum_mode})"
+            )
+
+            plan_obj = {
+                "bpm": rendered_bpm,
+                "keyscale": rendered_keyscale,
+                "timesignature": f"{meter_int}/4",
+                "duration": rendered_dur,
+                "language": "zxx",
+                "caption": default_nes_prompt,
+            }
+
+            record: dict[str, Any] = {
+                "id": f"trk-{uuid.uuid4().hex[:10]}",
+                "title": rec_title,
+                "prompt": rec_prompt,
+                "parent_prompt": parent_prompt or None,
+                "lyrics": str(parent.get("lyrics") or "") if parent else "",
+                "creation_mode": "instrumental",
+                "instrumental": True,
+                "genre_key": (str(parent.get("genre_key") or "").strip() if parent else "") or "game-retro",
+                "template_id": parent.get("template_id") if parent else None,
+                "variant_id": parent.get("variant_id") if parent else None,
+                "parent_track_id": (parent.get("id") if parent else None) or (tid or None),
+                "render_engine": "nes-2a03-hardware",
+                "nes_drum_mode": drum_mode,
+                "purity_profile": "nes-2a03-pure",
+                "audio_path": str(out_path),
+                "filename": out_path.name,
+                "format": audio_format,
+                "duration": rendered_dur,
+                "duration_seconds": rendered_dur,
+                "elapsed_seconds": elapsed,
+                "bpm": rendered_bpm,
+                "keyscale": rendered_keyscale,
+                "timesignature": meter_int,
+                "seed": parent.get("seed") if parent else None,
+                "plan": plan_obj,
+                "score_abc": score_abc,
+                "score_path": None,
+                "favorite": False,
+                "created_at": datetime.now().isoformat(timespec="seconds"),
+            }
+
+            meta_path = out_path.with_suffix(".meta.json")
+            meta_payload: dict[str, Any] = {
+                **record,
+                "render": render_info,
+            }
+            meta_path.write_text(
+                json.dumps(meta_payload, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+            qa_res = evaluate_track_record_qa(
+                record,
+                parent_recipe,
+                models_dir=self.manager.paths.models_dir,
+            )
+            record["qa"] = qa_res
+            meta_payload["qa"] = qa_res
+            meta_path.write_text(
+                json.dumps(meta_payload, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+            with self._lock:
+                stored = {**record, "recipe": parent_recipe} if parent_recipe else dict(record)
+                self.tracks.insert(0, stored)
+                self._save_tracks()
+
+            return {"ok": True, "track": record, "render": render_info, "state": self.state()}
+
         if method == "track.evaluateQa":
             tid = str(params.get("id") or params.get("track_id") or "").strip()
             if not tid:
@@ -4541,6 +4721,7 @@ def main(argv: list[str] | None = None) -> int:
         "track.exportMany",
         "track.encodeUpload",
         "track.exportVideo",
+        "track.renderNesHardware",
         "track.evaluateQa",
         "engine.upgrade",
         "engine.installAudioEncoder",

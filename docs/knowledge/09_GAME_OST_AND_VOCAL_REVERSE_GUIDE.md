@@ -137,3 +137,66 @@
 | `pcgamer-itb` | **PC Gamer (2018) — Ben Prunty Official Post-Mortem** — *"How I made Into the Breach's soundtrack"* | https://www.pcgamer.com/how-i-made-into-the-breachs-soundtrack/ | Ben Prunty 亲述如何回避好莱坞太空交响陈词，改以紧绷独奏大提琴与战术静默塑造绝望感 |
 | `wiki-royal-road` | **Wikipedia Music Theory Reference — IV–V–iii–vi Progression (*Ōdō Shinkō*)** | https://en.wikipedia.org/wiki/IV%E2%80%93V%E2%80%93iii%E2%80%93vi_progression | 王道进行（`IV–V–iii–vi` / `IVmaj7–V7–iii7–vi7`）的伪终止循环机理与标准乐理定义 |
 | `wiki-white-voice` | **Wikipedia Ethnomusicology Reference — White Voice & Ukrainian Dorian Scale** | https://en.wikipedia.org/wiki/White_voice · https://en.wikipedia.org/wiki/Ukrainian_Dorian_scale | 东欧传统开喉无颤音“白嗓（*Biały Śpiew*）”声学机制与乌克兰多利亚音阶（`1-2-♭3-♯4-5-6-♭7`）定义 |
+
+---
+
+## 五、V8.6 纯 8-bit 硬件波形取证：三域 QA 架构、5 传感器纯芯片门禁与真 5 声道 NES 2A03 合成器
+
+V8.4 虽然修复了旧版 `#70` 的主旋律塌缩与 `dubstep` 漂移，但在 V8.6 深入听感与频谱取证中发现：**即便是锁词的 V8.4/V8.5 8-bit 预设（`70-kage-cyber-ninja-8bit`、`61-8bit-nes-pure-chip`、`63` Game Boy），生成音频仍存在明显的现代底鼓（Kick Drum）超低频渗入与立体声发散**，偏离 1990 年真实 FC 2A03 硬件的纯粹干脆波形。本节记录完整 DSP + ONNX 取证数据、两条纯 8-bit 工程路线（含已落地的**真 5 声道 NES 2A03 硬件波形合成器 `nes_synth.py`**）以及 **V8.6 三域可插拔 QA 架构、5 传感器纯芯片门禁与双层严重度模型**。
+
+### 1. 双重根因定位：提示词诱发词 × 神经声码器物理先验
+
+1. **根因一：V8.4/V8.5 锁词预设残留现代鼓组诱发词**
+   - `70-kage-cyber-ninja-8bit`（`default`、`boss-phrygian`、`hd-stereo`）与 `61-8bit-nes-pure-chip` 的编译后提示词仍包含 `DPCM kick`、`snare rolls`、`16th hi-hats`、`rock`、`drum fill` 以及全局制作后缀 **`crisp punchy modern transient snap`**。
+   - `ACE-Music-V1-Flash` 并不会将 `"1-bit DPCM"` 原生理解为 NES 硬件低比特混叠采样；相反，**`kick` + `modern transient snap`** 会直接激活模型的现代电子/摇滚底鼓声学先验，向 `35–95 Hz` 倾倒高达真实 2A03 硬件 **6–7×** 的超低频能量。
+2. **根因二：神经声码器先验偏移（DSP + ONNX PANNs 实测取证）**
+   - 统一采样与分析口径：`sr=22050, n_fft=2048, hop=512`，ONNX 声学分类器 `panns_mnv2.onnx`，将 1990 年真机 NES 2A03《赤影战士 / KAGE》原声与 AI 锁词/立体声成品逐项对照：
+
+| 样本 | 来源 / 模式 | `side/mid` | `20–75 Hz` | `35–95 Hz` | `95–250 Hz` | `kick_spike` | ONNX PANNs 关键标签与备注 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| **`Ref-1990-Stage1`** | 真实 NES 2A03 | **`0.000`** *(严格单声道)* | `2.3%` | `2.8%` | **`58.4%`** *(NES 三角波贝斯)* | `0.126` | `VideoGameMusic=0.477` |
+| **`Ref-1990-Boss`** | 真实 NES 2A03 | **`0.000`** *(严格单声道)* | `2.2%` | `3.2%` | **`53.3%`** | `0.119` | `VideoGameMusic=0.600`；另因 1-bit DPCM 节奏型触发 `AcousticDrumKit=0.081, KickDrum=0.078` |
+| `K1-Stage1-Lock` | AI 锁词生成 | `0.187` | `3.3%` | `6.8%` *(2.4×)* | `43.9%` | `0.226` *(1.8×)* | `VideoGameMusic=0.097` |
+| `K2-Boss-Lock` | AI 锁词生成 | `0.239` | `14.2%` *(6.5×)* | `21.7%` *(6.8×)* | — | `0.238` *(2.0×)* | `AcousticDrumKit=0.052, DrumMachine=0.039, SnareDrum=0.047, KickDrum=0.058` |
+| `K3-HD-Stereo` | AI 立体声版 | `0.291` | `9.0%` | `18.1%` | — | `0.402` *(3.2×)* | Top 标签漂移至 `acoustic & electric guitar (0.186)` |
+| `61-NES-Pure-Lock` | AI 锁词生成 | `0.138` | `2.5%` | `2.4%` | — | `0.237` *(crest `35.15`)* | `DrumMachine=0.091` |
+| `63-GameBoy-Lock` | AI 锁词生成 | `0.093` | `23.3%` | `24.7%` | — | `0.239` | — |
+
+> **关键取证结论**：真实 NES 2A03 的 `Ref-1990-Boss` 也会因 1-bit DPCM 打击乐节奏型触发 `AcousticDrumKit=0.081, KickDrum=0.078`，说明**仅靠 ONNX 音频标签无法区分真实 NES 打击乐与现代超低频底鼓**；必须联合 DSP 频段能量（`20–75 Hz` / `35–95 Hz`）、低频底鼓瞬态尖峰（`kick_spike`）与立体声宽度（`side/mid`）进行交叉裁决。
+
+---
+
+### 2. 通往纯 8-bit 硬件波形的两条互补工程路线（含真 5 声道 NES 2A03 合成器 `src/tape_deck/nes_synth.py`）
+
+| 维度 | 路线 A：ACE-Music 纯化提示词 + `ChiptuneHardwareAnalyzer` 门禁 | 路线 B：真 5 声道 NES 2A03 硬件波形直出（`src/tape_deck/nes_synth.py`） |
+| --- | --- | --- |
+| **核心链路** | 生成前静态 Prompt Lint 净化提示词 → `ACE-Music-V1-Flash` 神经渲染 → 5 传感器纯芯片 QA 门禁/重抽 | `ACE-Music` 仅执行多声部 ABC 作曲（或用户手改 ABC 乐谱）→ 零显存确定性 CPU 硬件波形合成器直出（**55s 曲目 `< 1s`**） |
+| **发声 / 声道规格** | 严格纯芯片预设生成前剥离 `kick / snare / hi-hat / rock / DPCM / modern transient snap / reverb`；锁定单声道 NES 2A03 硬件特征，90 Hz 以下零现代超低频、零混响 | 完整模拟真机 5 声道 NES 2A03：<br>1. **`Pulse 1`**：占空比脉冲/方波主旋律与硬件颤音<br>2. **`Pulse 2`**：方波和声 / NES 硬件和弦琶音<br>3. **`4-bit 16-step 量化 Triangle 贝斯`**：锁定地道 **`98–196 Hz`** 音域，精准贴合 1990 原版 NES **`95–250 Hz` 占 `~55–65%`** 能量分布<br>4. **`15-bit LFSR Noise`**：硬件伪随机噪声军鼓、16 分踩镲与金属敲击（Metallic Ticks）<br>5. **`1-bit DMC/DPCM`**：差分调制芯片底鼓（`360→92 Hz`）、芯片军鼓与第 4/8 小节桶鼓过门（Tom Fills） |
+| **可切换鼓模式与调用入口** | 通过 `nes-2a03-pure` / `gameboy-dmg-pure` 严格子配置与 `retro-chip-hybrid`（`01`–`04` 默认与 `70@hd-stereo`）分流管控 | 支持 3 档鼓模式一键切换：**`full_5ch_dpcm`**（完整 5 声道含 DPCM 鼓） / **`lfsr_only`**（仅 15-bit LFSR 噪声打击乐） / **`none`**（无鼓纯旋律）；提供 CLI **`tape-deck nes-render`** 与桌面端一键重渲 RPC **`track.renderNesHardware`** |
+| **波形纯度与定位** | 显著洁净化 AI 神经渲染输出（约 **85%–92%** 纯度），配合 QA 硬否决门禁重抽过滤渗入样本 | **100.0% 纯 NES 2A03 硬件波形**、确定性可复现，并支持同一份 ABC 乐谱在「AI 神经渲染」与「真 5 声道硬件直出」间的同谱 A/B 对比 |
+
+---
+
+### 3. V8.6 三域可插拔 QA 架构、5 传感器纯芯片门禁与双层严重度模型
+
+旧版单一 `qa.py` 未能拦住现代底鼓渗入并存在两项系统性缺陷：① 将 `drums` 视为 8-bit 预设预期加分项、且用 `stereo_wide=True` 误罚真单声道芯片；② 仅靠 ONNX PANNs 对 8-bit LFSR 噪声军鼓/踩镲存在 **`0.000` 物理盲区**，而 `audio_tagger.py` 又会在无鼓芯片曲上误报 `"crisp 8-bit noise-channel drums"`。为此，V8.6 落地 **共享内核 + 三域可插拔 QA 架构**：
+
+1. **三域分析器解耦（Shared Core + 3 Domain Analyzers）**：
+   - **共享内核（`src/tape_deck/qa.py`）**：统一评估容器/响度/削波/动态范围（`audio_fidelity`）、BPM/调性/拍号/时长（`plan_adherence`）、通用 ABC 旋律健康度与 **仅 WARNING 级 ABC 反单调诊断**，输出统一结构：`analyzer_domain`、`total_score`、`grade`、`passed`、`breakdown`、`issues`、`warnings`、`fatal_issues`、`remediations`。
+   - **Domain 1 — `StandardMusicAnalyzer`（`analyzer_domain = "standard_music"`）**：保持 ONNX PANNs 正向乐器/人声/流派识别（`0.992 F1`）、三频段频谱画像、自然立体声宽场评估与 ABC 反单调 `WARNING`，常规音乐零回归。
+   - **Domain 2 — `ChiptuneHardwareAnalyzer`（`analyzer_domain = "chiptune_hardware"`，`src/tape_deck/qa_chiptune.py`）**：区分**严格纯硬件**（`nes-2a03-pure`、`gameboy-dmg-pure`）与**现代混合芯片**（`retro-chip-hybrid`，对应 `01`–`04` 默认与 `70@hd-stereo`），在严格纯芯片子配置上运行下方 **5 传感器纯芯片门禁**。
+   - **Domain 3 — `FilmSfxAnalyzer`（`analyzer_domain = "film_sfx"`）**：维持既有严格隔离（无 BPM / 无调性 / 无 ABC）。
+
+2. **纯芯片 5 传感器物理门禁（4-D DSP 指纹 + 第 5 传感器 LFSR 打击乐 + ONNX 负向守卫）**：
+
+| 传感器 | 检测口径 / 指标 | 严格纯 8-bit 门禁阈值 | 设计意图与实测标定 |
+| :---: | --- | --- | --- |
+| **①** | **超低频底鼓能量**（DSP 频带占比） | `20–75 Hz <= 5.0%` **且** `35–95 Hz <= 8.0%` | 截断现代电子/摇滚底鼓向超低频倾倒的能量 |
+| **②** | **低频底鼓瞬态尖峰**（`35–95 Hz` `kick_spike`） | `<= 0.170` | 精准捕获现代重击底鼓瞬态（如 `61-NES-Pure-Lock` 的 `0.237`），不误伤平滑 NES 三角波贝斯（真机 `0.119–0.126`） |
+| **③** | **硬件单声道宽度**（严格 NES 模式 `side/mid`） | `<= 0.050` | 守住真 NES 2A03 单声道声场并**修复旧版 `stereo_wide=True` 误罚单声道芯片的 Bug** |
+| **④** | **ONNX 负向现代乐器污染守卫 + 静态 Prompt Lint** | Lint 禁词：`kick / snare / hi-hat / rock / DPCM / modern transient snap / reverb`；后检拦截 ONNX `Electric guitar` / `Acoustic drum kit` / `Drum machine` / `Piano` | 生成前堵死诱发词源头，渲染后协同 DSP 阻断现代吉他、实鼓组、鼓机与钢琴渗入 |
+| **⑤** | **LFSR 噪声军鼓 / 踩镲存在性**（`3–10 kHz` `sfm_burst` Wiener 谱平坦度 & `hi_spike`） | 真实 1990 NES：`0.336–0.393`；无鼓（`0-drum`）：`0.047–0.060`；军鼓被埋没/缺失：`< 0.20`（发 `WARNING`） | 同步解决 **ONNX PANNs 对 8-bit LFSR 噪声军鼓/踩镲 `0.000` 漏检** 与 **`audio_tagger.py` 在无鼓芯片曲上误报 `"crisp 8-bit noise-channel drums"`** 的双重盲点 |
+
+3. **双层严重度模型（Two-Tier Severity）与 ABC 反单调 WARNING 规则**：
+   - **Hard-Veto Ceiling（硬否决上限，`fatal_issues` 非空）**：**仅**针对真正硬缺陷触发——包括空谱 / 单音 / 柱式单音 chug ABC 塌缩，或严格纯芯片配方上出现严重现代底鼓 / 立体声发散 / 现代乐器渗入 → 强制 **`passed = False`、`total_score <= 79.9`、`grade` 封顶 `C`**。
+   - **Advisory Warnings（温和建议警告，`warnings` 非空且 `fatal_issues` 为空）**：涵盖 **ABC 反单调四项诊断**（`single_chord_stasis`、`low_bar_diversity`、`excessive_rest_bars`、`copy_paste_2bar_loop`；有上限透明扣分，豁免 `sfx` 与 `ambient / drone / ritual / skaldic / zen / drumless`，并在 `loop_mode=True` 放宽阈值）以及严格纯芯片缺失 LFSR 军鼓/踩镲提示——仅显示透明扣分与界面琥珀色提醒，**绝不硬阻断**也不强迫用户改谱。

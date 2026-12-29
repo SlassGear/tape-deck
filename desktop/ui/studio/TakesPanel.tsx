@@ -29,6 +29,7 @@ import type {
   JobRecord,
   Locale,
   ModularComposition,
+  NesDrumMode,
   PlayableItem,
   TrackRecipe,
   TrackRecord,
@@ -56,6 +57,8 @@ export interface TrackActions {
   viewScore: (track: TrackRecord) => void;
   evaluateQa?: (track: TrackRecord) => void;
   evaluatingQaIds?: ReadonlySet<string>;
+  renderNesHardware?: (track: TrackRecord, drumMode: NesDrumMode) => void | Promise<void>;
+  nesRenderingIds?: ReadonlySet<string>;
 }
 
 export interface TakesPanelProps {
@@ -773,8 +776,16 @@ function TakeDetails({
         stages={recipe && recipe !== 'loading' ? recipe.composition.stages : null}
         stageMarkers={track.stage_markers}
         qa={track.qa}
+        purityProfile={track.purity_profile}
+        initialNesDrumMode={track.nes_drum_mode}
         onEvaluateQa={actions.evaluateQa ? () => actions.evaluateQa!(track) : undefined}
         evaluatingQa={Boolean(actions.evaluatingQaIds?.has(track.id))}
+        onRenderNesHardware={
+          actions.renderNesHardware && track.score_abc
+            ? drumMode => actions.renderNesHardware!(track, drumMode)
+            : undefined
+        }
+        nesRendering={Boolean(actions.nesRenderingIds?.has(track.id))}
         transferStats={track.transfer_stats}
         locale={locale}
         t={t}

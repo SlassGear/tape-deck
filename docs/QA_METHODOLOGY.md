@@ -88,3 +88,48 @@ $$\text{Overall Score} = 0.15 \times \text{Tier1}_{\text{Static}} + 0.50 \times 
 3. 若 **人声或乐段仓促截断** → 将 `duration` 调整至 `35–60s` 并精简段落词数。
 4. 若 **乐团与混音风格互斥** → 点击工作台「同步乐团推荐混音」，确保 `validate_recipe_integrity` 0 警告。
 5. 删除对应旧音频后重跑 `./tape-deck musician qa --presets <id> --skip-existing`，确认复测 ≥ 90 后再纳入发布。
+
+---
+
+## 六、V8.6 三域可插拔 QA 架构、纯芯片物理门禁与分级严重度
+
+为避免单一评价函数在**常规音乐**、**严格纯硬件 8-bit 芯片**与**影视 SFX** 之间互相冲突（例如用立体声宽场指标误罚真单声道 NES 芯片，或把 ONNX 常规乐器识别套用到 8-bit LFSR 噪声打击乐上），V8.6 将单曲 QA 升级为 **共享内核（Shared Core）+ 三域可插拔分析器（Domain Analyzers）** 架构，并确立 **双层严重度模型（Two-Tier Severity）**。
+
+### 1. 共享内核 + 三域分析器分工
+
+- **共享内核（`src/tape_deck/qa.py`）**：
+  - 统一负责容器/响度/削波/动态范围（`audio_fidelity`）、BPM/调性/拍号/时长（`plan_adherence`）、通用 ABC 旋律健康度与 **仅 WARNING 级 ABC 反单调诊断**（见下节），并输出跨 CLI / JSON / 桌面端一致的统一契约字段：
+    `analyzer_domain`、`total_score`、`grade`、`passed`、`breakdown`、`issues`、`warnings`、`fatal_issues`、`remediations`。
+
+| 领域分析器 | `analyzer_domain` | 适用范围 / 子配置 | 核心检测机制 |
+| --- | --- | --- | --- |
+| **Domain 1 · `StandardMusicAnalyzer`** | `"standard_music"` | 所有常规器乐、人声、世界民乐、游戏交响/摇滚/爵士曲目 | ONNX PANNs 正向乐器/人声/流派识别（`0.992 F1`）、三频段能量画像、自然立体声宽场评估、ABC 反单调 `WARNING`；对常规音乐零回归 |
+| **Domain 2 · `ChiptuneHardwareAnalyzer`**<br>(`src/tape_deck/qa_chiptune.py`) | `"chiptune_hardware"` | 区分**严格纯硬件**（`nes-2a03-pure`、`gameboy-dmg-pure`）与**现代混合芯片**（`retro-chip-hybrid`，如 `01`–`04` 默认与 `70@hd-stereo`） | 严格纯芯片模式启用 **4-D DSP 物理指纹门禁** + **第 5 传感器 LFSR 军鼓/踩镲检测** + **ONNX 负向现代乐器污染守卫** + 生成前静态 Prompt Lint |
+| **Domain 3 · `FilmSfxAnalyzer`** | `"film_sfx"` | 所有影视音效（`creation_mode == "sfx"`） | 维持既有严格隔离规则（无 BPM / 无调性 / 无 ABC），仅评时长包络、响度峰值、静音裁剪与非旋律纯度 |
+
+### 2. 纯 8-bit 硬件 5 传感器物理门禁（`ChiptuneHardwareAnalyzer`）
+
+1. **4-D DSP 物理指纹门禁（严格纯芯片子配置 `nes-2a03-pure` / `gameboy-dmg-pure`）**：
+   - 超低频能量：`20–75 Hz <= 5.0%` 且 `35–95 Hz <= 8.0%`（拦截现代电子/摇滚底鼓渗入）。
+   - 低频底鼓瞬态尖峰：`kick_spike <= 0.170`（拦截现代硬底鼓冲击，不误伤平滑的 NES 三角波贝斯）。
+   - 硬件单声道宽度：`side/mid <= 0.050`（**彻底修复此前 `stereo_wide=True` 误扣真单声道芯片分数的缺陷**）。
+2. **第 5 传感器 — LFSR 噪声军鼓 / 踩镲存在性检测（`3–10 kHz` `sfm_burst` Wiener 谱平坦度 & `hi_spike`）**：
+   - 实测标定：真实 1990 NES 原声得分 **`sfm_burst = 0.336–0.393`**，无鼓（`0-drum`）音轨跌落至 **`0.047–0.060`**，军鼓被埋没或缺失的音轨跌破 **`< 0.20`**。
+   - **同时根治两大盲区**：既弥补 ONNX PANNs 对 8-bit LFSR 噪声军鼓/踩镲 `0.000` 漏检的物理盲区，又消除 `audio_tagger.py` 在无鼓纯芯片音轨上误报 `"crisp 8-bit noise-channel drums"` 的假阳性幻觉。
+3. **ONNX 负向现代乐器污染守卫 + 生成前静态 Prompt Lint**：
+   - 在纯芯片域中，ONNX 从正向加分项转为**负向污染守卫**，专门拦阻 `Electric guitar`、`Acoustic drum kit`、`Drum machine`、`Piano` 等现代音色渗入。
+   - 生成前静态 Prompt Lint 同步拦截严格纯芯片预设中的 `kick / snare / hi-hat / rock / DPCM / modern transient snap / reverb` 诱发词。
+
+### 3. 双层严重度模型（Two-Tier Severity）与 ABC 反单调 WARNING 规则
+
+| 严重度层级 | 触发条件 | 评分与门禁行为 | 典型检测项 |
+| --- | --- | --- | --- |
+| **Hard-Veto Ceiling（硬否决上限）** | `fatal_issues` 非空 | 强制 `passed = False`、`total_score <= 79.9`、`grade` 封顶 **`C`** | 仅限真正硬缺陷：① 空谱 / 单音 / 柱式单音 chug ABC 塌缩；② 严格纯芯片配方上出现严重现代底鼓、立体声发散或现代乐器渗入 |
+| **Advisory Warnings（温和建议警告）** | `warnings` 非空且 `fatal_issues` 为空 | 施加有上限的透明轻扣分并在 UI 显示琥珀色提示，**绝不硬阻断**也不强制用户改谱 | ① **ABC 反单调四项诊断**（`single_chord_stasis` 单和弦停滞、`low_bar_diversity` 小节重复度过高、`excessive_rest_bars` 休止小节过多、`copy_paste_2bar_loop` 2 小节机械拷贝循环；豁免 `sfx` 与 `ambient / drone / ritual / skaldic / zen / drumless`，并在 `loop_mode=True` 下放宽阈值）；② 严格纯芯片缺失 LFSR 军鼓/踩镲提示 |
+
+### 4. 真 5 声道 NES 2A03 硬件波形合成器（`src/tape_deck/nes_synth.py`）
+
+除神经渲染 + QA 门禁路线外，V8.6 内置零显存确定性 CPU 硬件波形渲染器（55 秒曲目渲染 **`< 1s`**），可直接将 ACE 作曲或用户手改的 ABC 乐谱编译为 **100% 纯 NES 2A03 硬件波形**：
+
+- **5 通道真硬件架构**：`Pulse 1`（主旋律脉冲波）、`Pulse 2`（琶音/和声脉冲波）、**`4-bit 16-step 量化 Triangle 贝斯`**（锁定地道 **`98–196 Hz`** 音域，精准复现 1990 真机 `95–250 Hz` 占 `~55–65%` 能量的经典低频声像）、**`15-bit LFSR Noise`**（军鼓 / 16 分踩镲 / 金属敲击）以及 **`1-bit DMC/DPCM`**（差分调制芯片底鼓 `360→92 Hz`、军鼓与第 4/8 小节桶鼓过门）。
+- **三档鼓模式与入口**：支持 `full_5ch_dpcm`（全 5 声道含 DPCM 鼓）/ `lfsr_only`（纯 LFSR 噪声鼓）/ `none`（无鼓纯旋律）一键切换，同时提供命令行 **`tape-deck nes-render`** 与桌面端一键硬件重渲 RPC **`track.renderNesHardware`**，渲染产物自动接入 `ChiptuneHardwareAnalyzer` 接受客观评分。

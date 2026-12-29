@@ -1025,7 +1025,7 @@ class TestClosedLoopTrackQA(unittest.TestCase):
             self.assertIn("diagnostics", card)
             self.assertEqual(
                 set(card["diagnostics"].keys()),
-                {"abc_melody", "spectral_bands", "onnx_audit", "modal_fit"},
+                {"abc_melody", "spectral_bands", "onnx_audit", "modal_fit", "hardware_purity"},
             )
             self.assertFalse(card["diagnostics"]["abc_melody"]["collapsed"])
 

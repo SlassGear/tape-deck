@@ -749,6 +749,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "loop_mode": True,
         "icon": "gamepad",
         "ensemble_id": "nes-2a03-chip",
+        "purity_profile": "nes-2a03-pure",
         "mode_flavor": "dorian",
         "motif": {
             "en": "soaring high-velocity 1990 Famicom 8-bit ninja square-wave melody",
@@ -759,13 +760,13 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "en": "KAGE Shadow Ninja · Locked 1990 NES 2A03 Stage 1",
         },
         "summary": {
-            "zh-CN": "156 BPM《赤影战士 / KAGE》Stage 1 原味纯干 NES 2A03 锁词 8-bit 芯片循环：D 小调多利亚 + C♯ 导音、50% 歌唱性方波主旋律、25% 和声对位琶音、跳跃三角波与 LFSR/DPCM 鼓。",
-            "en": "156 BPM authentic locked dry 1990 Famicom NES 2A03 ninja stage loop (Shadow of the Ninja / KAGE feel, lock_plan_caption=True) in D Dorian with C# leading-tone cadence, soaring 50% pulse lead, 25% square counterpoint, quantized triangle bass, and LFSR/DPCM drums.",
+            "zh-CN": "156 BPM《赤影战士 / KAGE》Stage 1 原味纯干 NES 2A03 锁词 8-bit 芯片循环：D 小调多利亚 + C♯ 导音、50% 歌唱性方波主旋律、25% 和声对位琶音、跳跃三角波与 15-bit LFSR 噪声脉冲。",
+            "en": "156 BPM authentic locked dry 1990 Famicom NES 2A03 ninja stage loop (Shadow of the Ninja / KAGE feel, lock_plan_caption=True) in D Dorian with C# leading-tone cadence, soaring 50% pulse lead, 25% square counterpoint, quantized triangle bass, and 15-bit LFSR noise-channel ticks.",
         },
         "accent": "#22c55e",
         "style": {
-            "zh-CN": "纯干硬件直出的 1990 红白机 NES 2A03 五通道忍者动作关卡 8-bit 锁词芯片循环配乐（零原声乐器）",
-            "en": "Authentic locked 5-channel 1990 Japanese Famicom NES 2A03 hardware 8-bit ninja stage BGM chiptune loop with zero acoustic instruments",
+            "zh-CN": "纯干硬件直出的 1990 红白机 NES 2A03 五通道忍者动作关卡 8-bit 锁词芯片循环配乐（纯单声道干声直出，零原声乐器）",
+            "en": "Authentic locked 5-channel 1990 Japanese Famicom NES 2A03 hardware 8-bit ninja stage BGM chiptune loop, strictly monophonic raw dry console chip output with zero acoustic instruments",
         },
         "instruments": {
             "lead": [
@@ -773,9 +774,9 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             ],
             "harmony": ["NES 2A03 25% square-wave counter-melody and rapid arpeggios"],
             "bass": ["NES 2A03 quantized triangle-wave bass channel"],
-            "rhythm": ["NES 2A03 LFSR noise-channel percussion and DPCM kick"],
+            "rhythm": ["NES 2A03 15-bit LFSR noise-channel ticks and triangle pitch-drop chip pulse"],
             "texture": [
-                "authentic dry NES hardware chip blip accents with zero acoustic instruments",
+                "strictly monophonic raw dry NES hardware chip output with zero acoustic instruments",
             ],
         },
         "emotion": {
@@ -783,8 +784,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "en": "heroic, urgent, sharp, crisp 1990 Famicom 8-bit shinobi stage adventure energy",
         },
         "dynamic_arc": {
-            "zh-CN": "高穿透 50% 方波立即唱出 D 多利亚忍者主旋律，跳跃三角波与 DPCM 鼓紧密咬合，25% 方波三度和声与 C♯ 导音推升转折后无缝回扣循环",
-            "en": "immediate soaring singing 50% square-wave main theme in D minor / D Dorian with C# leading-tone turnarounds over tight driving triangle bass, harmonized 25% square B-section climb, crisp noise snare-roll turnaround, and seamless classic dry 8-bit hardware loop return",
+            "zh-CN": "高穿透 50% 方波立即唱出 D 多利亚忍者主旋律，跳跃三角波与 15-bit LFSR 噪声脉冲紧密咬合，25% 方波三度和声与 C♯ 导音推升转折后无缝干声回扣循环",
+            "en": "immediate soaring singing 50% square-wave main theme in D minor / D Dorian with C# leading-tone turnarounds over tight driving triangle bass, harmonized 25% square B-section climb, crisp 15-bit LFSR noise-burst turnaround, and seamless classic monophonic dry 8-bit hardware loop return",
         },
         "atmosphere": {
             "zh-CN": "1990 红白机雨夜港口要塞像素忍者动作关卡",
@@ -792,7 +793,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         },
         "mixing_post": [
             "authentic dry console chip acoustics",
-            "crisp punchy modern transient snap",
+            "raw dry hardware console chip transient",
         ],
         "instrumental": True,
         "vocal_style": {"zh-CN": "", "en": ""},
@@ -807,10 +808,10 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "music_temperature": 0.92,
         "seed": 19904,
         "sections": [
-            {"tag": "Hook A1", "cue": "bright soaring 50% square-wave D minor ninja lead melody over quantized triangle bass and DPCM snare", "lyrics": ""},
+            {"tag": "Hook A1", "cue": "bright soaring 50% square-wave D minor ninja lead melody over quantized triangle bass and 15-bit LFSR noise-channel ticks", "lyrics": ""},
             {"tag": "Hook A2", "cue": "harmonized 25% square-wave counter-melody in thirds and rapid minor arpeggios lifting the main hook", "lyrics": ""},
-            {"tag": "Turnaround B", "cue": "heroic high-register 16th-note square-wave climb resolving through A7 C# leading tone with crisp noise snare rolls", "lyrics": ""},
-            {"tag": "Loop Return", "cue": "full 5-channel 1990 NES 2A03 dry hardware ninja stage theme locking cleanly back to bar one", "lyrics": ""},
+            {"tag": "Turnaround B", "cue": "heroic high-register 16th-note square-wave climb resolving through A7 C# leading tone with crisp 15-bit LFSR noise-channel bursts", "lyrics": ""},
+            {"tag": "Loop Return", "cue": "full 5-channel 1990 NES 2A03 dry monophonic hardware ninja stage theme locking cleanly back to bar one", "lyrics": ""},
         ],
         "expected_profile": {"energy": "high", "percussive": True, "stereo_wide": False, "vocal": False},
     },

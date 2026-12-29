@@ -2106,6 +2106,76 @@ def _cmd_score(_mgr: AceMusicManager, args: argparse.Namespace) -> int:
     return 2
 
 
+def _cmd_nes_render(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+    from .nes_synth import render_abc_to_nes_2a03
+    from .qa_chiptune import evaluate_chiptune_hardware
+
+    if args.abc_file == "-":
+        abc_text = sys.stdin.read()
+        stem_hint = "nes2a03"
+    else:
+        abc_path = Path(args.abc_file).expanduser().resolve()
+        if not abc_path.is_file():
+            raise AceMusicError(f"ABC score file not found: {abc_path}")
+        try:
+            abc_text = abc_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise AceMusicError(f"Failed to read ABC score file {abc_path}: {exc}") from exc
+        stem_hint = _slugify(abc_path.stem)
+
+    if not abc_text.strip():
+        raise AceMusicError("ABC score input is empty.")
+
+    fmt = args.format
+    if args.output:
+        output_path = Path(args.output).expanduser().resolve()
+        if fmt is None:
+            fmt = output_path.suffix.lstrip(".").lower() if output_path.suffix else "mp3"
+    else:
+        fmt = fmt or "mp3"
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        output_path = mgr.paths.tracks_dir / f"{ts}_{stem_hint}_nes2a03.{fmt}"
+
+    try:
+        res = render_abc_to_nes_2a03(
+            abc_text,
+            output_path,
+            drum_mode=args.drums,
+            style_hint=args.style,
+            audio_format=fmt,
+        )
+    except AceMusicError:
+        raise
+    except Exception as exc:
+        raise AceMusicError(str(exc)) from exc
+
+    payload: dict[str, Any] = dict(res)
+    if args.qa:
+        qa_res = evaluate_chiptune_hardware(
+            output_path,
+            purity_profile="nes-2a03-pure",
+            expect_percussion=(args.drums != "none"),
+        )
+        payload["qa"] = qa_res
+
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        ch_str = ", ".join(res.get("channels_used") or [])
+        print(
+            f"Rendered NES 2A03 hardware audio: {res['output_path']} "
+            f"({res['duration_seconds']}s, {res['bpm']} BPM, key={res['key']}, "
+            f"drums={res['drum_mode']}, style={res['style_hint']}, channels=[{ch_str}])"
+        )
+        if args.qa and isinstance(payload.get("qa"), dict):
+            qa_d = payload["qa"]
+            print(
+                f"Hardware Purity QA: {qa_d['total_score']}/100 ({qa_d['grade']}) "
+                f"severity={qa_d['severity']} passed={qa_d['passed']}"
+            )
+    return 0
+
+
 def _cmd_export_mp4(_mgr: AceMusicManager, args: argparse.Namespace) -> int:
     try:
         from .video_export import export_track_mp4
@@ -2656,6 +2726,43 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_sti.add_argument("--json", action="store_true", help="Print structured transfer result as JSON")
 
+    # True 5-Channel NES 2A03 Hardware Waveform Synthesizer (0 VRAM CPU)
+    p_nes = sub.add_parser(
+        "nes-render",
+        help="Render an ABC score directly with the True 5-Channel NES 2A03 hardware waveform synthesizer (0 VRAM CPU)",
+    )
+    p_nes.add_argument("abc_file", help="Path to input .abc score file (or '-' for stdin)")
+    p_nes.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output audio file path (default: tracks/<timestamp>_nes2a03.<fmt>)",
+    )
+    p_nes.add_argument(
+        "--drums",
+        choices=("full_5ch_dpcm", "lfsr_only", "none"),
+        default="full_5ch_dpcm",
+        help="NES 2A03 hardware drum channel mode (default: full_5ch_dpcm)",
+    )
+    p_nes.add_argument(
+        "--style",
+        choices=("auto", "stage1", "boss"),
+        default="auto",
+        help="Arrangement style hint (default: auto)",
+    )
+    p_nes.add_argument(
+        "--format",
+        choices=("mp3", "wav", "flac", "ogg"),
+        default=None,
+        help="Output audio format (default: inferred from --output suffix or mp3)",
+    )
+    p_nes.add_argument(
+        "--qa",
+        action="store_true",
+        help="Run ChiptuneHardwareAnalyzer QA check and attach summary",
+    )
+    p_nes.add_argument("--json", action="store_true", help="Print render result as JSON")
+
     # Export Visualizer MP4
     p_mp4 = sub.add_parser(
         "export-mp4",
@@ -2747,6 +2854,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_stems(mgr, args)
         if args.command == "score":
             return _cmd_score(mgr, args)
+        if args.command == "nes-render":
+            return _cmd_nes_render(mgr, args)
         if args.command == "export-mp4":
             return _cmd_export_mp4(mgr, args)
         parser.print_help()

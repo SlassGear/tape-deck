@@ -25,6 +25,7 @@ from .musician import (
     preset_to_modular,
 )
 from .qa import analyze_abc_melody_health, audit_music_options_catalog, evaluate_track
+from .qa_chiptune import infer_purity_profile, lint_purity_prompt
 from .sfx import evaluate_sfx_track, process_sfx_audio
 
 REQUIRED_KNOWLEDGE_FILES: tuple[str, ...] = (
@@ -246,6 +247,7 @@ def lint_prompt_and_recipe(
     keyscale: str | None = None,
     timesignature: int | str | None = None,
     score_abc: str = "",
+    purity_profile: str | None = None,
 ) -> dict[str, Any]:
     """Zero-GPU fast hard-spec linter for prompts, lyrics, mode, duration, BPM, and contradictions."""
     score = 100.0
@@ -477,6 +479,22 @@ def lint_prompt_and_recipe(
             )
             score -= 6.0
 
+    # 6b-bis. V8.6 Strict Pure-Chip Hardware Purity Prompt Lint (-12.0 per hit, hard fail)
+    eff_purity_profile = str(purity_profile or "").strip().lower()
+    purity_hits: list[str] = []
+    if mode != "sfx" and eff_purity_profile in ("nes-2a03-pure", "gameboy-dmg-pure"):
+        purity_hits = lint_purity_prompt(raw_prompt, eff_purity_profile)
+        if purity_hits:
+            for hit in purity_hits:
+                issues.append(
+                    f"Strict pure-chip profile '{eff_purity_profile}' forbids modern drum/rock/reverb trigger '{hit}' in prompt."
+                )
+            suggestions.append(
+                "Remove modern kick/snare/hi-hat/DPCM/rock/guitar/reverb triggers from strict pure-chip prompts, "
+                "or switch to 'retro-chip-hybrid'."
+            )
+            score -= 12.0 * len(purity_hits)
+
     # 6c. ABC melody collapse lint
     if (score_abc or "").strip():
         abc_health = analyze_abc_melody_health(score_abc, instrumental=(mode == "instrumental"))
@@ -494,9 +512,10 @@ def lint_prompt_and_recipe(
 
     final_score = round(max(0.0, min(100.0, score)), 1)
     grade = "S" if final_score >= 95.0 else ("A" if final_score >= 90.0 else ("B" if final_score >= 80.0 else "C"))
+    passed = (final_score >= 80.0) and (not purity_hits)
     return {
         "score": final_score,
-        "passed": final_score >= 80.0,
+        "passed": passed,
         "grade": grade,
         "issues": issues,
         "warnings": warnings,
@@ -513,6 +532,8 @@ def lint_prompt_and_recipe(
             "bpm": bpm,
             "keyscale": keyscale,
             "structure_fit": structure_fit,
+            "purity_profile": eff_purity_profile or None,
+            "purity_forbidden_hits": purity_hits,
         },
     }
 
@@ -643,6 +664,7 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
     if not ffprobe_available:
         c3_warnings.append("ffprobe not installed; skipped real decoded audio duration check.")
     verified_audio = 0
+    showcase_abc_monotony_warnings = 0
 
     if not cat_path.is_file():
         c3_errors.append(f"Missing showcase catalog: {cat_path}")
@@ -666,6 +688,23 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
             e_moods = entry.get("mood_tags") or []
             if not isinstance(e_moods, list) or not e_moods or any(m not in MOOD_COLOR_IDS for m in e_moods):
                 c3_errors.append(f"Showcase {eid} missing or invalid mood_tags: {e_moods!r}")
+            e_abc = str(entry.get("score_abc") or "").strip()
+            if e_abc:
+                e_health = analyze_abc_melody_health(
+                    e_abc,
+                    instrumental=bool(entry.get("instrumental", True)),
+                    context={
+                        "id": eid,
+                        "category": cat_key or "",
+                        "genre_key": entry.get("genre_key") or "",
+                        "creation_mode": "sfx" if entry.get("variant") == "sfx" else "instrumental",
+                        "loop_mode": bool(entry.get("default_loop", False)),
+                        "prompt": entry.get("prompt") or "",
+                        "tags": entry.get("tags") or [],
+                    },
+                )
+                if e_health.get("warnings"):
+                    showcase_abc_monotony_warnings += len(e_health["warnings"])
             audio = entry.get("audio")
             if not audio:
                 c3_errors.append(f"Showcase {eid} missing required audition audio record")
@@ -705,7 +744,11 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
         "id": "showcase_catalog_integrity",
         "name": "Showcase Catalog SHA-256 & Real ffprobe Duration Match",
         "passed": len(c3_errors) == 0,
-        "details": {"verified_audio_count": verified_audio, "ffprobe_available": ffprobe_available},
+        "details": {
+            "verified_audio_count": verified_audio,
+            "ffprobe_available": ffprobe_available,
+            "showcase_abc_monotony_warnings": showcase_abc_monotony_warnings,
+        },
         "errors": c3_errors,
         "warnings": c3_warnings,
     })
@@ -763,6 +806,7 @@ def run_static_hard_gate(root: Path, *, check_knowledge: bool = True) -> dict[st
             keyscale=opts.get("keyscale"),
             timesignature=opts.get("timesignature"),
             score_abc=str(opts.get("score") or ""),
+            purity_profile=str(p.get("purity_profile") or infer_purity_profile(p)),
         )
         min_lint_score = min(min_lint_score, lint_res["score"])
         if not lint_res["passed"]:
@@ -1326,6 +1370,7 @@ def check_single_case(
         keyscale=lint_key,
         timesignature=opts.get("timesignature"),
         score_abc=str(opts.get("score") or ""),
+        purity_profile=str(recipe.get("purity_profile") or infer_purity_profile(recipe)),
     )
 
     resolved_audio: Path | None = None

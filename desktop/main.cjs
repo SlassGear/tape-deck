@@ -44,6 +44,7 @@ const ALLOWED_OPS = new Set([
   'track.exportVideo',
   'track.recipe',
   'track.evaluateQa',
+  'track.renderNesHardware',
   'track.favorite',
   'track.rename',
   'track.delete',

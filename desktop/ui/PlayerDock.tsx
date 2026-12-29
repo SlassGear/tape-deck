@@ -18,7 +18,15 @@ import { useAudioAnalysis } from './player/useAudioAnalysis';
 import { useSections } from './player/useSections';
 import { Waveform } from './player/Waveform';
 import { normalizeComposition } from './studio/compositionOps';
-import type { LibraryEntry, Locale, ModularStage, PlayableItem, TrackRecipe, TrackRecord } from './types';
+import type {
+  LibraryEntry,
+  Locale,
+  ModularStage,
+  NesDrumMode,
+  PlayableItem,
+  TrackRecipe,
+  TrackRecord,
+} from './types';
 
 interface PlayerDockProps {
   t: (key: string, values?: Record<string, string | number>) => string;
@@ -46,6 +54,8 @@ interface PlayerDockProps {
   onDownload?: () => void;
   onEvaluateQa?: (track: TrackRecord) => void;
   evaluatingQa?: boolean;
+  onRenderNesHardware?: (track: TrackRecord, drumMode: NesDrumMode) => void | Promise<void>;
+  nesRendering?: boolean;
 }
 
 function fmtTime(sec: number): string {
@@ -78,6 +88,8 @@ export function PlayerDock({
   onDownload,
   onEvaluateQa,
   evaluatingQa = false,
+  onRenderNesHardware,
+  nesRendering = false,
 }: PlayerDockProps) {
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [recipeStages, setRecipeStages] = useState<{ id: string; stages: ModularStage[] } | null>(null);
@@ -133,8 +145,16 @@ export function PlayerDock({
             stages={activeStages}
             stageMarkers={track?.stage_markers ?? libraryEntry?.stage_markers}
             qa={track?.qa ?? libraryEntry?.qa}
+            purityProfile={track?.purity_profile ?? libraryEntry?.purity_profile}
+            initialNesDrumMode={track?.nes_drum_mode}
             onEvaluateQa={track && onEvaluateQa ? () => onEvaluateQa(track) : undefined}
             evaluatingQa={evaluatingQa}
+            onRenderNesHardware={
+              track && track.score_abc && onRenderNesHardware
+                ? drumMode => onRenderNesHardware(track, drumMode)
+                : undefined
+            }
+            nesRendering={nesRendering}
             transferStats={track?.transfer_stats ?? libraryEntry?.transfer_stats}
             locale={locale}
             t={t}

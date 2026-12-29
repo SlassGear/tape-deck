@@ -58,6 +58,7 @@ import type {
   LibraryEntry,
   ModularComposition,
   MusicianPreset,
+  NesDrumMode,
   PlayableItem,
   Preferences,
   ReverseVariationMode,
@@ -160,6 +161,8 @@ export function App() {
   const [exportVideoTarget, setExportVideoTarget] = useState<TrackRecord | null>(null);
   const evaluatingQaRef = useRef<Set<string>>(new Set());
   const [evaluatingQaIds, setEvaluatingQaIds] = useState<Set<string>>(() => new Set());
+  const nesRenderingRef = useRef<Set<string>>(new Set());
+  const [nesRenderingIds, setNesRenderingIds] = useState<Set<string>>(() => new Set());
   const inFlightDownloadsRef = useRef<Map<string, Promise<string | null>>>(new Map());
   const playIntentRef = useRef(0);
   const reverseSeqRef = useRef(0);
@@ -1043,6 +1046,64 @@ export function App() {
     }
   }
 
+  async function handleRenderNesHardware(track: TrackRecord, drumMode: NesDrumMode) {
+    if (!track.score_abc?.trim()) return;
+    if (nesRenderingRef.current.has(track.id)) return;
+    nesRenderingRef.current.add(track.id);
+    setNesRenderingIds(new Set(nesRenderingRef.current));
+    setError(null);
+    try {
+      const res = await window.aceStudio.call<{
+        track?: TrackRecord;
+        state?: AppState;
+        id?: string;
+      }>('track.renderNesHardware', {
+        id: track.id,
+        score_abc: track.score_abc,
+        drum_mode: drumMode,
+        audio_format: 'mp3',
+      });
+      let latestTracks: TrackRecord[] = stateRef.current?.tracks || [];
+      if (res?.state) {
+        applyState(res.state);
+        latestTracks = res.state.tracks;
+      } else {
+        const seq = ++stateSeq.current;
+        const nextState = await window.aceStudio.call<AppState>('state');
+        setBootError(null);
+        applyState(nextState, seq);
+        latestTracks = nextState.tracks;
+      }
+      const createdId = res?.track?.id || res?.id;
+      const renderedTrack =
+        (createdId ? latestTracks.find(tr => tr.id === createdId) : undefined) ||
+        res?.track ||
+        latestTracks[0];
+      if (renderedTrack?.audio_path) {
+        playIntentRef.current += 1;
+        const trackQueue = buildTrackQueue(latestTracks.length > 0 ? latestTracks : [renderedTrack]);
+        const target = trackQueue.find(q => q.id === `track:${renderedTrack.id}`);
+        if (target) {
+          playItem(target, trackQueue);
+        }
+      }
+      showNotice(
+        t('qa.nesRender.successToast', {
+          title: renderedTrack?.title || track.title,
+        }),
+      );
+    } catch (err) {
+      setError(
+        t('qa.nesRender.errorToast', {
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      nesRenderingRef.current.delete(track.id);
+      setNesRenderingIds(new Set(nesRenderingRef.current));
+    }
+  }
+
   async function handleAnalyzeReferenceAudio(
     audioPath: string,
     options: StyleReverseAnalyzeOptions = {},
@@ -1425,6 +1486,8 @@ export function App() {
     viewScore: track => updateScoreOpen(track),
     evaluateQa: track => void handleEvaluateQa(track),
     evaluatingQaIds,
+    renderNesHardware: (track, drumMode) => handleRenderNesHardware(track, drumMode),
+    nesRenderingIds,
   };
 
   const takesPanel = (
@@ -1987,6 +2050,11 @@ export function App() {
         evaluatingQa={Boolean(
           currentPlayable?.id.startsWith('track:') &&
             evaluatingQaIds.has(currentPlayable.id.slice('track:'.length)),
+        )}
+        onRenderNesHardware={(track, drumMode) => handleRenderNesHardware(track, drumMode)}
+        nesRendering={Boolean(
+          currentPlayable?.id.startsWith('track:') &&
+            nesRenderingIds.has(currentPlayable.id.slice('track:'.length)),
         )}
       />
 

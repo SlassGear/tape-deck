@@ -101,6 +101,28 @@ export interface KnowledgePayload {
   sources: KnowledgeSource[];
 }
 
+export type NesDrumMode = 'full_5ch_dpcm' | 'lfsr_only' | 'none';
+export type QaAnalyzerDomain = 'standard_music' | 'chiptune_hardware' | 'film_sfx';
+
+export interface TrackQaRemediation {
+  id: string;
+  action: string;
+  severity: 'fatal' | 'warning';
+  label_en: string;
+  label_zh: string;
+}
+
+export interface TrackQaHardwarePurity {
+  profile?: string;
+  purity_profile?: string;
+  severity: 'ok' | 'warning' | 'fatal';
+  total_score: number;
+  grade: string;
+  metrics?: Record<string, number | boolean>;
+  warnings?: string[];
+  fatal_issues?: string[];
+}
+
 export interface TrackQaDiagnostics {
   abc_melody?: {
     checked: boolean;
@@ -111,6 +133,11 @@ export interface TrackQaDiagnostics {
     unique_pitch_classes: number;
     consecutive_repeat_ratio: number;
     max_same_pitch_run?: number;
+    bar_count?: number;
+    unique_chords?: number;
+    unique_bar_ratio?: number;
+    dead_air_rest_ratio?: number;
+    warnings?: string[];
   };
   spectral_bands?: {
     low: number;
@@ -131,6 +158,7 @@ export interface TrackQaDiagnostics {
     scale_chroma_energy?: number | null;
     status: string;
   };
+  hardware_purity?: TrackQaHardwarePurity | null;
 }
 
 export interface TrackQaScore {
@@ -138,9 +166,14 @@ export interface TrackQaScore {
   grade: 'S' | 'A' | 'B' | 'C';
   passed: boolean;
   kind: 'music' | 'sfx';
+  analyzer_domain?: QaAnalyzerDomain;
+  purity_profile?: string;
   breakdown: Record<string, number>;
   metrics: Record<string, number | null>;
   issues: string[];
+  warnings?: string[];
+  fatal_issues?: string[];
+  remediations?: TrackQaRemediation[];
   diagnostics?: TrackQaDiagnostics | null;
 }
 
@@ -215,6 +248,9 @@ export interface TrackRecord {
   has_recipe?: boolean;
   favorite?: boolean;
   qa?: TrackQaScore | null;
+  render_engine?: string | null;
+  nes_drum_mode?: string | null;
+  purity_profile?: string | null;
   form_method?: 'organic-arc' | 'vocal-score-transfer' | string | null;
   transfer_stats?: TransferStats | null;
   loop_mode?: boolean;
@@ -267,6 +303,7 @@ export interface LibraryEntry {
   audio_local_path?: string | null;
   audio_ready: boolean;
   preset_id?: string | null;
+  purity_profile?: string | null;
   qa?: TrackQaScore | null;
   form_method?: 'organic-arc' | 'vocal-score-transfer' | string | null;
   draft_lyrics_template_id?: string | null;
@@ -863,6 +900,7 @@ export interface MusicianPreset {
   category: string;
   creation_mode?: CreationMode;
   sfx_profile?: string;
+  purity_profile?: string | null;
   icon?: string;
   ensemble_id?: string;
   name: LocalizedText;

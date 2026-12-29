@@ -72,28 +72,28 @@ V73_INSTRUMENTS: dict[str, list[dict[str, Any]]] = {
     ],
     "rhythm": [
         {
-            "en": "NES 2A03 LFSR noise-channel percussion and DPCM kick",
-            "zh-CN": "NES 2A03 噪声通道打击乐与 DPCM 底鼓",
+            "en": "NES 2A03 15-bit LFSR noise-channel ticks and triangle pitch-drop chip pulse",
+            "zh-CN": "NES 2A03 15-bit LFSR 噪声通道节拍与三角波俯冲脉冲",
             "ensembles": ["nes-2a03-chip"],
             "family": "retro-chip",
         },
         {
-            "en": "punchy 8-bit noise-channel snare rolls and rapid chip kicks",
-            "zh-CN": "凌厉 8-bit 噪声军鼓滚奏与高速芯片底鼓",
+            "en": "rapid 8-bit 15-bit LFSR noise-channel ticks and triangle pitch-drop chip pulse",
+            "zh-CN": "高速 8-bit 15-bit LFSR 噪声通道节拍与三角波俯冲脉冲",
             "ensembles": ["nes-2a03-chip"],
             "family": "retro-chip",
         },
         {
-            "en": "crisp lo-fi Game Boy noise-channel percussion",
-            "zh-CN": "清脆复古 Game Boy 噪声通道打击乐",
+            "en": "crisp lo-fi Game Boy LFSR noise-channel ticks and chip pulse",
+            "zh-CN": "清脆复古 Game Boy LFSR 噪声通道节拍与芯片脉冲",
             "ensembles": ["nes-2a03-chip"],
             "family": "retro-chip",
         },
     ],
     "texture": [
         {
-            "en": "authentic dry NES hardware chip blip accents with zero acoustic instruments",
-            "zh-CN": "纯正干爽 NES 硬件芯片跳音点缀（零原声乐器）",
+            "en": "strictly monophonic raw dry NES hardware chip output with zero acoustic instruments",
+            "zh-CN": "纯单声道干声 NES 硬件芯片直出（零原声乐器）",
             "ensembles": ["nes-2a03-chip"],
             "family": "retro-chip",
         },
@@ -137,6 +137,7 @@ V73_PRESETS: list[dict[str, Any]] = [
         "loop_mode": True,
         "icon": "gamepad",
         "ensemble_id": "nes-2a03-chip",
+        "purity_profile": "nes-2a03-pure",
         "mode_flavor": "ionian",
         "motif": {
             "en": "rapid staccato 16th-note baroque arpeggio motif",
@@ -147,28 +148,28 @@ V73_PRESETS: list[dict[str, Any]] = [
             "en": "8-Bit Pure NES 2A03 · Locked Chip",
         },
         "summary": {
-            "zh-CN": "136 BPM 纯正 5 声道 NES 2A03 硬件芯片循环 BGM，开启 lock_plan_caption 锁词防止改写原声乐器：脉冲波主奏、方波对位、三角波低音与噪声鼓。",
-            "en": "136 BPM authentic locked 5-channel NES 2A03 hardware chiptune loop (lock_plan_caption=True) with pulse lead, square counter-melody, triangle bass, noise percussion, and zero acoustic instruments.",
+            "zh-CN": "136 BPM 纯正 5 声道 NES 2A03 硬件芯片循环 BGM，开启 lock_plan_caption 锁词防止改写原声乐器：脉冲波主奏、方波对位、三角波低音与 15-bit LFSR 噪声脉冲。",
+            "en": "136 BPM authentic locked 5-channel NES 2A03 hardware chiptune loop (lock_plan_caption=True) with pulse lead, square counter-melody, triangle bass, 15-bit LFSR noise-channel ticks, and zero acoustic instruments.",
         },
         "accent": "#22c55e",
         "style": {
-            "zh-CN": "纯正 5 声道 NES 2A03 硬件直出 8-bit 红白机芯片循环配乐（零原声乐器）",
-            "en": "Authentic locked 5-channel NES 2A03 hardware 8-bit chiptune game BGM loop with zero acoustic instruments",
+            "zh-CN": "纯正 5 声道 NES 2A03 硬件直出 8-bit 红白机芯片循环配乐（纯单声道干声直出，零原声乐器）",
+            "en": "Authentic locked 5-channel NES 2A03 hardware 8-bit chiptune game BGM loop, strictly monophonic raw dry console chip output with zero acoustic instruments",
         },
         "instruments": {
             "lead": ["NES 2A03 50% pulse-wave lead channel"],
             "harmony": ["NES 2A03 25% square-wave counter-melody and rapid arpeggios"],
             "bass": ["NES 2A03 quantized triangle-wave bass channel"],
-            "rhythm": ["NES 2A03 LFSR noise-channel percussion and DPCM kick"],
-            "texture": ["authentic dry NES hardware chip blip accents with zero acoustic instruments"],
+            "rhythm": ["NES 2A03 15-bit LFSR noise-channel ticks and triangle pitch-drop chip pulse"],
+            "texture": ["strictly monophonic raw dry NES hardware chip output with zero acoustic instruments"],
         },
         "emotion": {
             "zh-CN": "纯粹、明快、热血与怀旧红白机冒险活力",
             "en": "heroic, crisp, playful, nostalgic, and authentic 8-bit arcade adventure energy",
         },
         "dynamic_arc": {
-            "zh-CN": "干爽纯硬件脉冲波主旋律即刻破题，25% 方波对位与极速琶音叠加，三角波跃动过门后满血回扣开头无缝循环",
-            "en": "immediate catchy 4-bar pulse-wave hook on dry hardware output, layered square-wave counter-melody and fast arpeggios, crisp triangle-bass turnaround, and seamless high-energy loop return",
+            "zh-CN": "干爽纯硬件脉冲波主旋律即刻破题，25% 方波对位与极速琶音叠加，三角波跃动过门后满血干声回扣开头无缝循环",
+            "en": "immediate catchy 4-bar pulse-wave hook on strictly monophonic raw dry console chip output, layered square-wave counter-melody and fast arpeggios, crisp triangle-bass turnaround, and seamless high-energy loop return",
         },
         "atmosphere": {
             "zh-CN": "纯正 1986 红白机硬件 CRT 像素冒险关卡",
@@ -176,7 +177,7 @@ V73_PRESETS: list[dict[str, Any]] = [
         },
         "mixing_post": [
             "authentic dry console chip acoustics",
-            "crisp punchy modern transient snap",
+            "raw dry hardware console chip transient",
         ],
         "instrumental": True,
         "vocal_style": {"zh-CN": "", "en": ""},
@@ -192,9 +193,9 @@ V73_PRESETS: list[dict[str, Any]] = [
         "seed": 7901,
         "sections": [
             {"tag": "Hook A1", "cue": "immediate dry NES 2A03 50% pulse-wave main hook with quantized triangle bass", "lyrics": ""},
-            {"tag": "Hook A2", "cue": "layered 25% square-wave counter-melody, rapid chip arpeggios and crisp LFSR noise drums", "lyrics": ""},
+            {"tag": "Hook A2", "cue": "layered 25% square-wave counter-melody, rapid chip arpeggios and crisp 15-bit LFSR noise-channel ticks", "lyrics": ""},
             {"tag": "Turnaround B", "cue": "virtuoso 16th-note chip arpeggio bridge over bouncing triangle bassline", "lyrics": ""},
-            {"tag": "Loop Return", "cue": "full 5-channel NES 2A03 hardware climax locking seamlessly into opening loop", "lyrics": ""},
+            {"tag": "Loop Return", "cue": "full 5-channel NES 2A03 dry monophonic hardware climax locking seamlessly into opening loop", "lyrics": ""},
         ],
         "expected_profile": {"energy": "high", "percussive": True, "stereo_wide": False, "vocal": False},
     },
@@ -206,6 +207,7 @@ V73_PRESETS: list[dict[str, Any]] = [
         "loop_mode": True,
         "icon": "swords",
         "ensemble_id": "nes-2a03-chip",
+        "purity_profile": "nes-2a03-pure",
         "mode_flavor": "harmonic-minor",
         "motif": {
             "en": "rapid staccato 16th-note baroque arpeggio motif",
@@ -216,19 +218,19 @@ V73_PRESETS: list[dict[str, Any]] = [
             "en": "8-Bit Dungeon Boss · Locked Chip",
         },
         "summary": {
-            "zh-CN": "156 BPM 暗黑巴洛克恶魔城风 8-bit 锁词 Boss 战循环，12.5% 窄脉冲波尖锐主奏、双声部方波巴洛克对位、极速三角波低音与凌厉噪声鼓。",
-            "en": "156 BPM locked aggressive dark baroque 8-bit dungeon boss battle loop (lock_plan_caption=True) with 12.5% narrow pulse lead, dual square baroque counterpoint arpeggios, rapid triangle bass, and punchy 8-bit noise drums.",
+            "zh-CN": "156 BPM 暗黑巴洛克恶魔城风 8-bit 锁词 Boss 战循环，12.5% 窄脉冲波尖锐主奏、双声部方波巴洛克对位、极速三角波低音与高频 LFSR 噪声脉冲。",
+            "en": "156 BPM locked aggressive dark baroque 8-bit dungeon boss battle loop (lock_plan_caption=True) with 12.5% narrow pulse lead, dual square baroque counterpoint arpeggios, rapid triangle bass, and rapid 15-bit LFSR noise-channel ticks.",
         },
         "accent": "#dc2626",
         "style": {
-            "zh-CN": "暗黑巴洛克风格纯硬件 8-bit 恶魔城 Boss 战锁词芯片循环配乐",
-            "en": "Aggressive dark baroque locked-hardware 8-bit NES gothic dungeon boss battle chiptune loop",
+            "zh-CN": "暗黑巴洛克风格纯硬件 8-bit 恶魔城 Boss 战锁词芯片循环配乐（纯单声道干声直出，零原声乐器）",
+            "en": "Aggressive dark baroque locked-hardware 8-bit NES gothic dungeon boss battle chiptune loop, strictly monophonic raw dry console chip output with zero acoustic instruments",
         },
         "instruments": {
             "lead": ["12.5% narrow pulse-wave baroque lead"],
             "harmony": ["dual square-wave baroque counterpoint arpeggios"],
             "bass": ["rapid 16th-note triangle-wave bassline"],
-            "rhythm": ["punchy 8-bit noise-channel snare rolls and rapid chip kicks"],
+            "rhythm": ["rapid 8-bit 15-bit LFSR noise-channel ticks and triangle pitch-drop chip pulse"],
             "texture": ["sharp 8-bit chip octave stabs and duty-cycle sweeps"],
         },
         "emotion": {
@@ -236,8 +238,8 @@ V73_PRESETS: list[dict[str, Any]] = [
             "en": "ferocious, urgent, dark baroque, relentless, and high-stakes boss-battle adrenaline",
         },
         "dynamic_arc": {
-            "zh-CN": "12.5% 窄脉冲波与疾走三角波瞬间拉起暗黑巴洛克压迫，双声部方波高速对位交锋，凌厉噪声鼓滚奏变招后全速回扣循环",
-            "en": "blistering 12.5% narrow pulse baroque opening over galloping triangle bass, dual square-wave counterpoint duel, frantic noise-snare roll turnaround, and relentless full-speed loop return",
+            "zh-CN": "12.5% 窄脉冲波与疾走三角波瞬间拉起暗黑巴洛克压迫，双声部方波高速对位交锋，高频 LFSR 噪声脉冲变招后全速干声回扣循环",
+            "en": "blistering 12.5% narrow pulse baroque opening over galloping triangle bass, dual square-wave counterpoint duel, frantic 15-bit LFSR noise-burst turnaround, and relentless full-speed monophonic dry loop return",
         },
         "atmosphere": {
             "zh-CN": "烛火摇曳的 8-bit 像素恶魔城钟楼 Boss 决战厅",
@@ -245,7 +247,7 @@ V73_PRESETS: list[dict[str, Any]] = [
         },
         "mixing_post": [
             "authentic dry console chip acoustics",
-            "crisp punchy modern transient snap",
+            "raw dry hardware console chip transient",
         ],
         "instrumental": True,
         "vocal_style": {"zh-CN": "", "en": ""},
@@ -261,9 +263,9 @@ V73_PRESETS: list[dict[str, Any]] = [
         "seed": 7902,
         "sections": [
             {"tag": "Hook A1", "cue": "blistering 12.5% narrow pulse-wave D harmonic minor boss riff and rapid triangle bass", "lyrics": ""},
-            {"tag": "Hook A2", "cue": "fierce dual square-wave baroque counterpoint arpeggios and punchy 8-bit noise snare rolls", "lyrics": ""},
-            {"tag": "Turnaround B", "cue": "frantic descending baroque chip sequence with sharp octave stabs and rapid chip kicks", "lyrics": ""},
-            {"tag": "Loop Return", "cue": "all-out locked 8-bit hardware boss theme slamming seamlessly back into opening riff", "lyrics": ""},
+            {"tag": "Hook A2", "cue": "fierce dual square-wave baroque counterpoint arpeggios and rapid 15-bit LFSR noise-channel ticks", "lyrics": ""},
+            {"tag": "Turnaround B", "cue": "frantic descending baroque chip sequence with sharp octave stabs and triangle pitch-drop chip pulse", "lyrics": ""},
+            {"tag": "Loop Return", "cue": "all-out locked 8-bit monophonic dry hardware boss theme slamming seamlessly back into opening riff", "lyrics": ""},
         ],
         "expected_profile": {"energy": "high", "percussive": True, "stereo_wide": False, "vocal": False},
     },
@@ -275,6 +277,7 @@ V73_PRESETS: list[dict[str, Any]] = [
         "loop_mode": True,
         "icon": "sparkles",
         "ensemble_id": "nes-2a03-chip",
+        "purity_profile": "gameboy-dmg-pure",
         "mode_flavor": "lydian",
         "motif": {
             "en": "catchy syncopated melodic hook riff",
@@ -285,19 +288,19 @@ V73_PRESETS: list[dict[str, Any]] = [
             "en": "8-Bit Game Boy DMG · Locked 4-Ch",
         },
         "summary": {
-            "zh-CN": "118 BPM 纯正四声道 Game Boy DMG 锁词掌机芯片循环：50% 方波主旋律、25% 脉冲波琶音和声、4-bit 波表低音与清脆复古噪声打击乐。",
-            "en": "118 BPM locked 4-channel Game Boy DMG chiptune loop (lock_plan_caption=True) with 50% square melody, 25% pulse arpeggio harmony, 4-bit wavetable bass, and crisp lo-fi noise percussion.",
+            "zh-CN": "118 BPM 纯正四声道 Game Boy DMG 锁词掌机芯片循环：50% 方波主旋律、25% 脉冲波琶音和声、4-bit 波表低音与清脆复古 LFSR 噪声脉冲。",
+            "en": "118 BPM locked 4-channel Game Boy DMG chiptune loop (lock_plan_caption=True) with 50% square melody, 25% pulse arpeggio harmony, 4-bit wavetable bass, and crisp lo-fi LFSR noise-channel ticks.",
         },
         "accent": "#10b981",
         "style": {
-            "zh-CN": "纯正四声道 Game Boy DMG 掌机锁词 8-bit 芯片梦境循环配乐",
-            "en": "Authentic locked 4-channel Game Boy DMG handheld 8-bit chiptune dreamscape game loop",
+            "zh-CN": "纯正四声道 Game Boy DMG 掌机锁词 8-bit 芯片梦境循环配乐（纯单声道干声直出，零原声乐器）",
+            "en": "Authentic locked 4-channel Game Boy DMG handheld 8-bit chiptune dreamscape game loop, strictly monophonic raw dry console chip output with zero acoustic instruments",
         },
         "instruments": {
             "lead": ["Game Boy DMG 50% square-wave melody channel"],
             "harmony": ["Game Boy 25% pulse-wave arpeggio harmony"],
             "bass": ["Game Boy 4-bit wavetable bass channel"],
-            "rhythm": ["crisp lo-fi Game Boy noise-channel percussion"],
+            "rhythm": ["crisp lo-fi Game Boy LFSR noise-channel ticks and chip pulse"],
             "texture": ["delicate handheld DMG pitch-bend shimmer accents"],
         },
         "emotion": {
@@ -305,8 +308,8 @@ V73_PRESETS: list[dict[str, Any]] = [
             "en": "bright, dreamy, whimsical, nostalgic, and sparkling handheld chiptune charm",
         },
         "dynamic_arc": {
-            "zh-CN": "50% 方波甜美抓耳主旋律轻巧起手，25% 脉冲波清透琶音与 4-bit 波表低音交织，掌机弯音微光过门后无缝循环回归",
-            "en": "bright 50% square-wave handheld melody intro, shimmering 25% pulse arpeggio harmony over 4-bit wavetable bass, playful DMG pitch-bend turnaround, and seamless upbeat loop return",
+            "zh-CN": "50% 方波甜美抓耳主旋律轻巧起手，25% 脉冲波清透琶音与 4-bit 波表低音交织，掌机弯音微光过门后无缝干声循环回归",
+            "en": "bright 50% square-wave handheld melody intro on raw dry console chip output, shimmering 25% pulse arpeggio harmony over 4-bit wavetable bass, playful DMG pitch-bend turnaround, and seamless upbeat loop return",
         },
         "atmosphere": {
             "zh-CN": "点阵绿屏 Game Boy 掌机奇幻梦境关卡",
@@ -314,7 +317,7 @@ V73_PRESETS: list[dict[str, Any]] = [
         },
         "mixing_post": [
             "authentic dry console chip acoustics",
-            "crisp punchy modern transient snap",
+            "raw dry hardware console chip transient",
         ],
         "instrumental": True,
         "vocal_style": {"zh-CN": "", "en": ""},
@@ -330,9 +333,9 @@ V73_PRESETS: list[dict[str, Any]] = [
         "seed": 7903,
         "sections": [
             {"tag": "Hook A1", "cue": "catchy Game Boy DMG 50% square-wave melody with bouncy 4-bit wavetable bass", "lyrics": ""},
-            {"tag": "Hook A2", "cue": "sparkling 25% pulse-wave arpeggio harmony and crisp lo-fi Game Boy noise percussion", "lyrics": ""},
+            {"tag": "Hook A2", "cue": "sparkling 25% pulse-wave arpeggio harmony and crisp lo-fi Game Boy LFSR noise-channel ticks", "lyrics": ""},
             {"tag": "Turnaround B", "cue": "dreamy Lydian handheld chip counterpoint with delicate DMG pitch-bend shimmer", "lyrics": ""},
-            {"tag": "Loop Return", "cue": "full 4-channel Game Boy DMG chiptune hook returning seamlessly to opening bar", "lyrics": ""},
+            {"tag": "Loop Return", "cue": "full 4-channel Game Boy DMG monophonic dry chiptune hook returning seamlessly to opening bar", "lyrics": ""},
         ],
         "expected_profile": {"energy": "medium", "percussive": True, "stereo_wide": False, "vocal": False},
     },
