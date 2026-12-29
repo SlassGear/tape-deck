@@ -208,7 +208,7 @@ class DataFolderTests(unittest.TestCase):
         incoming.mkdir()
         for path in [p for p in self.disk.iterdir() if p != incoming]:
             path.rename(incoming / path.name)
-        (incoming / "move.json").write_text(json.dumps({"home": str(self.home)}))
+        (incoming / "move.json").write_text(json.dumps({"home": str(self.home), "complete": True}))
         InUse(self.home).close()
         self.assertEqual(self.library(), whole)
 
@@ -261,6 +261,152 @@ class DataFolderTests(unittest.TestCase):
         self.assertEqual(describe(self.home)["left"], str(self.home / data_folder.OLD))
         InUse(self.home).close()
         self.assertEqual(describe(self.home)["left"], "")
+
+    def moved_then_lost(self, step: int, how: str) -> None:
+        """From one disk to another, cut off `step` changes after the note; then the first disk is gone for good, the user
+        deletes the note as the message says, and works in the home folder."""
+        first, note = self.tmp / "first", self.home / CHOICE
+        move(self.home, first)
+        child = os.fork()
+        if not child:
+            try:
+                count, on = 0, False
+
+                def counted(real):
+                    def call(*args, **kwargs):
+                        nonlocal count
+                        count += on
+                        if on and count == step and how == "killed":
+                            os._exit(9)
+                        if on and count >= step:
+                            raise OSError(errno.EIO, "Input/output error")
+                        return real(*args, **kwargs)
+                    return call
+
+                choose = data_folder._choose
+
+                def chosen(*args) -> None:
+                    nonlocal on
+                    choose(*args)
+                    on = True
+
+                data_folder._choose = chosen
+                for name in ("mkdir", "rename", "replace", "unlink", "rmdir", "fsync"):
+                    setattr(os, name, counted(getattr(os, name)))
+                move(self.home, self.disk)
+            finally:
+                os._exit(0)
+        os.waitpid(child, 0)
+        if first.exists():
+            first.rename(self.tmp / "gone for good")
+        note.unlink()
+
+    @unittest.skipUnless(hasattr(os, "fork"), "needs fork")
+    @mock.patch("os.fsync", lambda number: None)
+    @mock.patch.object(data_folder, "_flush", lambda files: None)
+    def test_a_complete_copy_is_never_deleted_for_another(self) -> None:
+        for how in ("killed", "disk gone"):
+            for step in range(1, 16):
+                for work in ("studio_settings.json", "tracks_index.json"):
+                    with self.subTest(how=how, step=step, work=work), tempfile.TemporaryDirectory(prefix="tape-deck-kill-") as tmp:
+                        self.fill(Path(tmp).resolve())
+                        count = len([p for p in self.home.rglob("*") if p.is_file() and ".cache" not in p.parts and "src" not in p.parts and p.name != "worker.log"])
+                        self.moved_then_lost(step, how)
+                        self.put(work, "[]" if work.startswith("tracks") else "{}")
+                        InUse(self.home).close()
+                        with contextlib.suppress(DataFolderError):
+                            move(self.home, self.disk)
+                        kept = [p for p in self.disk.rglob("*") if p.is_file() and p.name != "move.json"]
+                        self.assertTrue(any(p.name == "song.mp3" for p in kept))
+                        self.assertGreaterEqual(len(kept), count)
+
+    def test_a_partial_copy_is_not_put_into_place(self) -> None:
+        move(self.home, self.disk)
+        copy = data_folder.copy_file
+
+        def killed(source: Path, target: Path, advance) -> bytes:
+            copy(source, target, advance)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(data_folder, "copy_file", killed), mock.patch.object(data_folder, "_take_back"), self.assertRaises(KeyboardInterrupt):
+            move(self.home, self.home)
+        self.disk.rename(self.tmp / "unplugged")
+        (self.home / CHOICE).unlink()
+        InUse(self.home).close()
+        self.assertEqual({p.name for p in self.home.iterdir()} & {*data_folder._DATA, data_folder.INCOMING}, set())
+
+    def test_a_disk_that_vanishes_before_the_copy_keeps_the_originals(self) -> None:
+        self.disk.mkdir()
+        before, usage = self.everything(), shutil.disk_usage
+
+        def vanish(path: Path) -> object:
+            if (self.disk / data_folder.INCOMING).exists():
+                self.disk.rename(self.tmp / "unplugged")
+                self.disk.mkdir()
+            return usage(self.disk)
+
+        with mock.patch("tape_deck.data_folder.shutil.disk_usage", vanish), self.assertRaises(DataFolderError):
+            move(self.home, self.disk)
+        self.assertEqual((self.everything(), list(self.disk.iterdir())), (before, []))
+
+    def test_a_copy_that_is_not_needed_and_half_deleted_is_not_called_complete(self) -> None:
+        move(self.home, self.disk)
+        whole = self.library()
+        with mock.patch.object(data_folder, "_choose", side_effect=OSError("full")), \
+                mock.patch("tape_deck.data_folder.shutil.rmtree", side_effect=PermissionError("in use")), self.assertRaises(DataFolderError):
+            move(self.home, self.home)
+        self.assertEqual(self.library(), whole)
+        self.assertFalse((self.home / data_folder.INCOMING).exists())
+        InUse(self.home).close()
+        self.assertEqual(list(self.home.glob("tape-deck-*")), [])
+
+    def test_commands_work_beside_the_app_while_something_is_kept(self) -> None:
+        move(self.home, self.disk)
+        mine = self.disk / data_folder.INCOMING
+        for sort in ("folder", "file", "needed"):
+            with self.subTest(sort):
+                if sort == "folder":
+                    mine.mkdir()
+                    (mine / "mine.txt").write_text("mine")
+                elif sort == "file":
+                    mine.write_text("mine")
+                else:
+                    aside = self.home / data_folder.ASIDE
+                    aside.mkdir()
+                    (aside / "move.json").write_text(json.dumps({"home": str(self.home), "target": str(self.disk)}))
+                    (aside / "custom_presets.json").write_text("[]")
+                    (self.home / CHOICE).write_text(json.dumps({"path": str(self.disk), "from": str(self.home)}))
+                app = InUse(self.home)
+                try:
+                    InUse(self.home).close()
+                finally:
+                    app.close()
+                if sort == "folder":
+                    self.assertEqual((mine / "mine.txt").read_text(), "mine")
+                    shutil.rmtree(mine)
+                elif sort == "file":
+                    self.assertEqual(mine.read_text(), "mine")
+                    mine.unlink()
+                else:
+                    self.assertTrue((aside / "custom_presets.json").is_file())
+
+    @unittest.skipIf(os.name == "nt" or not os.geteuid(), "needs file modes")
+    def test_a_target_in_a_folder_that_cannot_be_listed(self) -> None:
+        closed = self.tmp / "closed"
+        (closed / "disk").mkdir(parents=True)
+        closed.chmod(0o311)
+        self.addCleanup(closed.chmod, 0o755)
+        self.assertEqual(move(self.home, closed / "disk"), closed / "disk")
+
+    def test_a_file_with_the_name_of_our_folder_is_refused(self) -> None:
+        self.disk.mkdir()
+        for name in (data_folder.INCOMING, data_folder.ASIDE, data_folder.OLD):
+            with self.subTest(name):
+                (self.disk / name).write_text("mine")
+                with self.assertRaises(DataFolderError) as caught:
+                    move(self.home, self.disk)
+                self.assertEqual((caught.exception.key, (self.disk / name).read_text()), ("data.error.unfinished", "mine"))
+                (self.disk / name).unlink()
 
     def test_a_tracked_file_of_a_checkout_survives_the_way_back(self) -> None:
         tracked = self.put("configs/showcase.json", "tracked")

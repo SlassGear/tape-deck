@@ -974,6 +974,7 @@
   "data.error.back": "A move was interrupted, and the files in {path} cannot be put into place yet: {reason}. Start Tape Deck again to retry.",
   "data.error.inTheWay": "A move was interrupted, and {original} cannot be put into place because {path} already exists. Move that away and start again.",
   "data.error.missing": "{path} does not exist. Connect that disk, or make the folder first.",
+  "data.error.copy": "{path} holds a complete copy from a move that was interrupted, maybe the only one. To use it, move what is in it to {folder} and choose that folder again.",
   "data.error.failed": "Could not move to {path}, so nothing was changed: {reason}",
   "job.data": "Move the data folder",
   "job.importBundle": "Import offline bundle",

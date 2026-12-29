@@ -15,7 +15,7 @@ worker.log
 .dev-user-data/
 tracks_index.json
 custom_presets.json
-studio_settings.json
+studio_settings*.json
 data-folder.json
 data-folder.lock
 tape-deck-incoming/
