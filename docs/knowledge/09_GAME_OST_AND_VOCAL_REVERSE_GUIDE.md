@@ -200,3 +200,14 @@ V8.4 虽然修复了旧版 `#70` 的主旋律塌缩与 `dubstep` 漂移，但在
 3. **双层严重度模型（Two-Tier Severity）与 ABC 反单调 WARNING 规则**：
    - **Hard-Veto Ceiling（硬否决上限，`fatal_issues` 非空）**：**仅**针对真正硬缺陷触发——包括空谱 / 单音 / 柱式单音 chug ABC 塌缩，或严格纯芯片配方上出现严重现代底鼓 / 立体声发散 / 现代乐器渗入 → 强制 **`passed = False`、`total_score <= 79.9`、`grade` 封顶 `C`**。
    - **Advisory Warnings（温和建议警告，`warnings` 非空且 `fatal_issues` 为空）**：涵盖 **ABC 反单调四项诊断**（`single_chord_stasis`、`low_bar_diversity`、`excessive_rest_bars`、`copy_paste_2bar_loop`；有上限透明扣分，豁免 `sfx` 与 `ambient / drone / ritual / skaldic / zen / drumless`，并在 `loop_mode=True` 放宽阈值）以及严格纯芯片缺失 LFSR 军鼓/踩镲提示——仅显示透明扣分与界面琥珀色提醒，**绝不硬阻断**也不强迫用户改谱。
+
+---
+
+### 4. Follow-Up 后续打磨备忘（产品路线决策）
+
+> [!NOTE]
+> **① 纯正 8-bit 硬件波形渲染器（`nes_synth.py`）待深度打磨**：
+> 当前真 5 通道 NES 2A03 硬件渲染器已跑通 0 显存闭环与 5 传感器纯度基准，但从实际听感来看，**各个配器的声部均衡、波形频率响应、脉冲波占空比包络与硬件滑音/颤音、三角波低音音头、以及 1-bit DPCM / LFSR 鼓组的动态与织体，和真实 1990《赤影战士 (KAGE)》原版实机质感仍有较大差距**。后续专项迭代需重点打磨各通道混音平衡、波形谐波/滤波器建模、鼓型编排细节与多芯片扩展（如 Sunsoft 5B / VRC6 / Game Boy DMG）。
+>
+> **② 明确保留原生 ACE-Music 引擎 8-bit 路线**：
+> ACE-Music 原生生成的 8-bit（例如 `01`–`04` 复古融合预设及 `#70` K1 / K3 / K2 v2 等变体）本身属于引擎擅长的区间，整体音乐性与听感表现良好。产品策略上**长期保留原始原生引擎 8-bit 路线与纯硬件波形路线并存**，不以硬件渲染强行替代原生生成，方便创作者按场景在「原生引擎听感」与「100% 纯硬件可控波形」之间自由选择。

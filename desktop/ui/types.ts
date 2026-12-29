@@ -90,6 +90,13 @@ export interface KnowledgeSource {
   takeaway: LocalizedText;
 }
 
+export interface KnowledgeQaBenchmarks {
+  version?: string;
+  chiptune_hardware_baselines?: Array<Record<string, unknown>>;
+  abc_corpus_reference?: Record<string, unknown>;
+  domain_threshold_specs?: Record<string, Record<string, unknown> | Array<Record<string, unknown>>>;
+}
+
 export interface KnowledgePayload {
   version: string;
   quick_start: KnowledgeQuickStartItem[];
@@ -99,6 +106,7 @@ export interface KnowledgePayload {
   structure_guide: KnowledgeStructureGuide[];
   qa_rules: KnowledgeQaRule[];
   sources: KnowledgeSource[];
+  qa_benchmarks?: KnowledgeQaBenchmarks;
 }
 
 export type NesDrumMode = 'full_5ch_dpcm' | 'lfsr_only' | 'none';
@@ -112,6 +120,31 @@ export interface TrackQaRemediation {
   label_zh: string;
 }
 
+export interface TrackQaCheckItem {
+  id: string;
+  group: 'hardware_purity' | 'abc_musicality' | 'engineering' | 'acoustic';
+  label_zh: string;
+  label_en: string;
+  value: number | null;
+  value_text: string;
+  threshold_text_zh: string;
+  threshold_text_en: string;
+  reference_zh: string;
+  reference_en: string;
+  status: 'ok' | 'warning' | 'fail';
+  is_advisory: boolean;
+}
+
+export interface TrackQaSpectralBar {
+  id: string;
+  label_zh: string;
+  label_en: string;
+  pct: number;
+  ref_text_zh: string;
+  ref_text_en: string;
+  tone: 'ok' | 'warning' | 'fail' | 'neutral';
+}
+
 export interface TrackQaHardwarePurity {
   profile?: string;
   purity_profile?: string;
@@ -119,6 +152,14 @@ export interface TrackQaHardwarePurity {
   total_score: number;
   grade: string;
   metrics?: Record<string, number | boolean>;
+  hf_noise_percussion?: {
+    expected?: boolean;
+    detected?: boolean;
+    sfm_burst?: number;
+    hi_spike?: number;
+    hi_3k_10k_pct?: number;
+  };
+  onnx_watch?: Record<string, number>;
   warnings?: string[];
   fatal_issues?: string[];
 }
@@ -134,9 +175,12 @@ export interface TrackQaDiagnostics {
     consecutive_repeat_ratio: number;
     max_same_pitch_run?: number;
     bar_count?: number;
+    chord_count?: number;
     unique_chords?: number;
+    dominant_chord_ratio?: number;
     unique_bar_ratio?: number;
     dead_air_rest_ratio?: number;
+    max_2bar_loop_repeats?: number;
     warnings?: string[];
   };
   spectral_bands?: {
@@ -175,6 +219,8 @@ export interface TrackQaScore {
   fatal_issues?: string[];
   remediations?: TrackQaRemediation[];
   diagnostics?: TrackQaDiagnostics | null;
+  qa_checks?: TrackQaCheckItem[];
+  spectral_bars?: TrackQaSpectralBar[];
 }
 
 export interface StageMarker {

@@ -41,6 +41,7 @@ from .qa_chiptune import (
     infer_analyzer_domain,
     infer_purity_profile,
 )
+from .qa_standards import build_qa_inspection_payload
 from .sfx import evaluate_sfx_track, process_sfx_audio
 
 # Normalized synonyms for semantic plan.caption scoring (English & Chinese cross-match)
@@ -1526,7 +1527,7 @@ def evaluate_track(
     if hardware_purity is not None:
         diagnostics["hardware_purity"] = hardware_purity
 
-    return {
+    result: dict[str, Any] = {
         "id": recipe["id"],
         "category": recipe.get("category", ""),
         "ensemble_id": recipe.get("ensemble_id", ""),
@@ -1570,6 +1571,10 @@ def evaluate_track(
         "fatal_issues": fatal_issues,
         "remediations": remediations,
     }
+    inspection = build_qa_inspection_payload(result, loop_mode=bool(recipe.get("loop_mode", False)))
+    result["qa_checks"] = inspection["checks"]
+    result["spectral_bars"] = inspection["spectral_bars"]
+    return result
 
 
 def _infer_expected_profile_from_text(
@@ -1706,7 +1711,7 @@ def evaluate_track_record_qa(
             if spec_fit < 25.0:
                 issues.append("SFX spectral character outside target profile")
 
-            return {
+            sfx_card: dict[str, Any] = {
                 "total_score": total,
                 "grade": grade,
                 "passed": bool(total >= 90.0),
@@ -1731,6 +1736,10 @@ def evaluate_track_record_qa(
                 "fatal_issues": [],
                 "remediations": [],
             }
+            sfx_inspection = build_qa_inspection_payload(sfx_card)
+            sfx_card["qa_checks"] = sfx_inspection["checks"]
+            sfx_card["spectral_bars"] = sfx_inspection["spectral_bars"]
+            return sfx_card
 
         # Music track: build accurate recipe from preset (including variant/legacy alias) or synthetic composition
         comp_for_variant = (
@@ -1941,7 +1950,7 @@ def evaluate_track_record_qa(
         ):
             diagnostics_out["modal_fit"]["expected_mode"] = None
 
-        return {
+        music_card: dict[str, Any] = {
             "total_score": total,
             "grade": grade,
             "passed": bool(raw_music.get("passed", total >= 90.0)),
@@ -1969,6 +1978,13 @@ def evaluate_track_record_qa(
             "fatal_issues": list(raw_music.get("fatal_issues") or []),
             "remediations": list(raw_music.get("remediations") or []),
         }
+        music_inspection = build_qa_inspection_payload(
+            music_card,
+            loop_mode=bool(recipe.get("loop_mode", False)),
+        )
+        music_card["qa_checks"] = music_inspection["checks"]
+        music_card["spectral_bars"] = music_inspection["spectral_bars"]
+        return music_card
     except Exception:
         return None
 

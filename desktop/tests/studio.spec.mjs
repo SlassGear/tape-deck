@@ -3631,3 +3631,520 @@ test('V8.6 3-Domain QA Scorecard, Hardware Purity Diagnostics, Advisory Warnings
     await expect(pureQaCard.getByTestId('qa-advisory-warnings')).toHaveCount(0);
   });
 });
+
+test('V8.7 In-App QA Standards & Benchmark Panel (Backend + Fallback), 3-Theme Contrast & Knowledge Hub Empirical QA Benchmarks', async () => {
+  await withApp('v87-qa-standards-benchmarks', async ({ app, page }) => {
+    const stubAudioPath = fileURLToPath(
+      new URL('../../examples/showcase/audio/01_8bit-bgm_generic.mp3', import.meta.url),
+    );
+    const kageScoreAbc = [
+      'X:1',
+      'T:#70 KAGE Cyber Ninja Boss',
+      'M:4/4',
+      'L:1/8',
+      'Q:1/4=150',
+      'K:Em',
+      'V: Ins',
+      '[P:Intro]',
+      '"Em" E2 G2 B2 e2 | "Em" d2 B2 G2 E2 |',
+      '[P:Chorus]',
+      '"Em" e2 g2 b2 g2 | "Em" f2 e2 d2 B2 |]',
+    ].join('\n');
+
+    await app().evaluate(
+      ({ ipcMain }, { audioPath, scoreAbc }) => {
+        const original = ipcMain._invokeHandlers.get('ace:call');
+        const fatalText = '35-95Hz 现代低音鼓能量过重: 21.6% (门禁 <=8.0%)';
+        const warningText = '单和弦停滞: 34/34 小节均停留在 Em (参考建议)';
+
+        // Track 0: Backend-emitted V8.7 qa_checks + spectral_bars (diagnostics intentionally minimal to prove backend payload is used verbatim)
+        const backendTrack = {
+          id: 'v87-kage-backend',
+          title: '#70 KAGE Cyber Ninja Boss (Backend V8.7 QA)',
+          prompt: 'NES 2A03 8-bit cyber ninja boss battle chiptune',
+          lyrics: '',
+          instrumental: true,
+          creation_mode: 'music',
+          genre_key: '70-kage-cyber-ninja-8bit',
+          template_id: '70-kage-cyber-ninja-8bit',
+          audio_path: audioPath,
+          filename: 'v87-kage-backend.mp3',
+          format: 'mp3',
+          duration: 32,
+          duration_seconds: 32,
+          bpm: 150,
+          keyscale: 'E minor',
+          timesignature: 4,
+          score_abc: scoreAbc,
+          purity_profile: 'nes-2a03-pure',
+          created_at: '2026-12-29T13:05:00Z',
+          qa: {
+            total_score: 79.9,
+            grade: 'C',
+            passed: false,
+            kind: 'music',
+            analyzer_domain: 'chiptune_hardware',
+            purity_profile: 'nes-2a03-pure',
+            breakdown: {
+              plan_adherence: 21.5,
+              audio_fidelity: 14.0,
+              semantic_alignment: 22.4,
+              acoustic_profile: 22.0,
+            },
+            metrics: {
+              rms_dbfs: -13.2,
+              crest_db: 11.4,
+              stereo_width: 0.244,
+              onset_density_hz: 7.4,
+            },
+            fatal_issues: [fatalText],
+            warnings: [warningText],
+            issues: [fatalText],
+            remediations: [],
+            qa_checks: [
+              {
+                id: 'chip_sub_20_75',
+                group: 'hardware_purity',
+                label_zh: '20–75 Hz 底鼓能量',
+                label_en: '20–75 Hz Sub-Kick Energy',
+                value: 14.2,
+                value_text: '14.2%',
+                threshold_text_zh: '门禁 ≤ 5.0%',
+                threshold_text_en: 'Gate ≤ 5.0%',
+                reference_zh: '真 1990 NES: 2.2–2.3%',
+                reference_en: '1990 NES Ref: 2.2–2.3%',
+                status: 'fail',
+                is_advisory: false,
+              },
+              {
+                id: 'chip_kick_35_95',
+                group: 'hardware_purity',
+                label_zh: '35–95 Hz 底鼓主体',
+                label_en: '35–95 Hz Kick Body',
+                value: 21.6,
+                value_text: '21.6%',
+                threshold_text_zh: '门禁 ≤ 8.0%',
+                threshold_text_en: 'Gate ≤ 8.0%',
+                reference_zh: '真 1990 NES: 2.8–3.1%',
+                reference_en: '1990 NES Ref: 2.8–3.1%',
+                status: 'fail',
+                is_advisory: false,
+              },
+              {
+                id: 'chip_kick_spike',
+                group: 'hardware_purity',
+                label_zh: '低频底鼓瞬态 spike',
+                label_en: 'Low-Freq Kick Spike',
+                value: 0.227,
+                value_text: '0.227',
+                threshold_text_zh: '门禁 ≤ 0.170',
+                threshold_text_en: 'Gate ≤ 0.170',
+                reference_zh: '真 1990 NES: 0.119–0.126',
+                reference_en: '1990 NES Ref: 0.119–0.126',
+                status: 'fail',
+                is_advisory: false,
+              },
+              {
+                id: 'chip_side_mid',
+                group: 'hardware_purity',
+                label_zh: '单声道宽度 side/mid',
+                label_en: 'Mono Purity (side/mid)',
+                value: 0.244,
+                value_text: '0.244',
+                threshold_text_zh: '门禁 ≤ 0.050',
+                threshold_text_en: 'Gate ≤ 0.050',
+                reference_zh: '真 1990 NES: 0.000',
+                reference_en: '1990 NES Ref: 0.000',
+                status: 'fail',
+                is_advisory: false,
+              },
+              {
+                id: 'chip_lfsr_sfm',
+                group: 'hardware_purity',
+                label_zh: 'LFSR 军鼓/踩镲 sfm_burst',
+                label_en: 'LFSR Noise Perc (sfm_burst)',
+                value: 0.146,
+                value_text: '0.146',
+                threshold_text_zh: '提醒 ≥ 0.20',
+                threshold_text_en: 'Advisory ≥ 0.20',
+                reference_zh: '真 1990 NES: 0.34–0.39 · 0鼓: 0.05',
+                reference_en: '1990 NES: 0.34–0.39 · Drumless: 0.05',
+                status: 'warning',
+                is_advisory: true,
+              },
+              {
+                id: 'abc_unique_chords',
+                group: 'abc_musicality',
+                label_zh: '和弦种类',
+                label_en: 'Unique Chords',
+                value: 1,
+                value_text: '1',
+                threshold_text_zh: '提醒 ≥ 2',
+                threshold_text_en: 'Advisory ≥ 2',
+                reference_zh: '45首语料中位: 5 个',
+                reference_en: '45-Track Median: 5',
+                status: 'warning',
+                is_advisory: true,
+              },
+              {
+                id: 'abc_unique_bar_ratio',
+                group: 'abc_musicality',
+                label_zh: '不重复小节率',
+                label_en: 'Unique Bar Ratio',
+                value: 22.9,
+                value_text: '22.9%',
+                threshold_text_zh: '提醒 ≥ 35%',
+                threshold_text_en: 'Advisory ≥ 35%',
+                reference_zh: '45首语料中位: 64.4%',
+                reference_en: '45-Track Median: 64.4%',
+                status: 'warning',
+                is_advisory: true,
+              },
+            ],
+            spectral_bars: [
+              {
+                id: 'sub_20_75',
+                label_zh: '20-75Hz 底鼓',
+                label_en: '20-75Hz Sub-Kick',
+                pct: 14.2,
+                ref_text_zh: 'NES: 2.2–2.3%',
+                ref_text_en: 'NES: 2.2–2.3%',
+                tone: 'fail',
+              },
+              {
+                id: 'kick_35_95',
+                label_zh: '35-95Hz 鼓体',
+                label_en: '35-95Hz Kick Body',
+                pct: 21.6,
+                ref_text_zh: 'NES: 2.8–3.1%',
+                ref_text_en: 'NES: 2.8–3.1%',
+                tone: 'fail',
+              },
+              {
+                id: 'bass_95_250',
+                label_zh: '95-250Hz 三角波贝斯',
+                label_en: '95-250Hz Triangle Bass',
+                pct: 30.2,
+                ref_text_zh: 'NES: 53–65%',
+                ref_text_en: 'NES: 53–65%',
+                tone: 'ok',
+              },
+              {
+                id: 'mid_250_2k',
+                label_zh: '250-2kHz 脉冲主奏',
+                label_en: '250-2kHz Pulse Lead',
+                pct: 25.8,
+                ref_text_zh: 'NES: 25–45%',
+                ref_text_en: 'NES: 25–45%',
+                tone: 'ok',
+              },
+              {
+                id: 'hi_2k_8k',
+                label_zh: '2-8kHz LFSR/泛音',
+                label_en: '2-8kHz LFSR / Harmonics',
+                pct: 8.2,
+                ref_text_zh: 'NES: 5–20%',
+                ref_text_en: 'NES: 5–20%',
+                tone: 'ok',
+              },
+            ],
+            diagnostics: {},
+          },
+        };
+
+        // Track 1: Historical pre-V8.7 track WITHOUT qa_checks or spectral_bars (tests client-side deriveQaChecksAndBars fallback)
+        const fallbackTrack = {
+          id: 'v87-kage-fallback',
+          title: '#70 KAGE Cyber Ninja Boss (Fallback Derived QA)',
+          prompt: 'NES 2A03 8-bit cyber ninja boss battle chiptune',
+          lyrics: '',
+          instrumental: true,
+          creation_mode: 'music',
+          genre_key: '70-kage-cyber-ninja-8bit',
+          template_id: '70-kage-cyber-ninja-8bit',
+          audio_path: audioPath,
+          filename: 'v87-kage-fallback.mp3',
+          format: 'mp3',
+          duration: 32,
+          duration_seconds: 32,
+          bpm: 150,
+          keyscale: 'E minor',
+          timesignature: 4,
+          score_abc: scoreAbc,
+          purity_profile: 'nes-2a03-pure',
+          created_at: '2026-12-29T13:00:00Z',
+          qa: {
+            total_score: 79.9,
+            grade: 'C',
+            passed: false,
+            kind: 'music',
+            analyzer_domain: 'chiptune_hardware',
+            purity_profile: 'nes-2a03-pure',
+            breakdown: {
+              plan_adherence: 21.5,
+              audio_fidelity: 14.0,
+              semantic_alignment: 22.4,
+              acoustic_profile: 22.0,
+            },
+            metrics: {
+              rms_dbfs: -13.2,
+              crest_db: 11.4,
+              stereo_width: 0.244,
+              onset_density_hz: 7.4,
+            },
+            fatal_issues: [fatalText],
+            warnings: [warningText],
+            issues: [fatalText],
+            remediations: [],
+            diagnostics: {
+              hardware_purity: {
+                profile: 'nes-2a03-pure',
+                severity: 'fatal',
+                total_score: 28.0,
+                grade: 'F',
+                metrics: {
+                  sub_20_75_pct: 14.2,
+                  kick_35_95_pct: 21.6,
+                  kick_spike: 0.227,
+                  side_ratio: 0.244,
+                  hf_sfm_burst: 0.146,
+                  bass_95_250_pct: 30.2,
+                  mid_250_2k_pct: 25.8,
+                  hi_2k_8k_pct: 8.2,
+                },
+              },
+              abc_melody: {
+                checked: true,
+                collapsed: false,
+                total_notes: 128,
+                unique_pitches: 10,
+                unique_pitch_classes: 6,
+                bar_count: 34,
+                unique_chords: 1,
+                unique_bar_ratio: 0.229,
+                dead_air_rest_ratio: 0.286,
+                max_2bar_loop_repeats: 6,
+                warnings: [
+                  'single_chord_stasis',
+                  'low_bar_diversity',
+                  'excessive_rest_bars',
+                  'copy_paste_2bar_loop',
+                ],
+              },
+            },
+          },
+        };
+
+        const seededTracks = [backendTrack, fallbackTrack];
+        const injectedIds = new Set(seededTracks.map(t => t.id));
+
+        ipcMain.removeHandler('ace:call');
+        ipcMain.handle('ace:call', async (event, method, params) => {
+          const res = await original(event, method, params);
+          if (method === 'state' && res?.ok && res.data) {
+            const existing = Array.isArray(res.data.tracks) ? res.data.tracks : [];
+            res.data = {
+              ...res.data,
+              tracks: [...seededTracks, ...existing.filter(t => !injectedIds.has(t.id))],
+            };
+          }
+          return res;
+        });
+      },
+      { audioPath: stubAudioPath, scoreAbc: kageScoreAbc },
+    );
+
+    const verifyQaStandardsPanel = async (qaCard, modeLabel) => {
+      const toggle = qaCard.getByTestId('btn-toggle-qa-standards');
+      const panel = qaCard.getByTestId('qa-standards-panel');
+
+      // Auto-expands for chiptune_hardware / warning / fatal tracks
+      await expect(toggle, `${modeLabel}: auto-expanded`).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel, `${modeLabel}: panel visible`).toBeVisible();
+
+      // Toggles cleanly off and back on
+      await toggle.click();
+      await expect(toggle, `${modeLabel}: collapsed`).toHaveAttribute('aria-expanded', 'false');
+      await expect(panel, `${modeLabel}: panel hidden`).toBeHidden();
+      await toggle.click();
+      await expect(toggle, `${modeLabel}: re-expanded`).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel, `${modeLabel}: panel visible again`).toBeVisible();
+
+      // Verify all 5 chiptune hardware purity check cards + 2 ABC advisory cards
+      const subCard = panel.getByTestId('qa-check-card-chip_sub_20_75');
+      await expect(subCard).toBeVisible();
+      await expect(subCard).toContainText('14.2%');
+      await expect(subCard).toContainText(/(?:≤|<=)\s*5\.0%/);
+      await expect(subCard).toContainText('1990 NES');
+
+      const kickCard = panel.getByTestId('qa-check-card-chip_kick_35_95');
+      await expect(kickCard).toBeVisible();
+      await expect(kickCard).toContainText('21.6%');
+      await expect(kickCard).toContainText(/(?:≤|<=)\s*8\.0%/);
+      await expect(kickCard).toContainText('1990 NES');
+
+      const spikeCard = panel.getByTestId('qa-check-card-chip_kick_spike');
+      await expect(spikeCard).toBeVisible();
+      await expect(spikeCard).toContainText('0.227');
+      await expect(spikeCard).toContainText(/(?:≤|<=)\s*0\.170/);
+      await expect(spikeCard).toContainText('1990 NES');
+
+      const sideCard = panel.getByTestId('qa-check-card-chip_side_mid');
+      await expect(sideCard).toBeVisible();
+      await expect(sideCard).toContainText('0.244');
+      await expect(sideCard).toContainText(/(?:≤|<=)\s*0\.050/);
+      await expect(sideCard).toContainText('1990 NES');
+
+      const lfsrCard = panel.getByTestId('qa-check-card-chip_lfsr_sfm');
+      await expect(lfsrCard).toBeVisible();
+      await expect(lfsrCard).toContainText('0.146');
+      await expect(lfsrCard).toContainText(/(?:≥|>=)\s*0\.20/);
+      await expect(lfsrCard).toContainText('1990 NES');
+
+      const chordsCard = panel.getByTestId('qa-check-card-abc_unique_chords');
+      await expect(chordsCard).toBeVisible();
+      await expect(chordsCard).toContainText('1');
+      await expect(chordsCard).toContainText(/(?:≥|>=)\s*2/);
+      await expect(chordsCard).toContainText('45');
+
+      const uniqueBarsCard = panel.getByTestId('qa-check-card-abc_unique_bar_ratio');
+      await expect(uniqueBarsCard).toBeVisible();
+      await expect(uniqueBarsCard).toContainText('22.9%');
+      await expect(uniqueBarsCard).toContainText(/(?:≥|>=)\s*35%/);
+      await expect(uniqueBarsCard).toContainText('64.4%');
+
+      // Verify all 5 chiptune spectral frequency bars render with measured percentages
+      const spectralBars = panel.getByTestId('qa-spectral-bars');
+      await expect(spectralBars).toBeVisible();
+      for (const band of ['20-75Hz', '35-95Hz', '95-250Hz', '250-2kHz', '2-8kHz']) {
+        await expect(spectralBars, `${modeLabel}: spectral band ${band}`).toContainText(band);
+      }
+      await expect(spectralBars).toContainText('14.2%');
+      await expect(spectralBars).toContainText('21.6%');
+      await expect(spectralBars).toContainText('30.2%');
+      await expect(spectralBars).toContainText('25.8%');
+      await expect(spectralBars).toContainText('8.2%');
+    };
+
+    // 1a. Navigate to Works and verify Backend-provided qa_checks + spectral_bars on track-card-0
+    await page.getByTestId('nav-works').click();
+    await expect(page.getByTestId('works-view')).toBeVisible();
+
+    const backendCard = page.getByTestId('track-card-0');
+    await expect(backendCard).toBeVisible({ timeout: 10_000 });
+    await expect(backendCard).toContainText('#70 KAGE Cyber Ninja Boss (Backend V8.7 QA)');
+    await page.getByTestId('btn-details-track-0').click();
+    const backendQaCard = backendCard.getByTestId('track-qa-card');
+    await expect(backendQaCard).toBeVisible();
+    await verifyQaStandardsPanel(backendQaCard, 'backend');
+
+    // 1b. Automated WCAG AA (>= 4.5:1) contrast audit on fail value text & warning value text across light, dark, slassgear
+    const measureContrast = async locator =>
+      locator.evaluate(el => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parse = str => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = str;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const comp = (f, b) => [
+          Math.round(f[0] * f[3] + b[0] * (1 - f[3])),
+          Math.round(f[1] * f[3] + b[1] * (1 - f[3])),
+          Math.round(f[2] * f[3] + b[2] * (1 - f[3])),
+        ];
+        const layers = [];
+        for (let cur = el; cur; cur = cur.parentElement) {
+          const c = parse(getComputedStyle(cur).backgroundColor);
+          if (c[3] > 0) layers.unshift(c);
+          if (c[3] >= 0.999) break;
+        }
+        let rgb = [255, 255, 255];
+        for (const l of layers) rgb = comp(l, rgb);
+        return { fg: parse(getComputedStyle(el).color).slice(0, 3), bg: rgb };
+      });
+
+    const failValueLocator = backendQaCard
+      .getByTestId('qa-check-card-chip_sub_20_75')
+      .locator('> div')
+      .nth(1);
+    const warnValueLocator = backendQaCard
+      .getByTestId('qa-check-card-abc_unique_chords')
+      .locator('> div')
+      .nth(1);
+    await expect(failValueLocator).toHaveText('14.2%');
+    await expect(warnValueLocator).toHaveText('1');
+
+    for (const theme of ['light', 'dark', 'slassgear']) {
+      await pickTheme(page, theme);
+      await page.waitForTimeout(150);
+      const failSample = await measureContrast(failValueLocator);
+      const warnSample = await measureContrast(warnValueLocator);
+      const failRatio = contrast(failSample.fg, failSample.bg);
+      const warnRatio = contrast(warnSample.fg, warnSample.bg);
+      expect(
+        failRatio,
+        `${theme}:qa-check-card-chip_sub_20_75 fail value contrast ${failRatio.toFixed(2)}`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        warnRatio,
+        `${theme}:qa-check-card-abc_unique_chords warning value contrast ${warnRatio.toFixed(2)}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    await pickTheme(page, 'dark');
+
+    // 1c. Verify Client-side fallback derivation (deriveQaChecksAndBars) on historical track-card-1
+    await page.getByTestId('btn-details-track-0').click();
+    const fallbackCard = page.getByTestId('track-card-1');
+    await expect(fallbackCard).toBeVisible();
+    await expect(fallbackCard).toContainText('#70 KAGE Cyber Ninja Boss (Fallback Derived QA)');
+    await page.getByTestId('btn-details-track-1').click();
+    const fallbackQaCard = fallbackCard.getByTestId('track-qa-card');
+    await expect(fallbackQaCard).toBeVisible();
+    await verifyQaStandardsPanel(fallbackQaCard, 'client-fallback');
+
+    // 2. Navigate to Knowledge Hub -> QA/Sources tab and verify Empirical QA Benchmarks
+    await page.getByTestId('nav-knowledge').click();
+    await expect(page.getByTestId('knowledge-view')).toBeVisible();
+    await page.getByTestId('knowledge-tab-sources').click();
+    const sourcesPanel = page.getByTestId('knowledge-panel-sources');
+    await expect(sourcesPanel).toBeVisible();
+
+    const benchmarksCard = sourcesPanel.getByTestId('knowledge-qa-benchmarks');
+    await expect(benchmarksCard).toBeVisible();
+    await expect(benchmarksCard).toContainText('v8.7');
+
+    const chiptuneSpec = benchmarksCard.getByTestId('knowledge-domain-spec-chiptune_hardware');
+    await expect(chiptuneSpec).toBeVisible();
+    await expect(chiptuneSpec).toContainText('20–75 Hz');
+    await expect(chiptuneSpec).toContainText(/(?:≤|<=)\s*5\.0%/);
+    await expect(chiptuneSpec).toContainText(/(?:≤|<=)\s*8\.0%/);
+    await expect(chiptuneSpec).toContainText('0.170');
+    await expect(chiptuneSpec).toContainText('0.050');
+    await expect(chiptuneSpec).toContainText('LFSR');
+    await expect(chiptuneSpec).toContainText('1990 NES');
+
+    const nesTable = benchmarksCard.getByTestId('knowledge-nes-baselines-table');
+    await expect(nesTable).toBeVisible();
+    await expect(nesTable).toContainText('1990 NES 2A03');
+    await expect(nesTable).toContainText('2.3%');
+    await expect(nesTable).toContainText('2.8%');
+    await expect(nesTable).toContainText('58.4%');
+    await expect(nesTable).toContainText('0.126');
+    await expect(nesTable).toContainText('0.393');
+    await expect(nesTable).toContainText('100.0 S');
+    await expect(nesTable).toContainText('64.9%');
+    await expect(nesTable).toContainText('28.0 F');
+
+    const abcCorpusRef = benchmarksCard.getByTestId('knowledge-abc-corpus-ref');
+    await expect(abcCorpusRef).toBeVisible();
+    await expect(abcCorpusRef).toContainText('45');
+    await expect(abcCorpusRef).toContainText('64.4%');
+    await expect(abcCorpusRef).toContainText('7.5%');
+    await expect(abcCorpusRef).toContainText('K1');
+    await expect(abcCorpusRef).toContainText('61.1%');
+    await expect(abcCorpusRef).toContainText('K2');
+    await expect(abcCorpusRef).toContainText('22.9%');
+  });
+});

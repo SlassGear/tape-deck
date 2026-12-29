@@ -10,7 +10,9 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
-KNOWLEDGE_VERSION = "8.0"
+from .qa_standards import QA_REFERENCE_BENCHMARKS
+
+KNOWLEDGE_VERSION = "8.7"
 
 KNOWLEDGE_DOCS: tuple[dict[str, Any], ...] = (
     {
@@ -122,8 +124,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Audition Showcase & One-Click Remix",
             },
             "summary": {
-                "zh-CN": "先在模板与案例库试听 42 套实测成品（含 36 音乐 + 6 影视 SFX），一键载入或拖进画布，仅微调情绪词或速度即可产出专属变体。",
-                "en": "Listen to 42 verified studio presets (36 music + 6 film SFX) in the Showcase, drop one into the canvas, and tweak mood or tempo for instant remixes.",
+                "zh-CN": "先在模板与案例库试听 67 套顶层原型 + 14 个内联子变体（81 套实测成品，含 75 音乐 + 6 影视 SFX），一键载入或拖进画布，仅微调情绪词或速度即可产出专属变体。",
+                "en": "Listen to 67 top-level archetype presets + 14 inline sub-variants (81 verified recipes: 75 music + 6 film SFX) in the Showcase, drop one into the canvas, and tweak mood or tempo for instant remixes.",
             },
             "audience": "beginner",
         },
@@ -910,34 +912,34 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "threshold": "100/100 (0 errors)",
             "command": "./tape-deck qa check-static",
             "detail": {
-                "zh-CN": "校验全部 42 预设、9 套乐团 5 声道覆盖、79 乐器/音效积木双语零遗漏、案例库 SHA-256 + ffprobe 时长、知识库规范及默认提示词 Lint（配合单元测试）。",
-                "en": "Audits all 42 presets, 9 ensemble 5-channel mappings, 79 bilingual blocks, showcase SHA-256 + ffprobe duration, knowledge integrity, and default prompt lint.",
+                "zh-CN": "校验全部 67 主原型 + 14 子变体 = 81 套配方、10 套乐团 5 声道覆盖、163 乐器/音效积木与 30 混音 FX 双语零遗漏、案例库 SHA-256 + ffprobe 时长、知识库规范及默认提示词 Lint（配合单元测试）。",
+                "en": "Audits all 67 top-level archetypes + 14 sub-variants = 81 recipes, 10 ensemble 5-channel mappings, 163 bilingual blocks, 30 mixing FX, showcase SHA-256 + ffprobe duration, knowledge integrity, and default prompt lint.",
             },
         },
         {
             "id": "QA-2",
             "title": {
-                "zh-CN": "Tier 2 · 零 GPU 提示词 Linter 与 6 维控制消融",
-                "en": "Tier 2 · Zero-GPU Prompt Linter & 6-Axis Control Ablation",
+                "zh-CN": "Tier 2 · 零 GPU 提示词 Linter、纯芯片触发词审查与 6 维控制消融",
+                "en": "Tier 2 · Zero-GPU Prompt Linter, Pure-Chip Trigger Check & 6-Axis Control Ablation",
             },
-            "threshold": "Lint >= 80/100; Ablation 6/6 PASS (>= 90)",
+            "threshold": "Lint >= 80/100 (81/81 catalog recipes = 100); Ablation 6/6 PASS (>= 90)",
             "command": "./tape-deck qa check-prompt \"<prompt>\" --mode instrumental --duration 60",
             "detail": {
-                "zh-CN": "生成前先用 qa check-prompt 校验：对人声与 ABC 总谱锁定作品严格校验曲式段落/时长对齐，对纯音乐校验基础时长边界（12–600s）并拦截 [Chorus x2] 简写、自相矛盾词与 SFX 违禁旋律词；并用 ./tape-deck musician qa --skip-existing 执行 6 维波形 MIR 消融。",
-                "en": "Run qa check-prompt before GPU inference to enforce section/duration fit on vocal & ABC-score-locked tracks, validate 12–600s bounds on plain instrumentals, and catch [Chorus x2] shorthand, contradictions, and SFX melody terms; run ./tape-deck musician qa --skip-existing for 6-axis MIR ablations.",
+                "zh-CN": "生成前先用 qa check-prompt 校验：覆盖 81 套配方（67 主原型 + 14 变体），对人声与 ABC 总谱锁定作品严格校验曲式段落/时长对齐，对纯音乐校验基础时长边界（12–600s），拦截 [Chorus x2] 简写、自相矛盾词、SFX 违禁旋律词及纯芯片模式下的现代鼓/摇滚/混响触发词（支持否定语境豁免）；并用 ./tape-deck musician qa --skip-existing 执行 6 维波形 MIR 消融。",
+                "en": "Run qa check-prompt before GPU inference across 81 recipes (67 archetypes + 14 variants): enforces section/duration fit on vocal & ABC-score-locked tracks, validates 12–600s bounds on plain instrumentals, catches [Chorus x2] shorthand, contradictions, SFX melody terms, and negation-aware modern drum/rock/reverb triggers on strict pure-chip profiles; run ./tape-deck musician qa --skip-existing for 6-axis MIR ablations.",
             },
         },
         {
             "id": "QA-3",
             "title": {
-                "zh-CN": "Tier 3 · 单例门禁与 42 预设 100 分真实声学回归",
-                "en": "Tier 3 · Single-Case Gate & 42-Preset 100-Point Audio Regression",
+                "zh-CN": "Tier 3 · 单例门禁与 81 配方 (67 主原型 + 14 变体) 100 分真实声学回归",
+                "en": "Tier 3 · Single-Case Gate & 81-Recipe (67 Archetypes + 14 Variants) Audio Regression",
             },
-            "threshold": "42/42 PASS (each >= 90/100, avg >= 95)",
+            "threshold": "81/81 PASS (each >= 90/100, avg >= 95)",
             "command": "./tape-deck qa check-case --id <preset-id>",
             "detail": {
-                "zh-CN": "单条验收用 qa check-case（全量 42 预设用 ./tape-deck musician qa --skip-existing）。音乐 100 分制：乐理硬参数（30）+ 音频工程/零削波（25）+ 语义对齐（25）+ 声学画像（20）；影视 SFX 100 分制：时长适配（25）+ 信号质量（25）+ 频谱特征（25）+ 包络瞬态（25）。",
-                "en": "Gate individual cases with qa check-case (or full 42-preset sweep via ./tape-deck musician qa --skip-existing). Music 100-pt rubric: metadata (30) + engineering/zero-clipping (25) + semantic alignment (25) + acoustic profile (20); Film SFX 100-pt rubric: duration fit (25) + signal quality (25) + spectral character (25) + envelope/transients (25).",
+                "zh-CN": "单条验收用 qa check-case（全量 67 主原型 + 14 变体 = 81 配方、10 乐团、163 积木、30 混音 FX 用 ./tape-deck musician qa --skip-existing）。音乐 100 分制：乐理硬参数（30）+ 音频工程/零削波（25）+ 语义对齐（25）+ 声学画像（20）；影视 SFX 100 分制：时长适配（25）+ 信号质量（25）+ 频谱特征（25）+ 包络瞬态（25）。",
+                "en": "Gate individual cases with qa check-case (or full 81-recipe sweep covering 67 archetypes + 14 variants, 10 ensembles, 163 blocks, and 30 mixing FX via ./tape-deck musician qa --skip-existing). Music 100-pt rubric: metadata (30) + engineering/zero-clipping (25) + semantic alignment (25) + acoustic profile (20); Film SFX 100-pt rubric: duration fit (25) + signal quality (25) + spectral character (25) + envelope/transients (25).",
             },
         },
         {
@@ -979,7 +981,34 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Benchmarks the default Priority #1 PANNs MobileNetV2 ONNX (5-window batched inference + verified AudioSet-527 indices) + Layer-1 MIR across 14 multi-genre/vocal/SFX tracks on Instrument F1 (35) + Acoustic Anchors (25) + Fine-Grained Style (20) + Prompt Coverage (20).",
             },
         },
+        {
+            "id": "QA-7",
+            "title": {
+                "zh-CN": "Rule 6 · 三域可插拔 QA 架构与 5 传感芯片硬件纯净度门禁",
+                "en": "Rule 6 · 3-Domain Pluggable QA & 5-Sensor Chiptune Hardware Purity Gate",
+            },
+            "threshold": "Pure Chip >= 85/100 (20-75Hz<=5%, 35-95Hz<=8%, spike<=0.170, side/mid<=0.050); LFSR sfm_burst>=0.20 (WARNING)",
+            "command": "./tape-deck nes-render <score.abc> -o out.wav --drums full_5ch_dpcm --qa",
+            "detail": {
+                "zh-CN": "按三域可插拔路由（standard_music / chiptune_hardware / film_sfx）执行专项体检。芯片硬件纯净度以 1990 NES 2A03 真机实测为基准（20–75Hz 2.2–2.3%、35–95Hz 2.8–3.1%、spike 0.119–0.126、side/mid 0.000、LFSR sfm_burst 0.34–0.39），在纯芯片配置（nes-2a03-pure / gameboy-dmg-pure）对现代底鼓与立体声渗入启用硬否决封顶（≤79.9 C），而第 5 传感 LFSR 军鼓/踩镲缺失与融合模式仅发 WARNING 提醒，并支持一键真 5 通道 NES 2A03 硬件渲染。",
+                "en": "Routes every track into one of 3 pluggable QA domains (standard_music / chiptune_hardware / film_sfx). Chiptune hardware purity is calibrated on measured 1990 NES 2A03 hardware (20–75Hz 2.2–2.3%, 35–95Hz 2.8–3.1%, spike 0.119–0.126, side/mid 0.000, LFSR sfm_burst 0.34–0.39): hard-veto ceiling (<=79.9 C) blocks modern kick/stereo bleed on strict pure profiles (nes-2a03-pure / gameboy-dmg-pure), while the 5th LFSR percussion sensor and hybrid mode stay WARNING-only, backed by the True 5-ch NES 2A03 renderer.",
+            },
+        },
+        {
+            "id": "QA-8",
+            "title": {
+                "zh-CN": "Rule 6 / 10 · ABC 反单调非阻断 WARNING 标准与 45 首语料实测基准",
+                "en": "Rule 6 / 10 · ABC Anti-Monotony Non-Blocking WARNING Standard & 45-Track Corpus Reference",
+            },
+            "threshold": "WARNING-only (cap -6.0 pts, NEVER fatal): chords>=2, unique_bars>=35% (loop 25%), dead_air<=25%, 2-bar<4x (loop 6x)",
+            "command": "./tape-deck qa check-case --id 70-kage-cyber-ninja-8bit --json",
+            "detail": {
+                "zh-CN": "基于 45 首纯器乐 ABC 总谱语料实测分位数标定（中位数：5 种和弦、64.4% 不重复小节、7.5% 空拍小节；对照 K1 佳作 5 和弦 / 61.1% vs K2 单调样例 1 和弦 / 22.9% / 28.6% 空拍）。严格区分致命旋律塌缩（collapsed 硬否决）与反单调四项非阻断 WARNING（上限 -6.0 分、绝不压低评级或触发 fatal_issues，自动豁免 drone/ambient/ritual/zen 与 SFX）。",
+                "en": "Calibrated against 45 measured instrumental ABC scores (medians: 5 unique chords, 64.4% unique bars, 7.5% dead-air rest; K1 reference 5 chords / 61.1% vs K2 monotony 1 chord / 22.9% / 28.6% rest). Strictly separates fatal melody collapse (hard veto) from the 4 advisory anti-monotony WARNING checks (capped at -6.0 pts, never fatal or grade-capping, automatically exempting drone/ambient/ritual/zen & SFX).",
+            },
+        },
     ],
+    "qa_benchmarks": deepcopy(QA_REFERENCE_BENCHMARKS),
     "sources": [
         {
             "id": "ace-hf",
@@ -1191,14 +1220,24 @@ def _catalog_counts() -> dict[str, int]:
     total_presets = len(MUSICIAN_PRESETS)
     sfx_presets = sum(1 for p in MUSICIAN_PRESETS if p.get("creation_mode") == "sfx")
     music_presets = total_presets - sfx_presets
+    non_default_variants = sum(
+        max(0, len(p.get("variants") or []) - 1)
+        for p in MUSICIAN_PRESETS
+        if isinstance(p.get("variants"), list)
+    )
+    total_recipes = total_presets + non_default_variants
     ensembles = len(ENSEMBLE_KITS)
     instruments = sum(len(v) for v in MUSICIAN_PALETTES.get("instruments", {}).values())
+    mixing_fx = len(MUSICIAN_PALETTES.get("mixing_post", []))
     return {
         "presets": total_presets,
+        "variants": non_default_variants,
+        "total_recipes": total_recipes,
         "music": music_presets,
         "sfx": sfx_presets,
         "ensembles": ensembles,
         "instruments": instruments,
+        "mixing_fx": mixing_fx,
     }
 
 
@@ -1207,20 +1246,23 @@ def get_knowledge_payload() -> dict[str, Any]:
     payload = deepcopy(_KNOWLEDGE_PAYLOAD)
     counts = _catalog_counts()
     n_presets = counts["presets"]
+    n_variants = counts["variants"]
+    n_recipes = counts["total_recipes"]
     n_music = counts["music"]
     n_sfx = counts["sfx"]
     n_ensembles = counts["ensembles"]
     n_instruments = counts["instruments"]
+    n_mixing_fx = counts["mixing_fx"]
 
     for step in payload.get("quick_start", []):
         if step.get("step") == 2:
             step["summary"] = {
                 "zh-CN": (
-                    f"先在模板与案例库试听 {n_presets} 套实测预设（含 {n_music} 音乐 + {n_sfx} 影视 SFX），"
+                    f"先在模板与案例库试听 {n_presets} 套主原型 + {n_variants} 套子变体（共 {n_recipes} 套配方，含 {n_music} 音乐原型 + {n_sfx} 影视 SFX），"
                     "一键载入或拖进画布，仅微调情绪词或速度即可产出专属变体。"
                 ),
                 "en": (
-                    f"Listen to {n_presets} verified studio presets ({n_music} music + {n_sfx} film SFX) "
+                    f"Listen to {n_presets} archetypes + {n_variants} sub-variants ({n_recipes} total recipes: {n_music} music archetypes + {n_sfx} film SFX) "
                     "in the Showcase, drop one into the canvas, and tweak mood or tempo for instant remixes."
                 ),
             }
@@ -1229,38 +1271,61 @@ def get_knowledge_payload() -> dict[str, Any]:
         if rule.get("id") == "QA-1":
             rule["detail"] = {
                 "zh-CN": (
-                    f"校验全部 {n_presets} 预设、{n_ensembles} 套乐团 5 声道覆盖、{n_instruments} 乐器/音效积木双语零遗漏、"
+                    f"校验全部 {n_presets} 主原型 + {n_variants} 子变体 = {n_recipes} 套配方、{n_ensembles} 套乐团 5 声道覆盖、"
+                    f"{n_instruments} 乐器/音效积木与 {n_mixing_fx} 混音 FX 双语零遗漏、"
                     "案例库 SHA-256 + ffprobe 时长、知识库规范及默认提示词 Lint（配合单元测试）。"
                 ),
                 "en": (
-                    f"Audits all {n_presets} presets, {n_ensembles} ensemble 5-channel mappings, "
-                    f"{n_instruments} bilingual blocks, showcase SHA-256 + ffprobe duration, "
-                    "knowledge integrity, and default prompt lint."
+                    f"Audits all {n_presets} archetypes + {n_variants} sub-variants = {n_recipes} recipes, "
+                    f"{n_ensembles} ensemble 5-channel mappings, {n_instruments} bilingual blocks, {n_mixing_fx} mixing FX, "
+                    "showcase SHA-256 + ffprobe duration, knowledge integrity, and default prompt lint."
+                ),
+            }
+        elif rule.get("id") == "QA-2":
+            rule["threshold"] = f"Lint >= 80/100 ({n_recipes}/{n_recipes} catalog recipes = 100); Ablation 6/6 PASS (>= 90)"
+            rule["detail"] = {
+                "zh-CN": (
+                    f"生成前先用 qa check-prompt 校验：覆盖 {n_recipes} 套配方（{n_presets} 主原型 + {n_variants} 变体），"
+                    "对人声与 ABC 总谱锁定作品严格校验曲式段落/时长对齐，对纯音乐校验基础时长边界（12–600s），"
+                    "拦截 [Chorus x2] 简写、自相矛盾词、SFX 违禁旋律词及纯芯片模式下的现代鼓/摇滚/混响触发词（支持否定语境豁免）；"
+                    "并用 ./tape-deck musician qa --skip-existing 执行 6 维波形 MIR 消融。"
+                ),
+                "en": (
+                    f"Run qa check-prompt before GPU inference across {n_recipes} recipes ({n_presets} archetypes + {n_variants} variants): "
+                    "enforces section/duration fit on vocal & ABC-score-locked tracks, validates 12–600s bounds on plain instrumentals, "
+                    "catches [Chorus x2] shorthand, contradictions, SFX melody terms, and negation-aware modern drum/rock/reverb triggers on strict pure-chip profiles; "
+                    "run ./tape-deck musician qa --skip-existing for 6-axis MIR ablations."
                 ),
             }
         elif rule.get("id") == "QA-3":
             rule["title"] = {
-                "zh-CN": f"Tier 3 · 单例门禁与 {n_presets} 预设 100 分真实声学回归",
-                "en": f"Tier 3 · Single-Case Gate & {n_presets}-Preset 100-Point Audio Regression",
+                "zh-CN": f"Tier 3 · 单例门禁与 {n_recipes} 配方 ({n_presets} 主原型 + {n_variants} 变体) 100 分真实声学回归",
+                "en": f"Tier 3 · Single-Case Gate & {n_recipes}-Recipe ({n_presets} Archetypes + {n_variants} Variants) Audio Regression",
             }
-            rule["threshold"] = f"{n_presets}/{n_presets} PASS (each >= 90/100, avg >= 95)"
+            rule["threshold"] = f"{n_recipes}/{n_recipes} PASS (each >= 90/100, avg >= 95)"
             rule["detail"] = {
                 "zh-CN": (
-                    f"单条验收用 qa check-case（全量 {n_presets} 预设用 ./tape-deck musician qa --skip-existing）。"
+                    f"单条验收用 qa check-case（全量 {n_presets} 主原型 + {n_variants} 变体 = {n_recipes} 配方、{n_ensembles} 乐团、{n_instruments} 积木、{n_mixing_fx} 混音 FX 用 ./tape-deck musician qa --skip-existing）。"
                     "音乐 100 分制：乐理硬参数（30）+ 音频工程/零削波（25）+ 语义对齐（25）+ 声学画像（20）；"
                     "影视 SFX 100 分制：时长适配（25）+ 信号质量（25）+ 频谱特征（25）+ 包络瞬态（25）。"
                 ),
                 "en": (
-                    f"Gate individual cases with qa check-case (or full {n_presets}-preset sweep via "
-                    "./tape-deck musician qa --skip-existing). Music 100-pt rubric: metadata (30) + "
-                    "engineering/zero-clipping (25) + semantic alignment (25) + acoustic profile (20); "
+                    f"Gate individual cases with qa check-case (or full {n_recipes}-recipe sweep covering {n_presets} archetypes + {n_variants} variants, "
+                    f"{n_ensembles} ensembles, {n_instruments} blocks, and {n_mixing_fx} mixing FX via ./tape-deck musician qa --skip-existing). "
+                    "Music 100-pt rubric: metadata (30) + engineering/zero-clipping (25) + semantic alignment (25) + acoustic profile (20); "
                     "Film SFX 100-pt rubric: duration fit (25) + signal quality (25) + spectral character (25) + envelope/transients (25)."
                 ),
             }
 
+    payload["qa_benchmarks"] = deepcopy(QA_REFERENCE_BENCHMARKS)
     return payload
 
 
 def load_knowledge_hub() -> dict[str, Any]:
     """Return the full Knowledge Hub payload including all registered knowledge docs."""
+    return get_knowledge_payload()
+
+
+def get_knowledge_hub() -> dict[str, Any]:
+    """Alias for ``get_knowledge_payload()`` returning the full Knowledge Hub payload."""
     return get_knowledge_payload()
