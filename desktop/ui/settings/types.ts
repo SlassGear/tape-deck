@@ -1,6 +1,6 @@
 import type { ReverseEngineId, StudioSettings } from '../types';
 
-export type SettingsTab = 'engine' | 'addons' | 'reverse' | 'general' | 'logs';
+export type SettingsTab = 'engine' | 'environment' | 'addons' | 'reverse' | 'general' | 'logs';
 
 export type ReverseCliPreference = 'auto' | 'agy' | 'claude' | 'codex';
 
@@ -13,6 +13,7 @@ export interface SettingsTabMeta {
 
 export const SETTINGS_TABS: readonly SettingsTabMeta[] = [
   { id: 'engine', labelKey: 'settings.subtab.engine' },
+  { id: 'environment', labelKey: 'settings.subtab.environment' },
   { id: 'addons', labelKey: 'settings.subtab.addons' },
   { id: 'reverse', labelKey: 'settings.subtab.reverse' },
   { id: 'general', labelKey: 'settings.subtab.general' },
@@ -24,6 +25,7 @@ export const SETTINGS_TAB_STORAGE_KEY = 'tape-deck:settings-tab';
 export function isSettingsTab(value: unknown): value is SettingsTab {
   return (
     value === 'engine' ||
+    value === 'environment' ||
     value === 'addons' ||
     value === 'reverse' ||
     value === 'general' ||

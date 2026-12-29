@@ -20,6 +20,7 @@
     "test": "node tests/headless.mjs"
   },
   "dependencies": {
+    "@slassgear/libkakunouko-react": "https://github.com/SlassGear/kakunouko/releases/download/v0.1.0/slassgear-libkakunouko-react-0.1.0.tgz",
     "abcjs": "6.7.3",
     "lucide-react": "1.84.0",
     "react": "19.2.3",
@@ -50,6 +51,7 @@
       "preload.cjs",
       "preferences.cjs",
       "home-move.cjs",
+      "data-folder.cjs",
       "locales/*.json",
       "branding/icons/256x256.png",
       "package.json",

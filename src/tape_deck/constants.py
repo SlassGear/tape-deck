@@ -6,6 +6,7 @@ import os
 import sys
 from pathlib import Path
 
+from .data_folder import CHOICE, data_folder
 from .home_move import FAILED, HOME_NAME, HomeMoveError, finish_move, move_old_home, notice
 
 APP_NAME = "Tape Deck"
@@ -13,9 +14,6 @@ APP_CODE = "SG-03"
 ENGINE_NAME = "ACE-Music-V1-Flash"
 APP_VERSION = "0.3.2"
 DEFAULT_MODEL_REPO = "ACE-Music/ACE-Music-V1-Flash"
-DEFAULT_RELEASE_BASE = (
-    "https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download"
-)
 DEFAULT_PORT = 23765
 
 # V7.4 Quality Defaults & 3-Tier Quality Presets (Music vs SFX)
@@ -114,6 +112,7 @@ def default_studio_home(
     repo_root: Path | None = None,
     *,
     user_home: Path | None = None,
+    follow: bool = True,
 ) -> Path:
     """Resolve the user data directory for SG-03 Tape Deck.
 
@@ -123,13 +122,18 @@ def default_studio_home(
     3. ~/.tape-deck, after moving ACE Music Studio's ~/.ace-music-studio there once (see home_move)
 
     Raises HomeMoveError when that move fails, so nothing starts a fresh ~/.tape-deck beside the
-    old data (which would leave both folders and stop the move from being retried).
+    old data (which would leave both folders and stop the move from being retried), and when the
+    data folder the user chose instead is not connected (see data_folder). Without `follow` that
+    choice is not looked at.
     """
     global _NOTICE_SHOWN
+    found = data_folder if follow else lambda home: home
     explicit = os.environ.get("TAPE_DECK_HOME")
     if explicit:
-        return Path(explicit).expanduser().resolve()
+        return found(Path(explicit).expanduser().resolve())
     if repo_root is not None:
+        if (repo_root / CHOICE).is_file():
+            return found(repo_root.resolve())
         if (repo_root / "models").is_dir() and any((repo_root / "models").iterdir()):
             return repo_root.resolve()
         if (repo_root / ".runtime").is_dir() and any((repo_root / ".runtime").iterdir()):
@@ -145,4 +149,4 @@ def default_studio_home(
         print(f"[tape-deck] {message}", file=sys.stderr, flush=True)
     new_home = (home_base / HOME_NAME).resolve()
     finish_move(new_home, home_base)
-    return new_home
+    return found(new_home)

@@ -142,6 +142,11 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 # HTDemucs 4-stem / 6-stem separation & lightweight ffmpeg MP4 video export
 ./tape-deck stems <session_id> --model htdemucs-6s --install -o outputs/stems/demo/ --json
 ./tape-deck export-mp4 outputs/tracks/wuxia_locked.mp3 --style waveform --resolution 1080p -o outputs/videos/wuxia.mp4 --json
+
+# Engine program, stem models and tagger: status / install / repair / import <bundle> / folder models <path> --move
+./tape-deck components --json status
+# Songs, settings, runtime and music model on another disk
+./tape-deck data --move /mnt/big/tape-deck
 ```
 Done when the JSON output returns `output_path` (existing file > 10 KB) and `plan` shows the requested `bpm`, `keyscale`, and `timesignature`.
 

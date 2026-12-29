@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from . import kit_cli
 from .client import AceMusicError, AceMusicManager, ProjectPaths
 from .home_move import HomeMoveError
 from .constants import (
@@ -2776,6 +2777,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_mp4.add_argument("--subtitle", default=None, help="Optional MP4 metadata subtitle/comment")
     p_mp4.add_argument("--json", action="store_true", help="Print export result as JSON")
 
+    kit_cli.add_commands(sub)
     return parser
 
 
@@ -2793,6 +2795,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         paths = ProjectPaths.discover()
+        # The folder chosen in the app, or `deploy` would download the weights a second time.
+        if chosen := kit_cli.saved_models_dir(paths.root):
+            paths = ProjectPaths.discover(models_dir=chosen)
     except HomeMoveError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -2820,6 +2825,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "doctor":
             return _cmd_doctor(mgr, args)
+        if args.command == "components":
+            return kit_cli.run_components(mgr, args)
+        if args.command == "data":
+            return kit_cli.run_data(mgr, args)
         if args.command == "deploy":
             return _cmd_deploy(mgr, args)
         if args.command == "service":
@@ -2860,7 +2869,12 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_export_mp4(mgr, args)
         parser.print_help()
         return 2
-    except AceMusicError as exc:
+    except (AceMusicError, HomeMoveError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:
+        if not getattr(exc, "key", None):  # Those of kakunouko have one.
+            raise
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

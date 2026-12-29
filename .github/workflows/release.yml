@@ -94,6 +94,8 @@ jobs:
             $env:PATH = "$chocoBin;$env:PATH"
           }
           ffmpeg -version
+      - name: Fetch kakunouko
+        run: python desktop/package.py kit
       - name: Run Python unit tests
         run: PYTHONPATH=src python -m unittest discover -s tests -v
       - name: Build renderer & stage relocatable Python + bundled showcase

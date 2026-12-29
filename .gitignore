@@ -16,6 +16,7 @@ worker.log
 tracks_index.json
 custom_presets.json
 studio_settings.json
+data-folder.json
 docs/walkthrough/
 __pycache__/
 *.pyc
@@ -27,6 +28,7 @@ build/
 # Desktop build artifacts
 desktop/node_modules/
 desktop/dist/
+desktop/kit/
 desktop/resources/
 desktop/release/
 desktop/test-results/

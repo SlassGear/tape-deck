@@ -1,0 +1,198 @@
+{
+  "schema": "slassgear.components",
+  "schema_version": 1,
+  "app": "tape-deck",
+  "components": [
+    {
+      "id": "acemusic",
+      "version": "0.4.1",
+      "platform": "windows-x64",
+      "kind": "pack",
+      "license": "Apache-2.0",
+      "format": "zip",
+      "checks": [
+        "acemusic.exe"
+      ],
+      "files": [
+        {
+          "name": "acemusic-windows-amd64.zip",
+          "size": 7249325,
+          "sha256": "3b6863b9007d60530636a2204b929ea6eccc04e0d21c31d02df9c6d6369b5a5f"
+        }
+      ],
+      "sources": [
+        {
+          "type": "github",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "tag": "v0.4.1"
+        }
+      ]
+    },
+    {
+      "id": "acemusic",
+      "version": "0.4.1",
+      "platform": "linux-x64",
+      "kind": "pack",
+      "license": "Apache-2.0",
+      "format": "tar.gz",
+      "checks": [
+        "acemusic"
+      ],
+      "files": [
+        {
+          "name": "acemusic-linux-x86_64.tar.gz",
+          "size": 7692382,
+          "sha256": "39c0ed2345cea4e21e15f6fb165216a1418ac3420b93a13ba671157b2953cdb8"
+        }
+      ],
+      "sources": [
+        {
+          "type": "github",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "tag": "v0.4.1"
+        }
+      ]
+    },
+    {
+      "id": "audiocpp-server",
+      "version": "b677fc9b7517",
+      "platform": "windows-x64",
+      "kind": "model",
+      "license": "Apache-2.0",
+      "path": "audio.cpp/audio-cpu-windows-x64-e26941bde42c3509bab8493a0a5db1a8609106ec328655b92abad1a3fbbaf0b4.gz",
+      "files": [
+        {
+          "name": "audio-cpu-windows-x64-e26941bde42c3509bab8493a0a5db1a8609106ec328655b92abad1a3fbbaf0b4.gz",
+          "size": 20626628,
+          "sha256": "8b27f4a9a894d23065928e8f5267b8f55c0bb89781a1f18fcb97fa903e1ac80a"
+        }
+      ],
+      "sources": [
+        {
+          "type": "github",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "tag": "v0.4.1"
+        }
+      ]
+    },
+    {
+      "id": "audiocpp-server",
+      "version": "b677fc9b7517",
+      "platform": "linux-x64",
+      "kind": "model",
+      "license": "Apache-2.0",
+      "path": "audio.cpp/audio-cpu-linux-x64-7e7c8158bb5e3a9d27f680afb3d91c1763e9e567313559a90ee8417d178f55db.gz",
+      "files": [
+        {
+          "name": "audio-cpu-linux-x64-7e7c8158bb5e3a9d27f680afb3d91c1763e9e567313559a90ee8417d178f55db.gz",
+          "size": 31727188,
+          "sha256": "3155fac9bfe4c2fa19ad709b010f9fd75a111f0289e80c7f89ee16f7fe2bcfff"
+        }
+      ],
+      "sources": [
+        {
+          "type": "github",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "tag": "v0.4.1"
+        }
+      ]
+    },
+    {
+      "id": "htdemucs",
+      "version": "q8_0",
+      "platform": "any",
+      "kind": "model",
+      "license": "MIT",
+      "path": "audio.cpp/htdemucs-q8_0.gguf",
+      "files": [
+        {
+          "name": "htdemucs-q8_0.gguf",
+          "size": 61940768,
+          "sha256": "b0f532ac6e5f373aeb11fa0df73253251e133832d9c8b9942dc58f50bc5b4388"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "audio-cpp/audio.cpp-gguf",
+          "revision": "6cfb9fb92f11caa4c99665eff95f9ed44daad818",
+          "file": "HTDemucs-GGUF/htdemucs-q8_0.gguf"
+        }
+      ]
+    },
+    {
+      "id": "htdemucs-6s",
+      "version": "q8_0",
+      "platform": "any",
+      "kind": "model",
+      "license": "MIT",
+      "path": "audio.cpp/htdemucs-6stems-q8_0.gguf",
+      "files": [
+        {
+          "name": "htdemucs-6stems-q8_0.gguf",
+          "size": 42477600,
+          "sha256": "71f3d65681a25c28fbf6278fee579f810312eae47d3b26eb04bcd77c77934c0d"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "audio-cpp/audio.cpp-gguf",
+          "revision": "6cfb9fb92f11caa4c99665eff95f9ed44daad818",
+          "file": "HTDemucs-6stems-GGUF/htdemucs-6stems-q8_0.gguf"
+        }
+      ]
+    },
+    {
+      "id": "panns-mnv2",
+      "version": "1",
+      "platform": "any",
+      "kind": "model",
+      "license": "CC-BY-4.0",
+      "path": "audio-tagger/panns_mnv2.onnx",
+      "files": [
+        {
+          "name": "panns_mnv2.onnx",
+          "size": 20714472,
+          "sha256": "1e6724b3242f247d16c8e08e3706d54ee1475220c6cc291d07132a4d284671bd"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "minhducjp/webdonhac-models",
+          "revision": "dd1a7aed13c6aa695266a76844c1333e9089c8a8",
+          "file": "panns_mnv2.onnx"
+        }
+      ]
+    }
+  ],
+  "features": [
+    {
+      "id": "engine",
+      "components": [
+        "acemusic"
+      ]
+    },
+    {
+      "id": "htdemucs-6s",
+      "components": [
+        "audiocpp-server",
+        "htdemucs-6s"
+      ]
+    },
+    {
+      "id": "htdemucs",
+      "components": [
+        "audiocpp-server",
+        "htdemucs"
+      ]
+    },
+    {
+      "id": "tagger",
+      "components": [
+        "panns-mnv2"
+      ]
+    }
+  ]
+}

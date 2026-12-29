@@ -1,0 +1,16 @@
+{
+  "version": "0.1.0",
+  "url": "https://github.com/SlassGear/kakunouko/releases/download/v0.1.0/",
+  "linux": {
+    "file": "kakunouko-0.1.0-linux-x64.tar.gz",
+    "sha256": "7045dd3636a36c506897d0998865046c912265eadab7d423195d3a80fa9aebd9"
+  },
+  "windows": {
+    "file": "kakunouko-0.1.0-windows-x64.zip",
+    "sha256": "ee802060e4249709b1900f03994bc3d43138843d131d0c15fbd00d4c695297fa"
+  },
+  "python": {
+    "file": "libkakunouko-0.1.0-py3-none-any.whl",
+    "sha256": "8df467b33f69c89d7d5a46820caaed435a298f2f74541f95d48dfd495e4fd2ca"
+  }
+}

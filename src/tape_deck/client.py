@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import os
@@ -12,25 +11,23 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
-import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from . import kit_store
 from .constants import (
     DEFAULT_MODEL_REPO,
     DEFAULT_PORT,
-    DEFAULT_RELEASE_BASE,
     PYPI_MIRRORS,
     default_studio_home,
 )
+from .data_folder import data_folder
 from .home_move import RUNTIME_BROKEN_FLAG, broken_venvs
 
 
@@ -182,7 +179,7 @@ class ProjectPaths:
         if root is None:
             env_root = os.environ.get("TAPE_DECK_HOME")
             if env_root:
-                root = Path(env_root).expanduser().resolve()
+                root = data_folder(Path(env_root).expanduser().resolve())
             else:
                 repo_candidate = Path(__file__).resolve().parents[2]
                 root = default_studio_home(repo_candidate)
@@ -650,85 +647,24 @@ class AceMusicManager:
         force: bool = False,
         progress_cb: Callable[[str], None] | None = None,
     ) -> Path:
-        """Download and checksum-verify the official prebuilt acemusic binary (Linux/Windows/macOS)."""
-        if self.paths.acemusic_bin.is_file() and not force:
-            return self.paths.acemusic_bin
-
-        system = platform.system()
-        machine = platform.machine().lower()
-        if system == "Linux" and machine in ("x86_64", "amd64"):
-            asset = "acemusic-linux-x86_64.tar.gz"
-            inner_bin = "acemusic"
-        elif system == "Windows" and machine in ("amd64", "x86_64"):
-            asset = "acemusic-windows-amd64.zip"
-            inner_bin = "acemusic.exe"
-        elif system == "Darwin" and machine in ("arm64", "aarch64"):
-            asset = "acemusic-darwin-arm64.tar.gz"
-            inner_bin = "acemusic"
-        else:
-            raise AceMusicError(f"No prebuilt acemusic archive for {system} {machine}.")
-
-        base_url = os.environ.get("ACEMUSIC_RELEASE_BASE_URL", DEFAULT_RELEASE_BASE).rstrip("/")
-        with tempfile.TemporaryDirectory(prefix="acemusic-dl-") as tmpdir:
-            tmp_path = Path(tmpdir)
-            archive_path = tmp_path / asset
-            sha_path = tmp_path / f"{asset}.sha256"
-
-            for filename, dest in ((asset, archive_path), (f"{asset}.sha256", sha_path)):
-                url = f"{base_url}/{filename}"
-                msg = f"Downloading {filename} ..."
-                if progress_cb:
-                    progress_cb(msg)
-                else:
-                    print(f"[deploy] {msg}", file=sys.stderr, flush=True)
-                urllib.request.urlretrieve(url, dest)
-
-            expected = sha_path.read_text(encoding="utf-8").strip().split()[0]
-            digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
-            if digest != expected:
-                raise AceMusicError(
-                    f"Checksum mismatch for {asset}: expected {expected}, got {digest}"
-                )
-
-            tmp_bin: Path | None = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    dir=self.paths.bin_dir,
-                    prefix=f".{inner_bin}.",
-                    suffix=".tmp",
-                    delete=False,
-                ) as bin_tf:
-                    tmp_bin = Path(bin_tf.name)
-                if asset.endswith(".zip"):
-                    with zipfile.ZipFile(archive_path, "r") as zf:
-                        member_name = next(
-                            (n for n in zf.namelist() if Path(n).name.lower() == inner_bin.lower()),
-                            None,
-                        )
-                        if not member_name:
-                            raise AceMusicError(f"Archive missing {inner_bin}")
-                        tmp_bin.write_bytes(zf.read(member_name))
-                else:
-                    with tarfile.open(archive_path, "r:gz") as tf:
-                        member = tf.getmember(inner_bin)
-                        extracted = tf.extractfile(member)
-                        if extracted is None:
-                            raise AceMusicError(f"Archive missing {inner_bin}")
-                        tmp_bin.write_bytes(extracted.read())
-                    tmp_bin.chmod(0o755)
-                tmp_bin.replace(self.paths.acemusic_bin)
-            finally:
-                if tmp_bin is not None and tmp_bin.exists():
-                    tmp_bin.unlink(missing_ok=True)
-            self._binary_version_cache = None
-            self.invalidate_addons_cache()
-
-        msg = f"Installed {self.paths.acemusic_bin}"
-        if progress_cb:
-            progress_cb(msg)
-        else:
-            print(f"[deploy] {msg}", file=sys.stderr, flush=True)
-        return self.paths.acemusic_bin
+        """Install the pinned acemusic. A newer one that is already here stays."""
+        target = self.paths.acemusic_bin
+        if target.is_file() and not force:
+            return target
+        say = progress_cb or (lambda message: print(f"[deploy] {message}", file=sys.stderr, flush=True))
+        row = kit_store.require("acemusic")
+        if target.is_file():
+            current = _parse_semver(self.binary_version(refresh=True))
+            if current and current > _parse_semver(row["version"]):
+                say(f"Keeping acemusic {self.binary_version()}, which is newer than {row['version']}")
+                return target
+        kit_store.install("engine", say=say)
+        # A copy, because the engine may still be running from the old one when the kit cleans up.
+        kit_store.place(kit_store.kit().path("acemusic") / row["checks"][0], target, copy=True)
+        self._binary_version_cache = None
+        self.invalidate_addons_cache()
+        say(f"Installed {target}")
+        return target
 
     def run_native(
         self,

@@ -22,7 +22,6 @@ from tape_deck.audio_tagger import (
     MODEL_SUBDIR,
     classify_acoustic_instruments,
     get_tagger_status,
-    install_local_audio_tagger,
     tag_audio_instruments,
 )
 from tape_deck.musician import ENSEMBLE_BY_ID, MUSICIAN_PALETTES, PRESET_BY_ID
@@ -1672,42 +1671,6 @@ class V63ZeroConfigCliAndTaggerTests(unittest.TestCase):
                 self.assertIn(AUDIOSET_INSTRUMENT_INDEX[197][0], rev["detected_instruments"])
                 self.assertIn("saxophone", rev["prompt_en"].lower())
                 self.assertTrue(any(g["key"] == "jazz" for g in rev["detected_genres"]))
-
-            # 4. install_local_audio_tagger atomic install + URL validation
-            with self.assertRaises(ValueError):
-                install_local_audio_tagger(models_dir, url="http://insecure.example.com/model.onnx")
-
-            models_dir2 = Path(tmpdir) / "models_install"
-            fake_blob = b"ONNX" + b"\x01" * 1_100_000
-
-            class _FakeResp:
-                def __init__(self, data: bytes) -> None:
-                    self._buf = data
-                    self._pos = 0
-
-                def read(self, n: int = -1) -> bytes:
-                    if self._pos >= len(self._buf):
-                        return b""
-                    chunk = self._buf[self._pos :] if n < 0 else self._buf[self._pos : self._pos + n]
-                    self._pos += len(chunk)
-                    return chunk
-
-                def __enter__(self) -> "_FakeResp":
-                    return self
-
-                def __exit__(self, *_a: Any) -> bool:
-                    return False
-
-            class _FakeOpener:
-                def open(self, *_a: Any, **_kw: Any) -> _FakeResp:
-                    return _FakeResp(fake_blob)
-
-            with mock.patch("tape_deck.audio_tagger.urllib.request.build_opener", return_value=_FakeOpener()):
-                st_installed = install_local_audio_tagger(models_dir2)
-            self.assertTrue(st_installed["onnx_ready"])
-            self.assertTrue((models_dir2 / MODEL_SUBDIR / MODEL_FILENAME).is_file())
-            self.assertTrue((models_dir2 / MODEL_SUBDIR / "audioset_music_labels.json").is_file())
-            self.assertFalse((models_dir2 / MODEL_SUBDIR / f"{MODEL_FILENAME}.part").exists())
 
     def test_openai_compatible_provider_connectivity_and_ssrf(self) -> None:
         _MockMultimodalHandler.recorded_requests = []

@@ -20,7 +20,7 @@ help:
 	@echo "  make dev           Build desktop UI and launch the Electron app in dev mode"
 	@echo "  make dev-hot       Launch Vite HMR server + Electron app with live reload"
 	@echo "  make dev-demo      Launch Electron dev app in offline demo/fixture mode (no GPU needed)"
-	@echo "  make bootstrap     Install desktop Node dependencies (npm ci)"
+	@echo "  make bootstrap     Install desktop Node dependencies and kakunouko (desktop/kit)"
 	@echo "  make build-ui      Type-check and build desktop UI bundle"
 	@echo "  make test          Run Python backend unit tests"
 	@echo "  make e2e           Build UI and run headless Electron Playwright E2E tests"
@@ -41,6 +41,7 @@ help:
 
 bootstrap:
 	npm --prefix desktop ci
+	$(PYTHON) desktop/package.py kit
 
 build-ui:
 	@if [ ! -d desktop/node_modules ]; then npm --prefix desktop ci; fi

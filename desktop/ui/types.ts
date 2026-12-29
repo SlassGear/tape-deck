@@ -1,3 +1,5 @@
+import type { Problem, Progress } from '@slassgear/libkakunouko-react';
+
 export type Locale = 'zh-CN' | 'en';
 export type ThemeMode = 'system' | 'light' | 'dark' | 'slassgear';
 /** The mode remembered across restarts. */
@@ -1222,9 +1224,17 @@ declare global {
     aceStudio: {
       call: <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>;
       choose: (
-        kind: 'modelsDir' | 'saveAudio' | 'saveVideo' | 'offlineManifest' | 'audioFile' | 'exportDir' | 'sheetsage2Dir',
+        kind: 'folder' | 'file' | 'saveFile' | 'modelsDir' | 'saveAudio' | 'saveVideo' | 'offlineManifest' | 'audioFile' | 'exportDir' | 'sheetsage2Dir',
         opts?: Record<string, unknown>,
       ) => Promise<string | null>;
+      /** One call to kakunouko. It answers a problem instead of throwing. */
+      kit: (
+        call: number,
+        method: string,
+        params: object,
+        onProgress: (step: Progress) => void,
+      ) => Promise<{ result?: unknown; problem?: Problem }>;
+      kitCancel: (call: number) => void;
       reveal: (target: string) => Promise<boolean>;
       openExternal: (url: string) => Promise<boolean>;
       preferences: (change?: Partial<Preferences>) => Promise<Preferences>;

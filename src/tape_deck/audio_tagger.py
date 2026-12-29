@@ -19,18 +19,14 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
-import urllib.error
-import urllib.parse
-import urllib.request
 import wave
 from pathlib import Path
 from typing import Any
 
+from . import kit_store
 from .client import ProjectPaths, windows_no_window_kwargs
 
-PANNS_MNV2_URL = "https://huggingface.co/minhducjp/webdonhac-models/resolve/main/panns_mnv2.onnx"
 MODEL_SUBDIR = "audio-tagger"
 MODEL_FILENAME = "panns_mnv2.onnx"
 LABELS_FILENAME = "audioset_music_labels.json"
@@ -515,7 +511,6 @@ def ensure_local_audio_tagger(
     models_dir: Path | None = None,
     *,
     auto_install: bool = True,
-    timeout: float = 120.0,
 ) -> dict[str, Any]:
     """Ensure the CPU ONNX PANNs tagger model is available, auto-downloading once under a thread lock."""
     status = get_tagger_status(models_dir)
@@ -530,7 +525,7 @@ def ensure_local_audio_tagger(
             return status
         if not status["runtime_ready"]:
             return status
-        install_local_audio_tagger(_resolve_models_dir(models_dir), timeout=timeout)
+        install_local_audio_tagger(_resolve_models_dir(models_dir))
         return get_tagger_status(models_dir)
 
 
@@ -1116,85 +1111,26 @@ def tag_audio_instruments(
     }
 
 
-class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
-        parsed = urllib.parse.urlparse(newurl)
-        if parsed.scheme.lower() != "https" or not parsed.hostname:
-            raise urllib.error.URLError(f"Refused non-HTTPS redirect during model download: {newurl!r}")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def install_local_audio_tagger(
-    models_dir: Path,
-    *,
-    url: str = PANNS_MNV2_URL,
-    timeout: float = 120.0,
-) -> dict[str, Any]:
-    """Download PANNs MobileNetV2 ONNX (~20 MB) atomically to `<models_dir>/audio-tagger/`."""
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme.lower() != "https" or not parsed.hostname:
-        raise ValueError("Invalid audio tagger model URL: only https:// URLs with a hostname are allowed")
-
-    base_models = _resolve_models_dir(models_dir)
-    target_dir = base_models / MODEL_SUBDIR
-    target_dir.mkdir(parents=True, exist_ok=True)
-    onnx_path = target_dir / MODEL_FILENAME
-    labels_path = target_dir / LABELS_FILENAME
-
-    fd_part, tmp_part_str = tempfile.mkstemp(prefix=f".{MODEL_FILENAME}.", suffix=".part", dir=str(target_dir))
-    os.close(fd_part)
-    part_path = Path(tmp_part_str)
-
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Tape-Deck-AudioTagger/1.0"},
-        method="GET",
-    )
-    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler())
-
-    try:
-        try:
-            with opener.open(req, timeout=timeout) as resp:
-                written = 0
-                with part_path.open("wb") as out_fh:
-                    while True:
-                        chunk = resp.read(256 * 1024)
-                        if not chunk:
-                            break
-                        written += len(chunk)
-                        if written > PANNS_MAX_MODEL_BYTES:
-                            raise RuntimeError(
-                                f"Downloaded audio tagger file exceeded safety limit ({PANNS_MAX_MODEL_BYTES} bytes)."
-                            )
-                        out_fh.write(chunk)
-        except urllib.error.HTTPError as exc:
-            try:
-                detail = exc.read(1024).decode("utf-8", errors="replace")[:200]
-            finally:
-                exc.close()
-            raise RuntimeError(f"Failed to download audio tagger model (HTTP {exc.code}): {detail}") from exc
-
-        if written <= PANNS_MIN_MODEL_BYTES:
-            raise RuntimeError(
-                f"Downloaded audio tagger file is unexpectedly small ({written} bytes); aborting install."
-            )
-        part_path.replace(onnx_path)
-    except Exception:
-        part_path.unlink(missing_ok=True)
-        raise
-
-    labels_payload = {
+def finish_local_audio_tagger(models_dir: Path, model: Path) -> None:
+    """Put the model that is on this computer into `<models_dir>/audio-tagger/`, with the labels it answers with."""
+    target_dir = models_dir / MODEL_SUBDIR
+    kit_store.place(model, target_dir / MODEL_FILENAME)
+    labels = {
         str(idx): {"name": phrase, "role": role, "family": family}
         for idx, (phrase, role, family) in sorted(AUDIOSET_INSTRUMENT_INDEX.items())
     }
-    fd_lbl, tmp_lbl_str = tempfile.mkstemp(prefix=f".{LABELS_FILENAME}.", suffix=".tmp", dir=str(target_dir))
-    os.close(fd_lbl)
-    tmp_labels = Path(tmp_lbl_str)
-    try:
-        tmp_labels.write_text(json.dumps(labels_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        tmp_labels.replace(labels_path)
-    except Exception:
-        tmp_labels.unlink(missing_ok=True)
-        raise
+    text = json.dumps(labels, ensure_ascii=False, indent=2) + "\n"
+    if kit_store.holds(target_dir / LABELS_FILENAME, text):
+        return
+    working = target_dir / f".{LABELS_FILENAME}.{os.getpid()}.tmp"
+    working.write_text(text, encoding="utf-8")
+    working.replace(target_dir / LABELS_FILENAME)
 
+
+def install_local_audio_tagger(models_dir: Path) -> dict[str, Any]:
+    """Install the pinned PANNs MobileNetV2 ONNX model (~20 MB)."""
+    base_models = _resolve_models_dir(models_dir)
+    kit_store.take_over(base_models)
+    kit_store.install("tagger")
+    finish_local_audio_tagger(base_models, kit_store.usable()["panns-mnv2"])
     return get_tagger_status(base_models)

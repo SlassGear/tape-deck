@@ -2168,7 +2168,7 @@ test('V7.4 Duration-Structure Fit UI: Method 1 advisory, loopMode tolerance, Met
 
 test('V7.5 Magi Dock Settings Subtabs: keyboard nav, per-tab dirty dots, contextual deep-links, logs & 3-theme contrast', async () => {
   await withApp('v75-settings-subtabs', async ({ page }) => {
-    const tabs = ['engine', 'addons', 'reverse', 'general', 'logs'];
+    const tabs = ['engine', 'environment', 'addons', 'reverse', 'general', 'logs'];
 
     // Prepare a deterministic service.log so the Logs subtab auto-loads real log output
     const logInfo = await page.evaluate(() => window.aceStudio.call('setup.logs', { tail: 20 }));
@@ -2177,7 +2177,7 @@ test('V7.5 Magi Dock Settings Subtabs: keyboard nav, per-tab dirty dots, context
     mkdirSync(path.dirname(logPath), { recursive: true });
     writeFileSync(logPath, '[2026-12-27 10:00:00] ACE Music service warmed up (fixture)\n', 'utf8');
 
-    // 1. Open Settings -> verify all 5 subtabs exist & engine is active by default
+    // 1. Open Settings -> verify all 6 subtabs exist & engine is active by default
     await page.getByTestId('nav-settings').click();
     await expect(page.getByTestId('settings-view')).toBeVisible();
     await expect(page.getByTestId('settings-tabs')).toBeVisible();
@@ -2219,6 +2219,10 @@ test('V7.5 Magi Dock Settings Subtabs: keyboard nav, per-tab dirty dots, context
     await expect(page.getByTestId('settings-tab-engine')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
     await expectRovingTabIndex('engine');
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('settings-tab-environment')).toBeFocused();
+    await expect(page.getByTestId('settings-panel-environment')).toBeVisible();
 
     await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('settings-tab-addons')).toBeFocused();

@@ -3,17 +3,12 @@
 from __future__ import annotations
 
 import array
-import gzip
-import hashlib
-import io
 import json
 import math
 import os
 import shutil
-import stat
 import tempfile
 import unittest
-import urllib.error
 import wave
 from pathlib import Path
 from unittest import mock
@@ -40,20 +35,6 @@ def _write_stereo_wav(path: Path, freq_hz: float, duration_seconds: float = 1.0)
     return path
 
 
-class _FakeHTTPResponse:
-    def __init__(self, payload: bytes) -> None:
-        self._buf = io.BytesIO(payload)
-
-    def read(self, size: int = -1) -> bytes:
-        return self._buf.read(size)
-
-    def __enter__(self) -> "_FakeHTTPResponse":
-        return self
-
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
-        self._buf.close()
-
-
 class StemsStatusAndInstallTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory(prefix="td-stems-")
@@ -68,10 +49,6 @@ class StemsStatusAndInstallTests(unittest.TestCase):
 
     def test_constants_and_canonical_engine_path(self) -> None:
         self.assertEqual(stems.AUDIOCPP_PIN, "b677fc9b7517")
-        self.assertEqual(
-            set(stems.AUDIOCPP_SERVER_ASSETS.keys()),
-            {"linux-x64", "windows-x64", "darwin-arm64"},
-        )
         self.assertEqual(set(stems.STEM_MODELS.keys()), {"htdemucs", "htdemucs-6s"})
         self.assertEqual(
             stems.STEM_MODELS["htdemucs"]["stems"],
@@ -159,223 +136,6 @@ class StemsStatusAndInstallTests(unittest.TestCase):
     def test_install_stem_model_unknown_id_raises_value_error(self) -> None:
         with self.assertRaises(ValueError):
             stems.install_stem_model(self.models_dir, "nonexistent-model")
-
-    def test_install_stem_model_success_verifies_sha256_and_schemas(self) -> None:
-        fake_binary = b"\x7fELF-fake-audiocpp-server"
-        fake_binary_sha = hashlib.sha256(fake_binary).hexdigest()
-        fake_gz = gzip.compress(fake_binary)
-        fake_gguf = b"GGUF-HTDEMUCS-6S-WEIGHTS-0123456789"
-        fake_sha = hashlib.sha256(fake_gguf).hexdigest()
-
-        patched_models = {
-            k: dict(v) for k, v in stems.STEM_MODELS.items()
-        }
-        patched_models["htdemucs-6s"]["sha256"] = fake_sha
-        patched_engine_sha = {**stems.AUDIOCPP_SERVER_SHA256, "linux-x64": fake_binary_sha}
-
-        requested_urls: list[str] = []
-
-        def fake_urlopen(req: object, timeout: float = 300.0) -> _FakeHTTPResponse:
-            url = req.full_url if hasattr(req, "full_url") else str(req)
-            requested_urls.append(url)
-            if url.endswith(".gz"):
-                return _FakeHTTPResponse(fake_gz)
-            if url.endswith(".gguf"):
-                return _FakeHTTPResponse(fake_gguf)
-            raise AssertionError(f"Unexpected URL requested: {url}")
-
-        progress_msgs: list[str] = []
-        with (
-            mock.patch.object(Path, "home", return_value=self.fake_home),
-            mock.patch.dict(os.environ, {}, clear=False),
-            mock.patch.object(stems, "STEM_MODELS", patched_models),
-            mock.patch.object(stems, "AUDIOCPP_SERVER_SHA256", patched_engine_sha),
-            mock.patch.object(stems, "_current_platform_key", return_value="linux-x64"),
-            mock.patch.object(stems, "_audiocpp_backend", return_value="cpu"),
-            mock.patch("tape_deck.stems.urllib.request.urlopen", side_effect=fake_urlopen),
-        ):
-            os.environ.pop("ACEMUSIC_AUDIOCPP_SERVER", None)
-            os.environ.pop("XDG_DATA_HOME", None)
-            result = stems.install_stem_model(
-                self.models_dir,
-                "htdemucs-6s",
-                source="huggingface",
-                progress_cb=progress_msgs.append,
-            )
-
-        self.assertTrue(result["engine_installed"])
-        self.assertEqual(result["installed_models"], ["htdemucs-6s"])
-        self.assertGreaterEqual(len(progress_msgs), 2)
-        self.assertEqual(len(requested_urls), 2)
-
-        # Verify audiocpp_server binary and build.json schema
-        engine_path = Path(result["engine_path"])
-        self.assertTrue(engine_path.is_file())
-        self.assertEqual(engine_path.read_bytes(), fake_binary)
-        if not is_windows():
-            mode = stat.S_IMODE(engine_path.stat().st_mode)
-            self.assertEqual(mode, 0o755)
-
-        build_json_path = engine_path.parent / "build.json"
-        self.assertTrue(build_json_path.is_file())
-        build_data = json.loads(build_json_path.read_text(encoding="utf-8"))
-        self.assertEqual(
-            build_data,
-            {
-                "backend": "cpu",
-                "families": "htdemucs,htdemucs_6stems",
-            },
-        )
-
-        # Verify GGUF file and recipe JSON schema
-        audio_cpp = self.models_dir / "audio.cpp"
-        gguf_path = audio_cpp / "htdemucs-6stems-q8_0.gguf"
-        recipe_path = audio_cpp / "htdemucs-6s.json"
-        self.assertEqual(gguf_path.read_bytes(), fake_gguf)
-        recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
-        self.assertEqual(
-            recipe,
-            {
-                "family": "htdemucs_6stems",
-                "kind": "sep",
-                "backend": "cpu",
-                "path": "htdemucs-6stems-q8_0.gguf",
-                "license": "MIT (Meta Demucs)",
-            },
-        )
-
-        # Ensure no leftover temp files
-        self.assertEqual(list(audio_cpp.glob("*.tmp")), [])
-        self.assertEqual(list(engine_path.parent.glob("*.tmp")), [])
-
-    def test_install_stem_model_sha256_mismatch_rejects_and_cleans_temp(self) -> None:
-        fake_binary = b"server-bin"
-        fake_gz = gzip.compress(fake_binary)
-        patched_engine_sha = {
-            **stems.AUDIOCPP_SERVER_SHA256,
-            "linux-x64": hashlib.sha256(fake_binary).hexdigest(),
-        }
-
-        def fake_urlopen(req: object, timeout: float = 300.0) -> _FakeHTTPResponse:
-            url = req.full_url if hasattr(req, "full_url") else str(req)
-            if url.endswith(".gz"):
-                return _FakeHTTPResponse(fake_gz)
-            return _FakeHTTPResponse(b"corrupted-gguf-payload")
-
-        with (
-            mock.patch.object(Path, "home", return_value=self.fake_home),
-            mock.patch.dict(os.environ, {}, clear=False),
-            mock.patch.object(stems, "AUDIOCPP_SERVER_SHA256", patched_engine_sha),
-            mock.patch.object(stems, "_current_platform_key", return_value="linux-x64"),
-            mock.patch("tape_deck.stems.urllib.request.urlopen", side_effect=fake_urlopen),
-        ):
-            os.environ.pop("ACEMUSIC_AUDIOCPP_SERVER", None)
-            os.environ.pop("XDG_DATA_HOME", None)
-            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
-                stems.install_stem_model(self.models_dir, "htdemucs")
-
-        audio_cpp = self.models_dir / "audio.cpp"
-        self.assertFalse((audio_cpp / "htdemucs-q8_0.gguf").exists())
-        self.assertFalse((audio_cpp / "htdemucs.json").exists())
-        self.assertEqual(list(audio_cpp.glob("*.tmp")), [])
-
-    def test_audiocpp_server_sha256_mismatch_rejects_and_cleans_temp(self) -> None:
-        tampered_gz = gzip.compress(b"tampered-server-binary")
-
-        with (
-            mock.patch.object(Path, "home", return_value=self.fake_home),
-            mock.patch.dict(os.environ, {}, clear=False),
-            mock.patch.object(stems, "_current_platform_key", return_value="linux-x64"),
-            mock.patch(
-                "tape_deck.stems.urllib.request.urlopen",
-                return_value=_FakeHTTPResponse(tampered_gz),
-            ),
-        ):
-            os.environ.pop("ACEMUSIC_AUDIOCPP_SERVER", None)
-            os.environ.pop("XDG_DATA_HOME", None)
-            dest = stems.audiocpp_server_path()
-            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch for audiocpp_server"):
-                stems._ensure_audiocpp_server()
-
-        self.assertFalse(dest.exists())
-        self.assertEqual(list(dest.parent.glob("*.tmp")), [])
-
-    def test_audiocpp_server_gzip_bomb_rejected_and_cleans_temp(self) -> None:
-        oversized_payload = b"A" * 4096
-        oversized_gz = gzip.compress(oversized_payload)
-        patched_sha = {
-            **stems.AUDIOCPP_SERVER_SHA256,
-            "linux-x64": hashlib.sha256(oversized_payload).hexdigest(),
-        }
-
-        with (
-            mock.patch.object(Path, "home", return_value=self.fake_home),
-            mock.patch.dict(os.environ, {}, clear=False),
-            mock.patch.object(stems, "MAX_AUDIOCPP_BINARY_BYTES", 1024),
-            mock.patch.object(stems, "AUDIOCPP_SERVER_SHA256", patched_sha),
-            mock.patch.object(stems, "_current_platform_key", return_value="linux-x64"),
-            mock.patch(
-                "tape_deck.stems.urllib.request.urlopen",
-                return_value=_FakeHTTPResponse(oversized_gz),
-            ),
-        ):
-            os.environ.pop("ACEMUSIC_AUDIOCPP_SERVER", None)
-            os.environ.pop("XDG_DATA_HOME", None)
-            dest = stems.audiocpp_server_path()
-            with self.assertRaisesRegex(RuntimeError, "exceeds maximum allowed size"):
-                stems._ensure_audiocpp_server()
-
-        self.assertFalse(dest.exists())
-        self.assertEqual(list(dest.parent.glob("*.tmp")), [])
-
-    def test_install_stem_model_mirror_selection_and_fallback(self) -> None:
-        fake_binary = b"server-bin"
-        fake_gz = gzip.compress(fake_binary)
-        fake_gguf = b"GGUF-MIRROR-OK"
-        fake_sha = hashlib.sha256(fake_gguf).hexdigest()
-
-        patched_models = {k: dict(v) for k, v in stems.STEM_MODELS.items()}
-        patched_models["htdemucs"]["sha256"] = fake_sha
-        patched_engine_sha = {
-            **stems.AUDIOCPP_SERVER_SHA256,
-            "linux-x64": hashlib.sha256(fake_binary).hexdigest(),
-        }
-
-        seen_urls: list[str] = []
-
-        def fake_urlopen_fallback(req: object, timeout: float = 300.0) -> _FakeHTTPResponse:
-            url = req.full_url if hasattr(req, "full_url") else str(req)
-            seen_urls.append(url)
-            if url.endswith(".gz"):
-                return _FakeHTTPResponse(fake_gz)
-            if url.startswith("https://huggingface.co/"):
-                raise urllib.error.URLError("primary unreachable")
-            return _FakeHTTPResponse(fake_gguf)
-
-        with (
-            mock.patch.object(Path, "home", return_value=self.fake_home),
-            mock.patch.dict(os.environ, {}, clear=False),
-            mock.patch.object(stems, "STEM_MODELS", patched_models),
-            mock.patch.object(stems, "AUDIOCPP_SERVER_SHA256", patched_engine_sha),
-            mock.patch.object(stems, "_current_platform_key", return_value="linux-x64"),
-            mock.patch("tape_deck.stems.urllib.request.urlopen", side_effect=fake_urlopen_fallback),
-        ):
-            os.environ.pop("ACEMUSIC_AUDIOCPP_SERVER", None)
-            os.environ.pop("XDG_DATA_HOME", None)
-            status = stems.install_stem_model(self.models_dir, "htdemucs", source="huggingface")
-
-        self.assertEqual(status["installed_models"], ["htdemucs"])
-        gguf_urls = [u for u in seen_urls if u.endswith(".gguf")]
-        self.assertEqual(len(gguf_urls), 2)
-        self.assertTrue(gguf_urls[0].startswith("https://huggingface.co/"))
-        self.assertTrue(gguf_urls[1].startswith("https://hf-mirror.com/"))
-
-        # ModelScope source prefers hf-mirror.com first
-        mirror_urls = stems._candidate_model_urls(
-            stems.STEM_MODELS["htdemucs"]["url"], "modelscope"
-        )
-        self.assertTrue(mirror_urls[0].startswith("https://hf-mirror.com/"))
-        self.assertTrue(mirror_urls[1].startswith("https://huggingface.co/"))
 
 
 class MixStemsValidationTests(unittest.TestCase):

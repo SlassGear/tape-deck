@@ -10,6 +10,16 @@ contextBridge.exposeInMainWorld('aceStudio', Object.freeze({
     }
     return envelope.data;
   },
+  kit: async (call, method, params, onProgress) => {
+    const listen = (_event, id, step) => id === call && onProgress(step);
+    ipcRenderer.on('ace:kitProgress', listen);
+    try {
+      return await ipcRenderer.invoke('ace:kit', call, method, params);
+    } finally {
+      ipcRenderer.off('ace:kitProgress', listen);
+    }
+  },
+  kitCancel: call => ipcRenderer.send('ace:kitCancel', call),
   choose: (kind, opts = {}) => ipcRenderer.invoke('ace:choose', kind, opts),
   reveal: target => ipcRenderer.invoke('ace:reveal', target),
   openExternal: url => ipcRenderer.invoke('ace:openExternal', url),

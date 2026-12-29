@@ -22,6 +22,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb libasound2t64 libnss3 libgtk-3-0 libgbm1
       - name: Install uv
         run: curl -LsSf https://astral.sh/uv/0.9.28/install.sh | sh && echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - name: Fetch kakunouko
+        run: python3 desktop/package.py kit
       - name: Run Python unit tests
         run: PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -v
       - name: Run Hard QA Static Gate
@@ -63,6 +65,7 @@ jobs:
           node --check desktop/preload.cjs
           node --check desktop/preferences.cjs
           node --check desktop/home-move.cjs
+          node --check desktop/data-folder.cjs
           npm --prefix desktop ci
           npm --prefix desktop run build
           npm --prefix desktop test
@@ -109,6 +112,8 @@ jobs:
           }
           ffmpeg -version
           ffprobe -version
+      - name: Fetch kakunouko
+        run: python desktop/package.py kit
       - name: Run Python unit tests
         shell: bash
         run: PYTHONUTF8=1 PYTHONPATH=src python -W error::ResourceWarning -m unittest discover -s tests -v
@@ -156,6 +161,7 @@ jobs:
           node --check desktop/preload.cjs
           node --check desktop/preferences.cjs
           node --check desktop/home-move.cjs
+          node --check desktop/data-folder.cjs
           npm --prefix desktop ci
           npm --prefix desktop run build
           npm --prefix desktop test

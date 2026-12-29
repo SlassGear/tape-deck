@@ -53,8 +53,10 @@ from .constants import (
     UPDATE_URL,
     resolve_sampler_and_steps,
 )
+from . import data_folder, kit_store
 from .gpu import read_gpu_memory
 from .home_move import finish_move
+from .kit_service import KitService
 from .knowledge import get_knowledge_payload
 from .musician import (
     PRESET_AUDIO_MANIFEST,
@@ -735,7 +737,10 @@ class StudioWorker:
         self._fixture_audio_encoder_ready: bool = True
         self._fixture_stem_models: list[str] = ["htdemucs-6s"]
 
+        self.base_home = self.home_dir  # Where the note about a moved data folder is; main() may name another one.
+        self._moving = False
         self.manager = self._build_manager()
+        self.kit_service = KitService(lambda: self.manager, self._use_weights, self._busy)
         online_enabled = self.settings.get("online_library_enabled", True) and not fixture_mode
         custom_origin = os.environ.get("TAPE_DECK_LIBRARY_ORIGIN") or self.settings.get("library_origin")
         self.library = TemplateLibrary(
@@ -829,6 +834,7 @@ class StudioWorker:
             for ev in self._cancel_events.values():
                 ev.set()
             self._audio_turn.notify_all()
+        kit_store.close()
         if not self.fixture_mode:
             self.manager.cleanup_owned_service()
 
@@ -1011,13 +1017,52 @@ class StudioWorker:
         paths = ProjectPaths.discover(root=self.home_dir, models_dir=models_path)
         return AceMusicManager(paths=paths, port=port)
 
+    def _use_weights(self, folder: Path) -> None:
+        with self._lock:
+            self.settings["models_dir"] = str(folder)
+            self._save_settings()
+            self._rebuild_manager()
+
+    def _busy(self) -> bool:
+        with self._lock:
+            return any(j["status"] in ("running", "queued") for j in self.jobs)
+
+    def _move_data(self, target: Path) -> dict[str, Any]:
+        """Move the data folder. Afterwards this worker answers nothing more: the app starts another one there."""
+        if not target.is_absolute():
+            raise AceMusicError("Choose a folder")
+        with self._lock:
+            if self._busy() or self.kit_service.active:
+                raise AceMusicError("Wait until the running jobs are finished.")
+            job, cancel = self._create_job("data", "Move the data folder")
+        last = -1
+
+        def progress(done: int, total: int) -> None:
+            nonlocal last
+            percent = done * 100 // max(1, total)
+            if percent != last:
+                last = percent
+                self._update_job(job["id"], message=f"{done / 1e9:.1f} / {total / 1e9:.1f} GB ({percent}%)")
+
+        try:
+            if not self.fixture_mode and self.manager.service_status().get("running"):
+                self.manager.stop_service()
+            self._moving = True
+            data_folder.move(self.base_home, target, progress=progress, cancelled=cancel.is_set)
+            return data_folder.describe(self.base_home)
+        except BaseException as exc:
+            self._moving = False
+            stopped = isinstance(exc, InterruptedError)
+            self._update_job(job["id"], status="cancelled" if stopped else "failed", error=None if stopped else str(exc), finished_at=time.time())
+            raise
+
     def _check_updates(self) -> None:
         try:
             req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": f"Tape-Deck/{APP_VERSION}"})
             with urllib.request.urlopen(req, timeout=8.0) as resp:
                 data = json.loads(resp.read(65536).decode("utf-8"))
             if data.get("schema") == UPDATE_SCHEMA and isinstance(data.get("version"), str):
-                if data["version"] != APP_VERSION:
+                if (_parse_semver(data["version"]) or (0, 0, 0)) > (_parse_semver(APP_VERSION) or (0, 0, 0)):
                     with self._lock:
                         self.update_info = {
                             "version": data["version"],
@@ -1240,6 +1285,10 @@ class StudioWorker:
         }
 
     def handle(self, method: str, params: dict[str, Any]) -> Any:
+        if self._moving and method not in ("state", "job.cancel"):
+            # Anything written to the old folder now would be lost.
+            raise AceMusicError("The data folder is being moved.")
+
         if method == "state":
             return self.state()
 
@@ -1335,67 +1384,28 @@ class StudioWorker:
 
         if method == "setup.importOfflineBundle":
             manifest_path = Path(str(params.get("manifest_path") or "")).expanduser().resolve()
-            if not manifest_path.is_file():
-                raise AceMusicError(f"Offline bundle manifest not found: {manifest_path}")
+            job, cancel = self._create_job("deploy", "Import offline bundle")
             try:
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                self.kit_service.load_bundle(
+                    manifest_path,
+                    origin=self.library.origin,
+                    say=lambda m: self._update_job(job["id"], message=m),
+                    cancelled=cancel.is_set,
+                )
+            except InterruptedError:
+                self._update_job(job["id"], status="cancelled", message="Cancelled", finished_at=time.time())
+                return self.state()
             except Exception as exc:
-                raise AceMusicError(f"Invalid JSON manifest: {exc}") from exc
-            if manifest.get("schema") == "ace-offline-bundle":
-                raise AceMusicError(
-                    "This offline bundle is from ACE Music Studio 0.1.0 and no longer imports. "
-                    "Download a Tape Deck offline bundle (0.2.0 or newer) from "
-                    f"{self.library.origin}{DOWNLOAD_PAGE_PATH} and import its tape-deck-offline-*.json."
-                )
-            if manifest.get("schema") != "tape-deck-offline-bundle" or manifest.get("schema_version") != 1:
-                raise AceMusicError(
-                    f"Unsupported bundle schema: {manifest.get('schema')!r}"
-                )
-
-            bundle_root = manifest_path.parent
-            # Verify listed model files & point models_dir in-place (zero copy)
-            models_rel = manifest.get("models_dir", "models")
-            models_dir = (bundle_root / models_rel).resolve()
-            if not models_dir.is_dir():
-                raise AceMusicError(f"Offline bundle missing models directory: {models_dir}")
-            for rec in manifest.get("models", []):
-                fpath = (bundle_root / rec["path"]).resolve()
-                if not fpath.is_file():
-                    raise AceMusicError(f"Offline bundle missing model file: {rec['path']}")
-                if rec.get("size") is not None and fpath.stat().st_size != rec["size"]:
-                    raise AceMusicError(f"Model file size mismatch: {rec['path']}")
-
-            # Install bundled native binary archive if matching current OS
-            bin_rec = manifest.get("binary")
-            if isinstance(bin_rec, dict) and bin_rec.get("path"):
-                archive_path = (bundle_root / bin_rec["path"]).resolve()
-                if archive_path.is_file():
-                    import platform as _plat
-                    import tarfile as _tarfile
-                    import zipfile as _zipfile
-
-                    is_win = _plat.system() == "Windows"
-                    if is_win and archive_path.suffix.lower() == ".zip":
-                        with _zipfile.ZipFile(archive_path, "r") as zf:
-                            member = next((n for n in zf.namelist() if Path(n).name.lower() == "acemusic.exe"), None)
-                            if member:
-                                dest_bin = self.manager.paths.acemusic_bin
-                                dest_bin.parent.mkdir(parents=True, exist_ok=True)
-                                dest_bin.write_bytes(zf.read(member))
-                    elif (not is_win) and archive_path.name.endswith(".tar.gz"):
-                        with _tarfile.open(archive_path, "r:gz") as tf:
-                            ext = tf.extractfile("acemusic")
-                            if ext:
-                                dest_bin = self.manager.paths.acemusic_bin
-                                dest_bin.parent.mkdir(parents=True, exist_ok=True)
-                                dest_bin.write_bytes(ext.read())
-                                dest_bin.chmod(0o755)
-
-            with self._lock:
-                self.settings["models_dir"] = str(models_dir)
-                self._save_settings()
-                self._rebuild_manager()
+                self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+                raise
+            self._update_job(job["id"], status="complete", message="Offline bundle imported", finished_at=time.time())
             return self.state()
+
+        if method == "data.get":
+            return data_folder.describe(self.base_home)
+
+        if method == "data.move":
+            return self._move_data(Path(str(params.get("path") or "")))
 
         if method == "setup.deploy":
             with self._lock:
@@ -3053,7 +3063,7 @@ class StudioWorker:
                         self._update_job(job["id"], message="Stopping running ACE Music service before upgrade ...")
                         self.manager.stop_service()
 
-                    self._update_job(job["id"], message="Downloading latest acemusic binary ...")
+                    self._update_job(job["id"], message="Installing acemusic ...")
                     self.manager.install_binary(
                         force=True,
                         progress_cb=lambda m: self._update_job(job["id"], message=m),
@@ -3966,7 +3976,7 @@ class StudioWorker:
                     "catalog": _default_stem_catalog(installed_models),
                     "state": self.state(),
                 }
-            job, _cancel = self._create_job("stems", f"Installing stem model {model_id}")
+            job, cancel = self._create_job("stems", f"Installing stem model {model_id}")
             try:
                 from .stems import install_stem_model
 
@@ -3975,6 +3985,7 @@ class StudioWorker:
                     model_id=model_id,
                     source=source,
                     progress_cb=lambda m: self._update_job(job["id"], message=m),
+                    cancelled=cancel.is_set,
                 )
                 self.manager.invalidate_addons_cache()
                 self._update_job(
@@ -3986,6 +3997,9 @@ class StudioWorker:
                 payload = dict(res) if isinstance(res, dict) else {"installed": True, "model": model_id}
                 payload["state"] = self.state()
                 return payload
+            except InterruptedError:
+                self._update_job(job["id"], status="cancelled", message="Cancelled", finished_at=time.time())
+                raise
             except Exception as exc:
                 self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
                 raise AceMusicError(f"Failed to install stem model {model_id}: {exc}") from exc
@@ -4689,10 +4703,11 @@ def main(argv: list[str] | None = None) -> int:
 
     fixture_mode = os.environ.get("TAPE_DECK_TEST_MODE", "").lower() == "fixture"
     worker = StudioWorker(
-        home_dir=args.home,
+        home_dir=data_folder.data_folder(args.home),
         bundled_showcase_dir=args.showcase,
         fixture_mode=fixture_mode,
     )
+    worker.base_home = args.home
     atexit.register(worker.shutdown)
 
     signal_received = False
@@ -4714,7 +4729,17 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
 
+    def _kit_call(rid: Any, params: dict[str, Any]) -> None:
+        if worker._moving:
+            emit({"id": rid, "result": {"problem": {"key": "app.failed", "detail": "The data folder is being moved."}}})
+            return
+        emit({"id": rid, "result": worker.kit_service.call(
+            rid, str(params.get("method")), params.get("params") or {}, lambda step: emit({"id": rid, "progress": step}),
+        )})
+
     async_rpc_methods = frozenset({
+        "setup.importOfflineBundle",
+        "data.move",
         "library.refresh",
         "library.downloadAudio",
         "musician.downloadSample",
@@ -4751,6 +4776,13 @@ def main(argv: list[str] | None = None) -> int:
                     worker.shutdown()
                     emit({"id": req_id, "result": {"ok": True}})
                     break
+                if method == "kit.cancel":
+                    worker.kit_service.cancel(params.get("id"))
+                    continue
+                if method == "kit.call":
+                    worker.kit_service.begin(req_id)
+                    threading.Thread(target=_kit_call, args=(req_id, params), name="rpc-kit", daemon=True).start()
+                    continue
                 if method in async_rpc_methods:
                     def _dispatch_async(
                         _rid: Any = req_id,

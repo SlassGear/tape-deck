@@ -23,10 +23,12 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 sys.path.insert(0, str(REPO / "src"))
 
-from tape_deck.constants import APP_VERSION, DEFAULT_RELEASE_BASE  # noqa: E402
+from tape_deck.constants import APP_VERSION  # noqa: E402
 
 PYTHON_VERSION = "3.12.12"
 IS_WIN = sys.platform == "win32"
+KIT_LOCK = HERE / "kit.lock.json"
+COMPONENTS = REPO / "src" / "tape_deck" / "data" / "components.json"
 
 
 def sha256(path: Path) -> str:
@@ -39,6 +41,35 @@ def sha256(path: Path) -> str:
 
 def run(*args: object, **kw: object) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run([str(x) for x in args], check=True, **kw)  # type: ignore[arg-type]
+
+
+def fetch(url: str, digest: str, target: Path) -> Path:
+    with urllib.request.urlopen(url, timeout=120) as response, target.open("wb") as out:
+        shutil.copyfileobj(response, out)
+    if sha256(target) != digest:
+        target.unlink()
+        raise RuntimeError(f"{url} does not have the pinned SHA-256")
+    return target
+
+
+def fetch_kit(folder: Path) -> Path:
+    """The kakunouko program, which downloads and keeps the components, and its Python client in python/."""
+    lock = json.loads(KIT_LOCK.read_text(encoding="utf-8"))
+    program = folder / ("kakunouko.exe" if IS_WIN else "kakunouko")
+    rows = [lock["windows" if IS_WIN else "linux"], lock["python"]]
+    stamp, wanted = folder / "version.txt", "\n".join(row["sha256"] for row in rows)
+    if program.is_file() and stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == wanted:
+        return program
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        new = Path(tmp) / "new"
+        archive, wheel = (fetch(lock["url"] + row["file"], row["sha256"], Path(tmp) / row["file"]) for row in rows)
+        shutil.unpack_archive(archive, new)
+        shutil.unpack_archive(wheel, folder / "python", "zip")
+        for path in new.iterdir():
+            path.replace(folder / path.name)  # Also while an app from this checkout runs the old one.
+    stamp.write_text(wanted + "\n", encoding="utf-8")
+    return program
 
 
 def py_exe(root: Path) -> Path:
@@ -137,8 +168,12 @@ def make_desktop(args: argparse.Namespace) -> None:
     lic_dir = stage / "licenses"
     copy_licenses(lic_dir)
 
+    program = fetch_kit(HERE / "kit")
     bin_dir = stage / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(program, bin_dir / program.name)
+    shutil.copyfile(program.parent / "THIRD_PARTY.txt", lic_dir / "kakunouko-THIRD_PARTY.txt")
+    shutil.copytree(program.parent / "python" / "libkakunouko", stage / "source" / "libkakunouko", ignore=shutil.ignore_patterns("__pycache__"))
     if IS_WIN:
         cmd_body = (
             "@echo off\r\n"
@@ -202,6 +237,14 @@ def _place_file(source: Path, target: Path, copy_mode: str = "hardlink") -> None
     shutil.copyfile(source, target)
 
 
+def _fetch_component(component: dict, target: Path) -> None:
+    file, source = component["files"][0], component["sources"][0]
+    url = f"https://github.com/{source['repo']}/releases/download/{source['tag']}/{file['name']}"
+    print(f"[offline-bundle] Fetching {url} ...", flush=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fetch(url, file["sha256"], target)
+
+
 def make_offline_bundle(args: argparse.Namespace) -> None:
     """Build a verified portable Windows/Linux offline bundle for cloud-drive sharing."""
     out = Path(args.output).expanduser().resolve()
@@ -223,26 +266,23 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         dest_inst = out / inst.name
         _place_file(inst, dest_inst, args.copy_mode)
 
-    # 2. Official acemusic native binary archive for target OS
-    asset_name = "acemusic-windows-amd64.zip" if target_os == "windows" else "acemusic-linux-x86_64.tar.gz"
+    # 2. The pinned acemusic archive for the target OS
+    rows = {
+        c["id"]: c
+        for c in json.loads(COMPONENTS.read_text(encoding="utf-8"))["components"]
+        if c["platform"] in (f"{target_os}-x64", "any")
+    }
+    engine = rows["acemusic"]["files"][0]
+    asset_name = engine["name"]
     bin_archive = inner / asset_name
-    bin_sha_file = inner / f"{asset_name}.sha256"
     if args.binary_archive:
-        src_arc = Path(args.binary_archive).expanduser().resolve()
-        _place_file(src_arc, bin_archive, args.copy_mode)
+        _place_file(Path(args.binary_archive).expanduser().resolve(), bin_archive, args.copy_mode)
+        if sha256(bin_archive) != engine["sha256"]:
+            raise RuntimeError(f"{args.binary_archive} is not the pinned {asset_name}")
     else:
-        base = os.environ.get("ACEMUSIC_RELEASE_BASE_URL", DEFAULT_RELEASE_BASE).rstrip("/")
-        print(f"[offline-bundle] Fetching {base}/{asset_name} ...", flush=True)
-        urllib.request.urlretrieve(f"{base}/{asset_name}", bin_archive)
-        urllib.request.urlretrieve(f"{base}/{asset_name}.sha256", bin_sha_file)
-        expected = bin_sha_file.read_text(encoding="utf-8").strip().split()[0]
-        actual = sha256(bin_archive)
-        if actual != expected:
-            raise RuntimeError(f"Checksum mismatch for {asset_name}: {actual} != {expected}")
+        _fetch_component(rows["acemusic"], bin_archive)
     bin_digest = sha256(bin_archive)
     sums[asset_name] = bin_digest
-    if bin_sha_file.is_file():
-        sums[bin_sha_file.name] = sha256(bin_sha_file)
 
     # 3. Model weights (config.json + lm-* + dit + decoder)
     models_src = Path(args.models).expanduser().resolve()
@@ -262,6 +302,14 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         digest = sha256(dest)
         sums[rel_str] = digest
         model_records.append({"path": rel_str, "size": dest.stat().st_size, "sha256": digest})
+    # The stem models are of no use without the program that runs them.
+    if any((models_dest / rows[i]["path"]).is_file() for i in ("htdemucs", "htdemucs-6s")):
+        server = models_dest / rows["audiocpp-server"]["path"]
+        if not server.is_file():
+            _fetch_component(rows["audiocpp-server"], server)
+            rel_str = server.relative_to(inner).as_posix()
+            sums[rel_str] = sha256(server)
+            model_records.append({"path": rel_str, "size": server.stat().st_size, "sha256": sums[rel_str]})
 
     # 4. Licenses
     for path in copy_licenses(inner / "licenses"):
@@ -315,6 +363,9 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="SG-03 Tape Deck build-host packager")
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_kit = sub.add_parser("kit", help="Fetch kakunouko and its Python client into desktop/kit, also to run from a checkout")
+    p_kit.set_defaults(func=lambda args: print(fetch_kit(HERE / "kit")))
 
     p_desk = sub.add_parser("desktop", help="Stage relocatable Python 3.12, source, showcase, and CLI launcher")
     p_desk.add_argument("--uv", default="uv")

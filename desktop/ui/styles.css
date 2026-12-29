@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../node_modules/@slassgear/libkakunouko-react/dist";
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ===== ShadcnUI Default (Zinc / New York) Theme Tokens ===== */

@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { ensureZhLocale, launchApp, makeTempDir, safeCleanup } from './helpers.mjs';
+
+let root, dir, app, page;
+
+/** The next folder dialogs answer these paths. */
+async function answerDialogs(...paths) {
+  await app.evaluate(({ dialog }, answers) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [answers.shift()] });
+  }, paths);
+}
+
+async function start() {
+  app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture', SLASSGEAR_HOME: path.join(root, 'slassgear'), HOME: root, USERPROFILE: root });
+  page = await app.firstWindow();
+  await ensureZhLocale(page);
+}
+
+async function openTab() {
+  await page.getByTestId('nav-settings').click();
+  await page.getByTestId('settings-tab-environment').click();
+  await expect(page.getByTestId('environment-page')).toContainText('6 轨分轨', { timeout: 20_000 });
+}
+
+function writeBundle(folder) {
+  const models = ['lm-int8', 'dit', 'decoder'].map(part => {
+    const file = `models/${part}/model.safetensors`;
+    mkdirSync(path.join(folder, 'models', part), { recursive: true });
+    writeFileSync(path.join(folder, file), part);
+    return { path: file, size: part.length, sha256: createHash('sha256').update(part).digest('hex') };
+  });
+  const list = { schema: 'tape-deck-offline-bundle', schema_version: 1, release: 'v0.3.2', models_dir: 'models', models };
+  writeFileSync(path.join(folder, 'tape-deck-offline-v0.3.2-linux-x64.json'), JSON.stringify(list));
+}
+
+test.beforeEach(async () => {
+  ({ root, dir } = makeTempDir('tape-deck-env-'));
+  await start();
+});
+
+test.afterEach(async () => {
+  await app?.close().catch(() => {});
+  safeCleanup(root);
+});
+
+test('the environment page shows components and imports an old offline bundle', async () => {
+  await openTab();
+  const tab = page.getByTestId('environment-page');
+  for (const text of ['音乐引擎程序', '4 轨分轨', '风格反推', '离线包', '数据位置']) await expect(tab).toContainText(text);
+
+  const bundle = path.join(root, 'bundle');
+  writeBundle(bundle);
+  await answerDialogs(bundle);
+  await tab.getByRole('button', { name: '导入离线包' }).click();
+  await expect(tab).toContainText('离线包里的音乐模型和引擎');
+  await tab.getByRole('button', { name: '安装', exact: true }).last().click();
+  const settings = path.join(dir, 'home', 'studio_settings.json');
+  await expect.poll(() => existsSync(settings) && JSON.parse(readFileSync(settings, 'utf8')).models_dir).toBe(path.join(bundle, 'models'));
+  expect(await page.evaluate(() => window.aceStudio.kit(1, 'model.fetch', {}, () => {}))).toMatchObject({ problem: { key: 'app.failed' } });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('the data folder moves with the songs, and a missing disk is explained', async () => {
+  const home = path.join(dir, 'home');
+  const song = path.join(home, 'outputs', 'library', 'moved.wav');
+  mkdirSync(path.dirname(song), { recursive: true });
+  writeFileSync(song, 'RIFF');
+  await app.close();
+  writeFileSync(path.join(home, 'tracks_index.json'), JSON.stringify([{ id: 't1', title: 'Moved', audio_path: song }]));
+  await start();
+  await openTab();
+
+  const disk = path.join(root, 'big disk');
+  mkdirSync(disk);
+  await answerDialogs(disk);
+  await page.getByTestId('btn-data-move').click();
+  await page.getByTestId('btn-data-confirm').click();
+  await expect(page.getByTestId('data-folder-path')).toHaveText(disk, { timeout: 20_000 });
+  expect(existsSync(song)).toBe(false);
+  const state = await page.evaluate(() => window.aceStudio.call('state'));
+  expect(state.home_dir).toBe(disk);
+  const moved = path.join(disk, 'outputs', 'library', 'moved.wav');
+  expect(state.tracks.map(t => t.audio_path)).toEqual([moved]);
+  // The player may read it there, and still nothing outside.
+  const status = file => page.evaluate(async f => (await fetch(window.aceStudio.assetUrl(f))).status, file);
+  expect(await status(moved)).toBe(200);
+  await expect(page.getByTestId('environment-page')).toContainText('6 轨分轨');
+  await app.close();
+
+  renameSync(disk, `${disk} unplugged`);
+  app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture', HOME: root, USERPROFILE: root, SLASSGEAR_HOME: path.join(root, 'slassgear') });
+  // The message is open now, and no window came up behind it.
+  await page.waitForTimeout(2000).catch(() => new Promise(resolve => setTimeout(resolve, 2000)));
+  expect(app.windows().length).toBe(0);
+  expect(existsSync(disk)).toBe(false);
+  expect(existsSync(path.join(home, 'studio_settings.json'))).toBe(false);
+  app.process().kill('SIGKILL');
+});

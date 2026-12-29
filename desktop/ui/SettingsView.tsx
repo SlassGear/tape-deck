@@ -3,6 +3,7 @@ import { TapeDeckLoading } from './components/brand';
 import { Button, Card, cn } from './components/ui';
 import { AddonsTab } from './settings/AddonsTab';
 import { EngineTab } from './settings/EngineTab';
+import { EnvironmentTab } from './settings/EnvironmentTab';
 import { GeneralTab } from './settings/GeneralTab';
 import { LogsTab } from './settings/LogsTab';
 import { ReverseTab } from './settings/ReverseTab';
@@ -247,6 +248,23 @@ export function SettingsView({
           onStopService={onStopService}
           onSave={() => buildSavePayload()}
           onOpenExternal={onOpenExternal}
+          t={t}
+        />
+      </div>
+
+      <div
+        role="tabpanel"
+        id="settings-panel-environment"
+        data-testid="settings-panel-environment"
+        aria-labelledby="settings-tab-environment"
+        hidden={activeTab !== 'environment'}
+      >
+        <EnvironmentTab
+          state={state}
+          locale={prefs.locale}
+          active={activeTab === 'environment'}
+          busy={state.busy}
+          onApplyState={onApplyState}
           t={t}
         />
       </div>

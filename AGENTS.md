@@ -23,6 +23,10 @@ After adding or updating **any** music style, non-standard scale/mode, preset, g
 - Multi-take count (`x1/x2/x4`) and seed / steady strategies stay beside the generate button with a concise `?` `InfoPopover` explaining their effect; "先写乐谱" (`abc`) defaults ON for remixability and lives inside Output & Render / Engine parameters with a `?` `InfoPopover` (while active custom/edited scores remain visible as a removable status chip beside the generate button). Never remove a feature without the user's consent.
 - Information Architecture & Calm-UI design baseline: see `docs/DESIGN_INFORMATION_ARCHITECTURE.md`.
 
+## Components
+
+acemusic, `audiocpp_server`, the stem models and the PANNs model are pinned in `src/tape_deck/data/components.json` and fetched by kakunouko. When you change a pin, take size and SHA-256 from the downloaded file itself. A checkout needs `python3 desktop/package.py kit` once (`make bootstrap` runs it); tests with kakunouko set `HOME` and `SLASSGEAR_HOME` to a folder of their own.
+
 ## Verification Commands
 
 Run them with `TAPE_DECK_HOME` set (the Makefile sets it to the checkout): without it, the CLI moves a real `~/.ace-music-studio` to `~/.tape-deck`.

@@ -1,0 +1,189 @@
+"""The acemusic program and the stem and tagger models: fetched, checked and kept by kakunouko.
+
+It keeps them in folders that all SG tools share. The engine wants them in places of its own, so a finished one is
+linked or copied there, and everything else in Tape Deck only knows those places.
+"""
+
+from __future__ import annotations
+
+import atexit
+import hashlib
+import json
+import os
+import platform
+import shutil
+import sys
+import threading
+from functools import cache
+from pathlib import Path
+from typing import Any, Callable
+
+from .constants import APP_VERSION
+
+# What this version needs, with the size and SHA-256 of every file. It only changes with the app.
+COMPONENTS_FILE = Path(__file__).resolve().parent / "data" / "components.json"
+_ROOT = Path(__file__).resolve().parents[2]  # resources/studio of an installed app, or the checkout
+_USABLE = ("ready", "unverified")
+_kit: Any = None
+_opening = threading.Lock()
+
+Say = Callable[[str], None]
+
+
+class KitMissing(RuntimeError):
+    key, values = "kit.gone", {}
+
+
+@cache
+def components() -> dict[str, dict[str, Any]]:
+    """Those of this computer, by id."""
+    rows = json.loads(COMPONENTS_FILE.read_text(encoding="utf-8"))["components"]
+    return {row["id"]: row for row in rows if row["platform"] in ("any", _platform())}
+
+
+def _platform() -> str:
+    if platform.machine().lower() not in ("x86_64", "amd64"):
+        return ""
+    return {"Linux": "linux-x64", "Windows": "windows-x64"}.get(platform.system(), "")
+
+
+def require(ident: str) -> dict[str, Any]:
+    row = components().get(ident)
+    if row is None:
+        raise KitMissing(f"There is no {ident} to download for {platform.system()} {platform.machine()}; install it yourself.")
+    return row
+
+
+def _program() -> Path:
+    given = os.environ.get("TAPE_DECK_KAKUNOUKO")
+    name = "kakunouko.exe" if os.name == "nt" else "kakunouko"
+    for path in [Path(given)] if given else (_ROOT / "bin" / name, _ROOT / "desktop" / "kit" / name):
+        if path.is_file():
+            return path
+    raise KitMissing("The kakunouko program is missing. In a checkout, run: python3 desktop/package.py kit")
+
+
+def kit() -> Any:
+    """One per process, because moving a folder waits until nobody else uses it. Started on first use."""
+    global _kit
+    with _opening:
+        if _kit is None:
+            program = _program()
+            try:
+                import libkakunouko
+            except ImportError:
+                sys.path.append(str(_ROOT / "desktop" / "kit" / "python"))
+                try:
+                    import libkakunouko
+                except ImportError as exc:
+                    raise KitMissing("libkakunouko is missing. In a checkout, run: python3 desktop/package.py kit") from exc
+            try:
+                _kit = libkakunouko.Kit(program, COMPONENTS_FILE, APP_VERSION, os.environ.get("TAPE_DECK_APP", ""))
+            except OSError as exc:
+                raise KitMissing(f"Could not start {program}: {exc}") from exc
+        return _kit
+
+
+def close() -> None:
+    global _kit
+    with _opening:
+        if _kit is not None:
+            _kit.close()
+            _kit = None
+
+
+atexit.register(close)
+
+
+def problem_of(exc: BaseException) -> dict[str, Any]:
+    """What the page of kakunouko needs to explain an error."""
+    if isinstance(exc, InterruptedError):
+        return {"key": "cancelled"}
+    return {"key": getattr(exc, "key", "app.failed"), "detail": str(exc), "values": getattr(exc, "values", {})}
+
+
+def sha256(path: Path, cancelled: Callable[[], bool] | None = None) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(4 * 1024 * 1024):
+            if cancelled and cancelled():
+                raise InterruptedError("Cancelled")
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def usable() -> dict[str, Path]:
+    """Path by id of everything that is here."""
+    features = json.loads(COMPONENTS_FILE.read_text(encoding="utf-8"))["features"]
+    rows = [row for feature in features for row in kit().status(feature["id"])]
+    return {row["id"]: Path(row["path"]) for row in rows if row["state"] in _USABLE and row.get("path")}
+
+
+def take_over(models_dir: Path) -> None:
+    """Use what an earlier version, an offline bundle or the user put into the weights folder instead of fetching it again."""
+    here = usable()
+    for ident, row in components().items():
+        file = models_dir / row.get("path", "")
+        pinned = row["files"][0]
+        if row["kind"] != "model" or ident in here or not file.is_file() or file.stat().st_size != pinned["size"]:
+            continue
+        if sha256(file) == pinned["sha256"]:
+            kit().choose_model(ident, file)
+
+
+def _describe(step: dict[str, Any]) -> str:
+    name, done, total = step.get("component") or step.get("file") or "", step.get("bytes_done") or 0, step.get("bytes_total") or 0
+    amount = f" {done / 1e6:.1f} / {total / 1e6:.1f} MB" if total else ""
+    verb = {"download": "Downloading", "verify": "Checking", "unpack": "Unpacking", "copy": "Copying"}.get(step["stage"], "Waiting for")
+    return f"{verb} {name}{amount}".rstrip()
+
+
+def install(feature: str, *, say: Say | None = None, cancelled: Callable[[], bool] | None = None) -> None:
+    """Fetch what is missing. An interrupted download goes on where it stopped."""
+    last = ""
+
+    def progress(step: dict[str, Any]) -> None:
+        nonlocal last
+        text = _describe(step)
+        if say and text != last:
+            last = text
+            say(text)
+
+    kit().install(feature, progress=progress, cancelled=cancelled)
+
+
+def holds(path: Path, text: str) -> bool:
+    """Nothing to write then: the weights folder may be a complete bundle on a disk that cannot be written."""
+    try:
+        return path.read_text(encoding="utf-8") == text
+    except (OSError, ValueError):
+        return False
+
+
+def _linked(source: Path, target: Path) -> bool:
+    try:
+        os.link(source, target)
+        return True
+    except OSError:
+        return False
+
+
+def place(source: Path, target: Path, *, copy: bool = False) -> None:
+    """Put a finished file where the engine looks for it, without extra space when both are on one disk."""
+    if source == target:
+        return
+    try:
+        there, here = target.stat(), source.stat()
+        if os.path.samestat(there, here) or (there.st_size, there.st_mtime_ns) == (here.st_size, here.st_mtime_ns):
+            return
+    except FileNotFoundError:
+        pass
+    target.parent.mkdir(parents=True, exist_ok=True)
+    working = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    working.unlink(missing_ok=True)
+    try:
+        if copy or not _linked(source, working):
+            shutil.copy2(source, working)
+        working.replace(target)
+    finally:
+        working.unlink(missing_ok=True)

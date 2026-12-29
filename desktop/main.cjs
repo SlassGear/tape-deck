@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, shell } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } = require('node:fs');
+const { dataFolder } = require('./data-folder.cjs');
 const { moveOldFolder } = require('./home-move.cjs');
 const os = require('node:os');
 const path = require('node:path');
@@ -57,6 +58,29 @@ const ALLOWED_OPS = new Set([
   'stems.separate',
   'stems.saveMix',
   'job.cancel',
+  'data.get',
+  'data.move',
+]);
+
+/** What the environment page may ask of kakunouko; src/tape_deck/kit_service.py has the same list. */
+const KIT_OPS = new Set([
+  'status',
+  'install',
+  'repair',
+  'model.choose',
+  'mirrors.get',
+  'mirrors.set',
+  'locations.get',
+  'locations.check',
+  'locations.set',
+  'locations.move',
+  'bundle.inspect',
+  'bundle.import',
+  'bundle.create',
+  'usage',
+  'clean',
+  'checkup',
+  'diagnostics',
 ]);
 
 const ALLOWED_AUDIO_EXTS = new Set(['.wav', '.mp3', '.mpga', '.flac', '.ogg', '.m4a', '.aac']);
@@ -105,6 +129,8 @@ let worker = null;
 let prefs = null;
 let exitFlow = null;
 let readyToQuit = false;
+// The home folder, and where the songs and settings are: the same unless the user moved them.
+let baseDir = null;
 let homeDir = null;
 let showcaseDir = null;
 let nextId = 0;
@@ -112,6 +138,10 @@ const pending = new Map();
 /** Copying many files or downloading/separating models can take a while. */
 const SLOW_METHODS = new Map([
   ['track.exportMany', 6 * 60 * 60 * 1000],
+  ['data.move', 24 * 60 * 60 * 1000],
+  ['setup.importOfflineBundle', 6 * 60 * 60 * 1000],
+  // Downloads take as long as they take; the page can stop them.
+  ['kit.call', 7 * 24 * 60 * 60 * 1000],
   ['engine.upgrade', 20 * 60 * 1000],
   ['engine.installAudioEncoder', 20 * 60 * 1000],
   ['stems.installModel', 20 * 60 * 1000],
@@ -173,7 +203,8 @@ function resolveDefaultHome(repo) {
     return path.resolve(process.env.TAPE_DECK_HOME);
   }
   if (!app.isPackaged && !process.env.TAPE_DECK_IGNORE_CHECKOUT_HOME) {
-    if (existsSync(path.join(repo, 'models')) && existsSync(path.join(repo, 'bin', process.platform === 'win32' ? 'acemusic.exe' : 'acemusic'))) {
+    if (existsSync(path.join(repo, 'data-folder.json'))
+      || (existsSync(path.join(repo, 'models')) && existsSync(path.join(repo, 'bin', process.platform === 'win32' ? 'acemusic.exe' : 'acemusic')))) {
       return repo;
     }
   }
@@ -204,12 +235,13 @@ function launchWorker() {
     pythonExe = isWin ? 'python' : 'python3';
   }
 
-  mkdirSync(homeDir, { recursive: true });
+  mkdirSync(baseDir, { recursive: true });
+  homeDir = dataFolder(baseDir);
   showcaseDir = app.isPackaged
     ? path.join(bundle, 'showcase')
     : path.join(repo, 'examples', 'showcase');
 
-  const args = ['-s', '-B', '-u', '-m', 'tape_deck.worker', '--owned-process-tree', '--home', homeDir];
+  const args = ['-s', '-B', '-u', '-m', 'tape_deck.worker', '--owned-process-tree', '--home', baseDir];
   if (existsSync(path.join(showcaseDir, 'catalog.json'))) {
     args.push('--showcase', showcaseDir);
   }
@@ -221,16 +253,19 @@ function launchWorker() {
     PYTHONNOUSERSITE: '1',
     PYTHONIOENCODING: 'utf-8',
     TAPE_DECK_GUI_WORKER: '1',
+    // kakunouko tells the launcher which app is installed where.
+    TAPE_DECK_APP: app.isPackaged ? process.env.APPIMAGE || process.execPath : '',
   };
   for (const key of ['PYTHONHOME', 'PYTHONSTARTUP', 'VIRTUAL_ENV', 'CONDA_PREFIX']) delete env[key];
 
-  worker = spawn(pythonExe, args, {
+  const child = spawn(pythonExe, args, {
     cwd: homeDir,
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
     detached: !isWin,
     windowsHide: true,
   });
+  worker = child;
 
   const log = createWriteStream(path.join(homeDir, 'worker.log'), { flags: 'a' });
   for (const notice of moveNotices) {
@@ -241,6 +276,7 @@ function launchWorker() {
   worker.stdin.on('error', offline);
   worker.on('error', offline);
   worker.on('exit', () => {
+    if (worker !== child) return;
     forceTree();
     offline();
   });
@@ -250,6 +286,10 @@ function launchWorker() {
       const msg = JSON.parse(line);
       const waiter = pending.get(msg.id);
       if (!waiter) return;
+      if (msg.progress) {
+        waiter.progress?.(msg.progress);
+        return;
+      }
       pending.delete(msg.id);
       clearTimeout(waiter.timer);
       if ('error' in msg) {
@@ -263,7 +303,7 @@ function launchWorker() {
   });
 }
 
-function callWorker(method, params = {}, controlTimeout = 0) {
+function callWorker(method, params = {}, controlTimeout = 0, progress = undefined, started = undefined) {
   if (!alive() || !worker.stdin.writable) {
     return Promise.reject(new StudioError('error.offline', 'Worker offline'));
   }
@@ -282,7 +322,8 @@ function callWorker(method, params = {}, controlTimeout = 0) {
       pending.delete(id);
       reject(new StudioError('error.timeout', 'Operation timed out'));
     }, timeout);
-    pending.set(id, { resolve, reject, timer });
+    pending.set(id, { resolve, reject, timer, progress });
+    started?.(id);
     worker.stdin.write(wire, 'utf8', err => {
       if (!err) return;
       pending.delete(id);
@@ -290,6 +331,30 @@ function callWorker(method, params = {}, controlTimeout = 0) {
       reject(new StudioError('error.offline', err.message));
     });
   });
+}
+
+/** Call of the environment page -> request of the worker that carries it. */
+const kitCalls = new Map();
+
+/** Answers { result } or { problem }: an Error would lose its fields on the way to the page. */
+async function kitCall(sender, call, method, params) {
+  if (!KIT_OPS.has(method)) return { problem: { key: 'app.failed', detail: `Not allowed: ${method}` } };
+  const progress = step => sender.isDestroyed() || sender.send('ace:kitProgress', call, step);
+  try {
+    return await callWorker('kit.call', { method, params }, 0, progress, id => kitCalls.set(call, id));
+  } catch (error) {
+    return { problem: { key: 'app.failed', detail: error.message } };
+  } finally {
+    kitCalls.delete(call);
+  }
+}
+
+/** Moves songs, settings, runtime and weights, then starts the worker again where they are now. */
+async function moveData(params) {
+  const result = await callWorker('data.move', params);
+  await stopWorker();
+  launchWorker();
+  return result;
 }
 
 function resolveAllowedAudioPath(candidate) {
@@ -409,6 +474,23 @@ async function waitWorkerExit(ms) {
   });
 }
 
+async function stopWorker() {
+  if (alive()) {
+    // Allow up to 25s for worker.shutdown() to stop a managed GPU service (acemusic/vLLM).
+    // When no service is owned (e.g., external service or fixture mode), this returns in <5ms.
+    await callWorker('shutdown', {}, 25000).catch(() => {});
+    if (alive()) {
+      try {
+        worker.stdin.end();
+      } catch {
+        // Stdin already closed
+      }
+    }
+    await waitWorkerExit(5000);
+  }
+  forceTree();
+}
+
 async function shutdownWorker() {
   if (exitFlow) return exitFlow;
   exitFlow = (async () => {
@@ -416,21 +498,8 @@ async function shutdownWorker() {
       if (win && !win.isDestroyed()) {
         win.hide();
       }
-      if (alive()) {
-        // Allow up to 25s for worker.shutdown() to stop a managed GPU service (acemusic/vLLM).
-        // When no service is owned (e.g., external service or fixture mode), this returns in <5ms.
-        await callWorker('shutdown', {}, 25000).catch(() => {});
-        if (alive()) {
-          try {
-            worker.stdin.end();
-          } catch {
-            // Stdin already closed
-          }
-        }
-        await waitWorkerExit(5000);
-      }
+      await stopWorker();
     } finally {
-      forceTree();
       readyToQuit = true;
     }
   })();
@@ -504,7 +573,7 @@ app.whenReady().then(async () => {
   prefs = preferences(path.join(app.getPath('userData'), 'preferences.json'), app.getLocale());
   nativeTheme.themeSource = nativeThemeSource(prefs.get().theme);
 
-  if (!scratchProfile) homeDir = resolveDefaultHome(path.resolve(__dirname, '..'));
+  if (!scratchProfile) baseDir = resolveDefaultHome(path.resolve(__dirname, '..'));
   const moveFailed = moveNotices.find(notice => notice.status === 'failed');
   if (moveFailed) {
     // Starting would create fresh folders beside the old ones and stop the move from being retried.
@@ -514,14 +583,23 @@ app.whenReady().then(async () => {
   }
 
   registerAssetProtocol();
-  launchWorker();
+  try {
+    launchWorker();
+  } catch (error) {
+    if (!error.folder) throw error;
+    // Starting with an empty folder instead would look as if all songs were lost.
+    const fill = key => prefs.text(key).replaceAll('{path}', error.folder).replaceAll('{note}', error.note);
+    await dialog.showMessageBox({ type: 'error', title: prefs.text('app.title'), message: fill('data.offline.title'), detail: fill('data.offline.detail') });
+    app.quit();
+    return;
+  }
 
   ipcMain.handle('ace:call', async (_event, method, params = {}) => {
     if (!ALLOWED_OPS.has(method)) {
       return { ok: false, key: 'error.denied', error: `Operation not allowed: ${method}` };
     }
     try {
-      const data = await callWorker(method, params);
+      const data = method === 'data.move' ? await moveData(params) : await callWorker(method, params);
       return { ok: true, data };
     } catch (err) {
       return {
@@ -532,6 +610,13 @@ app.whenReady().then(async () => {
     }
   });
 
+  ipcMain.handle('ace:kit', (event, call, method, params) => kitCall(event.sender, call, method, params || {}));
+  ipcMain.on('ace:kitCancel', (_event, call) => {
+    if (kitCalls.has(call) && alive()) {
+      worker.stdin.write(JSON.stringify({ method: 'kit.cancel', params: { id: kitCalls.get(call) } }) + '\n');
+    }
+  });
+
   ipcMain.handle('ace:preferences', (_event, change) => {
     if (!change) return prefs.get();
     return applyPreference(change);
@@ -539,7 +624,15 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('ace:choose', async (_event, kind, opts = {}) => {
     if (!win) return null;
-    if (kind === 'modelsDir') {
+    if (kind === 'file') {
+      const res = await dialog.showOpenDialog(win, { properties: ['openFile'] });
+      return res.canceled ? null : res.filePaths[0] || null;
+    }
+    if (kind === 'saveFile') {
+      const res = await dialog.showSaveDialog(win, { defaultPath: opts.defaultName });
+      return res.canceled ? null : res.filePath || null;
+    }
+    if (kind === 'modelsDir' || kind === 'folder') {
       const res = await dialog.showOpenDialog(win, {
         properties: ['openDirectory', 'createDirectory'],
       });
