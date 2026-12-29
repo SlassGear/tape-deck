@@ -320,6 +320,24 @@ class DataFolderTests(unittest.TestCase):
                         self.assertTrue(any(p.name == "song.mp3" for p in kept))
                         self.assertGreaterEqual(len(kept), count)
 
+    def test_the_advice_for_what_is_left_works(self) -> None:
+        for name, more in ((data_folder.INCOMING, {"complete": True}), (data_folder.ASIDE, {"target": "x"})):
+            with self.subTest(name), tempfile.TemporaryDirectory(prefix="tape-deck-data-") as tmp:
+                self.fill(Path(tmp).resolve())
+                move(self.home, self.disk)
+                whole, left = self.library(), self.disk / name
+                left.mkdir()
+                for path in [p for p in self.disk.iterdir() if p != left]:
+                    path.rename(left / path.name)
+                (left / "move.json").write_text(json.dumps({"home": str(self.home), **more}))
+                (self.home / CHOICE).unlink()
+                with self.assertRaisesRegex(DataFolderError, "choose that folder again"):
+                    move(self.home, self.disk)
+                for path in list(left.iterdir()):
+                    path.rename(self.disk / path.name)
+                self.assertEqual(move(self.home, self.disk), self.disk)
+                self.assertEqual(self.library(), whole)
+
     def test_a_partial_copy_is_not_put_into_place(self) -> None:
         move(self.home, self.disk)
         copy = data_folder.copy_file

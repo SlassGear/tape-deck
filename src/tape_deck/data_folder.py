@@ -550,11 +550,11 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         if folder != old and folder.is_dir():
             if _pending(folder / ASIDE, home):
                 # Whether the move that made it got through is not known any more.
-                raise DataFolderError("unfinished", f"{folder / ASIDE} has files of an unfinished move. Move it away, then try again.", path=folder / ASIDE)
+                raise DataFolderError("unfinished", f"{folder / ASIDE} has files of an unfinished move, maybe your only songs and settings. To use them, move what is in it to {folder} and choose that folder again. If you do not need them, move it away, then try again.", path=folder / ASIDE)
             if _complete(folder / INCOMING, home):
                 raise DataFolderError(
                     "copy", f"{folder / INCOMING} holds a complete copy of a move that was interrupted, maybe the only one. "
-                    f"To use it, move what is in it to {folder} and choose that folder again.", path=folder / INCOMING, folder=folder,
+                    f"To use it, move what is in it to {folder} and choose that folder again. If Tape Deck already shows all your songs, delete {folder / INCOMING} instead.", path=folder / INCOMING, folder=folder,
                 )
             try:
                 for name in (INCOMING, ASIDE, OLD):
