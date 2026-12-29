@@ -343,8 +343,10 @@ def _json_candidates(root: Path) -> list[Path]:
     return found
 
 
-def _read_json(path: Path) -> Any:
-    """The JSON value stored in ``path``, or None when it is missing, too big or not JSON."""
+def _read_json(path: Path, *, strict: bool = False) -> Any:
+    """The JSON value stored in ``path``, or None when it is missing, too big or not JSON.
+
+    ``strict`` raises when it cannot be read."""
     try:
         if path.is_symlink() or not path.is_file():
             return None
@@ -352,13 +354,15 @@ def _read_json(path: Path) -> Any:
         if path.stat().st_size > _MAX_JSON_BYTES and path.name not in _JSON_TOP_LEVEL:
             return None
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError):
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        if strict and isinstance(exc, OSError):
+            raise
         return None
 
 
-def _rewrite_json_files(root: Path, pairs: list[tuple[str, str]]) -> None:
+def _rewrite_json_files(root: Path, pairs: list[tuple[str, str]], *, strict: bool = False) -> None:
     for path in _json_candidates(root):
-        data = _read_json(path)
+        data = _read_json(path, strict=strict)
         if data is None:
             continue
         updated = _rewrite_value(data, pairs)
@@ -453,7 +457,7 @@ def _relink(link: Path, target: str) -> None:
         os.rmdir(link)
         os.rename(tmp, link)
         return
-    os.symlink(target, tmp, target_is_directory=os.path.isdir(target))
+    os.symlink(target, tmp, target_is_directory=os.path.isdir(link))
     try:
         os.replace(tmp, link)
     except OSError:
@@ -483,7 +487,14 @@ def _replace_file(path: Path, write) -> None:
 
 def _write_json_atomic(path: Path, payload: Any) -> None:
     text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-    _replace_file(path, lambda tmp: tmp.write_text(text, encoding="utf-8"))
+
+    def write(tmp: Path) -> None:
+        with tmp.open("w", encoding="utf-8") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())  # Or a power cut could leave an empty file under the name.
+
+    _replace_file(path, write)
 
 
 def _warn(message: str) -> None:

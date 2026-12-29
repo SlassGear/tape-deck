@@ -18,7 +18,9 @@ custom_presets.json
 studio_settings.json
 data-folder.json
 data-folder.lock
-data-move.json
+tape-deck-incoming/
+tape-deck-being-moved/
+tape-deck-old-data/
 docs/walkthrough/
 __pycache__/
 *.pyc

@@ -1,6 +1,11 @@
 """Where songs, results, settings, the engine runtime and downloaded weights are: the home folder, or one the user chose.
 
 The home folder keeps only a note that names the other one. ``desktop/data-folder.cjs`` reads the same note.
+
+A move copies everything into INCOMING in the target and compares it, renames the originals into ASIDE, and then writes
+the note, which is the only switch: until then nothing in the target looks like a library. After it the copies get their
+real names, and ASIDE becomes OLD, which is deleted. For a move that was killed the next start puts the originals back,
+or goes on when the note was written (`_settle`). Nothing outside these three folders is ever deleted.
 """
 
 from __future__ import annotations
@@ -10,17 +15,19 @@ import errno
 import hashlib
 import json
 import os
+import random
 import shutil
+import stat
+import time
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from . import home_move
 
 CHOICE = "data-folder.json"
 LOCK = "data-folder.lock"
-# In a folder where a copy or a deletion is under way, with the names of what is not (or no longer) data there. The
-# next move removes those, so one that was killed leaves nothing behind.
-MARKER = "data-move.json"
+INCOMING, ASIDE, OLD = "tape-deck-incoming", "tape-deck-being-moved", "tape-deck-old-data"
+_JOURNAL = "move.json"  # In each of them: whose move it is, and where to.
 FOLDER_NAME = "tape-deck"
 # Named one by one because the home folder of a checkout is the checkout.
 _DATA = (
@@ -31,6 +38,7 @@ _COPIED_ONLY = ("configs",)  # Tracked in a checkout.
 _CACHE = ".cache"  # Made again when needed.
 _BLOCK = 4 * 1024 * 1024
 _SLOTS = 1000
+_PATIENCE = 2.0  # Seconds for another start to finish.
 
 Progress = Callable[[str, int, int], None]
 
@@ -43,19 +51,22 @@ class DataFolderError(home_move.HomeMoveError):
         self.key, self.values = f"data.error.{key}", {name: str(value) for name, value in values.items()}
 
 
-def _chosen(home: Path) -> Path | None:
+def _note(home: Path) -> dict[str, str]:
+    """`path` is the data folder; `from` is the one before it, until that move is through."""
     try:
-        return Path(json.loads((home / CHOICE).read_text(encoding="utf-8"))["path"])
+        note = json.loads((home / CHOICE).read_text(encoding="utf-8"))
+        return {name: str(Path(note[name])) for name in ("path", "from") if name == "path" or name in note}
     except FileNotFoundError:
-        return None
+        return {}
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise DataFolderError("unreadable", f"Could not read {home / CHOICE}: {exc}", file=home / CHOICE) from exc
 
 
 def data_folder(home: Path) -> Path:
-    chosen = _chosen(home)
-    if chosen is None:
+    note = _note(home)
+    if not note:
         return home
+    chosen = Path(note["path"])
     if not chosen.is_dir():
         # An empty folder instead would look as if all songs were lost, and would drop them from the index.
         raise DataFolderError(
@@ -77,7 +88,10 @@ def need_weights(folder: Path) -> None:
 
 
 class InUse:
-    """Held by the app and by every command from before it looks up the data folder; a move needs it alone."""
+    """Held by the app and by every command from before it looks up the data folder; a move needs it alone.
+
+    Taking it first settles a move that was killed.
+    """
 
     def __init__(self, home: Path):
         self._file, self._slot = -1, 0
@@ -86,9 +100,26 @@ class InUse:
             self._file = os.open(home / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
         except OSError:
             return  # What cannot be written cannot be moved either.
-        if not self._share():
+        until = time.monotonic() + _PATIENCE
+        try:
+            while True:
+                if self._share():
+                    needed = _unfinished(home)
+                    if not needed:
+                        return
+                    if self._claim():
+                        _settle(home)
+                        self._share()
+                        return
+                    if needed == "deletion" and self._share():
+                        return  # The other one uses the folder already; these can wait.
+                if time.monotonic() > until:
+                    raise DataFolderError("moving", "The data folder is being moved. Try again when that is finished.")
+                self._release()
+                time.sleep(random.uniform(0.02, 0.2))  # Two starts at once would keep each other from being alone.
+        except BaseException:
             self.close()
-            raise DataFolderError("moving", "The data folder is being moved. Try again when that is finished.")
+            raise
 
     def close(self) -> None:
         if self._file >= 0:
@@ -129,6 +160,11 @@ class InUse:
                 self._lock(self._slot, 1, free=True)
             self._slot = -1 if self._lock(1, _SLOTS) else 0
             return self._slot < 0
+
+        def _release(self) -> None:
+            if self._slot:
+                self._lock(max(self._slot, 1), _SLOTS if self._slot < 0 else 1, free=True)
+            self._slot = 0
     else:
         def _lock(self, kind: int) -> bool:
             import fcntl
@@ -149,10 +185,19 @@ class InUse:
 
             return self._lock(fcntl.LOCK_EX)
 
+        def _release(self) -> None:
+            import fcntl
+
+            self._lock(fcntl.LOCK_UN)
+
 
 def describe(home: Path) -> dict[str, Any]:
     folder = data_folder(home)
     return {"path": str(folder), "home": str(home), "free": shutil.disk_usage(folder).free}
+
+
+def _holds_any(folder: Path) -> bool:
+    return any(os.path.lexists(folder / name) for name in _DATA)
 
 
 def _holds_data(folder: Path) -> bool:
@@ -169,8 +214,12 @@ def _walk(entry: Path) -> tuple[list[Path], list[Path], list[Path]]:
         return [], [], [entry]
     if entry.is_file():
         return [], [entry], []
+
+    def refuse(error: OSError) -> None:  # What is skipped would be missing from the copy.
+        raise DataFolderError("unreadable", f"Could not read {error.filename}, so nothing was moved: {error}", file=error.filename) from error
+
     folders, files, links = [entry], [], []
-    for where, dirnames, filenames in os.walk(entry):
+    for where, dirnames, filenames in os.walk(entry, onerror=refuse):
         for name in [*dirnames, *filenames]:
             path = Path(where) / name
             if _is_link(path):
@@ -196,37 +245,148 @@ def _link(link: Path, copy: Path, old: Path) -> None:
         os.symlink(goal, copy, target_is_directory=link.is_dir())
 
 
-def _remove(path: Path) -> None:
-    if home_move._is_junction(path):
-        os.rmdir(path)
-    elif path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
-    else:
-        path.unlink(missing_ok=True)
+def _identity(path: Path) -> tuple[int, int] | None:
+    info = path.stat()
+    return (info.st_dev, info.st_ino) if info.st_ino else None
 
 
-def _mark(folder: Path, names: list[str]) -> None:
-    home_move._write_json_atomic(folder / MARKER, {"entries": names})
+def _inside(target: Path, folders: Iterable[Path]) -> bool:
+    """Whether `target` is in one of them (all of them, with those below, must be given), whatever its path looks like:
+    it may lead there through a link, a mount or another letter case."""
+    known = {_identity(folder) for folder in folders} - {None}
+    real = Path(os.path.realpath(target))
+    return any(_identity(place) in known for place in (real, *real.parents) if place.exists())
 
 
-def _clean(folder: Path) -> None:
-    """Remove what MARKER names. It stays when something is in use, so that the next move tries again."""
+def _open(folder: Path, home: Path, target: Path | None = None) -> None:
+    """Make a folder of ours, whose note comes before anything else in it."""
+    folder.mkdir()
+    home_move._write_json_atomic(folder / _JOURNAL, {"home": str(home)} | ({"target": str(target)} if target else {}))
+
+
+def _journal(folder: Path, home: Path) -> dict[str, str]:
+    """Raises when the folder is not ours: nothing in it may be touched then."""
     try:
-        names = json.loads((folder / MARKER).read_text(encoding="utf-8"))["entries"]
+        journal = json.loads((folder / _JOURNAL).read_text(encoding="utf-8"))
+        owner = Path(journal["home"])
     except FileNotFoundError:
-        return
+        if all(path.name.startswith(_JOURNAL) for path in folder.iterdir()):
+            return {}  # Killed before the first note, or after everything else was deleted.
+        raise DataFolderError("unfinished", f"{folder} is not from a move of this Tape Deck. Move it away, then try again.", path=folder) from None
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise DataFolderError("unreadable", f"Could not read {folder / MARKER}: {exc}", file=folder / MARKER) from exc
-    problem = None
-    for name in names:
-        if name in (*_DATA, *_COPIED_ONLY, _CACHE):
-            try:
-                _remove(folder / name)
-            except OSError as exc:
-                problem = exc
-    if problem:
-        raise DataFolderError("leftover", f"Could not delete what an earlier move left in {folder}: {problem}", path=folder) from problem
-    (folder / MARKER).unlink(missing_ok=True)
+        raise DataFolderError("unreadable", f"Could not read {folder / _JOURNAL}: {exc}", file=folder / _JOURNAL) from exc
+    if owner != home and owner.is_dir():
+        raise DataFolderError("unfinished", f"{folder} belongs to a move of {owner}. Start Tape Deck there first.", path=folder)
+    return journal
+
+
+def _drop(folder: Path, home: Path) -> None:
+    """Delete a folder of ours, its note last, so that what is left stays recognisable. Needs no space."""
+    if not os.path.lexists(folder):
+        return
+    _journal(folder, home)
+    for path in folder.iterdir():
+        if path.name.startswith(_JOURNAL):
+            continue
+        if path.is_dir() and not _is_link(path):
+            shutil.rmtree(path)
+        elif home_move._is_junction(path):
+            os.rmdir(path)
+        else:
+            path.unlink()
+    for path in folder.glob(f"{_JOURNAL}*"):
+        path.unlink()
+    os.rmdir(folder)
+
+
+def _rename(source: Path, target: Path) -> None:
+    for wait in (0.1, 0.3, 1.0, 0.0):
+        try:
+            return os.rename(source, target)
+        except PermissionError:
+            if os.name != "nt" or not wait:
+                raise
+            time.sleep(wait)  # A virus scanner holds new files for a moment.
+
+
+def _take(folder: Path, target: Path) -> None:
+    """Rename what a folder of ours holds to its place in `target`. What is there already stays, and is an error."""
+    for path in folder.iterdir():
+        place = target / path.name
+        if path.name.startswith(_JOURNAL):
+            continue
+        if place.is_dir() and not _is_link(place):
+            for where, _folders, _files in os.walk(place, topdown=False):
+                with contextlib.suppress(OSError):
+                    os.rmdir(where)  # Empty ones hold nothing.
+        if os.path.lexists(place):
+            raise DataFolderError(
+                "inTheWay", f"A move was interrupted, and {path} cannot be put into place because {place} already exists. Move that away and start again.",
+                original=path, path=place,
+            )
+        _rename(path, place)
+
+
+def _pending(folder: Path, home: Path) -> bool:
+    """Whether a folder of ours holds data."""
+    return os.path.lexists(folder) and any(not path.name.startswith(_JOURNAL) for path in folder.iterdir()) and bool(_journal(folder, home))
+
+
+def _unfinished(home: Path) -> str:
+    """"move" for one to be settled before anything reads the folder, "deletion" when only that is left."""
+    note = _note(home)
+    live, old = Path(note.get("path", home)), Path(note["from"]) if "from" in note else None
+    if os.path.lexists(live / ASIDE) or old and (os.path.lexists(live / INCOMING) or os.path.lexists(old / ASIDE)):
+        return "move"
+    return "deletion" if old or any(os.path.lexists(folder / name) for folder in {live, home} for name in (INCOMING, OLD)) else ""
+
+
+def _settle(home: Path) -> None:
+    """End a move that stopped after its switch, take back one that stopped before it, and delete what is not needed.
+    Nothing else may be using the folder."""
+    home = home.resolve()
+    note = _note(home)
+    live, old = Path(note.get("path", home)), Path(note["from"]) if "from" in note else None
+    if not live.is_dir():
+        return  # `data_folder` tells the user.
+    place = live / INCOMING
+    try:
+        if old and not _pending(place, home) and not _holds_any(live) and _pending(old / ASIDE, home):
+            # The copy is gone, such as with another disk in the same place. The originals are not.
+            _choose(home, old)
+            live, old = old, None
+        if old and os.path.lexists(place):
+            _journal(place, home)
+            _take(place, live)
+            _flush([home / CHOICE])
+            _drop(place, home)
+        place = live / ASIDE
+        if os.path.lexists(place):
+            target = _journal(place, home).get("target")
+            _take(place, live)
+            if target and Path(target).is_dir():  # Or its disk is gone; the next move there does this.
+                with contextlib.suppress(OSError, DataFolderError):
+                    _drop(Path(target) / INCOMING, home)
+            _drop(place, home)
+    except OSError as exc:
+        raise DataFolderError("back", f"A move was interrupted, and the files in {place} cannot be put into place: {exc}. Start again to retry.", path=place, reason=exc) from exc
+    try:
+        if old and old.is_dir():
+            if _pending(old / ASIDE, home):
+                _drop(old / OLD, home)
+                _rename(old / ASIDE, old / OLD)
+            _drop(old / ASIDE, home)
+            _drop(old / OLD, home)
+            if old != home:
+                for name in _COPIED_ONLY:
+                    with contextlib.suppress(OSError):
+                        os.rmdir(old / name)  # Only when empty: it may hold what the home folder lacks.
+            _choose(home, live)
+        for folder in {live, home}:
+            for name in (INCOMING, OLD):
+                _drop(folder / name, home)
+    except (OSError, DataFolderError) as exc:
+        home_move._warn(f"The data folder is {live}. Something that is no longer needed could not be deleted, and will be at a later start: {exc}")
 
 
 def copy_file(source: Path, target: Path, advance: Callable[[int], None]) -> bytes:
@@ -283,84 +443,134 @@ def move(
     progress: Progress | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> Path:
-    """Copy everything to `target`, compare it, switch over, then delete it here. The engine must not run.
+    """Move everything to `target`. The engine must not run.
 
     A folder that already holds Tape Deck's data is used as it is, and this one is left alone. In a folder with other
-    files a new one is made. Nothing changes here before the switch. Raises InterruptedError when cancelled.
-    `use` is what the caller holds. `progress` gets "copy" or "verify", and bytes.
+    files a new one is made. Raises InterruptedError when cancelled. `use` is what the caller holds. `progress` gets
+    "copy" or "verify", and bytes.
     """
-    home, target = home.resolve(), target.expanduser().absolute()
     holder = use or InUse(home)
     try:
         with holder.alone():
-            return _move(home, target, progress or (lambda *_step: None), cancelled or (lambda: False))
+            return _move(home, target.expanduser().absolute(), progress or (lambda *_step: None), cancelled or (lambda: False))
     finally:
         if use is None:
             holder.close()
 
 
-def _move(home: Path, target: Path, progress: Progress, cancelled: Callable[[], bool]) -> Path:
-    old = data_folder(home).resolve()
-    (old / MARKER).unlink(missing_ok=True)  # It is in use, so whatever is there now is data.
-    target = target.resolve() if target.is_dir() else target
-    if target != old:
-        _clean(target)
-        if target != home and target.is_dir() and not _holds_data(target) and any(target.iterdir()):
-            target = target / FOLDER_NAME
-            if target != old:
-                _clean(target)
+def _same(one: Path, other: Path) -> bool:
+    return one == other or one.exists() and other.exists() and os.path.samefile(one, other)
+
+
+def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[], bool]) -> Path:
+    _settle(given)
+    home, stored = given.resolve(), data_folder(given)
+    old = stored.resolve()
+
+    def tidy(folder: Path) -> Path:
+        folder = next((known for known in (home, old) if _same(known, folder)), folder)
+        if folder != old and folder.is_dir():
+            if _pending(folder / ASIDE, home):
+                # Whether the move that made it got through is not known any more.
+                raise DataFolderError("unfinished", f"{folder / ASIDE} has files of an unfinished move. Move it away, then try again.", path=folder / ASIDE)
+            try:
+                for name in (INCOMING, ASIDE, OLD):
+                    _drop(folder / name, home)
+            except OSError as exc:
+                raise DataFolderError("leftover", f"Could not delete what an earlier move left in {folder}: {exc}", path=folder) from exc
+        return folder
+
+    target = tidy(target.resolve() if target.is_dir() else target)
+    if target not in (home, old) and target.is_dir() and not _holds_data(target) and any(target.iterdir()):
+        target = tidy(target / FOLDER_NAME)
     if target == old:
         return old
+
+    entries = [old / name for name in _DATA if os.path.lexists(old / name)]
+    going = [entry for entry in (*entries, old / _CACHE, old / OLD) if os.path.lexists(entry)]
+    folders = [folder for entry in going for folder in _walk(entry)[0]]
+    inside = DataFolderError("inside", "Choose a folder outside the current one")
+    if _inside(target, folders if target == home else [old, *folders]):
+        raise inside
     if _holds_data(target):
         _choose(home, target)
         return target
     if target != home and target.is_dir() and any(target.iterdir()):
         raise DataFolderError("notEmpty", f"The folder is not empty: {target}", path=target)
-    if target != home and target.is_relative_to(old):
-        raise DataFolderError("inside", "Choose a folder outside the current one")
 
-    entries = [old / name for name in _DATA if os.path.lexists(old / name)]
     # On the way back to a checkout its own files are there already, and stay.
     entries += [old / name for name in _COPIED_ONLY if os.path.lexists(old / name) and not os.path.lexists(target / name)]
     if taken := next((target / entry.name for entry in entries if os.path.lexists(target / entry.name)), None):
         raise DataFolderError("notEmpty", f"The folder is not empty: {taken}", path=taken)
-    pairs = [(form, str(target)) for form in dict.fromkeys((os.path.abspath(old), os.path.realpath(old)))]
+    # Paths may be stored as the folder was named or as what that name led to.
+    pairs = [(form, str(target)) for form in dict.fromkeys((os.path.abspath(stored), os.path.abspath(old), os.path.realpath(old)))]
     library = _library(old, pairs)
 
-    names, made_target = [entry.name for entry in entries], not target.exists()
+    made, staging, aside = not target.exists(), target / INCOMING, old / ASIDE
     try:
+        _open(aside, home, target)  # First, so that the next start knows of the other one.
         target.mkdir(parents=True, exist_ok=True)
-        _mark(target, names)
-        _copy(old, target, entries, progress, cancelled)
+        _open(staging, home)
+        # A mounted view of the inside may have an identity of its own, but then the new folder turns up in there too.
+        if any(INCOMING in names for entry in going for _, names, _ in os.walk(entry)):
+            raise inside
+        _copy(old, staging, entries, progress, cancelled)
         for name, content in library.items():
-            home_move._write_json_atomic(target / name, content)
-        home_move._rewrite_json_files(target, pairs)
-        if home_move._rewrite_runtime(target / ".runtime", pairs):
-            home_move._check_runtime(target / ".runtime")
-        (target / MARKER).unlink()
-        _flush([*home_move._json_candidates(target), *target.glob(".runtime/*/venv/pyvenv.cfg")])
-        _choose(home, target)
+            home_move._write_json_atomic(staging / name, content)
+        home_move._rewrite_json_files(staging, pairs, strict=True)
+        moved_runtime = home_move._rewrite_runtime(staging / ".runtime", pairs)
+        _flush([*home_move._json_candidates(staging), *staging.glob(".runtime/*/venv/pyvenv.cfg")])
+
+        files = _states(staging, entries)
+        for name in dict.fromkeys((*_DATA, _CACHE, *(entry.name for entry in entries if old != home))):
+            if os.path.lexists(old / name):
+                _rename(old / name, aside / name)
+        _arrived(staging, files, aside)
+        _flush([])
+        _choose(home, target, old)
     except BaseException as exc:
-        with contextlib.suppress(OSError, DataFolderError):
-            if target.is_dir():
-                _mark(target, names)
-                _clean(target)
-            if made_target:
-                target.rmdir()
-        if isinstance(exc, OSError) and not isinstance(exc, InterruptedError):
-            raise DataFolderError("failed", f"Could not move to {target}, so nothing was changed: {exc}", path=target, reason=exc) from exc
-        raise
-    _flush([home / CHOICE])
-    try:
-        _mark(old, [*(name for name in names if name not in _COPIED_ONLY), _CACHE])
-        _clean(old)
-        if old != home:
-            for name in _COPIED_ONLY:
-                with contextlib.suppress(OSError):
-                    (old / name).rmdir()  # Only when empty: it may hold what the home folder lacks.
-    except (OSError, DataFolderError) as exc:
-        home_move._warn(f"The data folder is now {target}, but something in the old one is in use and stays there: {exc}")
+        if _note(home) != {"path": str(target), "from": str(old)}:
+            _take_back(old, home, target, made, exc)
+            if isinstance(exc, OSError) and not isinstance(exc, InterruptedError):
+                raise DataFolderError("failed", f"Could not move to {target}, so nothing was changed: {exc}", path=target, reason=exc) from exc
+            raise
+    _settle(home)
+    if moved_runtime:
+        home_move._check_runtime(target / ".runtime")
     return target
+
+
+def _take_back(old: Path, home: Path, target: Path, made: bool, cause: BaseException) -> None:
+    try:
+        _settle(home)
+    except DataFolderError as exc:
+        raise exc from cause
+    if made:
+        with contextlib.suppress(OSError):
+            os.rmdir(target)
+
+
+def _state(path: Path) -> tuple[int, int, int]:
+    info = os.lstat(path)
+    return stat.S_IFMT(info.st_mode), info.st_size, info.st_mtime_ns
+
+
+def _states(staging: Path, entries: list[Path]) -> dict[Path, tuple[int, int, int]]:
+    """Of all files and links, by their path in `staging`."""
+    return {
+        path.relative_to(staging): _state(path)
+        for entry in entries for kind in _walk(staging / entry.name)[1:] for path in kind
+    }
+
+
+def _arrived(staging: Path, files: dict[Path, tuple[int, int, int]], aside: Path) -> None:
+    """Every copy must still be there now that the originals have other names, and not be one of them."""
+    for name, state in files.items():
+        path, original = staging / name, aside / name
+        if not os.path.lexists(path) or _state(path) != state:
+            raise DataFolderError("damaged", f"The copy at {path} is gone or has changed. Check that disk.", path=path)
+        if os.path.lexists(original) and os.path.samestat(os.lstat(path), os.lstat(original)):
+            raise DataFolderError("inside", "Choose a folder outside the current one")
 
 
 def _copy(old: Path, target: Path, entries: list[Path], progress: Progress, cancelled: Callable[[], bool]) -> None:
@@ -419,8 +629,8 @@ def _copy(old: Path, target: Path, entries: list[Path], progress: Progress, canc
             raise DataFolderError("damaged", f"The copy at {copy} differs from the original. Check that disk.", path=copy)
 
 
-def _choose(home: Path, folder: Path) -> None:
-    if folder == home:
+def _choose(home: Path, folder: Path, old: Path | None = None) -> None:
+    if folder == home and old is None:
         (home / CHOICE).unlink(missing_ok=True)
     else:
-        home_move._write_json_atomic(home / CHOICE, {"path": str(folder)})
+        home_move._write_json_atomic(home / CHOICE, {"path": str(folder)} | ({"from": str(old)} if old else {}))

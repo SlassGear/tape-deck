@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import contextlib
+import errno
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import traceback
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from tape_deck import cli, data_folder, home_move
 from tape_deck.client import AceMusicManager, ProjectPaths
-from tape_deck.data_folder import CHOICE, DataFolderError, describe, move
+from tape_deck.data_folder import CHOICE, DataFolderError, InUse, describe, move
 from tape_deck.worker import StudioWorker
 
 
@@ -22,7 +27,10 @@ class DataFolderTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory(prefix="tape-deck-data-")
         self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name).resolve()
+        self.fill(Path(tmp.name).resolve())
+
+    def fill(self, tmp: Path) -> None:
+        self.tmp = tmp
         self.home, self.disk = self.tmp / "home", self.tmp / "big disk"
         self.song = self.put("outputs/library/song.mp3", b"song" * 1000)
         self.put("outputs/library/song.json", json.dumps({"path": str(self.song)}))
@@ -155,52 +163,303 @@ class DataFolderTests(unittest.TestCase):
             move(self.home, self.disk)
         self.assertEqual((self.everything(), self.disk.exists()), (before, False))
 
-    def test_a_move_that_was_killed_starts_over(self) -> None:
-        code = (
-            "import os, sys; from pathlib import Path; from tape_deck import data_folder as d; seen = []\n"
-            "d.move(Path(sys.argv[1]), Path(sys.argv[2]), progress=lambda *step: seen.append(step) or (step[-2] > 3000 and os._exit(9)))"
-        )
-        before = self.everything()
-        self.assertEqual(subprocess.run([sys.executable, "-c", code, self.home, self.disk], env=self.env()).returncode, 9)
-        self.assertTrue(any(self.disk.iterdir()))
-        self.assertEqual({k: v for k, v in self.everything().items() if k in before}, before)
-        self.assertEqual(move(self.home, self.disk), self.disk)
-        self.assertEqual((self.disk / "outputs/library/song.mp3").read_bytes(), b"song" * 1000)
-        self.assertTrue((self.disk / "models/dit/x.safetensors").is_file())
+    def cut_off(self, step: int, target: Path | None = None, how: str = "killed") -> bool:
+        """Move, or only start, in a process where the `step`th change on the disk ends it, fails, or fails like all after
+        it. False when there are fewer."""
+        child = os.fork()
+        if child:
+            return os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) != 0
+        try:
+            count, files = 0, io.open
+            os.sync = os.fsync = lambda *_: None
 
-    def test_a_kill_during_the_deletion_leaves_nothing_in_the_way(self) -> None:
-        with mock.patch("tape_deck.data_folder.shutil.rmtree", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            def counted(real):
+                def call(*args, **kwargs):
+                    nonlocal count
+                    mode = args[1] if len(args) > 1 else kwargs.get("mode", "r")
+                    if real is not files or how != "killed" or set(str(mode)) & set("wxa+"):
+                        count += 1
+                        if count == step and how == "killed":
+                            os._exit(9)
+                        if count == step or count > step and how == "disk gone":
+                            raise OSError(errno.EIO, "Input/output error")
+                    return real(*args, **kwargs)
+                return call
+
+            for name in ("mkdir", "rename", "replace", "unlink", "rmdir", "link", "symlink", "sync", "fsync"):
+                setattr(os, name, counted(getattr(os, name)))
+            io.open = counted(files)
+            with contextlib.suppress(DataFolderError):
+                move(self.home, target) if target else InUse(self.home).close()
+            os._exit(0 if count < step else 8)
+        except BaseException:
+            traceback.print_exc()
+            os._exit(1)
+
+    def library(self) -> dict[str, bytes]:
+        """What the app finds at its next start, below the data folder."""
+        folder = data_folder.data_folder(self.home)
+        found = {str(p.relative_to(folder)): (json.dumps(json.loads(p.read_text())).encode() if p.suffix == ".json" else p.read_bytes()) for name in ("outputs", "models", ".runtime", ".config") for p in sorted((folder / name).rglob("*")) if p.is_file()}
+        for track in json.loads((folder / "tracks_index.json").read_text()):
+            self.assertTrue(Path(track["audio_path"]).is_relative_to(folder), track)
+            self.assertTrue(Path(track["audio_path"]).is_file(), track)
+        return {name: data.replace(str(folder).encode(), b"<data>") for name, data in found.items()}
+
+    @unittest.skipUnless(hasattr(os, "fork"), "needs fork")
+    @mock.patch.object(data_folder, "_flush", lambda files: None)  # Hundreds of times would take minutes.
+    def test_a_move_cut_off_at_any_step_loses_nothing(self) -> None:
+        for back in (False, True):
+            for how, adds in (("killed", False), ("killed", True), ("one error", False), ("disk gone", False)):
+                step, through = 0, False
+                while not through:
+                    step += 1
+                    with self.subTest(back=back, how=how, adds=adds, step=step), tempfile.TemporaryDirectory(prefix="tape-deck-kill-") as tmp:
+                        self.fill(Path(tmp).resolve())
+                        if back:
+                            move(self.home, self.disk)
+                        whole, target = self.library(), self.home if back else self.disk
+                        through = not self.cut_off(step, target, how)
+                        mine = []
+                        if adds:  # The user puts files wherever a folder looks like theirs.
+                            mine = [folder / "outputs" / "mine.txt" for folder in (self.home, self.disk) if (folder / "outputs").is_dir()]
+                            for file in mine:
+                                file.write_text("mine")
+
+                        InUse(self.home).close()  # The next start.
+                        found = self.library()
+                        found.pop("outputs/mine.txt", None)
+                        self.assertEqual(found, whole)
+                        self.assertEqual([file.read_text() for file in mine], ["mine"] * len(mine))
+                        for folder in (self.home, self.disk):
+                            self.assertEqual([p.name for p in folder.glob("tape-deck-*")] if folder.is_dir() else [], [])
+
+                        folder = data_folder.data_folder(self.home)
+                        song = folder / "outputs/library/new.mp3"
+                        song.write_bytes(b"new")
+                        tracks = json.loads((folder / "tracks_index.json").read_text())
+                        (folder / "tracks_index.json").write_text(json.dumps([*tracks, {"id": "new", "audio_path": str(song)}]))
+                        for wanted in (self.home if folder != self.home else self.disk, folder):
+                            try:
+                                move(self.home, wanted)
+                            except DataFolderError:
+                                self.assertTrue(adds)
+                            after = self.library()
+                            self.assertEqual(after.pop("outputs/library/new.mp3"), b"new")
+                            after.pop("outputs/mine.txt", None)
+                            self.assertEqual(after, whole)
+                self.assertGreater(step, 25)
+
+    @unittest.skipUnless(hasattr(os, "fork"), "needs fork")
+    @mock.patch.object(data_folder, "_flush", lambda files: None)  # Hundreds of times would take minutes.
+    def test_a_start_that_is_killed_too_loses_nothing(self) -> None:
+        every = int(os.environ.get("TAPE_DECK_TEST_EVERY", "9"))  # 1 for all of them, which takes minutes.
+        for back in (False, True):
+            step, through = 1, False
+            while not through:
+                again, started = 0, False
+                while not started and not through:
+                    again += 1
+                    with self.subTest(back=back, step=step, again=again), tempfile.TemporaryDirectory(prefix="tape-deck-kill-") as tmp:
+                        self.fill(Path(tmp).resolve())
+                        if back:
+                            move(self.home, self.disk)
+                        whole = self.library()
+                        through = not self.cut_off(step, self.home if back else self.disk)
+                        started = not self.cut_off(again)
+                        InUse(self.home).close()
+                        self.assertEqual(self.library(), whole)
+                        for folder in (self.home, self.disk):
+                            self.assertEqual([p.name for p in folder.glob("tape-deck-*")] if folder.is_dir() else [], [])
+                step += every
+
+    @unittest.skipIf(os.name == "nt" or not os.geteuid(), "needs file modes")
+    def test_a_folder_that_cannot_be_read_stops_the_move(self) -> None:
+        closed = self.put("outputs/closed/a.mp3", "a").parent
+        closed.chmod(0)
+        self.addCleanup(closed.chmod, 0o755)
+        with self.assertRaisesRegex(DataFolderError, "closed"):
             move(self.home, self.disk)
-        self.assertEqual(describe(self.home)["path"], str(self.disk))
-        self.assertEqual(move(self.home, self.home), self.home)
+        self.assertFalse(self.disk.exists())
+        closed.chmod(0o755)
+        self.assertTrue((closed / "a.mp3").is_file())
+
+    def test_what_another_move_left_is_refused(self) -> None:
+        another = self.tmp / "another"
+        another.mkdir()
+        for name in (data_folder.INCOMING, data_folder.ASIDE, data_folder.OLD):
+            with self.subTest(name):
+                left = self.disk / name
+                left.mkdir(parents=True)
+                (left / "move.json").write_text(json.dumps({"home": str(another), "target": "x", "made": False}))
+                (left / "song.mp3").write_text("song")
+                before = self.everything()
+                with self.assertRaisesRegex(DataFolderError, "another"):
+                    move(self.home, self.disk)
+                self.assertEqual(self.everything(), before)
+                self.assertEqual((left / "song.mp3").read_text(), "song")
+                left.rename(self.tmp / name)
+
+    def test_deletions_that_fail_never_delete_more(self) -> None:
+        with mock.patch("tape_deck.data_folder.shutil.rmtree", side_effect=PermissionError("in use")):
+            move(self.home, self.disk)
+            whole = self.library()
+            self.assertTrue((self.home / data_folder.OLD).is_dir())
+            third = move(self.home, self.tmp / "third")
+        self.assertEqual(self.library(), whole)
+        for folder in (self.disk, self.home, third):  # Also over what is left there.
+            self.assertEqual(move(self.home, folder), folder)
+            self.assertEqual(self.library(), whole)
+        self.assertEqual([p.name for folder in (self.home, self.disk, third) for p in folder.glob("tape-deck-*")], [])
+
+    def test_a_copy_that_was_never_switched_to_is_not_a_library(self) -> None:
+        self.disk.mkdir()
+        with mock.patch.object(data_folder, "_choose", side_effect=KeyboardInterrupt), mock.patch.object(data_folder, "_take_back"), self.assertRaises(KeyboardInterrupt):
+            move(self.home, self.disk)
+        self.assertEqual([p.name for p in self.disk.iterdir()], [data_folder.INCOMING])
+        InUse(self.home).close()
+        new = self.put("outputs/library/new.mp3", b"new")
+        move(self.home, self.disk)
+        self.assertFalse(new.exists())
+        self.assertEqual((self.disk / "outputs/library/new.mp3").read_bytes(), b"new")
+
+    def test_another_disk_where_the_copy_was(self) -> None:
+        with mock.patch.object(data_folder, "_settle", side_effect=[None, KeyboardInterrupt]), self.assertRaises(KeyboardInterrupt):
+            use = InUse.__new__(InUse)
+            use._file = -1
+            move(self.home, self.disk, use=use)
+        self.disk.rename(self.tmp / "unplugged")
+        self.disk.mkdir()
+        InUse(self.home).close()
+        self.assertEqual((data_folder.data_folder(self.home), self.song.is_file()), (self.home, True))
+
+    def test_a_mounted_view_of_the_data(self) -> None:
+        alone = ["unshare", "-rm"]
+        if not shutil.which("unshare") or subprocess.run([*alone, "mount", "--bind", str(self.home), str(self.tmp)], capture_output=True).returncode:
+            self.skipTest("no mounts here")
+        self.disk.mkdir()
+        code = "import sys\nfrom pathlib import Path\nfrom tape_deck.data_folder import DataFolderError, move\ntry:\n    move(*map(Path, sys.argv[1:]))\nexcept DataFolderError as e:\n    print(e.key)\n"
+        blind = "import tape_deck.data_folder as d\nd._inside = lambda *_: False\n"  # As on a disk without identities.
+        for shown, target in (("outputs", "new"), ("outputs/library", ""), ("outputs/library", "new"), (".cache/uv", "new"), ("models/dit", "a/b")):
+            for more in ("", blind):
+                if more and not target:
+                    continue  # Not empty, which is refused for itself.
+                with self.subTest(shown=shown, target=target, blind=bool(more)):
+                    before = self.everything()
+                    done = subprocess.run(
+                        [*alone, "sh", "-c", 'mount --bind "$1" "$2" && shift 2 && exec "$@"', "sh", str(self.home / shown), str(self.disk),
+                         sys.executable, "-c", more + code, str(self.home), str(self.disk / target)], env=self.env(), capture_output=True, text=True, timeout=60)
+                    self.assertEqual(done.stdout.strip(), "data.error.inside", done.stderr)
+                    self.assertEqual(self.everything(), before)
+
+    def test_files_added_after_a_failed_deletion_stay(self) -> None:
+        with mock.patch("tape_deck.data_folder.shutil.rmtree", side_effect=PermissionError("in use")):
+            move(self.home, self.disk)
+        mine = self.put("outputs/mine.txt", "mine")
+        InUse(self.home).close()
+        self.assertEqual(mine.read_text(), "mine")
+        with self.assertRaisesRegex(DataFolderError, "not empty"):
+            move(self.home, self.home)
+        self.assertEqual((mine.read_text(), describe(self.home)["path"]), ("mine", str(self.disk)))
+
+    def test_originals_are_not_put_back_over_new_files(self) -> None:
+        real = os.rename
+
+        def rename(source, target):
+            if Path(target).parent == self.home and Path(source).name == "outputs":  # Nor can the way back finish.
+                raise PermissionError("in use")
+            real(source, target)
+
+        with mock.patch("tape_deck.data_folder.os.rename", rename), mock.patch("tape_deck.data_folder._arrived", side_effect=PermissionError("gone")):
+            with self.assertRaises(DataFolderError):
+                move(self.home, self.disk)
+        aside = self.home / data_folder.ASIDE
+        mine = self.put("outputs/mine.txt", "mine")
+        with self.assertRaisesRegex(DataFolderError, "mine|already"):
+            InUse(self.home)
+        self.assertEqual(mine.read_text(), "mine")
+        mine.unlink()
+        InUse(self.home).close()
         self.assertTrue(self.song.is_file())
+        self.assertFalse(aside.exists())
+
+    @unittest.skipIf(os.name == "nt", "links need a right on Windows")
+    def test_a_folder_inside_the_data_is_refused_by_any_name(self) -> None:
+        (self.tmp / "link").symlink_to(self.home / "outputs")
+        before = self.everything()
+        for target in (self.tmp / "link" / "new", self.tmp / "link", self.tmp / "link" / "library" / "a" / "b"):
+            with self.subTest(target), self.assertRaisesRegex(DataFolderError, "outside"):
+                move(self.home, target)
+            self.assertEqual(self.everything(), before)
+        (self.tmp / "same").symlink_to(self.home)
+        self.assertEqual(move(self.home, self.tmp / "same"), self.home)
+
+    def test_a_copy_that_cannot_be_reached_after_the_switch_is_refused(self) -> None:
+        before = self.everything()
+        real = os.rename
+
+        def rename(source, target):
+            real(source, target)
+            if Path(target).parent.name == data_folder.ASIDE and Path(target).name == "outputs":  # As if the target had been inside it.
+                real(self.disk / data_folder.INCOMING / "models", self.tmp / "lost")
+
+        with mock.patch("tape_deck.data_folder.os.rename", rename), self.assertRaises(DataFolderError):
+            move(self.home, self.disk)
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(describe(self.home)["path"], str(self.home))
+
+    @unittest.skipIf(os.name == "nt", "links need a right on Windows")
+    def test_paths_stored_through_a_link_are_rewritten_too(self) -> None:
+        (self.tmp / "way").symlink_to(self.home)
+        given = self.tmp / "way"
+        self.put("tracks_index.json", json.dumps([{"id": "a", "audio_path": str(given / "outputs/library/song.mp3")}, {"id": "b", "audio_path": str(self.song)}]))
+        move(given, self.disk)
+        self.assertEqual({t["audio_path"] for t in json.loads((self.disk / "tracks_index.json").read_text())}, {str(self.disk / "outputs/library/song.mp3")})
+
+    def test_a_full_disk_leaves_nothing_behind(self) -> None:
+        before, copy = self.everything(), data_folder.copy_file
+        for sort in ("target", "home"):
+            full: list[bool] = []
+
+            def fill(source: Path, target: Path, advance) -> bytes:
+                digest = copy(source, target, advance)
+                full.append(True)
+                return digest
+
+            def writes(path: Path, payload: object, real=home_move._write_json_atomic) -> None:
+                if (full or sort == "home") and path.is_relative_to(self.disk if sort == "target" else self.home):
+                    raise OSError(28, "No space left on device")
+                real(path, payload)
+
+            with self.subTest(sort), mock.patch.object(data_folder, "copy_file", fill), mock.patch.object(home_move, "_write_json_atomic", writes):
+                with self.assertRaisesRegex(DataFolderError, "No space"):
+                    move(self.home, self.disk)
+            self.assertEqual((self.everything(), self.disk.exists()), (before, False))
 
     def test_old_leftovers_never_take_new_songs_along(self) -> None:
-        with mock.patch("tape_deck.data_folder.shutil.rmtree", side_effect=OSError):
+        with mock.patch("tape_deck.data_folder.shutil.rmtree", side_effect=PermissionError("in use")):
             move(self.home, self.disk)
-        (self.home / CHOICE).unlink()  # As the message about a missing disk says.
         self.put("tracks_index.json", "[]")
         fresh = self.put("outputs/library/fresh.mp3", b"new")
-        move(self.home, self.disk)  # Holds songs already, so this folder is left alone.
-        self.assertEqual(move(self.home, self.home), self.home)
+        self.assertEqual(move(self.home, self.home), self.home)  # Holds a library, so it is used as it is.
         self.assertEqual(fresh.read_bytes(), b"new")
         self.assertTrue((self.disk / "outputs/library/song.mp3").is_file())
+
+    def test_a_start_during_a_move_says_so(self) -> None:
+        use = InUse(self.home)
+        self.addCleanup(use.close)
+        with use.alone():
+            started = subprocess.run([sys.executable, "-m", "tape_deck.worker", "--home", str(self.home)], env=self.env(), capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertEqual((started.returncode, json.loads(started.stdout)["fatal"]["key"]), (1, "data.error.moving"))
+        self.assertNotIn("Traceback", started.stderr)
 
     def test_everything_is_on_the_disk_before_the_switch(self) -> None:
         flushed: list[bool] = []
         with mock.patch("tape_deck.data_folder._flush", side_effect=lambda files: flushed.append((self.home / CHOICE).exists())):
             move(self.home, self.disk)
-        self.assertEqual(flushed, [False, False, True])  # Copies, rewritten files, the note.
+        self.assertEqual(flushed, [False, False, False, True])  # Copies, rewritten files, renames; the note and the real names.
 
     def test_a_locked_file_does_not_fail_a_finished_move(self) -> None:
-        unlink = Path.unlink
-
-        def locked(path: Path, missing_ok: bool = False) -> None:
-            if path == self.home / "studio_settings.json":
-                raise PermissionError("in use")
-            unlink(path, missing_ok=missing_ok)
-
-        with mock.patch.object(Path, "unlink", locked):
+        with mock.patch("tape_deck.data_folder.shutil.rmtree", side_effect=PermissionError("in use")):
             self.assertEqual(move(self.home, self.disk), self.disk)
         self.assertEqual(describe(self.home)["path"], str(self.disk))
         self.assertEqual(move(self.home, self.home), self.home)  # The leftover is not in the way.
@@ -229,7 +488,7 @@ class DataFolderTests(unittest.TestCase):
         api = mock.Mock(CreateJunction=lambda goal, link: os.symlink(goal, link))
         with mock.patch.dict(sys.modules, _winapi=api), mock.patch.object(home_move, "_is_junction", lambda path: path.name == "models" and os.path.islink(path)), \
                 mock.patch.object(Path, "is_symlink", lambda path: path.name != "models" and os.path.islink(path)), \
-                mock.patch.object(data_folder.os, "rmdir", os.unlink):
+                mock.patch.object(data_folder.os, "rmdir", lambda path, real=os.rmdir, **more: (os.unlink if os.path.islink(path) else real)(path, **more)):
             move(self.home, self.disk)
         self.assertEqual(os.readlink(self.disk / "models"), str(shared))
         self.assertEqual((shared / "dit/x.safetensors").read_bytes(), b"weights")
@@ -241,6 +500,7 @@ class DataFolderTests(unittest.TestCase):
                 "TAPE_DECK_TEST_MODE": "fixture", "SLASSGEAR_HOME": str(self.tmp / "slassgear")}
 
     def test_the_app_and_the_command_line_know_of_each_other(self) -> None:
+        self.put(".config/acemusic/service.json", '{"port": 1}')  # Not the engine that may run on this computer.
         run = lambda *args: subprocess.run([sys.executable, "-m", "tape_deck.cli", *map(str, args)], env=self.env(), capture_output=True, text=True)  # noqa: E731
         with subprocess.Popen([sys.executable, "-m", "tape_deck.worker", "--home", str(self.home)], env=self.env(), text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as app:

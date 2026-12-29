@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from .data_folder import CHOICE, data_folder
+from .data_folder import ASIDE, CHOICE, data_folder
 from .home_move import FAILED, HOME_NAME, HomeMoveError, finish_move, move_old_home, notice
 
 APP_NAME = "Tape Deck"
@@ -132,7 +132,7 @@ def default_studio_home(
     if explicit:
         return found(Path(explicit).expanduser().resolve())
     if repo_root is not None:
-        if (repo_root / CHOICE).is_file():
+        if (repo_root / CHOICE).is_file() or (repo_root / ASIDE).is_dir():
             return found(repo_root.resolve())
         if (repo_root / "models").is_dir() and any((repo_root / "models").iterdir()):
             return repo_root.resolve()
