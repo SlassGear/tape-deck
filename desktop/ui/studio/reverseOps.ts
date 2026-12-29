@@ -187,7 +187,11 @@ export function applyReverseStyle(
       if (!blocks.some(b => sameBlock(b, block))) blocks.push(block);
     }
   }
-  const flavor = keep.key ? catalog?.palettes.mode_flavors?.find(m => m.id === (result.suggested_mode || '').toLowerCase()) : undefined;
+  const targetMode = (result.modal_profile?.primary_mode || result.suggested_mode || '').toLowerCase();
+  const flavor =
+    keep.key && targetMode
+      ? catalog?.palettes.mode_flavors?.find(m => m.id.toLowerCase() === targetMode)
+      : undefined;
   if (flavor) {
     blocks = [
       ...blocks.filter(b => b.kind !== 'mode'),
@@ -225,7 +229,9 @@ export function applyReverseStyle(
     const block = resolveSuggestedBlock(catalog, raw);
     if (!block || block.kind === 'instrument') continue;
     if (block.kind === 'mode') {
-      if (keep.key) blocks = [...blocks.filter(b => b.kind !== 'mode'), block];
+      if (keep.key && (!flavor || variation?.suggested_blocks?.length)) {
+        blocks = [...blocks.filter(b => b.kind !== 'mode'), block];
+      }
       continue;
     }
     if (block.kind === 'ensemble' && (dropped.has('ensemble') || blocks.some(b => b.kind === 'ensemble'))) continue;

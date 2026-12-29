@@ -194,6 +194,31 @@ def _cmd_deploy(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             precision=args.precision,
             dry_run=args.dry_run,
         )
+    if not args.dry_run:
+        try:
+            from .audio_tagger import ensure_local_audio_tagger
+
+            tagger_st = ensure_local_audio_tagger(mgr.paths.models_dir, auto_install=True)
+            if tagger_st.get("onnx_ready") and tagger_st.get("runtime_ready"):
+                print(
+                    f"[deploy] CPU ONNX audio tagger ready ({tagger_st['model_path']}).",
+                    file=sys.stderr,
+                )
+            elif not tagger_st.get("runtime_ready"):
+                print(
+                    "[deploy] Warning: CPU ONNX audio tagger runtime missing (install onnxruntime and numpy).",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    "[deploy] Warning: CPU ONNX audio tagger model missing; run `tape-deck reverse --install-tagger` when online.",
+                    file=sys.stderr,
+                )
+        except Exception as exc:
+            print(
+                f"[deploy] Warning: failed to provision CPU ONNX audio tagger (offline?): {exc}",
+                file=sys.stderr,
+            )
     print("[deploy] ACE Music V1 Flash local deployment ready.", file=sys.stderr)
     return 0
 
@@ -1227,10 +1252,13 @@ def _cmd_qa(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             if getattr(args, "models_dir", None)
             else mgr.paths.models_dir
         )
+        allow_fb = bool(getattr(args, "allow_fallback", False))
+        req_onnx = True if getattr(args, "require_onnx", False) else (False if allow_fb else None)
         result = run_reverse_qa_benchmark(
             qa_root,
             models_dir=models_dir,
-            require_onnx=bool(getattr(args, "require_onnx", False)),
+            require_onnx=req_onnx,
+            allow_fallback=allow_fb,
         )
         if args.json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -1316,8 +1344,13 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             )
         return 0
 
+    if getattr(args, "install_tagger", False):
+        status = _audio_tagger.install_local_audio_tagger(mgr.paths.models_dir)
+        print(json.dumps(status, ensure_ascii=False, indent=2))
+        return 0
+
     if not getattr(args, "audio_file", None):
-        print("Error: audio_file is required unless --detect is specified.", file=sys.stderr)
+        print("Error: audio_file is required unless --detect or --install-tagger is specified.", file=sys.stderr)
         return 1
 
     audio_path = Path(args.audio_file).expanduser().resolve()
@@ -1436,6 +1469,7 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     }
 
     analyze_fn = _style_reverse.analyze_reference_audio
+    allow_fallback = bool(getattr(args, "allow_fallback", False))
     call_kwargs: dict[str, Any] = {}
     try:
         sig_params = inspect.signature(analyze_fn).parameters
@@ -1444,6 +1478,12 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             call_kwargs["pipeline_config"] = pipeline_config
         if accepts_var_kw or "models_dir" in sig_params:
             call_kwargs["models_dir"] = mgr.paths.models_dir
+        if accepts_var_kw or "require_onnx" in sig_params:
+            call_kwargs["require_onnx"] = not allow_fallback
+        if accepts_var_kw or "allow_fallback" in sig_params:
+            call_kwargs["allow_fallback"] = allow_fallback
+        if accepts_var_kw or "auto_install_onnx" in sig_params:
+            call_kwargs["auto_install_onnx"] = not allow_fallback
     except (TypeError, ValueError):
         pass
 
@@ -2344,6 +2384,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Fail the gate if any music track falls back to builtin-acoustic instead of real onnx-panns inference",
     )
+    p_qr.add_argument(
+        "--allow-fallback",
+        action="store_true",
+        help="Allow fallback to builtin-acoustic DSP heuristics when CPU ONNX audio tagger is unavailable",
+    )
     p_qr.add_argument("--json", action="store_true")
 
     # Style Reverse-Engineering (drag-to-reorder fallback pipeline: local-tagger #1 default; optional local-cli & openai-compatible)
@@ -2361,6 +2406,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--detect",
         action="store_true",
         help="Print detected local AI CLIs (agy/claude/codex) and Tier-3 CPU audio tagger status, then exit",
+    )
+    p_rev_style.add_argument(
+        "--install-tagger",
+        action="store_true",
+        help="Download and install the ~20 MB CPU ONNX PANNs audio tagger model, print JSON status, and exit",
+    )
+    p_rev_style.add_argument(
+        "--allow-fallback",
+        action="store_true",
+        help="Allow falling back to built-in acoustic DSP heuristics if CPU ONNX audio tagger is unavailable",
     )
     p_rev_style.add_argument(
         "--provider",

@@ -101,6 +101,38 @@ export interface KnowledgePayload {
   sources: KnowledgeSource[];
 }
 
+export interface TrackQaDiagnostics {
+  abc_melody?: {
+    checked: boolean;
+    collapsed: boolean;
+    reason?: string | null;
+    total_notes: number;
+    unique_pitches: number;
+    unique_pitch_classes: number;
+    consecutive_repeat_ratio: number;
+    max_same_pitch_run?: number;
+  };
+  spectral_bands?: {
+    low: number;
+    mid: number;
+    high: number;
+    status: string;
+  };
+  onnx_audit?: {
+    checked: boolean;
+    engine: string;
+    genres?: string[];
+    has_vocals?: boolean | null;
+    vocal_confidence?: number | null;
+    mismatch?: string | null;
+  };
+  modal_fit?: {
+    expected_mode?: string | null;
+    scale_chroma_energy?: number | null;
+    status: string;
+  };
+}
+
 export interface TrackQaScore {
   total_score: number;
   grade: 'S' | 'A' | 'B' | 'C';
@@ -109,6 +141,7 @@ export interface TrackQaScore {
   breakdown: Record<string, number>;
   metrics: Record<string, number | null>;
   issues: string[];
+  diagnostics?: TrackQaDiagnostics | null;
 }
 
 export interface StageMarker {
@@ -504,6 +537,45 @@ export interface StyleReverseVocalDetection {
   profile?: StyleReverseVocalProfile | null;
 }
 
+export interface StyleReverseHybridTrait {
+  id: string;
+  en: string;
+  'zh-CN': string;
+}
+
+export interface StyleReverseModalProfile {
+  primary_mode: string;
+  primary_label_en: string;
+  primary_label_zh: string;
+  in_scale_pct: number;
+  lift_pct: number;
+  secondary_mode?: string | null;
+  secondary_label_en?: string | null;
+  secondary_label_zh?: string | null;
+  secondary_lift_pct?: number | null;
+  characteristic_intervals?: string[];
+  hybrid_traits?: StyleReverseHybridTrait[];
+  intervals_pct?: Record<string, number>;
+}
+
+export interface StyleReverseSpectralProfile {
+  low_pct: number;
+  mid_pct: number;
+  high_pct: number;
+  balance_label: 'sub-heavy' | 'lead-forward' | 'bright-thin' | 'balanced';
+  mono_hardware: boolean;
+  stereo_width: number;
+  onset_density_hz: number;
+  note_density_label: 'blistering' | 'driving' | 'moderate' | 'sparse';
+}
+
+export interface StyleReverseGenreTag {
+  key: string;
+  name?: string;
+  name_zh?: string;
+  confidence?: number;
+}
+
 export interface StyleReverseResult {
   source_path: string;
   filename: string;
@@ -511,8 +583,11 @@ export interface StyleReverseResult {
   cli_used?: string | null;
   tagger_engine?: string | null;
   detected_clis?: DetectedAiCli[];
+  detected_genres?: Array<StyleReverseGenreTag | string>;
   multimodal_error?: string | null;
   vocal_detection?: StyleReverseVocalDetection | null;
+  modal_profile?: StyleReverseModalProfile | null;
+  spectral_profile?: StyleReverseSpectralProfile | null;
   duration_seconds: number;
   recommended_mode: 'instrumental' | 'sfx';
   recommended_preset_id: string;

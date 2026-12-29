@@ -185,6 +185,104 @@ function formatMetricReadouts(qa: TrackQaScore, t: Translate): Array<{ label: st
   return items;
 }
 
+interface DiagnosticPill {
+  id: string;
+  label: string;
+  tone: 'ok' | 'warn' | 'danger';
+  title?: string;
+}
+
+function buildDiagnosticPills(qa: TrackQaScore, t: Translate): DiagnosticPill[] {
+  const diag = qa.diagnostics;
+  if (!diag) return [];
+  const pills: DiagnosticPill[] = [];
+
+  if (diag.abc_melody?.checked) {
+    const m = diag.abc_melody;
+    if (m.collapsed) {
+      pills.push({
+        id: 'abc-melody',
+        label: t('qa.diag.abcCollapsed'),
+        tone: 'danger',
+        title: m.reason || undefined,
+      });
+    } else {
+      pills.push({
+        id: 'abc-melody',
+        label: t('qa.diag.abcOk', { classes: m.unique_pitch_classes }),
+        tone: 'ok',
+        title: t('qa.diag.abcOkHint', {
+          notes: m.total_notes,
+          pitches: m.unique_pitches,
+        }),
+      });
+    }
+  }
+
+  if (diag.spectral_bands) {
+    const sb = diag.spectral_bands;
+    const sum = (sb.low || 0) + (sb.mid || 0) + (sb.high || 0);
+    const scale = sum > 0 && sum <= 1.5 ? 100 : 1;
+    const low = Math.round((sb.low || 0) * scale);
+    const mid = Math.round((sb.mid || 0) * scale);
+    const high = Math.round((sb.high || 0) * scale);
+    const statusLow = (sb.status || '').toLowerCase();
+    const isWarn =
+      statusLow === 'sub_bass_bloat' ||
+      (statusLow.length > 0 && !['ok', 'balanced', 'clean', 'pass', 'passed'].includes(statusLow));
+    pills.push({
+      id: 'spectral-bands',
+      label: t('qa.diag.spectralBands', { low, mid, high }),
+      tone: isWarn ? 'warn' : 'ok',
+      title: sb.status || undefined,
+    });
+  }
+
+  if (diag.onnx_audit?.checked) {
+    const ox = diag.onnx_audit;
+    const mismatch = (ox.mismatch || '').trim();
+    if (mismatch) {
+      pills.push({
+        id: 'onnx-audit',
+        label: t('qa.diag.onnxMismatch', { detail: mismatch }),
+        tone: 'warn',
+        title: ox.engine || undefined,
+      });
+    } else {
+      const topGenre = ox.genres?.[0] || ox.engine || 'ONNX';
+      pills.push({
+        id: 'onnx-audit',
+        label: t('qa.diag.onnxOk', { tag: topGenre }),
+        tone: 'ok',
+        title: ox.genres?.length ? ox.genres.join(', ') : ox.engine || undefined,
+      });
+    }
+  }
+
+  if (diag.modal_fit?.expected_mode) {
+    const mf = diag.modal_fit;
+    const rawEnergy = mf.scale_chroma_energy;
+    const pct =
+      typeof rawEnergy === 'number' && Number.isFinite(rawEnergy)
+        ? Math.round(rawEnergy <= 1.01 ? rawEnergy * 100 : rawEnergy)
+        : null;
+    const statusLow = (mf.status || '').toLowerCase();
+    const isWarn =
+      statusLow.length > 0 && !['ok', 'good', 'strong', 'pass', 'passed'].includes(statusLow);
+    pills.push({
+      id: 'modal-fit',
+      label:
+        pct !== null
+          ? t('qa.diag.modalFit', { pct })
+          : t('qa.diag.modalFitMode', { mode: mf.expected_mode || '' }),
+      tone: isWarn ? 'warn' : 'ok',
+      title: `${mf.expected_mode}${mf.status ? ` (${mf.status})` : ''}`,
+    });
+  }
+
+  return pills;
+}
+
 export function TrackTimelineView({
   title: _title,
   audioPath,
@@ -286,6 +384,7 @@ export function TrackTimelineView({
 
   const breakdownRows = useMemo(() => (qa ? buildBreakdownRows(qa, t) : []), [qa, t]);
   const metricReadouts = useMemo(() => (qa ? formatMetricReadouts(qa, t) : []), [qa, t]);
+  const diagnosticPills = useMemo(() => (qa ? buildDiagnosticPills(qa, t) : []), [qa, t]);
   const qaIssuesCount = qa?.issues?.length ?? 0;
   const [qaExpanded, setQaExpanded] = useState<boolean>(() => qaIssuesCount > 0);
 
@@ -817,6 +916,35 @@ export function TrackTimelineView({
                     >
                       <span>{m.label}</span>
                       <span className="font-medium text-foreground">{m.value}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* V8.4 Compact QA Diagnostics Strip (ABC Melody, Spectral Bands, ONNX Audit, Modal Fit) */}
+              {diagnosticPills.length > 0 && (
+                <div
+                  data-testid="qa-diagnostics-strip"
+                  className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                >
+                  {diagnosticPills.map(pill => (
+                    <span
+                      key={pill.id}
+                      data-testid={`qa-diag-pill-${pill.id}`}
+                      title={pill.title}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-tight',
+                        pill.tone === 'danger'
+                          ? 'border-destructive/50 bg-card text-destructive'
+                          : pill.tone === 'warn'
+                            ? 'border-warning/40 bg-card dark:bg-warning/15 text-warning-foreground'
+                            : 'border-border bg-muted/70 text-foreground',
+                      )}
+                    >
+                      {pill.tone !== 'ok' && (
+                        <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{pill.label}</span>
                     </span>
                   ))}
                 </div>

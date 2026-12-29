@@ -546,8 +546,9 @@ export function ReverseTab({
                               <span>{t('cover.taggerRuntimeMissing')}</span>
                             </Badge>
                           ) : (
-                            <span className="text-[11px] text-muted-foreground">
-                              {t('cover.taggerBuiltinNotice', { size: taggerSizeMb })}
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-warning-foreground">
+                              <TriangleAlert className="h-3 w-3 shrink-0" />
+                              <span>{t('cover.taggerBuiltinNotice', { size: taggerSizeMb })}</span>
                             </span>
                           )}
                         </div>

@@ -333,10 +333,15 @@ def _extract_audio_metrics(audio_path: Path) -> dict[str, Any]:
         climax_rms = float(np.sqrt(np.mean(mono[int(0.50 * n_m) : int(0.85 * n_m)] ** 2))) if n_m > 20 else rms
         dynamic_swell_db = 20.0 * math.log10(max(climax_rms, 1e-6) / max(intro_rms, 1e-6))
 
-        # Spectral bands + Spectral Centroid + 12-bin Pitch-Class Chromagram
+        # Spectral bands + Spectral Centroid + 12-bin Pitch-Class Chromagram (evenly sampled across full track)
         win = 2048
-        n_win = min(140, max(1, len(mono) // win))
-        trimmed = mono[: n_win * win].reshape(n_win, win)
+        total_w = max(1, len(mono) // win)
+        n_win = min(140, total_w)
+        if total_w > n_win:
+            w_idxs = np.linspace(0, total_w - 1, n_win, dtype=int)
+            trimmed = np.stack([mono[int(i) * win : (int(i) + 1) * win] for i in w_idxs], axis=0)
+        else:
+            trimmed = mono[: n_win * win].reshape(n_win, win)
         hann = np.hanning(win).astype(np.float32)
         mag = np.abs(np.fft.rfft(trimmed * hann, axis=1))
         spec = mag ** 2
@@ -423,6 +428,61 @@ def _extract_audio_metrics(audio_path: Path) -> dict[str, Any]:
         low_ratio, mid_ratio, high_ratio = 0.30, 0.55, 0.15
         onset_density = 2.0
         env_cv = 0.4
+        # Pure-Python radix-2 FFT fallback so spectral bands & chroma remain accurate without numpy
+        try:
+            from .style_reverse import _rfft_mag_pow
+
+            fft_n = 2048 if n_frames >= 2048 else (1024 if n_frames >= 1024 else 512)
+            if n_frames >= fft_n:
+                max_w = min(64, max(1, n_frames // fft_n))
+                span = max(0, n_frames - fft_n)
+                starts = [0] if max_w == 1 else [int(round(span * k / float(max_w - 1))) for k in range(max_w)]
+                half_n = fft_n // 2 + 1
+                acc_mag = [0.0] * half_n
+                acc_pow = [0.0] * half_n
+                for st_i in starts:
+                    w_buf = [
+                        0.5 * (
+                            samples_i16[(st_i + j) * channels]
+                            + samples_i16[(st_i + j) * channels + (1 if channels > 1 else 0)]
+                        ) / 32768.0
+                        for j in range(fft_n)
+                    ]
+                    mags, pows = _rfft_mag_pow(w_buf, fft_n)
+                    for k in range(half_n):
+                        acc_mag[k] += mags[k]
+                        acc_pow[k] += pows[k]
+                df = sr / float(fft_n)
+                lo_e = mi_e = hi_e = cent_n = cent_d = 0.0
+                ch_bins = [0.0] * 12
+                for k in range(1, half_n):
+                    freq = k * df
+                    pw = acc_pow[k]
+                    mg = acc_mag[k]
+                    if 30.0 <= freq < 250.0:
+                        lo_e += pw
+                    elif 250.0 <= freq < 3000.0:
+                        mi_e += pw
+                    elif 3000.0 <= freq <= 11500.0:
+                        hi_e += pw
+                    if 40.0 <= freq <= 10000.0:
+                        cent_n += freq * mg
+                        cent_d += mg
+                    if 80.0 <= freq <= 2400.0:
+                        pc = int(round(69.0 + 12.0 * math.log2(freq / 440.0))) % 12
+                        ch_bins[pc] += pw
+                tot_e = lo_e + mi_e + hi_e
+                if tot_e > 1e-12:
+                    low_ratio = lo_e / tot_e
+                    mid_ratio = mi_e / tot_e
+                    high_ratio = hi_e / tot_e
+                if cent_d > 1e-9:
+                    spectral_centroid_hz = cent_n / cent_d
+                c_tot = sum(ch_bins)
+                if c_tot > 1e-12:
+                    chroma_profile = [round(v / c_tot, 4) for v in ch_bins]
+        except Exception:
+            pass
 
     rms_db = 20.0 * math.log10(max(rms, 1e-6))
     peak_db = 20.0 * math.log10(max(peak, 1e-6))
@@ -503,16 +563,186 @@ def _concept_overlap_score(expected_text: str, actual_caption: str) -> float:
     return min(1.0, token_ratio)
 
 
+_ABC_HEADER_PREFIX_RE = re.compile(r"^[A-Za-z+]:")
+_ABC_PITCH_TOKEN_RE = re.compile(r"[\^=_]?[A-Ga-g][,']*")
+_ABC_MULTIBAR_REST_RE = re.compile(r"Z(\d+)")
+
+
+def _clean_abc_body_line(line: str) -> str:
+    """Strip comments, quoted chord symbols, inline fields, and decorations from an ABC body line."""
+    s = line.split("%", 1)[0]
+    s = re.sub(r'"[^"]*"', " ", s)
+    s = re.sub(r"\[[A-Za-z]:[^\]]*\]", " ", s)
+    s = re.sub(r"![^!]*!|\+[^+]*\+", " ", s)
+    return s
+
+
+def _normalize_abc_voice_id(raw_rest: str) -> str:
+    tok = raw_rest.strip().split()[0].lower() if raw_rest.strip() else ""
+    if tok in ("ins", "inst", "inst.", "instrumental"):
+        return "ins"
+    if tok in ("vocal", "voc", "voice"):
+        return "vocal"
+    return tok
+
+
+def analyze_abc_melody_health(score_abc: str, *, instrumental: bool = True) -> dict[str, Any]:
+    """Detect collapsed, monotone-chug, or empty-voice ABC melodies generated by the LM."""
+    raw = str(score_abc or "")
+    if not raw.strip():
+        return {
+            "checked": False,
+            "collapsed": False,
+            "reason": None,
+            "total_notes": 0,
+            "unique_pitches": 0,
+            "unique_pitch_classes": 0,
+            "consecutive_repeat_ratio": 0.0,
+            "max_same_pitch_run": 0,
+        }
+
+    lines = raw.replace("\r\n", "\n").replace("\r", "\n").splitlines()
+    has_k_header = any(ln.strip().startswith("K:") for ln in lines)
+    in_body = not has_k_header
+    current_voice: str | None = None
+    has_body_voices = False
+    voice_lines: dict[str, list[str]] = {}
+    unscoped_lines: list[str] = []
+
+    for raw_line in lines:
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("%"):
+            continue
+        if not in_body:
+            if stripped.startswith("K:"):
+                in_body = True
+            continue
+        if stripped.startswith("V:"):
+            has_body_voices = True
+            current_voice = _normalize_abc_voice_id(stripped[2:])
+            voice_lines.setdefault(current_voice, [])
+            continue
+        if _ABC_HEADER_PREFIX_RE.match(stripped):
+            # Ignore inline header/lyric lines (X:, T:, M:, L:, Q:, K:, w:, +:, etc.)
+            continue
+        if current_voice is not None:
+            voice_lines.setdefault(current_voice, []).append(raw_line)
+        else:
+            unscoped_lines.append(raw_line)
+
+    def _extract_lines_notes(selected: list[str]) -> tuple[list[str], int]:
+        cleaned = [_clean_abc_body_line(ln) for ln in selected]
+        body = "\n".join(cleaned)
+        bars = body.count("|") + sum(
+            max(0, int(m.group(1)) - 1) for m in _ABC_MULTIBAR_REST_RE.finditer(body)
+        )
+        notes_found = _ABC_PITCH_TOKEN_RE.findall(body)
+        return notes_found, bars
+
+    all_body_lines = list(unscoped_lines)
+    for v_list in voice_lines.values():
+        all_body_lines.extend(v_list)
+
+    if instrumental:
+        if "ins" in voice_lines and voice_lines["ins"]:
+            chosen_lines = voice_lines["ins"]
+        elif not has_body_voices:
+            chosen_lines = unscoped_lines
+        else:
+            chosen_lines = all_body_lines
+        notes, bar_count = _extract_lines_notes(chosen_lines)
+    else:
+        vocal_lines = voice_lines.get("vocal") or []
+        ins_lines = voice_lines.get("ins") or []
+        if vocal_lines:
+            v_notes, v_bars = _extract_lines_notes(vocal_lines)
+            if v_notes:
+                notes, bar_count = v_notes, v_bars
+            elif ins_lines:
+                i_notes, i_bars = _extract_lines_notes(ins_lines)
+                notes, bar_count = (i_notes, i_bars) if i_notes else (v_notes, max(v_bars, i_bars))
+            else:
+                notes, bar_count = v_notes, v_bars
+        elif ins_lines:
+            notes, bar_count = _extract_lines_notes(ins_lines)
+        elif not has_body_voices:
+            notes, bar_count = _extract_lines_notes(unscoped_lines)
+        else:
+            notes, bar_count = _extract_lines_notes(all_body_lines)
+
+    total_notes = len(notes)
+    unique_pitches = len(set(notes))
+    unique_pitch_classes = len({re.sub(r"[,']", "", n).lower() for n in notes})
+
+    if total_notes >= 2:
+        repeats = sum(1 for i in range(1, total_notes) if notes[i] == notes[i - 1])
+        consecutive_repeat_ratio = round(repeats / float(total_notes - 1), 4)
+    else:
+        consecutive_repeat_ratio = 0.0
+
+    max_same_pitch_run = 0
+    if notes:
+        cur_run = 1
+        max_same_pitch_run = 1
+        for i in range(1, total_notes):
+            if notes[i] == notes[i - 1]:
+                cur_run += 1
+                if cur_run > max_same_pitch_run:
+                    max_same_pitch_run = cur_run
+            else:
+                cur_run = 1
+
+    collapsed = False
+    reason: str | None = None
+    if bar_count >= 4 and total_notes == 0:
+        collapsed = True
+        reason = "empty_melody_voice"
+    elif total_notes >= 16 and (
+        unique_pitch_classes <= 2
+        or (unique_pitch_classes <= 3 and (unique_pitches <= 3 or consecutive_repeat_ratio >= 0.45))
+    ):
+        collapsed = True
+        reason = "low_pitch_diversity"
+    elif total_notes >= 16 and consecutive_repeat_ratio >= 0.72 and max_same_pitch_run >= 12:
+        collapsed = True
+        reason = "monotone_chug_collapse"
+
+    return {
+        "checked": True,
+        "collapsed": collapsed,
+        "reason": reason,
+        "total_notes": total_notes,
+        "unique_pitches": unique_pitches,
+        "unique_pitch_classes": unique_pitch_classes,
+        "consecutive_repeat_ratio": consecutive_repeat_ratio,
+        "max_same_pitch_run": max_same_pitch_run,
+    }
+
+
 def evaluate_track(
     recipe: dict[str, Any],
     audio_path: Path,
     meta: dict[str, Any],
+    *,
+    models_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Score a generated track against its MusicianRecipe on a transparent 100-point rubric."""
     audio = _extract_audio_metrics(audio_path)
     plan = meta.get("plan") or {}
     profile = recipe.get("expected_profile") or {}
     issues: list[str] = []
+    instrumental = bool(recipe.get("instrumental", True))
+
+    # Load ABC score text (from meta or sidecar score_path) for melody collapse health check
+    raw_score_abc = str(meta.get("score_abc") or "")
+    if not raw_score_abc.strip() and meta.get("score_path"):
+        try:
+            sp = Path(str(meta["score_path"])).expanduser()
+            if sp.is_file():
+                raw_score_abc = sp.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            raw_score_abc = ""
+    abc_health = analyze_abc_melody_health(raw_score_abc, instrumental=instrumental)
 
     # ---- A. Plan & Hard-Parameter Adherence (30 pts) ----
     req_bpm = recipe.get("bpm")
@@ -587,6 +817,35 @@ def evaluate_track(
 
     score_plan = round(s_bpm + s_key + s_meter + s_dur, 1)
 
+    # Targeted Penalty 1: ABC Melody Collapse (-12.0 pts from plan_adherence)
+    if abc_health["collapsed"]:
+        score_plan = round(max(0.0, score_plan - 12.0), 1)
+        issues.append(
+            f"ABC melody collapse ({abc_health['reason']}): "
+            f"{abc_health['unique_pitch_classes']} pitch classes, "
+            f"{round(abc_health['consecutive_repeat_ratio'] * 100)}% repeats "
+            f"across {abc_health['total_notes']} notes."
+        )
+
+    # Targeted Penalty 4: Modal Fit Diagnostic (-2.0 pts if tonal center is weak on >= 15s tracks)
+    scale_chroma = _scale_chroma_energy(
+        audio.get("chroma") or [],
+        str(recipe.get("keyscale") or ""),
+        mode_flavor=recipe.get("mode_flavor"),
+    )
+    expected_mode = str(recipe.get("mode_flavor") or "").strip() or None
+    modal_sce: float | None = scale_chroma if (audio.get("valid") and bool(recipe.get("keyscale"))) else None
+    modal_status = "unchecked"
+    if modal_sce is not None:
+        if modal_sce < 0.35 and actual_dur >= 15.0:
+            modal_status = "weak_tonal_center"
+            score_plan = round(max(0.0, score_plan - 2.0), 1)
+            issues.append(
+                f"Weak tonal center: scale chroma energy {modal_sce:.2f} (< 0.35) for {recipe.get('keyscale')}."
+            )
+        else:
+            modal_status = "ok"
+
     # ---- B. Audio Technical & Mastering Fidelity (25 pts) ----
     if not audio.get("valid"):
         score_tech = 0.0
@@ -632,7 +891,6 @@ def evaluate_track(
     s_mood = round(5.0 * (0.35 + 0.65 * mood_sim), 1)
 
     plan_lang = str(plan.get("language") or "").strip().lower()
-    instrumental = bool(recipe.get("instrumental", True))
     req_lang = str(recipe.get("language") or "").strip().lower()
     if instrumental:
         s_lang = 4.0 if plan_lang in ("", "zxx", "unknown", "none") else 1.5
@@ -641,12 +899,196 @@ def evaluate_track(
 
     score_semantic = round(s_style + s_inst + s_mood + s_lang, 1)
 
+    category = str(recipe.get("category") or "").strip().lower()
+    ensemble_id = str(recipe.get("ensemble_id") or "").strip().lower()
+    recipe_blob = " ".join(
+        [
+            str(recipe.get("id") or ""),
+            style_en,
+            inst_text,
+            mood_atmo_mix,
+        ]
+    ).lower()
+
+    # Targeted Penalty 3: ONNX Audio-Level Genre & Vocal Consistency Audit (up to -10.0 pts)
+    onnx_audit: dict[str, Any] = {
+        "checked": False,
+        "engine": "skipped",
+        "genres": [],
+        "has_vocals": None,
+        "vocal_confidence": None,
+        "mismatch": None,
+    }
+    if audio.get("valid") and actual_dur >= 12.0:
+        try:
+            import inspect
+            from .audio_tagger import get_tagger_status, tag_audio_instruments
+
+            tagger_status = get_tagger_status(models_dir)
+            if tagger_status.get("onnx_ready") and tagger_status.get("runtime_ready"):
+                mir_stub = {
+                    "metrics": {
+                        "stereo_width": audio.get("stereo_width", 0.2),
+                        "spectral_centroid_hz": audio.get("spectral_centroid_hz", 1500.0),
+                        "rms_dbfs": audio.get("rms_dbfs", -16.0),
+                        "crest_factor_db": audio.get("crest_db", 12.0),
+                        "onset_density_hz": audio.get("onset_density_hz", 2.0),
+                        "low_band_ratio": audio.get("spectral_low", 0.35),
+                        "mid_band_ratio": audio.get("spectral_mid", 0.50),
+                        "high_band_ratio": audio.get("spectral_high", 0.15),
+                        "dynamic_swell_db": audio.get("dynamic_swell_db", 0.0),
+                    },
+                    "descriptors": {
+                        "rhythm": (
+                            "ambient"
+                            if (not bool(profile.get("percussive", True)) and float(audio.get("onset_density_hz") or 0.0) < 1.2)
+                            else "driving"
+                        ),
+                    },
+                }
+                tag_kwargs: dict[str, Any] = {"models_dir": models_dir}
+                try:
+                    if "require_onnx" in inspect.signature(tag_audio_instruments).parameters:
+                        tag_kwargs["require_onnx"] = False
+                except (TypeError, ValueError):
+                    pass
+                tagger = tag_audio_instruments(audio_path, mir_stub, **tag_kwargs)
+                if isinstance(tagger, dict) and tagger.get("engine") == "onnx-panns":
+                    raw_genres = tagger.get("genres") or []
+                    genre_keys: list[str] = []
+                    genre_scores: dict[str, float] = {}
+                    for g in raw_genres:
+                        if not isinstance(g, dict):
+                            continue
+                        gk = str(g.get("key") or g.get("name") or "").strip().lower()
+                        if not gk:
+                            continue
+                        genre_keys.append(gk)
+                        genre_scores[gk] = float(g.get("confidence") or 0.0)
+                    top2_genres = genre_keys[:2]
+                    vocals = tagger.get("vocals") or {}
+                    has_vocals = bool(vocals.get("has_vocals"))
+                    vocal_conf = float(vocals.get("confidence") or 0.0)
+                    mismatch: str | None = None
+                    onnx_deduction = 0.0
+
+                    # Check A: Retro 8-Bit Chiptune Dubstep/EDM Drift or Non-Game/Chip Genre Drift
+                    if category == "game-retro" or ensemble_id == "nes-2a03-chip":
+                        retro_ok_genres = {"video-game", "electronic", "rock", "techno", "metal", "soundtrack"}
+                        if genre_scores.get("dubstep", 0.0) >= 0.14 and "video-game" not in top2_genres:
+                            onnx_deduction += 8.0
+                            mismatch = "retro_chip_dubstep_drift"
+                            issues.append(
+                                "ONNX audio audit: retro 8-bit track drifted into heavy electronic/dubstep instead of video-game chiptune."
+                            )
+                        elif genre_keys and not (set(genre_keys) & retro_ok_genres):
+                            onnx_deduction += 6.0
+                            mismatch = "retro_chip_genre_drift"
+                            issues.append(
+                                "ONNX audio audit: retro 8-bit track lacks video-game/electronic/rock chiptune signal."
+                            )
+
+                    # Check B: Pure Acoustic Folk / Classical Electronic Hallucination
+                    if (
+                        ensemble_id in ("nordic-world-folk", "guofeng-folk-ensemble", "symphony-orchestra")
+                        and not any(tok in recipe_blob for tok in ("synth", "electronic", "edm", "cyber"))
+                    ):
+                        electronic_top = {"electronic", "techno", "house", "dubstep", "edm", "trance"}
+                        acoustic_ok = {"folk", "traditional", "classical", "asian", "country", "soundtrack", "acoustic"}
+                        if (
+                            top2_genres
+                            and top2_genres[0] in electronic_top
+                            and genre_scores.get(top2_genres[0], 0.0) >= 0.20
+                            and not (set(genre_keys) & acoustic_ok)
+                        ):
+                            onnx_deduction += 8.0
+                            if mismatch is None:
+                                mismatch = "acoustic_electronic_drift"
+                            issues.append(
+                                "ONNX audio audit: acoustic/folk track drifted into electronic/EDM."
+                            )
+
+                    # Check C: Vocal Presence vs Instrumental Contract
+                    if not instrumental and not has_vocals and vocal_conf < 0.10:
+                        onnx_deduction += 6.0
+                        if mismatch is None:
+                            mismatch = "missing_vocals"
+                        issues.append(
+                            "ONNX audio audit: vocal track shows near-zero singing vocal presence."
+                        )
+                    elif instrumental and has_vocals and vocal_conf >= 0.28:
+                        onnx_deduction += 6.0
+                        if mismatch is None:
+                            mismatch = "unwanted_vocals"
+                        issues.append(
+                            "ONNX audio audit: instrumental track contains strong unintended vocals."
+                        )
+
+                    if onnx_deduction > 0.0:
+                        score_semantic = round(max(0.0, score_semantic - min(12.0, onnx_deduction)), 1)
+
+                    onnx_audit = {
+                        "checked": True,
+                        "engine": "onnx-panns",
+                        "genres": genre_keys[:6],
+                        "has_vocals": has_vocals,
+                        "vocal_confidence": round(vocal_conf, 3),
+                        "mismatch": mismatch,
+                    }
+        except Exception:
+            pass
+
     # ---- D. Acoustic Profile Alignment (20 pts) ----
+    spec_low = 0.0
+    spec_mid = 0.0
+    spec_high = 0.0
+    spectral_band_status = "ok"
     if not audio.get("valid"):
         score_acoustic = 0.0
     else:
-        lo, mi, hi = audio["spectral_low"], audio["spectral_mid"], audio["spectral_high"]
-        s_spec = 7.0 if (mi >= 0.12 and lo <= 0.88 and hi <= 0.55) else (5.0 if mi >= 0.06 else 2.5)
+        spec_low, spec_mid, spec_high = (
+            float(audio["spectral_low"]),
+            float(audio["spectral_mid"]),
+            float(audio["spectral_high"]),
+        )
+        s_spec = 7.0 if (spec_mid >= 0.12 and spec_low <= 0.88 and spec_high <= 0.55) else (5.0 if spec_mid >= 0.06 else 2.5)
+
+        # Targeted Penalty 2: Genre-Aware Spectral Sub-Bass Bloat (-4.5 pts on melody-first game/chip tracks)
+        is_retro_chip = category == "game-retro" or ensemble_id in ("nes-2a03-chip", "snes-16bit-rpg")
+        has_bass_heavy_exclusions = (
+            ensemble_id == "analog-synth-rig"
+            or any(
+                kw in recipe_blob
+                for kw in (
+                    "dark-synth",
+                    "dark synth",
+                    "cyberpunk",
+                    "cyber-stealth",
+                    "tactical",
+                    "sub-bass",
+                    "ambient",
+                    "industrial",
+                    "synthwave",
+                    "funk",
+                    "acid-jazz",
+                    "slap bass",
+                    "edm",
+                    "hip-hop",
+                    "r&b",
+                )
+            )
+        )
+        is_melody_first_game_chip = is_retro_chip or (
+            (category == "game-bgm" or any(kw in recipe_blob for kw in ("8-bit", "chiptune", "jrpg")))
+            and not has_bass_heavy_exclusions
+        )
+        if is_melody_first_game_chip and spec_low >= 0.69 and spec_mid <= 0.245:
+            s_spec = max(0.0, s_spec - 4.5)
+            spectral_band_status = "sub_bass_bloat"
+            issues.append(
+                f"Spectral sub-bass bloat (low={spec_low * 100:.1f}%, mid={spec_mid * 100:.1f}%): lead melody register is recessed."
+            )
+
         sw = audio["stereo_width"]
         if profile.get("stereo_wide", True):
             s_stereo = 6.0 if sw >= 0.04 else (4.5 if sw >= 0.015 else 3.0)
@@ -662,8 +1104,46 @@ def evaluate_track(
 
         score_acoustic = round(s_spec + s_stereo + s_rhythm, 1)
 
-    total = round(min(100.0, score_plan + score_tech + score_semantic + score_acoustic), 1)
+    total = round(min(100.0, max(0.0, score_plan + score_tech + score_semantic + score_acoustic)), 1)
     grade = "S" if total >= 95 else ("A" if total >= 90 else ("B" if total >= 80 else "C"))
+    passed = (total >= 90.0) and (not abc_health["collapsed"])
+
+    detected_modal_mode: str | None = None
+    modal_in_scale_pct: float | None = None
+    modal_lift_pct: float | None = None
+    if audio.get("valid") and isinstance(audio.get("chroma"), list) and len(audio["chroma"]) == 12:
+        try:
+            from .style_reverse import analyze_modal_scale_profile
+
+            k_src = str(plan.get("keyscale") or recipe.get("keyscale") or "").strip()
+            k_parts = k_src.split()
+            k_root = k_parts[0] if k_parts else "C"
+            k_scale = "minor" if "minor" in k_src.lower() else "major"
+            mp = analyze_modal_scale_profile(audio["chroma"], k_root, k_scale)
+            detected_modal_mode = mp.get("primary_mode")
+            modal_in_scale_pct = mp.get("in_scale_pct")
+            modal_lift_pct = mp.get("lift_pct")
+        except Exception:
+            pass
+
+    diagnostics = {
+        "abc_melody": abc_health,
+        "spectral_bands": {
+            "low": round(spec_low, 4),
+            "mid": round(spec_mid, 4),
+            "high": round(spec_high, 4),
+            "status": spectral_band_status,
+        },
+        "onnx_audit": onnx_audit,
+        "modal_fit": {
+            "expected_mode": expected_mode,
+            "detected_mode": detected_modal_mode,
+            "in_scale_pct": modal_in_scale_pct,
+            "lift_pct": modal_lift_pct,
+            "scale_chroma_energy": modal_sce,
+            "status": modal_status,
+        },
+    }
 
     return {
         "id": recipe["id"],
@@ -674,7 +1154,7 @@ def evaluate_track(
         "filename": audio_path.name,
         "total_score": total,
         "grade": grade,
-        "passed": total >= 90.0,
+        "passed": passed,
         "breakdown": {
             "plan_adherence": score_plan,
             "audio_fidelity": score_tech,
@@ -699,11 +1179,8 @@ def evaluate_track(
             "caption": plan_caption,
         },
         "audio_metrics": audio,
-        "scale_chroma_energy": _scale_chroma_energy(
-            audio.get("chroma") or [],
-            str(recipe.get("keyscale") or ""),
-            mode_flavor=recipe.get("mode_flavor"),
-        ),
+        "scale_chroma_energy": scale_chroma,
+        "diagnostics": diagnostics,
         "elapsed_seconds": meta.get("elapsed_seconds"),
         "issues": issues,
     }
@@ -761,6 +1238,8 @@ def _infer_expected_profile_from_text(
 def evaluate_track_record_qa(
     track: dict[str, Any],
     recipe_payload: dict[str, Any] | None = None,
+    *,
+    models_dir: Path | None = None,
 ) -> dict[str, Any] | None:
     """Fast CPU per-track quantitative QA evaluator returning a compact normalized scorecard.
 
@@ -1003,7 +1482,10 @@ def evaluate_track_record_qa(
                 "plan": plan,
                 "duration_seconds": track.get("duration_seconds") or track.get("duration"),
                 "elapsed_seconds": track.get("elapsed_seconds"),
+                "score_abc": track.get("score_abc"),
+                "score_path": track.get("score_path"),
             },
+            models_dir=models_dir,
         )
         am = raw_music.get("audio_metrics") or {}
         if not am.get("valid"):
@@ -1015,10 +1497,20 @@ def evaluate_track_record_qa(
             raw_music.get("grade")
             or ("S" if total >= 95.0 else ("A" if total >= 90.0 else ("B" if total >= 80.0 else "C")))
         )
+        diagnostics_out = copy.deepcopy(raw_music.get("diagnostics"))
+        # Never leak private on-demand recipe_payload strings (e.g. freestyle mode block) into tracks_index.json
+        if (
+            isinstance(diagnostics_out, dict)
+            and isinstance(diagnostics_out.get("modal_fit"), dict)
+            and not (template_id and template_id in PRESET_BY_ID)
+            and not str(track.get("mode_flavor") or "").strip()
+        ):
+            diagnostics_out["modal_fit"]["expected_mode"] = None
+
         return {
             "total_score": total,
             "grade": grade,
-            "passed": bool(total >= 90.0),
+            "passed": bool(raw_music.get("passed", total >= 90.0)),
             "kind": "music",
             "breakdown": {
                 "plan_adherence": round(float(bd.get("plan_adherence", 0.0)), 1),
@@ -1035,6 +1527,7 @@ def evaluate_track_record_qa(
                 "spectral_centroid_hz": am.get("spectral_centroid_hz"),
                 "scale_chroma_energy": raw_music.get("scale_chroma_energy"),
             },
+            "diagnostics": diagnostics_out,
             "issues": list(raw_music.get("issues") or []),
         }
     except Exception:

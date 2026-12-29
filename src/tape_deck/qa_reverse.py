@@ -272,11 +272,35 @@ def extract_instrument_families(text_items: list[str] | str) -> set[str]:
     return found
 
 
+def _extract_case_profiles(result: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Extract normalized modal_profile and spectral_profile for transparent benchmark reporting."""
+    raw_modal = result.get("modal_profile") if isinstance(result.get("modal_profile"), dict) else {}
+    primary_mode = raw_modal.get("primary_mode") or result.get("suggested_mode")
+    lift_pct = raw_modal.get("lift_pct")
+    modal_profile = {
+        "primary_mode": str(primary_mode) if primary_mode else None,
+        "lift_pct": round(float(lift_pct), 2) if isinstance(lift_pct, (int, float)) else None,
+    }
+
+    raw_spec = result.get("spectral_profile") if isinstance(result.get("spectral_profile"), dict) else {}
+    res_metrics = result.get("metrics") if isinstance(result.get("metrics"), dict) else {}
+    mid_pct = raw_spec.get("mid_pct")
+    if not isinstance(mid_pct, (int, float)) and isinstance(res_metrics.get("mid_band_ratio"), (int, float)):
+        mid_pct = round(float(res_metrics["mid_band_ratio"]) * 100.0, 1)
+    balance_label = raw_spec.get("balance_label")
+    spectral_profile = {
+        "balance_label": str(balance_label) if balance_label else None,
+        "mid_pct": round(float(mid_pct), 1) if isinstance(mid_pct, (int, float)) else None,
+    }
+    return modal_profile, spectral_profile
+
+
 def score_reverse_benchmark_case(
     case: dict[str, Any],
     result: dict[str, Any],
 ) -> dict[str, Any]:
     """Score a single Style Reverse + Instrument Recognition result on the 100-point QA rubric."""
+    modal_profile, spectral_profile = _extract_case_profiles(result)
     if case.get("expect_sfx"):
         is_sfx_mode = str(result.get("recommended_mode") or "").lower() == "sfx"
         top_presets = list(result.get("top_presets") or [])
@@ -303,6 +327,9 @@ def score_reverse_benchmark_case(
             "tagger_engine": result.get("tagger_engine"),
             "total_score": total,
             "grade": grade,
+            "vocal_profile_ok": True,
+            "modal_profile": modal_profile,
+            "spectral_profile": spectral_profile,
             "breakdown": {
                 "instrument_f1_35": s_inst,
                 "acoustic_anchors_25": s_anchors,
@@ -318,6 +345,7 @@ def score_reverse_benchmark_case(
                 "forbidden_hits": [],
                 "f1": 1.0 if is_sfx_mode else 0.0,
                 "vocal_detected": False,
+                "vocal_profile_ok": True,
                 "detected_genres": ["sfx-cinema-film"] if is_sfx_mode else [],
                 "detected_moods": [],
                 "lint_score": lint["score"],
@@ -343,14 +371,21 @@ def score_reverse_benchmark_case(
     forbidden_hits = sorted(det_fams & forbidden_fams)
     s_inst = max(0.0, round(35.0 * f1 - 6.0 * len(forbidden_hits), 1))
 
-    # Vocal bonus/penalty when neural ONNX tagger is active
+    # Vocal bonus/penalty & vocal_profile diagnostic when neural ONNX tagger is active
     vocal_info = result.get("vocal_detection") or {}
     vocal_hit = bool(vocal_info.get("has_vocals"))
+    vocal_profile = vocal_info.get("profile") if isinstance(vocal_info.get("profile"), dict) else None
     if result.get("tagger_engine") == "onnx-panns":
-        if case.get("expect_vocal") and not vocal_hit:
-            s_inst = max(0.0, round(s_inst - 4.0, 1))
-        elif not case.get("expect_vocal") and vocal_hit:
-            s_inst = max(0.0, round(s_inst - 4.0, 1))
+        if case.get("expect_vocal"):
+            if not vocal_hit:
+                s_inst = max(0.0, round(s_inst - 4.0, 1))
+            vocal_profile_ok = bool(vocal_hit and vocal_profile)
+        else:
+            if vocal_hit:
+                s_inst = max(0.0, round(s_inst - 4.0, 1))
+            vocal_profile_ok = not vocal_hit
+    else:
+        vocal_profile_ok = not bool(case.get("expect_vocal"))
 
     # --- Axis B (25 pts): Acoustic Anchors (BPM 13 + Key/Scale 12) ---
     gt_bpm = float(case["gt_bpm"])
@@ -431,6 +466,9 @@ def score_reverse_benchmark_case(
         "tagger_engine": result.get("tagger_engine"),
         "total_score": total,
         "grade": grade,
+        "vocal_profile_ok": vocal_profile_ok,
+        "modal_profile": modal_profile,
+        "spectral_profile": spectral_profile,
         "breakdown": {
             "instrument_f1_35": s_inst,
             "acoustic_anchors_25": s_anchors,
@@ -446,6 +484,7 @@ def score_reverse_benchmark_case(
             "forbidden_hits": forbidden_hits,
             "f1": round(f1, 3),
             "vocal_detected": vocal_hit,
+            "vocal_profile_ok": vocal_profile_ok,
             "detected_genres": [g["key"] for g in (result.get("detected_genres") or [])[:4]],
             "detected_moods": [m["key"] for m in (result.get("detected_moods") or [])[:2]],
             "lint_score": lint["score"],
@@ -457,12 +496,14 @@ def run_reverse_qa_benchmark(
     root: Path | None = None,
     *,
     models_dir: Path | None = None,
-    require_onnx: bool = False,
+    require_onnx: bool | None = None,
+    allow_fallback: bool = False,
 ) -> dict[str, Any]:
     """Run the 14-track built-in default (`local-tagger`) Instrument & Style Reverse QA benchmark."""
     repo_root = resolve_qa_root(root)
     audio_dir = repo_root / "examples" / "showcase" / "audio"
     resolved_models = models_dir if models_dir is not None else (repo_root / "models")
+    eff_require_onnx = False if allow_fallback else (bool(require_onnx) if require_onnx is not None else True)
 
     default_pipeline = {
         "priority": list(DEFAULT_REVERSE_PRIORITY),
@@ -499,14 +540,14 @@ def run_reverse_qa_benchmark(
 
     using_onnx = onnx_active_count > 0
     onnx_full_coverage = onnx_active_count == expected_music_cases and not non_onnx_music_ids
-    if require_onnx and not onnx_full_coverage:
+    if eff_require_onnx and not onnx_full_coverage:
         missed = ", ".join(non_onnx_music_ids[:4]) + ("..." if len(non_onnx_music_ids) > 4 else "")
         errors.append(
             f"--require-onnx failed: only {onnx_active_count}/{expected_music_cases} music tracks ran with onnx-panns "
             f"(fallback/missing: {missed or 'missing audio files'}; verify onnxruntime, numpy, and panns_mnv2.onnx in '{resolved_models}')."
         )
 
-    strict_onnx_mode = using_onnx or require_onnx
+    strict_onnx_mode = using_onnx or eff_require_onnx
     threshold = 88.0 if strict_onnx_mode else 80.0
     passed = (
         not missing_files
@@ -520,7 +561,8 @@ def run_reverse_qa_benchmark(
     return {
         "passed": passed,
         "engine_mode": "onnx-panns+mir" if using_onnx else "builtin-acoustic+mir",
-        "require_onnx": bool(require_onnx),
+        "require_onnx": bool(eff_require_onnx),
+        "allow_fallback": bool(allow_fallback),
         "onnx_music_coverage": f"{onnx_active_count}/{expected_music_cases}",
         "threshold": threshold,
         "average_score": avg_score,

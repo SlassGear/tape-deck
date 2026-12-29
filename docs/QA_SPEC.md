@@ -22,9 +22,13 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
   - **Retained V7.3 Music Defaults**: `abc == True` across all `73/73` music presets, blank Quick Create, Worker, and CLI (CLI provides `--no-abc` to disable); default `loop_penalty == 1.25` (Game Loop Mode `loop_mode == True` lowers default to `1.05` while preserving explicit user overrides); smart `hissyfilter == 0.25` (auto-enabled at `25%` when local `hissyfilter_ready` is true; auto-disabled when uninstalled or explicitly set to `0%`).
   - **Locked 8-Bit Chiptune Presets (`61`–`63`)**: `61-8bit-nes-pure-chip`, `62-8bit-dungeon-boss-locked`, and `63-8bit-gameboy-chiptune-locked` MUST enforce `lock_plan_caption == True`, `abc == True`, `loop_mode == True`, `loop_penalty == 1.05`, and `takeStrategy == "twin-seeds"` so every take strictly locks hardware sound-chip channels, while existing `01`–`04` retro presets remain untouched (`lock_plan_caption == False`).
   - **V8.3 Anti-Cinematic Game OST (`64`–`79`) & 0-VRAM CPU Vocal Style Reverse Invariants**:
-    - 16 new anti-cinematic Game OST presets (`64`–`79`, spanning JRPG Royal Road, Falcom Violin-Rock, Baroque Piano Duel, Metroidvania Chamber, Nintendo Big-Band Fusion, Gothic Castle, Cyber-Ninja 8-Bit, Tactical Mech, Dark-Synth Noir, Slavic White-Voice, NieR Conlang Vocalise, Persona Acid-Jazz Vocal, Soulsborne Latin Choir, Hades Close-Mic Folk, ACG Rock-EDM, and Guofeng Operatic Vocal Battle) plus 9 new Scheme A showcases (`43 → 52`) MUST satisfy anti-cinematic prompt hygiene (melody-first, modular room acoustics rather than blanket trailer walls).
-    - **`lock_plan_caption == True` Invariant on `70-kage-cyber-ninja-8bit` & `73-witcher-slavic-white-voice`**: `70-kage-cyber-ninja-8bit` locks hardware NES 2A03 channels (preventing LM acoustic drift) and `73-witcher-slavic-white-voice` locks pure acoustic Slavic white-voice folk wording (with zero negative mentions of `"electronic synths"` that would otherwise trigger EDM/hardstyle hallucinations in the LM).
+    - 16 new anti-cinematic Game OST presets (`64`–`79`, spanning JRPG Royal Road, Falcom Violin-Rock, Baroque Piano Duel, Metroidvania Chamber, Nintendo Big-Band Fusion, Gothic Castle, 1990 NES Ninja 8-Bit, Tactical Mech, Dark-Synth Noir, Slavic White-Voice, NieR Conlang Vocalise, Persona Acid-Jazz Vocal, Soulsborne Latin Choir, Hades Close-Mic Folk, ACG Rock-EDM, and Guofeng Operatic Vocal Battle) plus 9 new Scheme A showcases (`43 → 52`) MUST satisfy anti-cinematic prompt hygiene (melody-first, modular room acoustics rather than blanket trailer walls).
+    - **`lock_plan_caption == True` Invariant on `70-kage-cyber-ninja-8bit` & `73-witcher-slavic-white-voice`**: `70-kage-cyber-ninja-8bit` locks authentic 1990 Famicom NES 2A03 channels (`D minor / Dorian`, `156 BPM`, `loop_penalty == 1.20`, zero modern `cyber/neon/sweeps` buzzwords) and `73-witcher-slavic-white-voice` locks pure acoustic Slavic white-voice folk wording (with zero negative mentions of `"electronic synths"` that would otherwise trigger EDM/hardstyle hallucinations in the LM).
     - **0-VRAM CPU Vocal Style Reverse (`classify_vocal_profile` in `src/tape_deck/audio_tagger.py`)**: Extends `local-tagger` PANNs MobileNetV2 ONNX to **`13` AudioSet-527 vocal classes** (`10` primary musical vocal classes + `3` secondary delivery modifiers) paired with Layer-1 MIR to classify **`ensemble / delivery / space`** profiles and synthesize bilingual vocal prompt descriptors at 0 VRAM.
+  - **V8.4 Static Prompt-Trap & ABC Melody Health Lint Rules (`lint_prompt_and_recipe` in `src/tape_deck/qa_gate.py`)**:
+    - **Acoustic/Folk Negative-Mention Trap (`-6.0` warning)**: Flags acoustic/folk/orchestral/guofeng/slavic/celtic/nordic/chamber prompts that contain negative electronic phrases (e.g., `"zero electronic synths"`, `"no edm"`, `"without dubstep"`), because ACE-Music's LM can attend to the forbidden token and hallucinate EDM. Use purely positive acoustic room phrasing instead.
+    - **Pure Retro 1980s/1990s Hardware Chip Modern Buzzword Pollution (`-6.0` warning)**: Flags authentic NES 2A03 / Famicom / Game Boy DMG hardware prompts polluted with modern electronic drift words (`dubstep`, `cyberpunk`, `cyber-ninja`, `neon`, `duty-cycle sweeps`), which push 8-bit generation toward modern bass-heavy EDM/dubstep.
+    - **ABC Melody Collapse Lint (`-25.0` hard issue)**: When an explicit `score_abc` is supplied, `analyze_abc_melody_health()` checks melodic contour diversity and rejects collapsed scores (e.g., monotone or `<= 3` pitch classes / excessive consecutive pitch repeats). All `79/79` built-in presets MUST pass static linting with **`100.0` (`0` warnings)**.
   - **V7.4 Showcase Prompt Purity**: Applying any offline showcase entry (`01`–`79`) MUST preserve unmodified showcase prompts verbatim via `baseStageCues`, duplicate-progression guard (no repeated `Organic arrangement progression`), and CJK-in-EN guard (no Chinese stage notes spliced into English prompts; e.g., `01-8bit-bgm-ambient` remains `327 / 327` chars with zero bloat).
 - Canonical documentation & knowledge base files MUST exist and remain non-empty:
   - `docs/QA_SPEC.md`
@@ -116,6 +120,11 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
     - Low-energy ambient / minimalist tracks: proxy RMS floor relaxed to **`-31.0 dBFS`** (`-24` to `-14 LUFS` equivalent).
     - Film & Cinema SFX: normalized to **`-1.0 dBFS`** peak ceiling with active energy ratio `>= 8%` and crest factor `>= 2.0 dB`.
   - **Technical Hygiene**: `>= 44.1 kHz` (48 kHz standard) stereo (`2 ch`), DC offset `< 0.02`, mid-segment RMS `> -40 dBFS` (no dead silence dropouts).
+- **V8.4 Closed-Loop Track QA Guards (`evaluate_track` in `src/tape_deck/qa.py`)**:
+  - **ABC Melody Collapse Detection (`analyze_abc_melody_health`)**: Parses `V: Ins` / `V: Vocal` melody notes from `score_abc` to measure `total_notes`, `unique_pitches`, `unique_pitch_classes`, `consecutive_repeat_ratio`, and `max_same_pitch_run`. Monotone / collapsed melodies (e.g., `3` pitch classes and `94%` consecutive repeats across `284` notes) penalize `plan_adherence` and raise an actionable `issues[]` entry.
+  - **Genre-Aware Spectral Sub-Bass Bloat Guard (`diagnostics.spectral_bands`)**: Checks `low / mid / high` band ratios against genre expectations (e.g., retro chiptune / lead-forward BGM must not collapse into `> 68%` sub-bass bloat with recessed lead mids), flagging `status: "sub_bass_bloat"` and penalizing `acoustic_profile`.
+  - **ONNX Audio-Level Genre & Vocal Audit (`diagnostics.onnx_audit`)**: Runs `onnx-panns` directly on the rendered audio to audit actual heard genres and vocal presence, closing the `lock_plan_caption == True` self-grading loophole where text-vs-text alignment previously scored high even when audio drifted into unintended genres (e.g., dubstep) or hallucinated vocals.
+  - **Structured `diagnostics` Contract**: Emits `diagnostics: {abc_melody, spectral_bands, onnx_audit, modal_fit}` while strictly preserving the 4-key `breakdown` and 7-key `metrics` schema for backward compatibility across CLI, JSON benchmarks, and desktop UI.
 
 ---
 
@@ -127,15 +136,23 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 
 ---
 
-### Rule 8 — Built-In CPU Instrument Recognition & Fine-Grained Style Reverse QA Gate (`100 pts`, CPU-Only)
-- The default Priority #1 local CPU engine (`local-tagger`: **PANNs MobileNetV2 ONNX ~20 MB** 5-window batched inference with verified AudioSet-527 class indices + Layer-1 MIR, with zero-dependency `builtin-acoustic` DSP fallback) MUST pass the **14-track multi-genre ground-truth benchmark** (`src/tape_deck/qa_reverse.py`, covering 8-bit chiptune, lo-fi, cyberpunk synthwave, cinematic orchestral, café jazz, Chinese guofeng, acoustic folk, deep space ambient, English vocal synth-pop, 80s outrun synthwave, Tokyo CityPop v2, retro groove funk, Mandarin vocal guofeng, and Film SFX):
+### Rule 8 — Built-In CPU Instrument Recognition, Mandatory ONNX Contract & 12-TET Modal Style Reverse QA Gate (`100 pts`, CPU-Only)
+- **V8.4 Mandatory CPU ONNX Contract (`src/tape_deck/audio_tagger.py` & `src/tape_deck/style_reverse.py`)**:
+  - Style Reverse MUST execute on the real local CPU neural engine **`onnx-panns` (PANNs MobileNetV2 ONNX ~20 MB)** by default—silent degradation to DSP heuristics is forbidden.
+  - **`ensure_local_audio_tagger(models_dir, auto_install=True)`** verifies `onnxruntime`, `numpy`, and `panns_mnv2.onnx`, downloading the ~20 MB ONNX model on demand if missing. **`tape-deck deploy`** invokes `ensure_local_audio_tagger(..., auto_install=True)` automatically during environment setup.
+  - **`OnnxTaggerRequiredError`** is raised whenever ONNX runtime or model weights are unavailable and fallback has not been explicitly opted into.
+  - **Explicit Fallback Opt-In (`--allow-fallback`)**: `tape-deck reverse --allow-fallback` and `tape-deck qa check-reverse --allow-fallback` explicitly allow the zero-dependency `builtin-acoustic` DSP fallback for offline/smoke environments.
+- **V8.4 12-TET Parabolic Peak-Interpolated Chromagram & 19-Scale Modal/Spectral Fitter (`analyze_modal_scale_profile`, `_build_spectral_profile`)**:
+  - Replaces raw FFT bin accumulation with parabolic peak-interpolated 12-TET chromagram estimation (eliminating Hann-window shoulder leakage across adjacent semitones, lifting Rule 8 exact-key accuracy from **`6/13 → 9/13`**).
+  - Fits all **`19` catalog scales** (diatonic, harmonic/melodic minor, ethnic pentatonic, Japanese Hirajōshi/Miyako-bushi/Ryukyu, Chinese Gong/Shang/Jue/Zhi/Yu, Nordic/Ukrainian Dorian, Maqam Hijaz, JRPG Royal Road) and outputs structured `modal_profile` (`primary_mode`, `secondary_mode`, `in_scale_pct`, `lift_pct`, `characteristic_intervals`, `intervals_pct`) and `spectral_profile` (`low_pct`, `mid_pct`, `high_pct`, `balance_label`, `mono_hardware`, `stereo_width`, `onset_density_hz`).
+- The default Priority #1 local CPU engine (`local-tagger`: **PANNs MobileNetV2 ONNX ~20 MB** 5-window batched inference with verified AudioSet-527 class indices + Layer-1 MIR, with explicit `--allow-fallback` zero-dependency `builtin-acoustic` DSP fallback) MUST pass the **14-track multi-genre ground-truth benchmark** (`src/tape_deck/qa_reverse.py`, covering 8-bit chiptune, lo-fi, cyberpunk synthwave, cinematic orchestral, café jazz, Chinese guofeng, acoustic folk, deep space ambient, English vocal synth-pop, 80s outrun synthwave, Tokyo CityPop v2, retro groove funk, Mandarin vocal guofeng, and Film SFX):
   - **Axis A — Instrument Family Recognition & Vocal Guard (`35 pts`)**: `35 × F1` across canonical instrument families (`chip`, `piano`, `guitar`, `bass`, `drums`, `brass`, `sax`, `strings`, `woodwind`, `plucked-folk`, `synth`, `mallet`), minus **`6 pts` per forbidden cross-genre false positive** (e.g., `chip` in jazz/guofeng, `sax` in guofeng, `woodwind` in synthwave), plus neural vocal accuracy check (`-4 pts` on missed vocal or false vocal trigger when `onnx-panns` is active).
   - **Axis B — Acoustic Anchor Accuracy (`25 pts`)**: BPM accuracy (`13 pts`: `<= 4 BPM` full credit, `<= 8 BPM` `11 pts`, clean `0.5×/2×` octave `9.5 pts`) + Key/Scale accuracy (`12 pts`: exact key `12`, relative major/minor `10`, same scale mode `9.5`).
   - **Axis C — Fine-Grained Style & Genre Discrimination (`20 pts`)**: Exact expected preset/style Top-1 (`20 pts`), Top-3 (`14–15 pts`), category-only (`12 pts`), miss (`0 pts`).
   - **Axis D — Reversed Prompt Quality & Heard Instrument Coverage (`20 pts`)**: Zero-GPU `lint_prompt_and_recipe` compliance (`10 pts`) + fraction of ground-truth expected instrument families explicitly synthesized into `prompt_en` (`10 pts`).
 - **Admission Thresholds**:
-  - **Neural ONNX Default (`onnx-panns+mir`)**: 14-track average **`>= 88.0 / 100`**, per-track minimum **`>= 75.0`**, total forbidden false positives **`<= 1`**.
-  - **Zero-Dependency Fallback (`builtin-acoustic+mir`, CI without ONNX)**: 14-track average **`>= 80.0 / 100`**, total forbidden false positives **`<= 2`**.
+  - **Mandatory Neural ONNX Gate (`qa check-reverse --require-onnx`, Linux + Windows CI)**: 14-track average **`>= 88.0 / 100`**, per-track minimum **`>= 75.0`**, total forbidden false positives **`<= 1`**.
+  - **Explicit Zero-Dependency Fallback Smoke (`qa check-reverse --allow-fallback`, Linux + Windows CI)**: 14-track average **`>= 80.0 / 100`**, total forbidden false positives **`<= 2`**.
 - **Closed-Loop GPU Sign-Off (when upgrading reverse synthesis)**: Re-generate representative contrasting genres purely from `onnx-tagger+mir` output on GPU and verify: (1) Rule 6 audio score **`>= 90.0` (S/A)**, (2) Audio-to-Audio Reverse Fidelity **`>= 85.0`**, and (3) **Neural Instrument Survival Rate** (re-tagging the generated clone via `onnx-panns` confirms the heard reference instruments & genre signatures survive in the rendered output).
 - **V8.3 0-VRAM CPU Vocal Style Reverse Extension (`classify_vocal_profile`)**: Evaluates **`13` AudioSet-527 vocal classes** (`10` primary musical vocal classes at `>= 0.16` threshold + `3` secondary delivery modifiers `screaming/whispering/humming` at `>= 0.35` solo threshold to block instrumental cymbal/guitar false positives) fused with Layer-1 MIR (`stereo_width`, `spectral_centroid_hz`, `rms_dbfs`, `crest_factor_db`) to output structured `ensemble` (`choir | female-solo | male-solo | child-treble | rap-spoken | solo-vocal`), `delivery` (`liturgical-chant | operatic-ethereal | gritty-shout-folk | intimate-breathy | wordless-vocalise | rap-flow | soul-pop-lead`), `space` (`wet-cathedral | dry-upfront | studio-balanced`), and bilingual prompt phrases without breaking Rule 8 regression thresholds.
 
@@ -158,12 +175,12 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
 
 ### Rule 10 — Real-Time Per-Track Quantitative QA Scorecard & Showcase QA Contract
 - Every rendered track in Tape Deck and every newly promoted showcase audio track is evaluated on CPU (`< 1s`, zero GPU) via `evaluate_track_record_qa()` (`src/tape_deck/qa.py`):
-  1. **100-Point 4-Dimension Rubric**:
-     - **Music Tracks**:
-       - `plan_adherence` (**`30 pts`**): BPM, key/scale, meter, duration, and mode adherence against the YAML plan.
+  1. **100-Point 4-Dimension Rubric + V8.4 Closed-Loop `diagnostics`**:
+     - **Music Tracks** (strictly preserves the 4-key `breakdown` & 7-key `metrics` contract while appending V8.4 `diagnostics: {abc_melody, spectral_bands, onnx_audit, modal_fit}`):
+       - `plan_adherence` (**`30 pts`**): BPM, key/scale, meter, duration, mode adherence against the YAML plan, plus **V8.4 `analyze_abc_melody_health()` collapse guard** (deducts when `score_abc` collapses to monotone / `<= 3` pitch classes / extreme consecutive repeats).
        - `audio_fidelity` (**`25 pts`**): sample rate (`>= 44.1 kHz`), stereo hygiene, clipping ratio `< 0.2%`, DC offset, silence dropout check.
-       - `semantic_alignment` (**`25 pts`**): caption/plan instrument & style alignment + target scale chroma energy.
-       - `acoustic_profile` (**`20 pts`**): RMS dBFS window, crest factor, stereo width, onset density, spectral centroid fit.
+       - `semantic_alignment` (**`25 pts`**): caption/plan instrument & style alignment + target scale chroma energy + **V8.4 ONNX audio-level genre/vocal audit (`diagnostics.onnx_audit`)**, closing the `lock_plan_caption` self-grading loophole.
+       - `acoustic_profile` (**`20 pts`**): RMS dBFS window, crest factor, stereo width, onset density, spectral centroid fit, plus **V8.4 genre-aware spectral sub-bass bloat guard (`diagnostics.spectral_bands`)**.
      - **Film & Cinema SFX Tracks**:
        - `duration_envelope` (**`25 pts`**) + `loudness_peak` (**`25 pts`**) + `silence_trim` (**`25 pts`**) + `non_melodic_purity` (**`25 pts`**) = `100 pts`.
        - **SFX Promotion / Admission Pass Threshold**: **`>= 90.0`** (Grade `S` / `A`, matching Rule 6).
@@ -172,7 +189,7 @@ Every Pull Request and release candidate MUST satisfy all **10 Hard Admission Ru
      - **Grade `A`**: `>= 90.0` (admission pass threshold for music & SFX)
      - **Grade `B`**: `>= 85.0` (advisory — review `issues[]` for targeted Retake / Section Replace / Score Edit)
      - **Grade `C`**: `< 85.0` (below quality target — iterate via Retake / Section Replace / Score Edit)
-     - Every scorecard MUST output normalized `breakdown`, acoustic `metrics`, and actionable `issues[]` displayed directly inside `TrackTimelineView` to guide Retake, Section Replace, or Score Edit.
+     - Every scorecard MUST output normalized `breakdown`, acoustic `metrics`, V8.4 `diagnostics` (for music tracks), and actionable `issues[]` displayed directly inside `TrackTimelineView` to guide Retake, Section Replace, or Score Edit.
   3. **Automatic Post-Render Execution & On-Demand RPC**:
      - Executed automatically on CPU after every `generate`, `retake`, `replace`, `rerender`, and `saveMix` completion, and exposed on-demand via the `track.evaluateQa` desktop RPC. Must fail soft (`null`) on missing/unreadable files without blocking playback.
   4. **Precomputed Showcase QA Requirement**:
@@ -236,15 +253,15 @@ Evaluates any preset ID (from `PRESET_BY_ID`) or showcase ID (from `examples/sho
 Exit code: `0` when both prompt lint (`>= 80`) and acoustic/plan evaluation (`>= 90` S/A) **PASS**, `1` on **FAIL**.
 
 ### 4. Built-In CPU Instrument Recognition & Style Reverse QA Benchmark (Zero-GPU)
-Runs the 14-track multi-genre ground-truth benchmark against the default Priority #1 `local-tagger` engine (`onnx-panns+mir` when PANNs ONNX ~20 MB is installed, or `builtin-acoustic+mir` fallback):
+Runs the 14-track multi-genre ground-truth benchmark against the mandatory Priority #1 `local-tagger` engine (`onnx-panns+mir` PANNs MobileNetV2 ONNX ~20 MB, or explicit `--allow-fallback` `builtin-acoustic+mir` smoke):
 
 ```bash
-./tape-deck qa check-reverse
 ./tape-deck qa check-reverse --require-onnx
-./tape-deck qa check-reverse --json
+./tape-deck qa check-reverse --allow-fallback
+./tape-deck qa check-reverse --require-onnx --json
 ```
 
-Exit code: `0` on **PASS** (`>= 88.0` ONNX / `>= 80.0` fallback), `1` on **FAIL**. Passing `--require-onnx` guarantees every music benchmark track executes on real `onnx-panns` inference (fails with exit code `1` if `onnxruntime`, `numpy`, or `panns_mnv2.onnx` is missing).
+Exit code: `0` on **PASS** (`>= 88.0` ONNX / `>= 80.0` fallback), `1` on **FAIL**. Passing `--require-onnx` guarantees every music benchmark track executes on real `onnx-panns` inference (fails with exit code `1` if `onnxruntime`, `numpy`, or `panns_mnv2.onnx` is missing); `--allow-fallback` explicitly opts into zero-dependency DSP smoke mode.
 
 ### 5. Section Structure Restoration & V7.2/V7.3 Dual-Form Gate (Rule 9 · Zero-GPU + Optional Real Audio)
 Verifies 1:1 multi-section ABC motif skeleton restoration across all **73 music presets** (exact section count, ACE-Music 6-token native vocabulary `% intro/% verse/% pre-chorus/% chorus/% interlude/% outro`, exact bar ticks, non-empty pitched melody in `V: Ins` blocking `C1_chord_only` empty-rest regression, score-locked duration fit, valid `abc_prefix` retake slicing at every boundary, and instrumental `customCue` `zxx` safety), plus V7.2 `DRAFT_LYRICS_TEMPLATES` (`4` templates) and `transfer_vocal_to_ins()` round-trip contract. Also enforced automatically as Check 6 inside `qa check-static`:
@@ -260,7 +277,7 @@ Exit code: `0` on **PASS** (`100/100` across all 73 music presets + V7.2 contrac
 
 ## 3. CI Enforcement & Contributor Promotion Workflow
 
-1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5 + **Rule 9** across all **73 music presets** / **79 total presets** + `4` `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip + **52 verified audio showcases**) AND `qa check-reverse` (Rule 8: real CPU ONNX `--require-onnx` in an isolated venv with cached `panns_mnv2.onnx` on Linux; zero-dependency fallback on Windows) on every push and Pull Request. Any failure blocks merge.
+1. **Automated CI Gate**: Both `verify-linux` and `verify-windows` in `.github/workflows/ci.yml` execute `qa check-static` (Rules 1–5 + **Rule 9** across all **73 music presets** / **79 total presets** + `4` `DRAFT_LYRICS_TEMPLATES` + `transfer_vocal_to_ins()` round-trip + **52 verified audio showcases**) AND **dual Rule 8 checks on both Linux and Windows**: (a) real CPU ONNX `qa check-reverse --require-onnx` in an isolated venv with cached `panns_mnv2.onnx`, AND (b) zero-dependency fallback smoke `qa check-reverse --allow-fallback` on every push and Pull Request. Any failure blocks merge.
 2. **Adding a New Preset or Template**:
    - Author bilingual (`en` + `zh-CN`) copy, valid `icon`, ensemble mapping, and matching `sections`/`duration`.
    - Run `./tape-deck qa check-prompt ...` on the compiled prompt & lyrics.

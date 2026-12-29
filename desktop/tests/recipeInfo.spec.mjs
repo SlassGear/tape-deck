@@ -952,4 +952,89 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
       recommendedDuration: 30,
     });
   });
+
+  test('applyReverseStyle maps modal_profile.primary_mode into a mode block when keep.key is true and omits it when false', () => {
+    const catalog = {
+      count: 0,
+      categories: [],
+      palettes: {
+        instruments: { lead: [], harmony: [], bass: [], rhythm: [], texture: [] },
+        emotions: [],
+        dynamic_arcs: [],
+        atmospheres: [],
+        mixing_post: [],
+        mode_flavors: [
+          { id: 'dorian', en: 'Dorian', 'zh-CN': '多利亚调式' },
+          { id: 'phrygian', en: 'Phrygian', 'zh-CN': '弗里吉亚调式' },
+          { id: 'japanese-hirajoshi', en: 'Japanese Hirajoshi', 'zh-CN': '日本平调子' },
+        ],
+      },
+      presets: [],
+    };
+
+    for (const [modeId, labelEn, labelZh] of [
+      ['dorian', 'Dorian', '多利亚调式'],
+      ['phrygian', 'Phrygian', '弗里吉亚调式'],
+      ['japanese-hirajoshi', 'Japanese Hirajoshi', '日本平调子'],
+    ]) {
+      const result = {
+        source_path: `/tmp/${modeId}.mp3`,
+        filename: `${modeId}.mp3`,
+        analyzer: 'local+onnx',
+        duration_seconds: 64,
+        recommended_mode: 'instrumental',
+        recommended_preset_id: '',
+        recommended_duration: 60,
+        bpm: 132,
+        bpm_confidence: 0.9,
+        key_root: 'D',
+        key_scale: 'minor',
+        key_label: 'D minor',
+        suggested_mode: 'minor',
+        key_confidence: 0.85,
+        metrics: {},
+        descriptors: {},
+        top_presets: [],
+        suggested_blocks: [],
+        prompt_en: 'Modal game ost theme',
+        prompt_zh: '调式游戏配乐主题',
+        modal_profile: {
+          primary_mode: modeId,
+          primary_label_en: labelEn,
+          primary_label_zh: labelZh,
+          in_scale_pct: 84.2,
+          lift_pct: 16.0,
+        },
+      };
+
+      const kept = applyReverseStyle(
+        {
+          presetId: '',
+          prompt: result.prompt_en,
+          result,
+          keep: { bpm: true, key: true, sections: true, instruments: true, vocals: true },
+        },
+        catalog,
+        'en',
+      );
+      const modeBlocks = kept.globalBlocks.filter(b => b.kind === 'mode');
+      expect(modeBlocks).toHaveLength(1);
+      expect(modeBlocks[0].value).toBe(modeId);
+      expect(modeBlocks[0].labelEn).toBe(labelEn);
+      expect(modeBlocks[0].labelZh).toBe(labelZh);
+
+      const dropped = applyReverseStyle(
+        {
+          presetId: '',
+          prompt: result.prompt_en,
+          result,
+          keep: { bpm: true, key: false, sections: true, instruments: true, vocals: true },
+        },
+        catalog,
+        'en',
+      );
+      expect(dropped.globalBlocks.filter(b => b.kind === 'mode')).toEqual([]);
+      expect(dropped.keyscale).toBe('');
+    }
+  });
 });

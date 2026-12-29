@@ -215,12 +215,25 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 
 | QA Tier / Gate | Measured Score | Pass Rate | Highlights & Enforcement |
 | --- | ---: | ---: | --- |
-| **Overall Composite Score** | **97.58 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md` & CI |
-| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **79 / 79** | **8 unified categories** (dedicated `game-bgm` + `game-retro`) · **8 mood colors** · 10 ensembles · **163** modules · **20** motifs · **19** modes (10 ethnic + JRPG Royal Road) · **29** mixing · **41** atmospheres · 9 blueprints · 4 draft lyrics templates · **100% SHA-256 audio audition coverage (`79/79` presets + `52/52` showcases, Scheme A online-first cached, 0 MB in installers)** · **Rule 9 73/73** · V7.4 `midpoint/16` + 3-tier quality & V8.3 Game OST locked-caption invariants (`qa check-static`) |
-| **Tier 2 · 17-Axis Control Ablations** | **96.44 / 100 (S)** | **17 / 17** | Base 6 axes + Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales, V6.6 ABC skeleton, V7.0 Section Edit (`96.0`) & HTDemucs/MP4 (`97.5`), V7.1 Organic Arc & Vocal→Ins (`96.5`), V7.2 Score-Only Transfer & Multi-Lane QA Timeline (`97.6`), **V8.3 Anti-Cinematic Game OST & 0-VRAM CPU Vocal Style Reverse (`95.2`)** |
-| **Tier 3 · All 79 Presets Real GPU Audio** | **96.29 / 100 (S)** | **79 / 79** | 73 full-form music + 6 Film SFX · min **92.2 (A)** · V7.3 locked 8-bit `61`–`63` **3/3 × 100.0 (S)** · V8.3 Game OST `64`–`79` **16/16 avg 94.42 (0 issues)** · all `>= 90.0` (Rule 6 & Rule 10) |
-| **Rule 8 · Built-In CPU ONNX Reverse Gate** | **97.25 / 100 (S)** | **14 / 14 Top-1** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM; V8.3 13-class vocal profile extension with zero regression) · `onnx=13/13` · Instrument F1 **1.000** · `0` forbidden FP (enforced on Linux CI; zero-dep fallback **81.49** on Windows CI) |
-| **Desktop Capabilities** (not in the composite) | **92.7 / 100 (A)** | **9 / 9** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing 92 · quick create & queue 91 · ABC skeleton & score retake 93 · V7.0 Section Edit/Stems/MP4 94 · V7.1 Organic Stage-Arc & Vocal→Ins 95 · **V7.2 Dual-Form Timeline & Real-Time QA Scorecard 96** |
+| **Overall Composite Score** | **97.57 / 100 (S)** | **PASS** | Threshold `>= 90.0`; synced across `docs/QA_REPORT.md`, `qa_benchmark_summary.json` & CI |
+| **Tier 1 · Static Catalog & Lint Gate** | **100.0 / 100** | **79 / 79** | **8 unified categories** (dedicated `game-bgm` + `game-retro`) · **8 mood colors** · 10 ensembles · **163** modules · **20** motifs · **19** modes (10 ethnic + JRPG Royal Road) · **29** mixing · **41** atmospheres · 9 blueprints · 4 draft lyrics templates · **100% SHA-256 audio audition coverage (`79/79` presets + `52/52` showcases, Scheme A online-first cached, 0 MB in installers)** · **Rule 9 73/73** · V7.4 `midpoint/16` + 3-tier quality · **V8.4 static prompt-trap & ABC collapse lint (`79/79 = 100.0 / 0 warnings`)** (`qa check-static`) |
+| **Tier 2 · 18-Axis Control Ablations** | **96.43 / 100 (S)** | **18 / 18** | Base 6 axes + Style Reverse, Retake, 3-mode variation, ONNX tagging, non-standard scales, V6.6 ABC skeleton, V7.0 Section Edit (`96.0`) & HTDemucs/MP4 (`97.5`), V7.1 Organic Arc & Vocal→Ins (`96.5`), V7.2 Score-Only Transfer & Multi-Lane QA Timeline (`97.6`), V8.3 Anti-Cinematic Game OST & 0-VRAM Vocal Reverse (`95.2`), **V8.4 Mandatory CPU ONNX 12-TET Modal Reverse, Closed-Loop QA & 1990 KAGE Remake (`96.4`)** |
+| **Tier 3 · All 79 Presets Real GPU Audio** | **96.29 / 100 (S)** | **79 / 79** | 73 full-form music + 6 Film SFX · min **92.2 (A)** · V7.3 locked 8-bit `61`–`63` **3/3 × 100.0 (S)** · V8.3/V8.4 Game OST `64`–`79` **16/16 avg 94.42 (0 issues)** incl. V8.4 `#70` K1-Pure2A03 **95.6 (S)** · all `>= 90.0` (Rule 6 & Rule 10) |
+| **Rule 8 · Mandatory CPU ONNX Reverse Gate** | **97.86 / 100 (S)** | **9 / 13 Exact Keys** | PANNs MobileNetV2 ONNX (~20 MB, 0 VRAM, mandatory by default via `OnnxTaggerRequiredError` + `deploy` auto-install) · 12-TET parabolic chromagram lifted exact keys **`6/13 → 9/13`** · `min 92.6`, **`fp = 0`** · enforced on **both Linux & Windows CI**; explicit `--allow-fallback` smoke **`80.30`** (`fp = 2 <= 2`) |
+| **Desktop Capabilities** (not in the composite) | **92.7 / 100 (A)** | **9 / 9** | Recipe restore 92 · reverse switches 90 · timeline 91 · score editing 92 · quick create & queue 91 · ABC skeleton & score retake 93 · V7.0 Section Edit/Stems/MP4 94 · V7.1 Organic Stage-Arc & Vocal→Ins 95 · V7.2 Dual-Form Timeline & Real-Time QA Scorecard 96 *(V8.4 adds modal/spectral reverse cards & closed-loop QA diagnostics UI)* |
+
+### V8.4 Highlights: Mandatory CPU ONNX 12-TET Modal Reverse, Closed-Loop Track QA & 1990 KAGE Remake
+
+- **Mandatory CPU ONNX Reverse Engine & 12-TET Parabolic Modal Fitter**: Style Reverse now enforces real local CPU `onnx-panns` inference (`OnnxTaggerRequiredError`, automatic `ensure_local_audio_tagger` on `deploy`, explicit `--allow-fallback` opt-in, and **Windows + Linux CI** `--require-onnx` + `--allow-fallback` gates). Parabolic peak-interpolated 12-TET chromagrams eliminate Hann-window shoulder leakage, jumping Rule 8 exact keys from **`6/13 → 9/13`** (**`97.86 / 100 S`**, `min 92.6`, **`fp = 0`**; explicit fallback **`80.30`**, `fp = 2 <= 2`) and fitting all **19 catalog scales** alongside `L/M/H` spectral balance profiles.
+- **Closed-Loop ABC / Spectral / ONNX Track QA & Static Prompt-Trap Linter**: `evaluate_track()` now runs `analyze_abc_melody_health()`, a genre-aware spectral sub-bass bloat guard, and ONNX audio-level genre/vocal auditing (emitting `diagnostics` while preserving the 4-key `breakdown` and 7-key `metrics`), closing the `lock_plan_caption` self-grading loophole. It caught the defective old `#70` baseline—dropping it from a false `95.6 (S)` to **`79.1 (C · FAIL)`** (`3 pitch classes / 94% repeats across 284 notes` + `low=71.5%/79.2%, mid=22.1%/17.6%`, ONNX `dubstep`)—with **`0/15` false positives** on clean V8.3 OSTs, while static linting blocks acoustic negative-mention traps and retro chip modern buzzword pollution (**`100.0 / 0 warnings`** across all 79 presets).
+- **1990 *Shadow of the Ninja / KAGE* Authentic Modal Remake (RTX 4070 SUPER)**: Grounded in 9 real 1990 Famicom 2A03 tracks (true mono `W=0.0`, avg `L/M/H = 55.9 / 39.4 / 4.7%`, Track 4 `55.6 / 39.4 / 5.0%`), all three V8.4 remakes passed **`95.0–95.6 (S)`** with zero issues:
+
+| Track / Remake Candidate | Key / Mode / BPM / Config | Stereo `W` | Reverse `L/M/H` | ABC Melody Health | ONNX Heard Genres | V8.4 QA Score |
+| --- | --- | ---: | --- | --- | --- | ---: |
+| Old `#70` Baseline *(caught & replaced)* | E minor (`aeolian`) / 154 / `p=1.05` (modern buzzwords) | `0.0829` | `79.2 / 17.6 / 3.2%` *(sub-heavy)* | **Collapsed**: `3` pcs / `94%` repeats (`284` notes) | `electronic, dubstep, video-game` | **79.1 (C · FAIL)** |
+| **New `#70` (`K1-Pure2A03`)** | **D minor (`dorian`) / 156 / `p=1.20`, `lock=True`, `seed=19904`** | **`0.0666`** | **`43.1 / 49.2 / 7.6%`** *(lead-forward)* | **`8` pcs / `6.6%` repeats** (`213` notes) | **`electronic, video-game, soundtrack, techno`** | **95.6 (S · PASS)** |
+| **`K2` (Boss `Phrygian + Hirajoshi`)** | E minor (`phrygian`) / 150 / `p=1.20`, `lock=True` | `0.1092` | **`54.5 / 42.6 / 2.9%`** *(matches 1990 Track 4)* | `8` pcs / `53.7%` repeats (`230` notes) | **TOP-1 `video-game`**, `soundtrack, electronic` | **95.6 (S · PASS)** |
+| **`K3` (HD Light-Stereo `dOV6OLdp0m0` feel)** | D minor (`dorian`) / 156 / `p=1.22`, `lock=False` | `0.1523` | `34.2 / 57.0 / 8.8%` *(lead-forward)* | **`7` pcs / `6.1%` repeats** (`230` notes) | `metal, electronic, video-game` | **95.0 (S · PASS)** |
 
 ### V8.3 Highlights: Anti-Cinematic Game OST, 16 New Presets (`64`–`79`) & 0-VRAM Vocal Style Reverse
 
@@ -230,7 +243,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | Preset Group / Representative ID | Style / Locked-Caption Invariant | Key / Mode / BPM | Duration | ONNX Vocal / Genre Evidence | QA Score |
 | --- | --- | --- | ---: | --- | ---: |
 | `64`–`69` (JRPG / Metroidvania / Big-Band / Gothic) | Anti-cinematic melody-first loops & duels (`6` presets) | `88–156` BPM (incl. `3/4` & `jrpg-royal-road`) | 55.0–89.4s | `0/6` false vocals · `65/69` hit `video-game`, `68` hits `swing,jazz` | **94.5–95.2** (3S / 3A) |
-| `70-kage-cyber-ninja-8bit` | **Locked NES 2A03** (`lock_plan_caption=True`) | E minor (`aeolian`) / 154 | 55.03s | ONNX `electronic, dubstep, video-game` · `W=0.079` | **95.6 (S)** |
+| `70-kage-cyber-ninja-8bit` | **Locked 1990 NES 2A03** (`lock_plan_caption=True`, V8.4 `K1-Pure2A03`) | D minor (`dorian`) / 156 | 54.40s | ONNX `electronic, video-game, soundtrack, techno` · `W=0.0666` · `ABC 8 pcs` | **95.6 (S)** |
 | `71`–`72` (Tactical Mech / Katana Noir) | Dry claustrophobic pulse & sidechain dark-synth | `98` / `122` BPM (`phrygian` / `dorian`) | 59.5–59.8s | `0/2` false vocals · ONNX `electronic, techno, trance` | **95.0 / 95.5 (S)** |
 | `73-witcher-slavic-white-voice` | **Locked Acoustic Folk** (`lock_plan_caption=True`, zero negative synth words) | E minor (`ukrainian-dorian`) / 128 | 60.02s | Vocal `0.131 → 0.496` · ONNX pure `asian, folk` | **94.6 (A)** |
 | `74`–`76` (NieR / Persona 5 / Soulsborne) | Conlang vocalise, dry acid-jazz vocal & 3/4 Latin choir | `96` / `118` / `126` BPM | 89.2–94.6s | `76`: `choir/liturgical-chant/wet-cathedral` (`0.426`); `75`: `dry-upfront` (`0.249`) | **94.5 / 94.1 / 92.2 (A)** |
@@ -285,7 +298,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | `53-celtic-highland-reel` (凯尔特高地风笛) | Celtic Dorian | D minor / 120 | **98.6 (S)** | **69.2%** (**+10.8%**) |
 | `54-silk-road-hijaz-caravan` (丝路希贾兹乌德琴) | Maqam Hijaz (`1-b2-3-4-5-b6-b7`) | D minor / 102 | **96.2 (S)** | **52.2%** (see [`07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md`](docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md) for `G minor` relative-anchor tip) |
 
-> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 79-preset & 17-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
+> **Reproduce CI QA Gates locally**: `./tape-deck qa check-static --root .` and `./tape-deck qa check-reverse --root . --require-onnx`. Full 79-preset & 18-axis report: [`docs/QA_REPORT.md`](docs/QA_REPORT.md).
 
 ---
 
@@ -297,7 +310,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 | [docs/knowledge/README.md](docs/knowledge/README.md) | Curated engine guide, music theory, world/ethnic non-standard scales & audio models |
 | [docs/QA_SPEC.md](docs/QA_SPEC.md) | Machine-enforced 10-rule hard QA admission specification (CI enforced) |
 | [docs/QA_METHODOLOGY.md](docs/QA_METHODOLOGY.md) | Multi-axis ablation & objective acoustic scoring methodology |
-| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.58/100** project scorecard across all **79 presets** & **17 control axes** |
+| [docs/QA_REPORT.md](docs/QA_REPORT.md) | Measured **97.57/100** project scorecard across all **79 presets** & **18 control axes** |
 | [docs/qa_benchmark_summary.json](docs/qa_benchmark_summary.json) | Machine-readable JSON benchmark snapshot synced with `QA_REPORT.md` |
 
 ---

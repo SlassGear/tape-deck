@@ -42,6 +42,7 @@ from typing import Any, Sequence
 
 from .audio_tagger import tag_audio_instruments
 from .catalog_v4 import BLUEPRINT_BY_ID
+from .catalog_world_folk import MODE_SCALE_INTERVALS
 from .client import windows_no_window_kwargs
 from .musician import (
     ENSEMBLE_BY_ID,
@@ -1042,11 +1043,37 @@ def _compute_mir_features(
         starts = [int(round(span * k / float(max_windows - 1))) for k in range(max_windows)]
 
     half_n = fft_n // 2 + 1
+    df = sr / float(fft_n)
     acc_mag = [0.0] * half_n
     acc_pow = [0.0] * half_n
     active_wins = 0
     fallback_mag = [0.0] * half_n
     fallback_pow = [0.0] * half_n
+    chroma = [0.0] * 12
+    fallback_chroma = [0.0] * 12
+
+    def _accum_peak_chroma(mags_win: list[float], dst: list[float]) -> None:
+        for k in range(2, half_n - 1):
+            freq = k * df
+            if freq < 65.0 or freq > 3520.0:
+                continue
+            v = mags_win[k]
+            if v <= mags_win[k - 1] or v < mags_win[k + 1] or v <= 0.0:
+                continue
+            lm = math.log(max(mags_win[k - 1], 1e-12))
+            lc = math.log(max(v, 1e-12))
+            lp = math.log(max(mags_win[k + 1], 1e-12))
+            denom = lm - 2.0 * lc + lp
+            delta = max(-0.5, min(0.5, 0.5 * (lm - lp) / denom)) if abs(denom) > 1e-12 else 0.0
+            p_freq = (k + delta) * df
+            if p_freq < 65.0 or p_freq > 3520.0:
+                continue
+            midi = 69.0 + 12.0 * math.log2(p_freq / 440.0)
+            nearest = int(round(midi))
+            detune = abs(midi - nearest)
+            tune_w = math.exp(-((detune / 0.22) ** 2))
+            dens_w = 1.0 / math.sqrt(max(1.0, p_freq / 220.0))
+            dst[nearest % 12] += v * tune_w * dens_w
 
     for st in starts:
         win = [0.0] * fft_n
@@ -1065,18 +1092,21 @@ def _compute_mir_features(
             for k in range(half_n):
                 acc_mag[k] += mags[k]
                 acc_pow[k] += pows[k]
+            _accum_peak_chroma(mags, chroma)
             active_wins += 1
+        else:
+            _accum_peak_chroma(mags, fallback_chroma)
 
     if active_wins == 0:
         acc_mag = fallback_mag
         acc_pow = fallback_pow
+        chroma = fallback_chroma
         active_wins = len(starts)
 
     inv_w = 1.0 / max(1, active_wins)
     mean_mag = [v * inv_w for v in acc_mag]
     mean_pow = [v * inv_w for v in acc_pow]
 
-    df = sr / float(fft_n)
     low_e = 0.0
     mid_e = 0.0
     high_e = 0.0
@@ -1085,7 +1115,6 @@ def _compute_mir_features(
     flat_log_sum = 0.0
     flat_lin_sum = 0.0
     flat_cnt = 0
-    chroma = [0.0] * 12
 
     for k in range(1, half_n):
         freq = k * df
@@ -1104,11 +1133,6 @@ def _compute_mir_features(
             flat_log_sum += math.log(max(mg, 1e-12))
             flat_lin_sum += mg
             flat_cnt += 1
-
-        if 80.0 <= freq <= 2400.0:
-            midi = 69.0 + 12.0 * math.log2(freq / 440.0)
-            pc = int(round(midi)) % 12
-            chroma[pc] += mg
 
     total_band = low_e + mid_e + high_e
     if total_band > 1e-18:
@@ -1208,6 +1232,316 @@ def _compute_mir_features(
             "dynamics": dynamics_desc,
         },
         "recommended_mode": recommended_mode,
+    }
+
+
+_NOTE_TO_SEMITONE: dict[str, int] = {
+    "c": 0, "b#": 0,
+    "c#": 1, "db": 1,
+    "d": 2,
+    "d#": 3, "eb": 3,
+    "e": 4, "fb": 4,
+    "f": 5, "e#": 5,
+    "f#": 6, "gb": 6,
+    "g": 7,
+    "g#": 8, "ab": 8,
+    "a": 9,
+    "a#": 10, "bb": 10,
+    "b": 11, "cb": 11,
+}
+
+_INTERVAL_LABELS: tuple[str, ...] = (
+    "1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "#7",
+)
+
+_MODAL_SCALE_TABLE: dict[str, tuple[int, ...]] = {
+    **MODE_SCALE_INTERVALS,
+    "minor-pentatonic": (0, 3, 5, 7, 10),
+    "japanese-yo": (0, 2, 5, 7, 9),
+}
+
+_FALLBACK_MODE_LABELS: dict[str, tuple[str, str]] = {
+    "minor-pentatonic": ("Minor pentatonic scale (1-b3-4-5-b7)", "小调五声音阶 (Minor Pentatonic)"),
+    "japanese-yo": ("Japanese Yo pentatonic scale (1-2-4-5-6)", "日本传统·阳旋法 (Yo Scale)"),
+}
+
+_MINOR_7_MODES: tuple[str, ...] = (
+    "aeolian", "dorian", "phrygian", "harmonic-minor", "ukrainian-dorian",
+)
+_MAJOR_7_MODES: tuple[str, ...] = ("ionian", "lydian", "mixolydian")
+_ETHNIC_5_MINOR_MODES: tuple[str, ...] = (
+    "japanese-hirajoshi", "japanese-miyakobushi", "chinese-yu", "chinese-shang",
+)
+_ETHNIC_5_MAJOR_MODES: tuple[str, ...] = (
+    "chinese-gong", "chinese-zhi", "japanese-ryukyu", "japanese-yo",
+)
+_CHARACTERISTIC_INTERVALS: tuple[str, ...] = ("b2", "2", "4", "#4", "b6", "6", "b7", "#7")
+
+
+def _mode_labels(mode_id: str) -> tuple[str, str]:
+    entry = _MODE_BY_ID.get(mode_id)
+    if entry:
+        return str(entry.get("en") or mode_id), str(entry.get("zh-CN") or mode_id)
+    return _FALLBACK_MODE_LABELS.get(mode_id, (mode_id, mode_id))
+
+
+def analyze_modal_scale_profile(
+    chroma: Sequence[float],
+    key_root: str,
+    key_scale: str,
+    *,
+    detected_genres: Sequence[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Fit a 12-TET chromagram against 19+ modal & ethnic scales and detect hybrid tension traits."""
+    raw_root = str(key_root or "C").strip().replace("♯", "#").replace("♭", "b").lower()
+    root_idx = _NOTE_TO_SEMITONE.get(raw_root, 0)
+
+    vals = [max(0.0, float(v)) for v in (chroma or [])[:12]]
+    if len(vals) < 12:
+        vals.extend([0.0] * (12 - len(vals)))
+    total = sum(vals)
+    if total > 1e-12:
+        norm = [v / total for v in vals]
+    else:
+        norm = [1.0 / 12.0] * 12
+
+    rel_pct = [norm[(root_idx + iv) % 12] * 100.0 for iv in range(12)]
+    intervals_pct: dict[str, float] = {
+        lbl: round(rel_pct[iv], 1) for iv, lbl in enumerate(_INTERVAL_LABELS)
+    }
+
+    def _score_mode(mode_id: str) -> tuple[float, float]:
+        ivs = _MODAL_SCALE_TABLE[mode_id]
+        in_scale = sum(rel_pct[iv] for iv in ivs)
+        lift = in_scale - (len(ivs) / 12.0) * 100.0
+        return in_scale, lift
+
+    all_evaluated = (
+        "ionian",
+        "aeolian",
+        "dorian",
+        "phrygian",
+        "lydian",
+        "mixolydian",
+        "harmonic-minor",
+        "ukrainian-dorian",
+        "maqam-hijaz",
+        "nordic-dorian-drone",
+        "japanese-hirajoshi",
+        "japanese-miyakobushi",
+        "japanese-yo",
+        "japanese-ryukyu",
+        "chinese-gong",
+        "chinese-shang",
+        "chinese-zhi",
+        "chinese-yu",
+        "minor-pentatonic",
+    )
+    scores: dict[str, tuple[float, float]] = {m: _score_mode(m) for m in all_evaluated}
+
+    is_minor = str(key_scale or "").strip().lower() == "minor"
+    if is_minor:
+        base_7 = "aeolian"
+        _, base_7_lift = scores[base_7]
+        best_7 = base_7
+        best_7_lift = base_7_lift
+        alt_candidates: list[tuple[float, str]] = []
+        for mid in ("dorian", "phrygian", "harmonic-minor", "ukrainian-dorian"):
+            if mid == "dorian" and rel_pct[9] < 4.0:
+                continue
+            if mid == "phrygian" and rel_pct[1] < 4.0:
+                continue
+            if mid == "harmonic-minor" and rel_pct[11] < 4.0:
+                continue
+            if mid == "ukrainian-dorian" and (rel_pct[6] < 4.0 or rel_pct[9] < 4.0):
+                continue
+            _, lift = scores[mid]
+            alt_candidates.append((lift, mid))
+        alt_candidates.sort(key=lambda item: (-item[0], item[1]))
+        if alt_candidates and alt_candidates[0][0] >= base_7_lift + 1.2:
+            best_7 = alt_candidates[0][1]
+            best_7_lift = alt_candidates[0][0]
+        ethnic_pool = _ETHNIC_5_MINOR_MODES
+        secondary_pool = (*_MINOR_7_MODES, "maqam-hijaz", *_ETHNIC_5_MINOR_MODES)
+    else:
+        base_7 = "ionian"
+        _, base_7_lift = scores[base_7]
+        best_7 = base_7
+        best_7_lift = base_7_lift
+        alt_major: list[tuple[float, str]] = []
+        if rel_pct[6] >= 4.0 and rel_pct[6] > rel_pct[5] + 1.5:
+            alt_major.append((scores["lydian"][1], "lydian"))
+        if rel_pct[10] >= 4.0 and rel_pct[10] > rel_pct[11] + 1.5:
+            alt_major.append((scores["mixolydian"][1], "mixolydian"))
+        alt_major.sort(key=lambda item: (-item[0], item[1]))
+        if alt_major:
+            best_7 = alt_major[0][1]
+            best_7_lift = alt_major[0][0]
+        ethnic_pool = _ETHNIC_5_MAJOR_MODES
+        secondary_pool = (*_MAJOR_7_MODES, *_ETHNIC_5_MAJOR_MODES)
+
+    genre_map: dict[str, float] = {}
+    for g in detected_genres or []:
+        if isinstance(g, dict):
+            gkey = str(g.get("key") or "").strip().lower()
+            try:
+                gconf = float(g.get("confidence") or 0.0)
+            except (TypeError, ValueError):
+                gconf = 0.0
+            if gkey and gconf > genre_map.get(gkey, 0.0):
+                genre_map[gkey] = gconf
+    has_ethnic_genre = max(
+        genre_map.get("asian", 0.0),
+        genre_map.get("traditional", 0.0),
+        genre_map.get("folk", 0.0),
+    ) >= 0.08
+
+    # Ethnic 5-note modes only override when scale tones are genuinely active (never on bare triads
+    # or 4-note seventh arpeggios) and either beat the best 7-note lift by >= +3.0% (for distinctive
+    # non-Western scales with all 5 tones present) or ONNX detects asian/traditional/folk genres.
+    primary_mode = best_7
+    best_ethnic: tuple[float, str] | None = None
+    for mid in ethnic_pool:
+        if mid == "japanese-yo":
+            continue  # Same interval set as canonical palette mode chinese-zhi
+        ivs = _MODAL_SCALE_TABLE[mid]
+        active_tones = sum(1 for iv in ivs if rel_pct[iv] >= 3.0)
+        non_triad_pct = sum(rel_pct[iv] for iv in ivs if iv not in (0, 3, 4, 7))
+        in5, lift5 = scores[mid]
+        if active_tones < 4 or non_triad_pct < 10.0:
+            continue
+        # Universal anhemitonic pentatonics (chinese-gong/shang/zhi/yu) are rotations of the same
+        # 5-note set used across Western rock/folk/pop; require ethnic genre confirmation so Western
+        # acoustic folk / pop / chiptune doesn't false-trigger Chinese modes. Distinctive hemitonic
+        # Japanese scales (hirajoshi / miyakobushi / ryukyu) may still trigger on pure 5-tone fit.
+        is_anhemitonic_pentatonic = mid in ("chinese-gong", "chinese-shang", "chinese-zhi", "chinese-yu")
+        strong_pure_5 = (
+            (not is_anhemitonic_pentatonic)
+            and active_tones == 5
+            and (lift5 >= best_7_lift + 3.0)
+            and (in5 >= 78.0)
+        )
+        genre_backed_5 = has_ethnic_genre and (lift5 >= 14.0)
+        if strong_pure_5 or genre_backed_5:
+            if best_ethnic is None or lift5 > best_ethnic[0]:
+                best_ethnic = (lift5, mid)
+
+    if best_ethnic is not None:
+        primary_mode = best_ethnic[1]
+
+    prim_in, prim_lift = scores[primary_mode]
+    prim_ivs = _MODAL_SCALE_TABLE[primary_mode]
+
+    # Secondary candidate mode (distinct interval set from primary)
+    sec_candidates: list[tuple[float, int, str]] = []
+    seen_iv_sets: set[tuple[int, ...]] = {prim_ivs}
+    for mid in secondary_pool:
+        if mid == primary_mode:
+            continue
+        ivs = _MODAL_SCALE_TABLE[mid]
+        if ivs in seen_iv_sets:
+            continue
+        # Avoid suggesting a 5-note ethnic mode as secondary on bare 3-note triads
+        if len(ivs) == 5:
+            active_tones = sum(1 for iv in ivs if rel_pct[iv] >= 3.0)
+            if active_tones < 4:
+                continue
+        seen_iv_sets.add(ivs)
+        sec_candidates.append((scores[mid][1], len(ivs), mid))
+    sec_candidates.sort(key=lambda item: (-item[0], -item[1], item[2]))
+
+    if sec_candidates:
+        secondary_mode = sec_candidates[0][2]
+        secondary_lift_pct = round(scores[secondary_mode][1], 1)
+    else:
+        secondary_mode = "dorian" if (is_minor and primary_mode != "dorian") else ("aeolian" if is_minor else "mixolydian")
+        secondary_lift_pct = round(scores[secondary_mode][1], 1)
+
+    # Hybrid modal tension traits
+    hybrid_traits: list[dict[str, str]] = []
+    if primary_mode == "dorian" and intervals_pct["#7"] >= 6.5:
+        hybrid_traits.append({
+            "id": "raised-leading-tone",
+            "en": "with raised #7 leading-tone tension",
+            "zh-CN": "叠加 ♯7 和声导音张力",
+        })
+    if primary_mode in ("aeolian", "dorian", "harmonic-minor") and intervals_pct["b2"] >= 7.0:
+        hybrid_traits.append({
+            "id": "phrygian-b2-bite",
+            "en": "with sharp b2 Phrygian tension",
+            "zh-CN": "叠加 ♭2 弗里吉亚半音张力",
+        })
+    if primary_mode == "phrygian" and intervals_pct["#7"] >= 6.5:
+        hybrid_traits.append({
+            "id": "harmonic-leading-tone",
+            "en": "with raised #7 harmonic leading-tone tension",
+            "zh-CN": "叠加 ♯7 和声导音张力",
+        })
+
+    # Characteristic non-triad intervals above 6.5%
+    char_pairs = [
+        (intervals_pct[lbl], lbl)
+        for lbl in _CHARACTERISTIC_INTERVALS
+        if intervals_pct[lbl] >= 6.5
+    ]
+    char_pairs.sort(key=lambda item: (-item[0], item[1]))
+    characteristic_intervals = [f"{lbl} ({pct:.1f}%)" for pct, lbl in char_pairs[:4]]
+
+    primary_label_en, primary_label_zh = _mode_labels(primary_mode)
+    secondary_label_en, secondary_label_zh = _mode_labels(secondary_mode)
+
+    return {
+        "primary_mode": primary_mode,
+        "primary_label_en": primary_label_en,
+        "primary_label_zh": primary_label_zh,
+        "in_scale_pct": round(prim_in, 1),
+        "lift_pct": round(prim_lift, 1),
+        "secondary_mode": secondary_mode,
+        "secondary_label_en": secondary_label_en,
+        "secondary_label_zh": secondary_label_zh,
+        "secondary_lift_pct": secondary_lift_pct,
+        "characteristic_intervals": characteristic_intervals,
+        "hybrid_traits": hybrid_traits,
+        "intervals_pct": intervals_pct,
+    }
+
+
+def _build_spectral_profile(mir: dict[str, Any]) -> dict[str, Any]:
+    """Summarize 3-band spectral balance, mono hardware detection, and note density."""
+    metrics = mir.get("metrics") or {}
+    low_ratio = float(metrics.get("low_band_ratio") or 0.0)
+    mid_ratio = float(metrics.get("mid_band_ratio") or 0.0)
+    high_ratio = float(metrics.get("high_band_ratio") or 0.0)
+    stereo_width = float(metrics.get("stereo_width") or 0.0)
+    onset_density = float(metrics.get("onset_density_hz") or 0.0)
+
+    if low_ratio > 0.70 and mid_ratio < 0.25:
+        balance_label = "sub-heavy"
+    elif mid_ratio >= 0.34:
+        balance_label = "lead-forward"
+    elif high_ratio >= 0.22:
+        balance_label = "bright-thin"
+    else:
+        balance_label = "balanced"
+
+    if onset_density >= 6.0:
+        note_density_label = "blistering"
+    elif onset_density >= 3.2:
+        note_density_label = "driving"
+    elif onset_density >= 1.4:
+        note_density_label = "moderate"
+    else:
+        note_density_label = "sparse"
+
+    return {
+        "low_pct": round(low_ratio * 100.0, 1),
+        "mid_pct": round(mid_ratio * 100.0, 1),
+        "high_pct": round(high_ratio * 100.0, 1),
+        "balance_label": balance_label,
+        "mono_hardware": bool(stereo_width < 0.03),
+        "stereo_width": round(stereo_width, 4),
+        "onset_density_hz": round(onset_density, 2),
+        "note_density_label": note_density_label,
     }
 
 
@@ -1629,9 +1963,13 @@ def _match_top_presets(
             or any(k in f"{pid.lower()} {style_text}" for k in ("8bit", "8-bit", "chiptune"))
             or bool(re.search(r"\bnes\b", f"{pid.lower()} {style_text}"))
         )
-        is_rock_punk_chip = is_chiptune_preset or any(
-            k in f"{pid.lower()} {cat.lower()} {style_text}"
-            for k in ("rock", "punk", "16bit", "16-bit")
+        is_rock_punk_chip = (
+            is_chiptune_preset
+            or str(preset.get("ensemble_id") or "") == "snes-16bit-rpg"
+            or any(
+                k in f"{pid.lower()} {cat.lower()} {style_text}"
+                for k in ("rock", "punk", "16bit", "16-bit")
+            )
         )
 
         # Dry, bright, high-flatness (square/sawtooth harmonics + chip noise), driving
@@ -1652,6 +1990,8 @@ def _match_top_presets(
         else:
             s_timbre += 2.5
 
+        if (not is_dry_chip_profile) and is_chiptune_preset and cent < 1800.0:
+            s_timbre -= 8.0
         if is_dry_chip_profile:
             pure_mono_chip = _is_pure_mono_chip_signature(mir)
             if is_chiptune_preset:
@@ -2246,6 +2586,15 @@ def _synthesize_mir_prompts(
     mode_entry = _MODE_BY_ID.get(str(mir["suggested_mode"]))
     mode_en = mode_entry["en"] if mode_entry else f"{mir['key_scale']} tonality"
     mode_zh = mode_entry["zh-CN"] if mode_entry else mir["key_label"]
+    modal_prof = mir.get("modal_profile") if isinstance(mir.get("modal_profile"), dict) else {}
+    hybrid_traits = modal_prof.get("hybrid_traits") if isinstance(modal_prof.get("hybrid_traits"), list) else []
+    if hybrid_traits:
+        trait_en = ", ".join(str(t.get("en") or "").strip() for t in hybrid_traits if isinstance(t, dict) and t.get("en"))
+        trait_zh = "、".join(str(t.get("zh-CN") or "").strip() for t in hybrid_traits if isinstance(t, dict) and t.get("zh-CN"))
+        if trait_en:
+            mode_en = f"{mode_en} {trait_en}"
+        if trait_zh:
+            mode_zh = f"{mode_zh}，{trait_zh}"
 
     bpm = int(mir["bpm"])
     key_label = str(mir["key_label"])
@@ -2584,6 +2933,61 @@ def detect_local_ai_clis() -> dict[str, Any]:
     }
 
 
+def _format_audio_anchor_context(
+    mir: dict[str, Any],
+    tagger_result: dict[str, Any] | None = None,
+) -> str:
+    """Format shared ONNX (genres/instruments/vocals) + MIR modal/spectral anchors for CLI & LLM prompts."""
+    lines: list[str] = []
+    modal_prof = mir.get("modal_profile") if isinstance(mir.get("modal_profile"), dict) else None
+    spec_prof = mir.get("spectral_profile") if isinstance(mir.get("spectral_profile"), dict) else None
+    if modal_prof:
+        traits = ", ".join(
+            str(t.get("en") or "") for t in (modal_prof.get("hybrid_traits") or []) if isinstance(t, dict) and t.get("en")
+        )
+        chars = ", ".join(str(x) for x in (modal_prof.get("characteristic_intervals") or []))
+        lines.append(
+            f"- Modal/Scale Fit: primary={modal_prof.get('primary_mode')} "
+            f"(in_scale={modal_prof.get('in_scale_pct')}%, lift=+{modal_prof.get('lift_pct')}%), "
+            f"secondary={modal_prof.get('secondary_mode')} (lift=+{modal_prof.get('secondary_lift_pct')}%), "
+            f"characteristic_intervals=[{chars or 'none'}], hybrid_traits=[{traits or 'none'}]"
+        )
+    if spec_prof:
+        lines.append(
+            f"- Spectral Profile: balance={spec_prof.get('balance_label')} "
+            f"(low={spec_prof.get('low_pct')}%/mid={spec_prof.get('mid_pct')}%/high={spec_prof.get('high_pct')}%), "
+            f"mono_hardware={spec_prof.get('mono_hardware')}, "
+            f"note_density={spec_prof.get('note_density_label')} ({spec_prof.get('onset_density_hz')}Hz)"
+        )
+    tr = tagger_result if isinstance(tagger_result, dict) else {}
+    tags = tr.get("tags") or []
+    tag_lines = ", ".join(
+        f"{t.get('name')} ({t.get('role')}, conf={t.get('confidence')})"
+        for t in tags[:8]
+        if isinstance(t, dict) and t.get("name")
+    )
+    genres = tr.get("genres") or []
+    genre_lines = ", ".join(
+        f"{g.get('key') or g.get('name')} ({round(float(g.get('confidence') or 0.0), 2)})"
+        for g in genres[:5]
+        if isinstance(g, dict) and (g.get("key") or g.get("name"))
+    )
+    vocals = tr.get("vocals") if isinstance(tr.get("vocals"), dict) else {}
+    if vocals.get("has_vocals"):
+        vp = vocals.get("profile") if isinstance(vocals.get("profile"), dict) else {}
+        vocal_str = (
+            f"present (conf={round(float(vocals.get('confidence') or 0.0), 2)}, "
+            f"ensemble={vp.get('ensemble')}, delivery={vp.get('delivery')}, space={vp.get('space')})"
+        )
+    else:
+        vocal_str = "instrumental / none"
+    engine_lbl = str(tr.get("engine") or "builtin-acoustic")
+    lines.append(f"- CPU ONNX Tagger ({engine_lbl}) genres: {genre_lines or 'none'}")
+    lines.append(f"- CPU ONNX Tagger ({engine_lbl}) instruments: {tag_lines or 'none'}")
+    lines.append(f"- CPU ONNX Tagger ({engine_lbl}) vocals: {vocal_str}")
+    return "\n".join(lines) + "\n"
+
+
 def _build_local_cli_prompts(
     audio_path: Path,
     mir: dict[str, Any],
@@ -2594,20 +2998,16 @@ def _build_local_cli_prompts(
     seg_prof = mir.get("segment_profile") or {}
     curve = mir.get("energy_curve") or []
     metrics = mir.get("metrics") or {}
-    tags = tagger_result.get("tags") or []
-    tag_lines = ", ".join(
-        f"{t.get('name')} ({t.get('role')}, conf={t.get('confidence')})"
-        for t in tags[:8]
-        if isinstance(t, dict) and t.get("name")
-    ) or "none"
+    anchor_block = _format_audio_anchor_context(mir, tagger_result)
 
     mir_summary = (
-        f"Layer 1 MIR Ground-Truth Anchors (TRUST BPM & KEY as exact measurements):\n"
+        f"Layer 1 MIR + Mandatory CPU ONNX Ground-Truth Anchors (TRUST BPM, KEY & ONNX facts):\n"
         f"- File: {audio_path.name} (duration={mir.get('duration_seconds')}s)\n"
         f"- BPM: {mir.get('bpm')} (confidence={mir.get('bpm_confidence')})\n"
         f"- Key: {mir.get('key_label')} (mode={mir.get('suggested_mode')}, confidence={mir.get('key_confidence')})\n"
         f"- Descriptors: brightness={desc.get('brightness')}, rhythm={desc.get('rhythm')}, "
         f"space={desc.get('space')}, dynamics={desc.get('dynamics')}\n"
+        f"{anchor_block}"
         f"- Spectral metrics: centroid={metrics.get('spectral_centroid_hz')}Hz, "
         f"flatness={metrics.get('spectral_flatness')}, "
         f"bands(low/mid/high)={metrics.get('low_band_ratio')}/{metrics.get('mid_band_ratio')}/{metrics.get('high_band_ratio')}, "
@@ -2618,7 +3018,6 @@ def _build_local_cli_prompts(
         f"has_breakdown={seg_prof.get('has_breakdown')}, "
         f"breakdown_position={seg_prof.get('breakdown_position')}, "
         f"dynamic_contrast_db={seg_prof.get('dynamic_contrast_db')}\n"
-        f"- Tier-3 CPU Tagger ({tagger_result.get('engine', 'builtin-acoustic')}) candidate instruments: {tag_lines}\n"
     )
 
     schema_contract = (
@@ -2909,6 +3308,7 @@ def _call_multimodal_llm(
     mir: dict[str, Any],
     top_presets: list[dict[str, Any]],
     cfg: dict[str, Any],
+    tagger_result: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Call OpenAI-compatible `POST /chat/completions` with `input_audio` and MIR anchor."""
     api_base = str(cfg.get("api_base") or "").strip().rstrip("/")
@@ -2930,12 +3330,13 @@ def _call_multimodal_llm(
 
     top_name_en = top_presets[0]["name_en"] if top_presets else "Studio Track"
     desc = mir["descriptors"]
+    shared_anchors = _format_audio_anchor_context(mir, tagger_result).strip()
     anchor_text = (
-        f"Local MIR ground-truth anchor: duration={mir['duration_seconds']:.1f}s, "
+        f"Local MIR + Mandatory CPU ONNX ground-truth anchor: duration={mir['duration_seconds']:.1f}s, "
         f"mode={mir['recommended_mode']}, bpm={mir['bpm']} (confidence={mir['bpm_confidence']:.2f}), "
         f"key={mir['key_label']} ({mir['suggested_mode']}), "
         f"brightness={desc['brightness']}, rhythm={desc['rhythm']}, "
-        f"space={desc['space']}, dynamics={desc['dynamics']}. "
+        f"space={desc['space']}, dynamics={desc['dynamics']}.\n{shared_anchors}\n"
         f"Closest built-in preset: {top_name_en}. "
         "Describe ALL audible instruments (lead, counter-melody/solo, harmony, bass, drums/percussion, textures), "
         "section-by-section arrangement contrast (sparse intro/verse vs full chorus vs solo/breakdown bridge vs outro), "
@@ -3020,14 +3421,20 @@ def analyze_reference_audio(
     cli_config: dict[str, Any] | None = None,
     pipeline_config: dict[str, Any] | None = None,
     models_dir: Path | None = None,
+    require_onnx: bool = False,
+    allow_fallback: bool = False,
+    auto_install_onnx: bool = False,
 ) -> dict[str, Any]:
     """Analyze a reference audio file via Drag-and-Drop Prioritized Fallback Pipeline or legacy configs."""
     src_path = Path(audio_path).expanduser().resolve()
     sr, stereo, full_duration = _decode_audio_stereo_f32(src_path, max_seconds=MAX_ANALYSIS_SECONDS)
     mir = _compute_mir_features(sr, stereo, full_duration)
 
-    # Tier 3: Fast pure-CPU instrument/genre/mood/vocal tagger runs FIRST so neural evidence
-    # guides both fine-grained preset matching AND bilingual prompt synthesis!
+    strict_onnx = bool(require_onnx and not allow_fallback)
+
+    # Tier 3: Fast pure-CPU instrument/genre/mood/vocal tagger runs FIRST unconditionally for non-SFX
+    # (even when local-cli or openai-compatible is #1) so neural evidence guides modal/ethnic scale
+    # fitting, fine-grained preset matching, and bilingual prompt synthesis.
     baseline_analyzer = "local-mir"
     if mir["recommended_mode"] == "sfx":
         tagger_res: dict[str, Any] = {
@@ -3039,9 +3446,29 @@ def analyze_reference_audio(
             "model_path": "",
         }
     else:
-        tagger_res = tag_audio_instruments(src_path, mir, models_dir=models_dir)
-        if tagger_res.get("engine") == "onnx-panns" and (tagger_res.get("tags") or tagger_res.get("genres")):
+        tagger_res = tag_audio_instruments(
+            src_path,
+            mir=mir,
+            models_dir=models_dir,
+            require_onnx=strict_onnx,
+            auto_install=auto_install_onnx,
+        )
+        if tagger_res.get("engine") == "onnx-panns" and (
+            strict_onnx or tagger_res.get("tags") or tagger_res.get("genres")
+        ):
             baseline_analyzer = "onnx-tagger+mir"
+
+    modal_profile = analyze_modal_scale_profile(
+        mir["chroma"],
+        mir["key_root"],
+        mir["key_scale"],
+        detected_genres=tagger_res.get("genres"),
+    )
+    spectral_profile = _build_spectral_profile(mir)
+    if mir["recommended_mode"] != "sfx":
+        mir["suggested_mode"] = modal_profile["primary_mode"]
+    mir["modal_profile"] = modal_profile
+    mir["spectral_profile"] = spectral_profile
 
     top_presets = _match_top_presets(mir, tagger_res)
     recommended_preset_id = top_presets[0]["preset_id"] if top_presets else ""
@@ -3176,7 +3603,7 @@ def analyze_reference_audio(
                         )
                         continue
                     try:
-                        mm_res = _call_multimodal_llm(src_path, mir, top_presets, mm_cfg)
+                        mm_res = _call_multimodal_llm(src_path, mir, top_presets, mm_cfg, tagger_result=tagger_res)
                         analyzer = "multimodal+mir"
                         multimodal_model = model_val or None
                         _fuse_structured_result(mm_res, zh_prefix="多模态补充")
@@ -3191,7 +3618,7 @@ def analyze_reference_audio(
     elif _should_invoke_multimodal(multimodal_config):
         assert multimodal_config is not None
         try:
-            mm_res = _call_multimodal_llm(src_path, mir, top_presets, multimodal_config)
+            mm_res = _call_multimodal_llm(src_path, mir, top_presets, multimodal_config, tagger_result=tagger_res)
             analyzer = "multimodal+mir"
             multimodal_model = str(multimodal_config.get("model") or "").strip() or None
             _fuse_structured_result(mm_res, zh_prefix="多模态补充")
@@ -3272,6 +3699,8 @@ def analyze_reference_audio(
         "suggested_mode": mir["suggested_mode"],
         "key_confidence": mir["key_confidence"],
         "chroma": mir["chroma"],
+        "modal_profile": modal_profile,
+        "spectral_profile": spectral_profile,
         "energy_curve": mir["energy_curve"],
         "segment_profile": mir["segment_profile"],
         "metrics": mir["metrics"],

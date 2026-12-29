@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import inspect
 import json
 import math
 import os
@@ -25,7 +26,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .abc_skeleton import generate_abc_skeleton
-from .audio_tagger import get_tagger_status, install_local_audio_tagger
+from .audio_tagger import (
+    OnnxTaggerRequiredError,
+    ensure_local_audio_tagger,
+    get_tagger_status,
+    install_local_audio_tagger,
+)
 from .catalog import TemplateLibrary
 from .client import (
     SUPPORTED_AUDIO_FORMATS,
@@ -895,7 +901,17 @@ class StudioWorker:
     ) -> dict[str, Any] | None:
         """Compute quantitative per-track QA safely without ever failing a completed render."""
         try:
-            qa = evaluate_track_record_qa(track, recipe_payload)
+            qa_kwargs: dict[str, Any] = {}
+            if not self.fixture_mode:
+                try:
+                    sig_params = inspect.signature(evaluate_track_record_qa).parameters
+                    if "models_dir" in sig_params or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
+                    ):
+                        qa_kwargs["models_dir"] = self.manager.paths.models_dir
+                except (TypeError, ValueError):
+                    pass
+            qa = evaluate_track_record_qa(track, recipe_payload, **qa_kwargs)
             if isinstance(qa, dict):
                 return qa
         except Exception:
@@ -1381,6 +1397,13 @@ class StudioWorker:
                         precision=precision,
                         progress_cb=lambda m: self._update_job(job["id"], message=m),
                     )
+                    self._update_job(job["id"], message="Provisioning CPU ONNX audio tagger (~20 MB) ...")
+                    try:
+                        ensure_local_audio_tagger(self.manager.paths.models_dir, auto_install=True)
+                    except Exception:
+                        pass
+                    with self._lock:
+                        self._reverse_caps_cache = None
                     self._update_job(
                         job["id"],
                         status="complete",
@@ -2441,8 +2464,10 @@ class StudioWorker:
                 eff_priority = normalize_reverse_priority(["local-tagger", *saved_priority])
                 eff_enabled["local-tagger"] = True
 
+            allow_fallback = bool(params.get("allow_fallback") or params.get("allowFallback"))
             if self.fixture_mode:
                 eff_enabled["local-cli"] = False
+                allow_fallback = True
 
             pipeline_config: dict[str, Any] = {
                 "priority": eff_priority,
@@ -2457,11 +2482,18 @@ class StudioWorker:
                 },
             }
 
-            return analyze_reference_audio(
-                audio_path,
-                pipeline_config=pipeline_config,
-                models_dir=models_dir,
-            )
+            strict_onnx = (not self.fixture_mode) and (not allow_fallback)
+            try:
+                return analyze_reference_audio(
+                    audio_path,
+                    pipeline_config=pipeline_config,
+                    models_dir=models_dir,
+                    require_onnx=strict_onnx,
+                    allow_fallback=allow_fallback,
+                    auto_install_onnx=strict_onnx,
+                )
+            except OnnxTaggerRequiredError as exc:
+                raise RuntimeError(f"[ONNX_TAGGER_REQUIRED] {exc}") from exc
 
         if method == "style.buildVariation":
             from .style_reverse import build_reverse_variation_recipe

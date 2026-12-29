@@ -22,7 +22,7 @@ from .musician import (
     compile_musician_recipe,
     preset_to_modular,
 )
-from .qa import audit_music_options_catalog, evaluate_track
+from .qa import analyze_abc_melody_health, audit_music_options_catalog, evaluate_track
 from .sfx import evaluate_sfx_track, process_sfx_audio
 
 REQUIRED_KNOWLEDGE_FILES: tuple[str, ...] = (
@@ -122,6 +122,23 @@ _CONTRADICTION_PAIRS: tuple[tuple[str, re.Pattern[str], re.Pattern[str]], ...] =
         re.compile(r"\b(?:no\s+vocals?|without\s+vocals?|pure\s+instrumental)\b", re.IGNORECASE),
         re.compile(r"\b(?:lead\s+vocals?|female\s+lead\s+vocal|male\s+lead\s+vocal|singing\s+vocals?)\b", re.IGNORECASE),
     ),
+)
+
+_ACOUSTIC_FOLK_CONTEXT_RE = re.compile(
+    r"\b(?:acoustic|folk|orchestral|orchestra|symphon\w*|guofeng|slavic|pagan|celtic|nordic|chamber|traditional)\b",
+    re.IGNORECASE,
+)
+_NEGATIVE_ELECTRONIC_TRAP_RE = re.compile(
+    r"\b(?:zero|no|without)\s+(?:(?:electronic|edm|techno|dubstep)\s*(?:synths?|beats?|music)?|synths?)\b",
+    re.IGNORECASE,
+)
+_PURE_RETRO_HARDWARE_RE = re.compile(
+    r"\b(?:nes\s*2a03|famicom|game\s*boy\s*dmg|authentic\s+(?:locked\s+)?dry\s+nes)\b",
+    re.IGNORECASE,
+)
+_RETRO_MODERN_DRIFT_RE = re.compile(
+    r"\b(?:dubstep|cyberpunk|cyber-ninja|neon|duty-cycle\s+sweeps)\b",
+    re.IGNORECASE,
 )
 
 _HTTPS_URL_RE = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9.-]+\.[A-Za-z]{2,}[^\s)`'\"]*")
@@ -430,6 +447,47 @@ def lint_prompt_and_recipe(
         if pat_a.search(raw_prompt) and pat_b.search(raw_prompt):
             issues.append(f"Contradictory production cues in prompt ({label}).")
             suggestions.append(f"Remove one side of the conflicting cues: {label}.")
+            score -= 25.0
+
+    # 6. Static prompt-trap & ABC melody health linter
+    if mode != "sfx":
+        # 6a. Acoustic / Folk negative-mention trap warning
+        if _ACOUSTIC_FOLK_CONTEXT_RE.search(raw_prompt) and _NEGATIVE_ELECTRONIC_TRAP_RE.search(raw_prompt):
+            warnings.append(
+                "Prompt contains negative electronic phrasing inside an acoustic/folk description "
+                "(LM attention trap that can hallucinate EDM/synths)."
+            )
+            suggestions.append(
+                "Avoid negative mentions like 'zero electronic synths' — ACE-Music LM can attend to the "
+                "forbidden word and hallucinate EDM; use purely positive acoustic room phrasing instead."
+            )
+            score -= 6.0
+
+        # 6b. Pure retro 1980s/1990s hardware chip buzzword pollution warning
+        if _PURE_RETRO_HARDWARE_RE.search(raw_prompt) and _RETRO_MODERN_DRIFT_RE.search(raw_prompt):
+            warnings.append(
+                "Authentic NES/Famicom/Game Boy hardware prompt contains modern electronic drift buzzwords "
+                "(cyber/neon/dubstep/duty-cycle sweeps)."
+            )
+            suggestions.append(
+                "Modern electronic words like cyber/neon/dubstep/sweeps push NES 2A03 hardware prompts toward "
+                "modern EDM/dubstep; stick to 1980s/1990s Famicom/NES rock & chiptune vocabulary."
+            )
+            score -= 6.0
+
+    # 6c. ABC melody collapse lint
+    if (score_abc or "").strip():
+        abc_health = analyze_abc_melody_health(score_abc, instrumental=(mode == "instrumental"))
+        if abc_health["collapsed"]:
+            issues.append(
+                f"ABC melody collapse ({abc_health['reason']}): "
+                f"{abc_health['unique_pitch_classes']} pitch classes, "
+                f"{round(abc_health['consecutive_repeat_ratio'] * 100)}% repeats "
+                f"across {abc_health['total_notes']} notes."
+            )
+            suggestions.append(
+                "Rewrite the ABC score with varied melodic contour (>= 4 pitch classes and non-monotone phrasing)."
+            )
             score -= 25.0
 
     final_score = round(max(0.0, min(100.0, score)), 1)
@@ -1336,7 +1394,7 @@ def check_single_case(
         if creation_mode == "sfx":
             evaluation = evaluate_sfx_track(recipe, resolved_audio, meta)
         else:
-            evaluation = evaluate_track(recipe, resolved_audio, meta)
+            evaluation = evaluate_track(recipe, resolved_audio, meta, models_dir=mgr.paths.models_dir)
     else:
         static_issues.append(f"Audio file not found for case '{case_id}'; supply --audio <path> or --generate.")
 

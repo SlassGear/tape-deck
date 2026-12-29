@@ -4289,12 +4289,12 @@
         "en": "Locked 8-Bit Ninja"
       },
       "title": {
-        "zh-CN": "赤影忍者 · 8-bit 暗黑赛博芯片 (锁词)",
-        "en": "KAGE Cyber-Ninja · Locked NES 2A03 Rock"
+        "zh-CN": "赤影战士 · 1990 红白机 D 多利亚忍者芯片 (锁词)",
+        "en": "KAGE Shadow Ninja · Locked 1990 NES 2A03 Stage 1"
       },
       "summary": {
-        "zh-CN": "154 BPM《赤影战士 / KAGE》风纯干 NES 2A03 锁词暗黑赛博忍者 8-bit 摇滚芯片循环：12.5% 尖锐脉冲波、双声部疾走方波、十六分三角波与凌厉噪声鼓。",
-        "en": "154 BPM locked authentic dry NES 2A03 dark cyber-ninja action-rock 8-bit chiptune loop (Shadow of the Ninja / KAGE feel, lock_plan_caption=True) with razor-sharp pulse leads and rapid triangle bass."
+        "zh-CN": "156 BPM《赤影战士 / KAGE》Stage 1 原味纯干 NES 2A03 锁词 8-bit 芯片循环：D 小调多利亚 + C♯ 导音、50% 歌唱性方波主旋律、25% 和声对位琶音、跳跃三角波与 LFSR/DPCM 鼓。",
+        "en": "156 BPM authentic locked dry 1990 Famicom NES 2A03 ninja stage loop (Shadow of the Ninja / KAGE feel, lock_plan_caption=True) in D Dorian with C# leading-tone cadence, soaring 50% pulse lead, 25% square counterpoint, quantized triangle bass, and LFSR/DPCM drums."
       },
       "accent": "#22c55e",
       "variant": "featured",
@@ -4302,22 +4302,23 @@
         "8-bit",
         "NES 2A03",
         "Locked",
-        "Cyber-Ninja"
+        "KAGE",
+        "D Dorian"
       ],
-      "prompt": "Authentic locked dry NES 2A03 hardware 1990 dark cyber-ninja action-rock 8-bit chiptune loop with zero acoustic instruments. in expressive Aeolian natural minor tonality. built around a catchy syncopated melodic hook riff. led by 12.5% narrow pulse-wave baroque lead, NES 2A03 50% pulse-wave lead channel, layered with NES 2A03 25% square-wave counter-melody and rapid arpeggios, anchored by rapid 16th-note triangle-wave bassline, with punchy 8-bit noise-channel snare rolls and rapid chip kicks, textured with sharp 8-bit chip octave stabs and duty-cycle sweeps, authentic dry NES hardware chip blip accents with zero acoustic instruments. fierce, nocturnal, razor-sharp, urgent, and hard-boiled 8-bit cyber-ninja rock adrenaline mood. blistering 16th-note triangle bass and noise snare pickup, razor-sharp 12.5% pulse cyber-ninja riff in E minor, rapid 25% square counter-melody turnaround, and seamless dry-chip loop return. evoking rain-lashed 1990 8-bit neon cyber-ninja rooftop infiltration stage. production featuring authentic dry console chip acoustics, crisp punchy modern transient snap. instrumental. seamless loopable game BGM without fade-out.",
-      "lyrics": "[Hook A1 - razor-sharp 12.5% narrow pulse-wave E minor cyber-ninja riff over rapid 16th-note triangle bass]\n\n[Hook A2 - layered 50% pulse lead, 25% square counter-melody arpeggios, and punchy 8-bit noise snare rolls]\n\n[Turnaround B - tense high-velocity ninja octave stabs and duty-cycle sweeps over driving chip kicks]\n\n[Loop Return - all-out locked 5-channel NES 2A03 hardware cyber-ninja hook locking cleanly back to bar one]",
+      "prompt": "Authentic locked 5-channel 1990 Japanese Famicom NES 2A03 hardware 8-bit ninja stage BGM chiptune loop with zero acoustic instruments. in bittersweet heroic Dorian mode. built around a soaring high-velocity 1990 Famicom 8-bit ninja square-wave melody. led by NES 2A03 50% pulse-wave lead channel, layered with NES 2A03 25% square-wave counter-melody and rapid arpeggios, anchored by NES 2A03 quantized triangle-wave bass channel, with NES 2A03 LFSR noise-channel percussion and DPCM kick, textured with authentic dry NES hardware chip blip accents with zero acoustic instruments. heroic, urgent, sharp, crisp 1990 Famicom 8-bit shinobi stage adventure energy mood. immediate soaring singing 50% square-wave main theme in D minor / D Dorian with C# leading-tone turnarounds over tight driving triangle bass, harmonized 25% square B-section climb, crisp noise snare-roll turnaround, and seamless classic dry 8-bit hardware loop return. evoking 1990 Famicom 8-bit rain-swept harbor fortress ninja platformer stage. production featuring authentic dry console chip acoustics, crisp punchy modern transient snap. instrumental. seamless loopable game BGM without fade-out.",
+      "lyrics": "[Hook A1 - bright soaring 50% square-wave D minor ninja lead melody over quantized triangle bass and DPCM snare]\n\n[Hook A2 - harmonized 25% square-wave counter-melody in thirds and rapid minor arpeggios lifting the main hook]\n\n[Turnaround B - heroic high-register 16th-note square-wave climb resolving through A7 C# leading tone with crisp noise snare rolls]\n\n[Loop Return - full 5-channel 1990 NES 2A03 dry hardware ninja stage theme locking cleanly back to bar one]",
       "instrumental": true,
       "duration": 55,
-      "bpm": 154,
-      "keyscale": "E minor",
+      "bpm": 156,
+      "keyscale": "D minor",
       "timesignature": 4,
-      "seed": 8307,
-      "elapsed_seconds": 38.36,
-      "duration_seconds": 55.03,
+      "seed": 19904,
+      "elapsed_seconds": 35.75,
+      "duration_seconds": 54.4,
       "plan": {
-        "caption": "Authentic locked dry NES 2A03 hardware 1990 dark cyber-ninja action-rock 8-bit chiptune loop with zero acoustic instruments. in expressive Aeolian natural minor tonality. built around a catchy syncopated melodic hook riff. led by 12.5% narrow pulse-wave baroque lead, NES 2A03 50% pulse-wave lead channel, layered with NES 2A03 25% square-wave counter-melody and rapid arpeggios, anchored by rapid 16th-note triangle-wave bassline, with punchy 8-bit noise-channel snare rolls and rapid chip kicks, textured with sharp 8-bit chip octave stabs and duty-cycle sweeps, authentic dry NES hardware chip blip accents with zero acoustic instruments. fierce, nocturnal, razor-sharp, urgent, and hard-boiled 8-bit cyber-ninja rock adrenaline mood. blistering 16th-note triangle bass and noise snare pickup, razor-sharp 12.5% pulse cyber-ninja riff in E minor, rapid 25% square counter-melody turnaround, and seamless dry-chip loop return. evoking rain-lashed 1990 8-bit neon cyber-ninja rooftop infiltration stage. production featuring authentic dry console chip acoustics, crisp punchy modern transient snap. instrumental. seamless loopable game BGM without fade-out.",
-        "bpm": 154,
-        "keyscale": "E minor",
+        "caption": "Authentic locked 5-channel 1990 Japanese Famicom NES 2A03 hardware 8-bit ninja stage BGM chiptune loop with zero acoustic instruments. in driving D minor / D Dorian chiptune tonality with sharp C# harmonic-minor leading-tone turnarounds (Dm-C-Bb-A7 1990 Famicom action cadence). built around a soaring, catchy, high-velocity singing 8-bit square-wave lead melody with rapid 16th-note runs, octave leaps, and harmonized third intervals. led by expressive bright NES 2A03 50% pulse-wave lead channel in the mid-high register, layered with NES 2A03 25% square-wave harmonized counter-melody and rapid minor-key chip arpeggios, anchored by punchy syncopated quantized NES triangle-wave bass channel, with snappy 8-bit LFSR noise-channel 16th hi-hats, noise snare rolls, and gritty low-bit DPCM kick and snare. heroic, urgent, sharp, crisp 1990 Famicom 8-bit shinobi stage adventure mood. immediate soaring singing 50% square-wave main theme opening over tight driving triangle bass, intense harmonized dual-square B-section climb, crisp noise snare-roll turnaround, and seamless classic dry 8-bit hardware loop return. evoking 1990 Famicom 8-bit rain-swept harbor fortress pixel platformer stage. production featuring authentic dry mono-focused Famicom 2A03 hardware console chip acoustics, crisp 8-bit transient snap. instrumental. seamless loopable game BGM without fade-out.",
+        "bpm": 156,
+        "keyscale": "D minor",
         "timesignature": "4",
         "duration": 55,
         "language": "unknown"
@@ -4327,9 +4328,9 @@
       "audio": {
         "filename": "presets/70-kage-cyber-ninja-8bit.mp3",
         "format": "mp3",
-        "size": 2202240,
-        "sha256": "e99da5fd9c0b9d1157aa4a10702aa927110fb16d9590a35a25bedcaba2b3b97a",
-        "path": "/assets/music/e99da5fd9c0b9d1157aa4a10702aa927110fb16d9590a35a25bedcaba2b3b97a.mp3"
+        "size": 2178240,
+        "sha256": "82619c2074c8d8fa4fb24fee5ca07a2654d72440fc84f836d20cae14f2ef31e9",
+        "path": "/assets/music/82619c2074c8d8fa4fb24fee5ca07a2654d72440fc84f836d20cae14f2ef31e9.mp3"
       },
       "preset_id": "70-kage-cyber-ninja-8bit",
       "form_method": "organic-arc",
@@ -4356,7 +4357,7 @@
           "instruments": []
         }
       ],
-      "score_abc": "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=154\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Em\n% verse\nV: Vocal\nz8\"Em\"z8|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nz8E,2E,2E,2E,2|E,2E,2E,2E,2E,2E,2E,2E,2|E,2E,2E,2E,2E,2E,2E,2E,2|B,2B,2B,2B,2B,2B,2B,2B,2|\nV: Vocal\n\"Cmaj7\"z16|\"Am\"z16|\"Am\"z16|\"B7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|\nV: Vocal\n\"B7\"z16|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|E2E2E2E2E2E2E2E2|E2E2E2E2E2E2E2E2|B,2B,2B,2B,2B,2B,2B,2B,2|\nV: Vocal\n\"Cmaj7\"z16|\"Am\"z16|\"Am\"z16|\"B7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|\nV: Vocal\n\"B7\"z16|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|E2E2E2E2E2E2E2E2|E2E2E2E2E2E2E2E2|B,2B,2B,2B,2B,2B,2B,2B,2|\nV: Vocal\n\"Cmaj7\"z16|\"Am\"z16|\"Am\"z16|\"B7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|\nV: Vocal\n\"B7\"z16|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|E2E2E2E2E2E2E2E2|E2E2E2E2E2E2E2E2|B,2B,2B,2B,2B,2B,2B,2B,2|\nV: Vocal\n\"Cmaj7\"z16|\"Am\"z16|\"Am\"z16|\"B7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|A,2A,2A,2A,2A,2A,2A,2A,2|\nV: Vocal\n\"B7\"z16|\"Em\"z16|\"Em\"z16|\"Cmaj7\"z16|\nV: Ins\nB,2B,2B,2B,2B,2B,2B,2B,2|E2E2E2E2E2E2E2E2|E2E2E2E2E2E2E2E2|B,2B,2B,2B,2B,2B,2B,2B,2|\n\n",
+      "score_abc": "X:1\nT:\nM:4/4\nL:1/32\nQ:1/4=156\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:Dm\n% interlude\nV: Vocal\nz24z4\"Dm\"z4|\"Dm\"z32|\"Dm\"z32|\"Bb\"z32|\nV: Ins\nz24z4deee|f2e2d2A4G4A6D4F4G4|A6c6d12A4d2e2|f2e2d2B4A4B6D4F4G4|\nV: Vocal\n\"Bb\"z32|\"Gm\"z32|\"Gm\"z32|\"A\"z32|\nV: Ins\nA6c6d12f8|a16z4b4a4f4-|f16-f4d4e4f4|g12e12^c8-|\nV: Vocal\n\"A\"z32|\"Dm\"z32|\"Dm\"z32|\"Bb\"z32|\nV: Ins\n^c4A12G8F8|f2e2d2A4G4A6D4F4G4|A6c6d12A4d2e2|f2e2d2B4A4B6D4F4G4|\nV: Vocal\n\"Bb\"z32|\"Gm\"z32|\"Gm\"z32|\"A\"z32|\nV: Ins\nA6c6d12f8|a16z4b4a4f4-|f16-f4d4e4f4|g12e12^c8-|\nV: Vocal\n\"A\"z32|\"Bb\"z8\"C\"z16\"Dm\"z8|\"Dm\"z32|\"Bb\"z8\"C\"z16\"Dm\"z8|\nV: Ins\n^c4A12G8F8|D12E12F8-|F16D2F2A2c2d2e2f2a2|D12E12F8-|\nV: Vocal\n\"Dm\"z32|\"Bb\"z8\"C\"z16\"Dm\"z8|\"Dm\"z32|\"Bb\"z8\"C\"z16\"Dm\"z8|\nV: Ins\nF4D16A,4D4F4|D12E12F8-|F16D2F2A2c2d2e2f2a2|D12E12F8-|\nV: Vocal\n\"Dm\"z32|\"Bb\"z32|\"Bb\"z32|\"Dm\"z32|\nV: Ins\nF4D16A,4D4F4|d'2a2d'2e'2f'2e'2d'2a2d'2e'2f'2e'2d'2a2d'2e'2|f'2e'2d'2a2d'2e'2f'2e'2d'2a2d'2e'2f'2e'2d'2a2|d'2e'2f'2e'2d'2a2d'2e'2f'2e'2d'2a2d'2e'2f'2e'2|\nV: Vocal\n\"Dm\"z32|\"Bb\"z32|\"Bb\"z32|\"A\"z32|\nV: Ins\nd'2a2d'2e'2f'2e'2d'2a2d'2e'2f'2e'2d'2a2d'2e'2|d'16z4a4g4f4|g4a4f4d16z4|e12^c12A8-|\nV: Vocal\n\"A\"z32|\"Dm\"z32|\"Dm\"z32|\"Dm\"z8z24|\nV: Ins\nA4G12F8E8|D32-|D32|Z|\n\n",
       "qa": {
         "total_score": 95.6,
         "grade": "S",
@@ -4369,25 +4370,63 @@
           "acoustic_profile": 20.0
         },
         "metrics": {
-          "rms_dbfs": -19.13,
-          "crest_db": 19.13,
-          "clipped_ratio": 4e-05,
-          "stereo_width": 0.0816,
-          "onset_density_hz": 2.0,
-          "spectral_centroid_hz": 1200.0,
-          "scale_chroma_energy": 0.5831
+          "rms_dbfs": -19.32,
+          "crest_db": 18.84,
+          "clipped_ratio": 0.0,
+          "stereo_width": 0.0666,
+          "onset_density_hz": 3.12,
+          "spectral_centroid_hz": 3209.5,
+          "scale_chroma_energy": 0.6194
+        },
+        "diagnostics": {
+          "abc_melody": {
+            "checked": true,
+            "collapsed": false,
+            "reason": null,
+            "total_notes": 213,
+            "unique_pitches": 18,
+            "unique_pitch_classes": 8,
+            "consecutive_repeat_ratio": 0.066,
+            "max_same_pitch_run": 3
+          },
+          "spectral_bands": {
+            "low": 0.5403,
+            "mid": 0.3865,
+            "high": 0.0732,
+            "status": "ok"
+          },
+          "onnx_audit": {
+            "checked": true,
+            "engine": "onnx-panns",
+            "genres": [
+              "electronic",
+              "video-game",
+              "soundtrack",
+              "techno",
+              "edm",
+              "trance"
+            ],
+            "has_vocals": false,
+            "vocal_confidence": 0.003,
+            "mismatch": null
+          },
+          "modal_fit": {
+            "expected_mode": null,
+            "scale_chroma_energy": 0.6194,
+            "status": "ok"
+          }
         },
         "issues": []
       },
       "recipe": {
-        "name": "赤影忍者 · 8-bit 暗黑赛博芯片 (锁词)",
+        "name": "赤影战士 · 1990 红白机 D 多利亚忍者芯片 (锁词)",
         "basePresetId": "70-kage-cyber-ninja-8bit",
         "creationMode": "instrumental",
         "icon": "gamepad",
         "accent": "#22c55e",
         "freePrompt": "",
-        "styleEn": "Authentic locked dry NES 2A03 hardware 1990 dark cyber-ninja action-rock 8-bit chiptune loop with zero acoustic instruments",
-        "styleZh": "纯干硬件直出的 1990 红白机暗黑赛博忍者动作摇滚 8-bit 锁词芯片循环配乐（零原声乐器）",
+        "styleEn": "Authentic locked 5-channel 1990 Japanese Famicom NES 2A03 hardware 8-bit ninja stage BGM chiptune loop with zero acoustic instruments",
+        "styleZh": "纯干硬件直出的 1990 红白机 NES 2A03 五通道忍者动作关卡 8-bit 锁词芯片循环配乐（零原声乐器）",
         "globalBlocks": [
           {
             "uid": "blk-1",
@@ -4401,30 +4440,21 @@
           {
             "uid": "blk-2",
             "kind": "mode",
-            "value": "aeolian",
-            "labelZh": "深情自然小调 (Aeolian)",
-            "labelEn": "expressive Aeolian natural minor tonality",
+            "value": "dorian",
+            "labelZh": "微甜英雄多利亚调式 (Dorian)",
+            "labelEn": "bittersweet heroic Dorian mode",
             "enabled": true
           },
           {
             "uid": "blk-3",
             "kind": "motif",
-            "value": "catchy syncopated melodic hook riff",
-            "labelZh": "抓耳切分主旋律钩子乐句",
-            "labelEn": "catchy syncopated melodic hook riff",
+            "value": "soaring high-velocity 1990 Famicom 8-bit ninja square-wave melody",
+            "labelZh": "高燃疾走 1990 红白机 8-bit 忍者方波歌唱主旋律",
+            "labelEn": "soaring high-velocity 1990 Famicom 8-bit ninja square-wave melody",
             "enabled": true
           },
           {
             "uid": "blk-4",
-            "kind": "instrument",
-            "value": "12.5% narrow pulse-wave baroque lead",
-            "labelZh": "12.5% 窄脉冲波巴洛克尖锐主奏",
-            "labelEn": "12.5% narrow pulse-wave baroque lead",
-            "enabled": true,
-            "role": "lead"
-          },
-          {
-            "uid": "blk-5",
             "kind": "instrument",
             "value": "NES 2A03 50% pulse-wave lead channel",
             "labelZh": "NES 2A03 50% 占空比脉冲波主奏声道",
@@ -4433,7 +4463,7 @@
             "role": "lead"
           },
           {
-            "uid": "blk-6",
+            "uid": "blk-5",
             "kind": "instrument",
             "value": "NES 2A03 25% square-wave counter-melody and rapid arpeggios",
             "labelZh": "NES 2A03 25% 方波对位声部与极速琶音",
@@ -4442,34 +4472,25 @@
             "role": "harmony"
           },
           {
-            "uid": "blk-7",
+            "uid": "blk-6",
             "kind": "instrument",
-            "value": "rapid 16th-note triangle-wave bassline",
-            "labelZh": "高速十六分音符三角波低音线",
-            "labelEn": "rapid 16th-note triangle-wave bassline",
+            "value": "NES 2A03 quantized triangle-wave bass channel",
+            "labelZh": "NES 2A03 量化三角波低音声道",
+            "labelEn": "NES 2A03 quantized triangle-wave bass channel",
             "enabled": true,
             "role": "bass"
           },
           {
-            "uid": "blk-8",
+            "uid": "blk-7",
             "kind": "instrument",
-            "value": "punchy 8-bit noise-channel snare rolls and rapid chip kicks",
-            "labelZh": "凌厉 8-bit 噪声军鼓滚奏与高速芯片底鼓",
-            "labelEn": "punchy 8-bit noise-channel snare rolls and rapid chip kicks",
+            "value": "NES 2A03 LFSR noise-channel percussion and DPCM kick",
+            "labelZh": "NES 2A03 噪声通道打击乐与 DPCM 底鼓",
+            "labelEn": "NES 2A03 LFSR noise-channel percussion and DPCM kick",
             "enabled": true,
             "role": "rhythm"
           },
           {
-            "uid": "blk-9",
-            "kind": "instrument",
-            "value": "sharp 8-bit chip octave stabs and duty-cycle sweeps",
-            "labelZh": "凌厉 8-bit 芯片八度重音与占空比扫描",
-            "labelEn": "sharp 8-bit chip octave stabs and duty-cycle sweeps",
-            "enabled": true,
-            "role": "texture"
-          },
-          {
-            "uid": "blk-10",
+            "uid": "blk-8",
             "kind": "instrument",
             "value": "authentic dry NES hardware chip blip accents with zero acoustic instruments",
             "labelZh": "纯正干爽 NES 硬件芯片跳音点缀（零原声乐器）",
@@ -4478,31 +4499,31 @@
             "role": "texture"
           },
           {
-            "uid": "blk-11",
+            "uid": "blk-9",
             "kind": "emotion",
-            "value": "fierce, nocturnal, razor-sharp, urgent, and hard-boiled 8-bit cyber-ninja rock adrenaline",
-            "labelZh": "冷峻、疾走、暗黑霓虹紧迫感与硬派街机忍者燃魂",
-            "labelEn": "fierce, nocturnal, razor-sharp, urgent, and hard-boiled 8-bit cyber-ninja rock adrenaline",
+            "value": "heroic, urgent, sharp, crisp 1990 Famicom 8-bit shinobi stage adventure energy",
+            "labelZh": "英气、冷峻、极速疾走与 1990 红白机忍者动作关卡燃魂",
+            "labelEn": "heroic, urgent, sharp, crisp 1990 Famicom 8-bit shinobi stage adventure energy",
+            "enabled": true
+          },
+          {
+            "uid": "blk-10",
+            "kind": "arc",
+            "value": "immediate soaring singing 50% square-wave main theme in D minor / D Dorian with C# leading-tone turnarounds over tight driving triangle bass, harmonized 25% square B-section climb, crisp noise snare-roll turnaround, and seamless classic dry 8-bit hardware loop return",
+            "labelZh": "高穿透 50% 方波立即唱出 D 多利亚忍者主旋律，跳跃三角波与 DPCM 鼓紧密咬合，25% 方波三度和声与 C♯ 导音推升转折后无缝回扣循环",
+            "labelEn": "immediate soaring singing 50% square-wave main theme in D minor / D Dorian with C# leading-tone turnarounds over tight driving triangle bass, harmonized 25% square B-section climb, crisp noise snare-roll turnaround, and seamless classic dry 8-bit hardware loop return",
+            "enabled": true
+          },
+          {
+            "uid": "blk-11",
+            "kind": "atmosphere",
+            "value": "1990 Famicom 8-bit rain-swept harbor fortress ninja platformer stage",
+            "labelZh": "1990 红白机雨夜港口要塞像素忍者动作关卡",
+            "labelEn": "1990 Famicom 8-bit rain-swept harbor fortress ninja platformer stage",
             "enabled": true
           },
           {
             "uid": "blk-12",
-            "kind": "arc",
-            "value": "blistering 16th-note triangle bass and noise snare pickup, razor-sharp 12.5% pulse cyber-ninja riff in E minor, rapid 25% square counter-melody turnaround, and seamless dry-chip loop return",
-            "labelZh": "极速三角波低音与噪声军鼓滚奏瞬间切入雨夜潜行，12.5% 尖锐脉冲波拉响暗黑忍者主钩，双声部方波凌厉对位后全速无缝循环",
-            "labelEn": "blistering 16th-note triangle bass and noise snare pickup, razor-sharp 12.5% pulse cyber-ninja riff in E minor, rapid 25% square counter-melody turnaround, and seamless dry-chip loop return",
-            "enabled": true
-          },
-          {
-            "uid": "blk-13",
-            "kind": "atmosphere",
-            "value": "rain-lashed 1990 8-bit neon cyber-ninja rooftop infiltration stage",
-            "labelZh": "暴雨霓虹的 1990 红白机暗黑赛博忍者屋顶关卡",
-            "labelEn": "rain-lashed 1990 8-bit neon cyber-ninja rooftop infiltration stage",
-            "enabled": true
-          },
-          {
-            "uid": "blk-14",
             "kind": "mixing",
             "value": "authentic dry console chip acoustics",
             "labelZh": "纯正干爽复古芯片直出",
@@ -4510,7 +4531,7 @@
             "enabled": true
           },
           {
-            "uid": "blk-15",
+            "uid": "blk-13",
             "kind": "mixing",
             "value": "crisp punchy modern transient snap",
             "labelZh": "清脆干练现代瞬态混音",
@@ -4524,7 +4545,7 @@
             "tag": "Hook A1",
             "enabled": true,
             "blocks": [],
-            "customCue": "razor-sharp 12.5% narrow pulse-wave E minor cyber-ninja riff over rapid 16th-note triangle bass",
+            "customCue": "bright soaring 50% square-wave D minor ninja lead melody over quantized triangle bass and DPCM snare",
             "lyrics": ""
           },
           {
@@ -4532,7 +4553,7 @@
             "tag": "Hook A2",
             "enabled": true,
             "blocks": [],
-            "customCue": "layered 50% pulse lead, 25% square counter-melody arpeggios, and punchy 8-bit noise snare rolls",
+            "customCue": "harmonized 25% square-wave counter-melody in thirds and rapid minor arpeggios lifting the main hook",
             "lyrics": ""
           },
           {
@@ -4540,7 +4561,7 @@
             "tag": "Turnaround B",
             "enabled": true,
             "blocks": [],
-            "customCue": "tense high-velocity ninja octave stabs and duty-cycle sweeps over driving chip kicks",
+            "customCue": "heroic high-register 16th-note square-wave climb resolving through A7 C# leading tone with crisp noise snare rolls",
             "lyrics": ""
           },
           {
@@ -4548,22 +4569,22 @@
             "tag": "Loop Return",
             "enabled": true,
             "blocks": [],
-            "customCue": "all-out locked 5-channel NES 2A03 hardware cyber-ninja hook locking cleanly back to bar one",
+            "customCue": "full 5-channel 1990 NES 2A03 dry hardware ninja stage theme locking cleanly back to bar one",
             "lyrics": ""
           }
         ],
-        "bpm": 154,
-        "keyscale": "E minor",
+        "bpm": 156,
+        "keyscale": "D minor",
         "timesignature": 4,
         "duration": 55,
         "instrumental": true,
         "vocalStyle": "",
         "language": "",
-        "seed": "8307",
+        "seed": "19904",
         "abc": true,
         "lockPlanCaption": true,
-        "musicTemperature": 0.9,
-        "loopPenalty": 1.05,
+        "musicTemperature": 0.92,
+        "loopPenalty": 1.2,
         "loopMode": true,
         "instrumentalStrategy": "organic-arc",
         "draftLyricsTemplateId": "",

@@ -1367,6 +1367,7 @@ class CliParserRetakeCoverReverseTests(unittest.TestCase):
                         "nes-2a03-chip",
                         "--blueprint",
                         "short-clip",
+                        "--allow-fallback",
                         "--json",
                     ]
                 )
@@ -1413,6 +1414,7 @@ class CliParserRetakeCoverReverseTests(unittest.TestCase):
                             "888",
                             "-o",
                             str(out_mp3),
+                            "--allow-fallback",
                             "--json",
                         ]
                     )

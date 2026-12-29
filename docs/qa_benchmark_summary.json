@@ -1,9 +1,9 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-29T00:00:00+08:00",
+  "updated_at": "2026-12-29T12:00:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
-  "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + CPU PANNs MobileNetV2 ONNX (~20 MB, 13 vocal classes) + audio.cpp HTDemucs-6s",
-  "overall_score": 97.58,
+  "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + Mandatory CPU PANNs MobileNetV2 ONNX (~20 MB, 13 vocal classes, 12-TET modal reverse & closed-loop QA) + audio.cpp HTDemucs-6s",
+  "overall_score": 97.57,
   "overall_passed": true,
   "tiers": {
     "tier1_static_audit": {
@@ -31,9 +31,9 @@
       "conflicts": 0
     },
     "tier2_control_axes": {
-      "average_score": 96.44,
-      "passed_count": 17,
-      "total_axes": 17,
+      "average_score": 96.43,
+      "passed_count": 18,
+      "total_axes": 18,
       "axes": [
         {"id": 1, "name": "Instrument Control (Piano vs 8-bit vs Guzheng)", "score": 100.0, "passed": true},
         {"id": 2, "name": "Melody & Motif Control (Arpeggio vs Sparse)", "score": 100.0, "passed": true},
@@ -51,7 +51,8 @@
         {"id": 14, "name": "V7.0 HTDemucs 6-Stem Separation & DAW Remix + Lightweight ffmpeg MP4 Export", "score": 97.5, "passed": true},
         {"id": 15, "name": "V7.1 Organic Stage-Arc Compiler & YuE2-Style Vocal-to-Ins Score Transfer", "score": 96.5, "passed": true},
         {"id": 16, "name": "V7.2 Fast Score-Only Vocal-to-Ins Transfer, 60 Presets / 37 Showcases & Multi-Lane QA Timeline", "score": 97.6, "passed": true},
-        {"id": 17, "name": "V8.3 Anti-Cinematic Game OST 16 Presets (64-79) & 0-VRAM CPU Vocal Style Reverse (13 AudioSet Classes)", "score": 95.2, "passed": true}
+        {"id": 17, "name": "V8.3 Anti-Cinematic Game OST 16 Presets (64-79) & 0-VRAM CPU Vocal Style Reverse (13 AudioSet Classes)", "score": 95.2, "passed": true},
+        {"id": 18, "name": "V8.4 Mandatory CPU ONNX 12-TET Modal Reverse, Closed-Loop ABC/Spectral/ONNX QA & 1990 KAGE Remake", "score": 96.4, "passed": true}
       ]
     },
     "tier3_presets_audio": {
@@ -94,7 +95,7 @@
         {"id": "67-metroidvania-melancholy-chamber", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "aeolian", "keyscale": "A minor", "bpm": 88, "timesignature": 3, "duration_s": 59.35, "elapsed_s": 34.14, "abc_chars": 901, "score": 94.5, "grade": "A", "issues": 0, "tagger_genres": [], "vocal_confidence": 0.005, "vocal_profile": null},
         {"id": "68-nintendo-bigband-fusion-race", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "mixolydian", "keyscale": "F major", "bpm": 136, "timesignature": 4, "duration_s": 55.03, "elapsed_s": 36.35, "abc_chars": 1509, "score": 95.2, "grade": "S", "issues": 0, "tagger_genres": ["swing", "jazz", "soundtrack", "electronic"], "vocal_confidence": 0.017, "vocal_profile": null},
         {"id": "69-bloodstained-gothic-castle", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "harmonic-minor", "keyscale": "D minor", "bpm": 132, "timesignature": 4, "duration_s": 64.2, "elapsed_s": 40.41, "abc_chars": 1435, "score": 94.6, "grade": "A", "issues": 0, "tagger_genres": ["video-game", "soundtrack", "metal", "rock"], "vocal_confidence": 0.018, "vocal_profile": null},
-        {"id": "70-kage-cyber-ninja-8bit", "category": "game-retro", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": true, "mode_flavor": "aeolian", "keyscale": "E minor", "bpm": 154, "timesignature": 4, "duration_s": 55.03, "elapsed_s": 38.38, "abc_chars": 1450, "score": 95.6, "grade": "S", "issues": 0, "tagger_genres": ["electronic", "dubstep", "video-game"], "vocal_confidence": 0.007, "vocal_profile": null},
+        {"id": "70-kage-cyber-ninja-8bit", "category": "game-retro", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": true, "loop_penalty": 1.2, "mode_flavor": "dorian", "keyscale": "D minor", "bpm": 156, "timesignature": 4, "duration_s": 54.4, "elapsed_s": 35.75, "abc_chars": 1222, "score": 95.6, "grade": "S", "issues": 0, "stereo_width": 0.0666, "reverse_spectral_lmh_pct": [43.1, 49.2, 7.6], "abc_unique_pitch_classes": 8, "abc_consecutive_repeat_ratio": 0.066, "tagger_genres": ["electronic", "video-game", "soundtrack", "techno", "edm", "trance"], "vocal_confidence": 0.003, "vocal_profile": null, "v84_remake_id": "kage-k1-stage1-d-minor-rock"},
         {"id": "71-tactical-mech-desperation", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "phrygian", "keyscale": "C minor", "bpm": 98, "timesignature": 4, "duration_s": 59.78, "elapsed_s": 34.85, "abc_chars": 1157, "score": 95.0, "grade": "S", "issues": 0, "tagger_genres": ["electronic", "techno", "electronica", "trance", "house"], "vocal_confidence": 0.003, "vocal_profile": null},
         {"id": "72-katana-noir-dark-synth", "category": "game-bgm", "creation_mode": "instrumental", "loop_mode": true, "lock_plan_caption": false, "mode_flavor": "dorian", "keyscale": "F minor", "bpm": 122, "timesignature": 4, "duration_s": 59.54, "elapsed_s": 36.94, "abc_chars": 1358, "score": 95.5, "grade": "S", "issues": 0, "tagger_genres": ["electronic", "techno", "trance", "electronica", "edm"], "vocal_confidence": 0.003, "vocal_profile": null},
         {"id": "73-witcher-slavic-white-voice", "category": "game-bgm", "creation_mode": "vocal", "language": "en", "loop_mode": true, "lock_plan_caption": true, "mode_flavor": "ukrainian-dorian", "keyscale": "E minor", "bpm": 128, "timesignature": 4, "duration_s": 60.02, "elapsed_s": 35.89, "abc_chars": 846, "score": 94.6, "grade": "A", "issues": 0, "tagger_genres": ["asian", "folk"], "vocal_confidence": 0.496, "vocal_profile": {"ensemble": "solo-vocal", "delivery": "soul-pop-lead", "space": "dry-upfront"}},
@@ -169,24 +170,160 @@
     "rule8_reverse_cpu_gate": {
       "onnx_panns_mir": {
         "passed": true,
-        "average_score": 97.25,
-        "min_score": 89.5,
+        "average_score": 97.86,
+        "min_score": 92.6,
         "threshold": 88.0,
         "onnx_music_coverage": "13/13",
-        "top1_style_hits": "14/14",
-        "avg_instrument_f1": 1.0,
-        "forbidden_false_positives": 0
+        "exact_key_matches": "9/13",
+        "exact_key_before_v84": "6/13",
+        "forbidden_false_positives": 0,
+        "mandatory_flag": "--require-onnx (default)",
+        "ci_enforced_platforms": ["linux", "windows"]
       },
       "builtin_acoustic_fallback": {
         "passed": true,
-        "average_score": 81.49,
+        "average_score": 80.3,
         "min_score": 29.0,
         "threshold": 80.0,
-        "top1_style_hits": "10/14",
-        "avg_instrument_f1": 0.723,
-        "forbidden_false_positives": 1
+        "forbidden_false_positives": 2,
+        "opt_in_flag": "--allow-fallback",
+        "ci_smoke_platforms": ["linux", "windows"]
       }
     }
+  },
+  "v84_kage_remake_and_closed_loop_qa": {
+    "engine_version": "0.4.1",
+    "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + Mandatory CPU PANNs MobileNetV2 ONNX (~20 MB)",
+    "mandatory_onnx_contract": {
+      "error_class": "OnnxTaggerRequiredError",
+      "auto_installer": "ensure_local_audio_tagger",
+      "deploy_auto_install": true,
+      "fallback_opt_in_flag": "--allow-fallback",
+      "ci_enforced_platforms": ["linux", "windows"]
+    },
+    "parabolic_12tet_modal_reverse": {
+      "chromagram_method": "parabolic_peak_interpolated_12tet",
+      "modal_scales_fitted": 19,
+      "exact_keys_before_v84": "6/13",
+      "exact_keys_after_v84": "9/13",
+      "rule8_onnx_passed": true,
+      "rule8_onnx_avg": 97.86,
+      "rule8_onnx_min": 92.6,
+      "rule8_onnx_fp": 0,
+      "rule8_fallback_passed": true,
+      "rule8_fallback_avg": 80.3,
+      "rule8_fallback_min": 29.0,
+      "rule8_fallback_fp": 2
+    },
+    "closed_loop_track_qa": {
+      "diagnostics_sections": ["abc_melody", "spectral_bands", "onnx_audit", "modal_fit"],
+      "preserves_4key_breakdown": true,
+      "preserves_7key_metrics": true,
+      "clean_v83_ost_false_positives": "0/15",
+      "static_prompt_lint_rules": [
+        "acoustic_negative_electronic_mention_trap",
+        "retro_hardware_modern_buzzword_pollution",
+        "abc_melody_collapse"
+      ],
+      "static_prompt_lint_min_score": 100.0,
+      "static_prompt_lint_warnings": 0,
+      "old_70_baseline_caught": {
+        "id": "old-70-kage",
+        "previous_false_score": 95.6,
+        "v84_score": 79.1,
+        "v84_grade": "C",
+        "v84_passed": false,
+        "abc_total_notes": 284,
+        "abc_unique_pitch_classes": 3,
+        "abc_consecutive_repeat_ratio": 0.9399,
+        "qa_spectral_lmh_pct": [71.5, 22.1, 6.4],
+        "reverse_spectral_lmh_pct": [79.2, 17.6, 3.2],
+        "onnx_genres": ["electronic", "dubstep", "video-game"],
+        "issues_count": 2
+      }
+    },
+    "kage_1990_reference_9tracks": {
+      "track_count": 9,
+      "stereo_width": 0.0,
+      "avg_lmh_pct": [55.9, 39.4, 4.7],
+      "track4_lmh_pct": [55.6, 39.4, 5.0],
+      "dominant_modes": [
+        "D Dorian + C# harmonic leading tone (Tracks 1, 3, 5, 12)",
+        "E Phrygian + Japanese Hirajoshi b2/b6 (Tracks 4, 6, 8)"
+      ]
+    },
+    "remake_candidates": [
+      {
+        "id": "kage-k1-stage1-d-minor-rock",
+        "promoted_preset_id": "70-kage-cyber-ninja-8bit",
+        "label": "K1-Pure2A03",
+        "keyscale": "D minor",
+        "mode_flavor": "dorian",
+        "bpm": 156,
+        "loop_penalty": 1.2,
+        "lock_plan_caption": true,
+        "seed": 19904,
+        "duration_s": 54.4,
+        "elapsed_s": 35.75,
+        "qa_score": 95.6,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "issues_count": 0,
+        "stereo_width": 0.0666,
+        "reverse_spectral_lmh_pct": [43.1, 49.2, 7.6],
+        "reverse_balance_label": "lead-forward",
+        "abc_total_notes": 213,
+        "abc_unique_pitch_classes": 8,
+        "abc_consecutive_repeat_ratio": 0.066,
+        "onnx_genres": ["electronic", "video-game", "soundtrack", "techno", "edm", "trance"],
+        "prompt_lint_score": 100.0
+      },
+      {
+        "id": "kage-k2-boss-e-phrygian-hirajoshi",
+        "label": "K2-Boss-Phrygian-Hirajoshi",
+        "keyscale": "E minor",
+        "mode_flavor": "phrygian",
+        "bpm": 150,
+        "loop_penalty": 1.2,
+        "lock_plan_caption": true,
+        "duration_s": 54.44,
+        "elapsed_s": 36.47,
+        "qa_score": 95.6,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "issues_count": 0,
+        "stereo_width": 0.1092,
+        "reverse_spectral_lmh_pct": [54.5, 42.6, 2.9],
+        "reverse_balance_label": "lead-forward",
+        "abc_total_notes": 230,
+        "abc_unique_pitch_classes": 8,
+        "abc_consecutive_repeat_ratio": 0.5371,
+        "onnx_genres": ["video-game", "soundtrack", "electronic", "techno", "trance"],
+        "onnx_top1_genre": "video-game"
+      },
+      {
+        "id": "kage-k3-hd-stereo-nostalgic",
+        "label": "K3-HD-Light-Stereo",
+        "keyscale": "D minor",
+        "mode_flavor": "dorian",
+        "bpm": 156,
+        "loop_penalty": 1.22,
+        "lock_plan_caption": false,
+        "duration_s": 54.24,
+        "elapsed_s": 36.44,
+        "qa_score": 95.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "issues_count": 0,
+        "stereo_width": 0.1523,
+        "reverse_spectral_lmh_pct": [34.2, 57.0, 8.8],
+        "reverse_balance_label": "lead-forward",
+        "abc_total_notes": 230,
+        "abc_unique_pitch_classes": 7,
+        "abc_consecutive_repeat_ratio": 0.0611,
+        "onnx_genres": ["metal", "electronic", "video-game", "soundtrack", "techno", "trance"]
+      }
+    ]
   },
   "nonstandard_scale_ablations": [
     {"id": "scale-ablation-chinese-gong", "scale": "D Chinese Gong (1-2-3-5-6)", "rule6_score": 99.1, "target_in_scale_energy": 0.866, "random_baseline": 0.417, "lift_pct": 44.9},

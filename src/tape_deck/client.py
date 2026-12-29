@@ -946,6 +946,8 @@ class AceMusicManager:
             except Exception:
                 hw = None
         readiness = (svc.get("info") or {}).get("readiness") if svc.get("running") else "stopped"
+        from .audio_tagger import get_tagger_status
+
         return {
             "platform": platform.system().lower(),
             "arch": platform.machine().lower(),
@@ -961,6 +963,7 @@ class AceMusicManager:
             ),
             "models": models,
             "models_ready": models["ready"],
+            "audio_tagger": get_tagger_status(self.paths.models_dir),
             "service_running": bool(svc.get("running")),
             "service_readiness": readiness,
             "service_host": svc.get("host"),

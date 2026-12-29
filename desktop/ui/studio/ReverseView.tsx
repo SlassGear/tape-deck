@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   AudioLines,
+  Download,
   FileMusic,
   FolderOpen,
   Loader2,
@@ -24,6 +25,7 @@ import type {
   LibraryEntry,
   Locale,
   ModularComposition,
+  ReverseCapabilities,
   ReverseVariationMode,
   StyleReverseAnalyzeOptions,
   StyleReversePresetMatch,
@@ -210,8 +212,65 @@ export function ReverseView({
   const [allInstrumentsOpen, setAllInstrumentsOpen] = useState(false);
   const [allMacrosOpen, setAllMacrosOpen] = useState(false);
   const [allEnsemblesOpen, setAllEnsemblesOpen] = useState(false);
+  const [capabilities, setCapabilities] = useState<ReverseCapabilities | null>(
+    state.setup.reverse_capabilities ?? null,
+  );
+  const [installingTagger, setInstallingTagger] = useState(false);
+  const [taggerError, setTaggerError] = useState<string | null>(null);
   const [variation, setVariation] = useState<{ key: string; value: StyleReverseVariationResult } | null>(null);
   const [variationError, setVariationError] = useState<{ key: string; message: string } | null>(null);
+
+  useEffect(() => {
+    if (state.setup.reverse_capabilities) {
+      setCapabilities(state.setup.reverse_capabilities);
+    }
+  }, [state.setup.reverse_capabilities]);
+
+  useEffect(() => {
+    if (capabilities) return;
+    let cancelled = false;
+    window.aceStudio
+      .call<ReverseCapabilities>('style.capabilities')
+      .then(res => {
+        if (!cancelled && res && res.cli && res.tagger) {
+          setCapabilities(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [capabilities]);
+
+  async function handleInstallOnnx() {
+    setInstallingTagger(true);
+    setTaggerError(null);
+    try {
+      const res = await window.aceStudio.call<
+        ReverseCapabilities['tagger'] | { tagger: ReverseCapabilities['tagger'] }
+      >('style.installTagger');
+      const nextTagger =
+        res && typeof res === 'object' && 'tagger' in res && res.tagger
+          ? res.tagger
+          : (res as ReverseCapabilities['tagger']);
+      if (nextTagger && typeof nextTagger === 'object' && 'onnx_ready' in nextTagger) {
+        setCapabilities(prev => ({
+          cli: prev?.cli || { available: [], preferred: null, checked: ['agy', 'claude', 'codex'] },
+          tagger: nextTagger,
+        }));
+      } else {
+        const refreshed = await window.aceStudio.call<ReverseCapabilities>('style.capabilities');
+        if (refreshed && refreshed.cli && refreshed.tagger) {
+          setCapabilities(refreshed);
+        }
+      }
+      onNotice(t('reverse.onnxInstalledToast'));
+    } catch (err) {
+      setTaggerError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstallingTagger(false);
+    }
+  }
 
   useEffect(() => {
     setAllInstrumentsOpen(false);
@@ -412,10 +471,48 @@ export function ReverseView({
   const arcKey = `reverse.arc.${(result?.segment_profile?.arc_shape || '').trim().toLowerCase().replace(/[\s_]+/g, '-')}`;
   const arc = result?.segment_profile?.arc_shape ? (t(arcKey) === arcKey ? result.segment_profile.arc_shape : t(arcKey)) : '';
 
+  const tagger = capabilities?.tagger ?? null;
+  const onnxNeedsAttention = Boolean(tagger && (!tagger.onnx_ready || !tagger.runtime_ready));
+  const taggerSizeMb = tagger?.model_size_mb || 20;
+
+  const modalProfile = result?.modal_profile ?? null;
+  const fallbackModeId = !modalProfile && result?.suggested_mode ? result.suggested_mode.trim().toLowerCase() : '';
+  const isGenericMode = !fallbackModeId || ['major', 'minor', 'ionian', 'aeolian', 'auto', 'unknown'].includes(fallbackModeId);
+  const fallbackFlavor = !isGenericMode
+    ? catalog?.palettes.mode_flavors?.find(m => m.id.toLowerCase() === fallbackModeId)
+    : undefined;
+  const modeChipLabel = modalProfile
+    ? locale === 'zh-CN'
+      ? modalProfile.primary_label_zh || modalProfile.primary_label_en
+      : modalProfile.primary_label_en || modalProfile.primary_label_zh
+    : fallbackFlavor
+      ? locale === 'zh-CN'
+        ? fallbackFlavor['zh-CN']
+        : fallbackFlavor.en
+      : !isGenericMode
+        ? result?.suggested_mode || ''
+        : '';
+
+  const detectedGenres = (result?.detected_genres || [])
+    .slice(0, 4)
+    .map(g => {
+      if (typeof g === 'string') return { key: g, label: g };
+      const label = locale === 'zh-CN' ? g.name_zh || g.name || g.key : g.name || g.name_zh || g.key;
+      return { key: g.key || label, label };
+    })
+    .filter(g => g.label.trim().length > 0);
+
+  const spectralLabel = (group: 'balance' | 'density', raw?: string) => {
+    if (!raw?.trim()) return '';
+    const key = `reverse.spectral.${group}.${raw.trim().toLowerCase()}`;
+    const text = t(key);
+    return text === key ? raw : text;
+  };
+
   const analyzer = String(result?.analyzer || '').toLowerCase();
   const usedCli = result?.cli_used || (/^(?:local-)?cli:([^+]+)/.exec(analyzer)?.[1] ?? '');
   const usedLlm = /multimodal|openai/.test(analyzer);
-  const cli = state.setup.reverse_capabilities?.cli?.preferred || result?.detected_clis?.[0]?.id || null;
+  const cli = capabilities?.cli?.preferred || state.setup.reverse_capabilities?.cli?.preferred || result?.detected_clis?.[0]?.id || null;
   const engines = state.settings.style_reverse_enabled;
   const llmReady = Boolean(
     (engines ? engines['openai-compatible'] : true) &&
@@ -458,6 +555,65 @@ export function ReverseView({
           >
             <div className="space-y-4">
               <Step n={1} title={t('reverse.step1')}>
+                {onnxNeedsAttention && tagger && (
+                  <div
+                    data-testid="reverse-onnx-required-banner"
+                    className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning-foreground" aria-hidden="true" />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-semibold text-warning-foreground">
+                            {t('reverse.onnxRequiredTitle', { size: taggerSizeMb })}
+                          </p>
+                          <p className="text-[11px] leading-snug text-foreground">
+                            {tagger.runtime_ready
+                              ? t('reverse.onnxRequiredDesc')
+                              : t('reverse.onnxRuntimeMissingDesc')}
+                          </p>
+                        </div>
+                      </div>
+                      {tagger.runtime_ready && !tagger.onnx_ready ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          data-testid="btn-reverse-install-onnx"
+                          disabled={installingTagger}
+                          onClick={() => void handleInstallOnnx()}
+                          className="shrink-0"
+                        >
+                          {installingTagger ? (
+                            <>
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              <span>{t('reverse.onnxInstallingBtn')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Download className="h-3 w-3" />
+                              <span>{t('reverse.onnxInstallBtn', { size: taggerSizeMb })}</span>
+                            </>
+                          )}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          data-testid="btn-reverse-onnx-settings"
+                          onClick={onOpenSettings}
+                          className="shrink-0"
+                        >
+                          {t('reverse.onnxOpenSettingsBtn')}
+                        </Button>
+                      )}
+                    </div>
+                    {taggerError && (
+                      <p className="mt-1.5 text-[11px] text-destructive">{taggerError}</p>
+                    )}
+                  </div>
+                )}
                 {analyzing && (
                   <p data-testid="style-reverse-loading" className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -556,7 +712,79 @@ export function ReverseView({
                         {finding('bpm', <strong>{result.bpm > 0 ? `${Math.round(result.bpm)} BPM` : '—'}</strong>)}
                         {finding(
                           'key',
-                          <strong>{result.key_label ? keyLabel(result.key_label, locale, t) : '—'}</strong>,
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <strong>{result.key_label ? keyLabel(result.key_label, locale, t) : '—'}</strong>
+                            {modeChipLabel && (
+                              <>
+                                <span
+                                  data-testid="reverse-detected-mode"
+                                  className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground"
+                                >
+                                  <span>{modeChipLabel}</span>
+                                  {modalProfile && Number.isFinite(modalProfile.lift_pct) && (
+                                    <span className="font-mono text-[10px] text-muted-foreground">
+                                      ({modalProfile.lift_pct >= 0 ? '+' : ''}
+                                      {modalProfile.lift_pct.toFixed(1)}%)
+                                    </span>
+                                  )}
+                                </span>
+                                {modalProfile?.hybrid_traits?.map(trait => (
+                                  <span
+                                    key={trait.id}
+                                    data-testid={`reverse-hybrid-trait-${trait.id}`}
+                                    className="inline-flex items-center rounded-md border border-warning/40 bg-card dark:bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning-foreground"
+                                  >
+                                    {locale === 'zh-CN' ? trait['zh-CN'] || trait.en : trait.en || trait['zh-CN']}
+                                  </span>
+                                ))}
+                                {modalProfile && (
+                                  <InfoPopover
+                                    label={t('reverse.modalDetailsLabel')}
+                                    align="left"
+                                    testId="info-reverse-modal-profile"
+                                  >
+                                    <div className="space-y-1 text-[11px] text-popover-foreground">
+                                      <p className="font-semibold">
+                                        {modeChipLabel}
+                                        {Number.isFinite(modalProfile.in_scale_pct) && (
+                                          <span className="ml-1.5 font-mono font-normal text-muted-foreground">
+                                            {t('reverse.modalInScale', { pct: modalProfile.in_scale_pct.toFixed(1) })}
+                                          </span>
+                                        )}
+                                      </p>
+                                      {modalProfile.secondary_mode && (
+                                        <p className="text-muted-foreground">
+                                          {t('reverse.modalSecondary', {
+                                            mode:
+                                              locale === 'zh-CN'
+                                                ? modalProfile.secondary_label_zh ||
+                                                  modalProfile.secondary_label_en ||
+                                                  modalProfile.secondary_mode
+                                                : modalProfile.secondary_label_en ||
+                                                  modalProfile.secondary_label_zh ||
+                                                  modalProfile.secondary_mode,
+                                            lift:
+                                              typeof modalProfile.secondary_lift_pct === 'number' &&
+                                              Number.isFinite(modalProfile.secondary_lift_pct)
+                                                ? `${modalProfile.secondary_lift_pct >= 0 ? '+' : ''}${modalProfile.secondary_lift_pct.toFixed(1)}%`
+                                                : '—',
+                                          })}
+                                        </p>
+                                      )}
+                                      {modalProfile.characteristic_intervals &&
+                                        modalProfile.characteristic_intervals.length > 0 && (
+                                          <p className="font-mono text-[10px] text-muted-foreground">
+                                            {t('reverse.modalIntervals', {
+                                              intervals: modalProfile.characteristic_intervals.join(' · '),
+                                            })}
+                                          </p>
+                                        )}
+                                    </div>
+                                  </InfoPopover>
+                                )}
+                              </>
+                            )}
+                          </div>,
                         )}
                         {finding(
                           'sections',
@@ -667,6 +895,52 @@ export function ReverseView({
                             <dt className="text-muted-foreground">{t('reverse.engine')}</dt>
                             <dd data-testid="reverse-engine-badge">{engineName}</dd>
                           </div>
+                          {detectedGenres.length > 0 && (
+                            <div className="flex w-full flex-wrap items-center gap-1.5 pt-1">
+                              <dt className="text-muted-foreground">{t('reverse.detectedGenres')}</dt>
+                              <dd data-testid="reverse-detected-genres" className="flex flex-wrap items-center gap-1">
+                                {detectedGenres.map(g => (
+                                  <span
+                                    key={g.key}
+                                    className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground"
+                                  >
+                                    {g.label}
+                                  </span>
+                                ))}
+                              </dd>
+                            </div>
+                          )}
+                          {result.spectral_profile && (
+                            <div className="flex w-full flex-wrap items-center gap-1.5 pt-1">
+                              <dt className="text-muted-foreground">{t('reverse.spectralBalance')}</dt>
+                              <dd data-testid="reverse-spectral-balance" className="flex flex-wrap items-center gap-1.5">
+                                <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                                  {t('reverse.spectralBandsReadout', {
+                                    low: Math.round(result.spectral_profile.low_pct),
+                                    mid: Math.round(result.spectral_profile.mid_pct),
+                                    high: Math.round(result.spectral_profile.high_pct),
+                                  })}
+                                </span>
+                                <span className="inline-flex items-center rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">
+                                  {spectralLabel('balance', result.spectral_profile.balance_label)}
+                                </span>
+                                <span className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                                  <span>{result.spectral_profile.onset_density_hz.toFixed(1)} Hz</span>
+                                  <span className="text-muted-foreground">·</span>
+                                  <span className="font-sans">
+                                    {spectralLabel('density', result.spectral_profile.note_density_label)}
+                                  </span>
+                                </span>
+                                <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                                  {result.spectral_profile.mono_hardware
+                                    ? t('reverse.spectral.monoHardware')
+                                    : t('reverse.spectral.stereoWidth', {
+                                        width: result.spectral_profile.stereo_width.toFixed(2),
+                                      })}
+                                </span>
+                              </dd>
+                            </div>
+                          )}
                         </dl>
                         <div className="flex flex-wrap gap-2">
                           {!isSfx && cli && !usedCli && (

@@ -2964,3 +2964,152 @@ test('V8.3 Game OST Presets (64–79), 3/4 Soulsborne Vocal & KAGE Locked 8-Bit'
     await expect(page.getByTestId('input-lyrics')).toHaveValue(/Di-es i-rae/);
   });
 });
+
+test('V8.4 Mandatory ONNX Reverse Diagnostics, Modal/Spectral Readouts & Track QA Diagnostics Strip', async () => {
+  await withApp('v84-onnx-modal-qa', async ({ app, page }) => {
+    await app().evaluate(({ ipcMain }) => {
+      const original = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.v84OnnxReady = false;
+      const makeCaps = () => ({
+        cli: { available: [], preferred: null, checked: ['agy', 'claude', 'codex'] },
+        tagger: {
+          onnx_ready: globalThis.v84OnnxReady,
+          runtime_ready: true,
+          model_path: '/tmp/panns.onnx',
+          provider: globalThis.v84OnnxReady ? 'onnx-panns' : 'builtin-acoustic',
+          model_size_mb: 20,
+        },
+      });
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', async (event, method, params) => {
+        if (method === 'style.capabilities') {
+          return { ok: true, data: makeCaps() };
+        }
+        if (method === 'style.installTagger') {
+          globalThis.v84OnnxReady = true;
+          return { ok: true, data: makeCaps().tagger };
+        }
+        const res = await original(event, method, params);
+        if (method === 'state' && res?.ok && res.data?.setup) {
+          res.data.setup.reverse_capabilities = makeCaps();
+          if (Array.isArray(res.data.tracks) && res.data.tracks.length > 0 && res.data.tracks[0].qa) {
+            res.data.tracks[0].qa = {
+              ...res.data.tracks[0].qa,
+              diagnostics: {
+                abc_melody: {
+                  checked: true,
+                  collapsed: false,
+                  total_notes: 48,
+                  unique_pitches: 12,
+                  unique_pitch_classes: 7,
+                  consecutive_repeat_ratio: 0.12,
+                },
+                spectral_bands: { low: 56, mid: 39, high: 5, status: 'ok' },
+                onnx_audit: {
+                  checked: true,
+                  engine: 'onnx-panns',
+                  genres: ['video-game'],
+                  has_vocals: false,
+                  vocal_confidence: 0.02,
+                  mismatch: null,
+                },
+                modal_fit: {
+                  expected_mode: 'dorian',
+                  scale_chroma_energy: 0.78,
+                  status: 'ok',
+                },
+              },
+            };
+          }
+        }
+        if (method === 'style.reverse' && res?.ok && res.data) {
+          res.data = {
+            ...res.data,
+            detected_genres: [
+              { key: 'video-game', name: 'Video game music', name_zh: '游戏音乐', confidence: 0.72 },
+              { key: 'chiptune', name: 'Chiptune', name_zh: '芯片音乐', confidence: 0.58 },
+            ],
+            modal_profile: {
+              primary_mode: 'dorian',
+              primary_label_en: 'Dorian',
+              primary_label_zh: '多利亚',
+              in_scale_pct: 78.5,
+              lift_pct: 16.0,
+              secondary_mode: 'phrygian',
+              secondary_label_en: 'Phrygian',
+              secondary_label_zh: '弗里吉亚',
+              secondary_lift_pct: 6.4,
+              characteristic_intervals: ['♮6', '♭7'],
+              hybrid_traits: [{ id: 'raised-7', en: 'Raised ♯7 leading tone', 'zh-CN': '含 ♯7 导音' }],
+            },
+            spectral_profile: {
+              low_pct: 56,
+              mid_pct: 39,
+              high_pct: 5,
+              balance_label: 'lead-forward',
+              mono_hardware: true,
+              stereo_width: 0.04,
+              onset_density_hz: 7.2,
+              note_density_label: 'driving',
+            },
+          };
+        }
+        return res;
+      });
+    });
+
+    // 1. Settings -> Style Reverse tab reflects mandatory ONNX base layer copy and preserves priority list
+    await page.getByTestId('nav-settings').click();
+    await page.getByTestId('settings-tab-reverse').click();
+    await expect(page.getByTestId('reverse-priority-list')).toBeVisible();
+    await expect(page.getByTestId('reverse-engine-item-local-tagger')).toContainText('必选基座');
+    await expect(page.getByTestId('settings-tagger-panel')).toContainText(/ONNX PANNs|PANNs ONNX/);
+    await expect(page.getByTestId('btn-install-onnx-tagger')).toBeVisible();
+
+    // 2. ReverseView shows mandatory ONNX install banner, installs cleanly in 1 click, and hides at rest (Calm-UI)
+    await page.getByTestId('mode-switch-reverse').click();
+    await expect(page.getByTestId('reverse-onnx-required-banner')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('btn-reverse-install-onnx').click();
+    await expect(page.getByTestId('reverse-onnx-required-banner')).toBeHidden({ timeout: 10_000 });
+
+    // 3. ReverseView Step 2 modal_profile chip + hybrid trait + InfoPopover + More drawer genres & spectral balance
+    await page.locator('[data-testid^="btn-reverse-source-"]').first().click();
+    await expect(page.getByTestId('reverse-detected-mode')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('reverse-detected-mode')).toContainText('多利亚');
+    await expect(page.getByTestId('reverse-detected-mode')).toContainText('+16.0%');
+    await expect(page.getByTestId('reverse-hybrid-trait-raised-7')).toContainText('含 ♯7 导音');
+    await page.getByTestId('info-reverse-modal-profile').click();
+    await expect(page.getByTestId('info-reverse-modal-profile-content')).toContainText('78.5%');
+    await expect(page.getByTestId('info-reverse-modal-profile-content')).toContainText('弗里吉亚');
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('btn-reverse-more').click();
+    await expect(page.getByTestId('reverse-detected-genres')).toContainText('游戏音乐');
+    await expect(page.getByTestId('reverse-detected-genres')).toContainText('芯片音乐');
+    await expect(page.getByTestId('reverse-spectral-balance')).toContainText('低 56% · 中 39% · 高 5%');
+    await expect(page.getByTestId('reverse-spectral-balance')).toContainText('7.2 Hz');
+    await expect(page.getByTestId('reverse-spectral-balance')).toContainText('Mono 2A03');
+
+    // 4. TrackTimelineView preserves exactly 4 qa-breakdown-bar rows and renders compact qa-diagnostics-strip
+    await page.getByTestId('mode-switch-simple').click();
+    await page.getByTestId('studio-takes-1').click();
+    await page.getByTestId('simple-prompt-input').fill('V8.4 质检诊断条测试曲');
+    await page.getByTestId('btn-simple-generate').click();
+    await expect(page.getByTestId('track-card-0')).toBeVisible({ timeout: 25_000 });
+
+    await page.getByTestId('btn-details-track-0').click();
+    const qaCard = page.getByTestId('track-card-0').getByTestId('track-qa-card');
+    await expect(qaCard).toBeVisible();
+    const qaToggle = qaCard.getByTestId('btn-toggle-qa-breakdown');
+    if ((await qaToggle.getAttribute('aria-expanded')) === 'false') {
+      await qaToggle.click();
+    }
+    await expect(qaCard.getByTestId('qa-breakdown-bar')).toHaveCount(4);
+    const diagStrip = qaCard.getByTestId('qa-diagnostics-strip');
+    await expect(diagStrip).toBeVisible({ timeout: 10_000 });
+    await expect(diagStrip.getByTestId('qa-diag-pill-abc-melody')).toContainText('7 音类');
+    await expect(diagStrip.getByTestId('qa-diag-pill-spectral-bands')).toContainText('56/39/5%');
+    await expect(diagStrip.getByTestId('qa-diag-pill-onnx-audit')).toContainText('video-game');
+    await expect(diagStrip.getByTestId('qa-diag-pill-modal-fit')).toContainText('78%');
+  });
+});

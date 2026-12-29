@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -47,6 +48,27 @@ PANNS_GENRE_THRESHOLD = 0.06
 PANNS_MOOD_THRESHOLD = 0.06
 PANNS_VOCAL_THRESHOLD = 0.16
 PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD = 0.35
+
+_INSTALL_LOCK = threading.Lock()
+
+
+class OnnxTaggerRequiredError(RuntimeError):
+    """Raised when strict CPU ONNX audio tagging is required but unavailable or fails."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str,
+        model_path: str = "",
+        guidance_en: str = "",
+        guidance_zh: str = "",
+    ) -> None:
+        super().__init__(message)
+        self.reason = reason  # "runtime_missing" | "model_missing" | "inference_failed"
+        self.model_path = model_path
+        self.guidance_en = guidance_en or message
+        self.guidance_zh = guidance_zh or message
 
 # 100% verified official AudioSet 527-class music-instrument indices (class_labels_indices.csv)
 # Format: index -> (clean_studio_phrase, arrangement_role, canonical_family)
@@ -192,6 +214,40 @@ _SECONDARY_VOCAL_LABELS: frozenset[str] = frozenset({
 })
 
 
+def _evaluate_vocal_gate(vocal_scores: dict[str, float]) -> tuple[bool, float, str | None]:
+    """Single source of truth for primary vs secondary-solo AudioSet vocal gating."""
+    best_primary_p = 0.0
+    best_primary_label: str | None = None
+    best_secondary_p = 0.0
+    best_secondary_label: str | None = None
+    for raw_k, raw_v in (vocal_scores or {}).items():
+        key = str(raw_k or "").strip().lower()
+        try:
+            val = float(raw_v)
+        except (TypeError, ValueError):
+            continue
+        if not key or not math.isfinite(val):
+            continue
+        clamped = max(0.0, min(1.0, val))
+        if key in _PRIMARY_VOCAL_LABELS:
+            if clamped > best_primary_p:
+                best_primary_p = clamped
+                best_primary_label = key
+        elif key in _SECONDARY_VOCAL_LABELS:
+            if clamped > best_secondary_p:
+                best_secondary_p = clamped
+                best_secondary_label = key
+
+    primary_hit = best_primary_p >= PANNS_VOCAL_THRESHOLD
+    secondary_solo_hit = best_secondary_p >= PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD
+    has_vocals = primary_hit or secondary_solo_hit
+    best_vocal_p = best_primary_p if (primary_hit or not secondary_solo_hit) else best_secondary_p
+    best_vocal_label = (
+        best_primary_label if primary_hit else (best_secondary_label if secondary_solo_hit else None)
+    )
+    return has_vocals, best_vocal_p, (best_vocal_label if has_vocals else None)
+
+
 def classify_vocal_profile(
     vocal_scores: dict[str, float],
     mir: dict[str, Any],
@@ -217,9 +273,8 @@ def classify_vocal_profile(
     if not clean_scores:
         return None
 
-    primary_max = max((clean_scores.get(k, 0.0) for k in _PRIMARY_VOCAL_LABELS), default=0.0)
-    secondary_max = max((clean_scores.get(k, 0.0) for k in _SECONDARY_VOCAL_LABELS), default=0.0)
-    if primary_max < PANNS_VOCAL_THRESHOLD and secondary_max < PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD:
+    has_vocals, _, _ = _evaluate_vocal_gate(clean_scores)
+    if not has_vocals:
         return None
 
     s = clean_scores.get
@@ -435,6 +490,29 @@ def get_tagger_status(models_dir: Path | None = None) -> dict[str, Any]:
         "provider": "onnx-panns" if (onnx_ready and runtime_ready) else "builtin-acoustic",
         "model_size_mb": 20,
     }
+
+
+def ensure_local_audio_tagger(
+    models_dir: Path | None = None,
+    *,
+    auto_install: bool = True,
+    timeout: float = 120.0,
+) -> dict[str, Any]:
+    """Ensure the CPU ONNX PANNs tagger model is available, auto-downloading once under a thread lock."""
+    status = get_tagger_status(models_dir)
+    if status["onnx_ready"] and status["runtime_ready"]:
+        return status
+    if not status["runtime_ready"] or not auto_install:
+        return status
+
+    with _INSTALL_LOCK:
+        status = get_tagger_status(models_dir)
+        if status["onnx_ready"] and status["runtime_ready"]:
+            return status
+        if not status["runtime_ready"]:
+            return status
+        install_local_audio_tagger(_resolve_models_dir(models_dir), timeout=timeout)
+        return get_tagger_status(models_dir)
 
 
 def classify_acoustic_instruments(mir: dict[str, Any]) -> list[dict[str, Any]]:
@@ -687,16 +765,62 @@ def _get_cached_onnx_session(model_path: str, ort_mod: Any) -> Any:
 
 def tag_audio_instruments(
     audio_path: Path,
-    mir: dict[str, Any],
+    mir: dict[str, Any] | None = None,
     *,
     models_dir: Path | None = None,
+    require_onnx: bool = False,
+    auto_install: bool = False,
 ) -> dict[str, Any]:
-    """Tag instruments, genres, moods, and vocals on pure CPU via PANNs ONNX with automatic DSP fallback."""
-    status = get_tagger_status(models_dir)
-    model_path = status["model_path"]
+    """Tag instruments, genres, moods, and vocals on pure CPU via PANNs ONNX (strict or with DSP fallback)."""
+    mir_data = mir if isinstance(mir, dict) else {}
+    install_error: str | None = None
+
+    if require_onnx:
+        try:
+            status = ensure_local_audio_tagger(models_dir, auto_install=auto_install)
+        except Exception as exc:
+            install_error = str(exc)
+            status = get_tagger_status(models_dir)
+        model_path = status["model_path"]
+        if not status["runtime_ready"]:
+            g_en = "CPU ONNX audio tagger requires onnxruntime and numpy (run `tape-deck deploy` or install onnxruntime)."
+            g_zh = "CPU ONNX 听音分析缺少 onnxruntime 或 numpy 运行时（请运行 `tape-deck deploy` 或在设置中修复引擎环境）。"
+            raise OnnxTaggerRequiredError(
+                f"{g_en} / {g_zh}",
+                reason="runtime_missing",
+                model_path=model_path,
+                guidance_en=g_en,
+                guidance_zh=g_zh,
+            )
+        if not status["onnx_ready"]:
+            g_en = (
+                "CPU ONNX audio tagger model (panns_mnv2.onnx, ~20 MB) is missing; "
+                "install it via Style Reverse or `tape-deck reverse --install-tagger`."
+            )
+            g_zh = "缺少 CPU ONNX 听音模型（panns_mnv2.onnx，约 20 MB），请在「风格逆向」页面一键安装或执行 `tape-deck reverse --install-tagger`。"
+            if install_error:
+                g_en = f"{g_en} (auto-install failed: {install_error})"
+                g_zh = f"{g_zh}（自动下载失败：{install_error}）"
+            raise OnnxTaggerRequiredError(
+                f"{g_en} / {g_zh}",
+                reason="model_missing",
+                model_path=model_path,
+                guidance_en=g_en,
+                guidance_zh=g_zh,
+            )
+    else:
+        if auto_install:
+            try:
+                status = ensure_local_audio_tagger(models_dir, auto_install=True)
+            except Exception:
+                status = get_tagger_status(models_dir)
+        else:
+            status = get_tagger_status(models_dir)
+        model_path = status["model_path"]
+
     is_ambient_drumless = (
-        str((mir.get("descriptors") or {}).get("rhythm") or "").lower() == "ambient"
-        and float((mir.get("metrics") or {}).get("onset_density_hz") or 0.0) < 1.2
+        str((mir_data.get("descriptors") or {}).get("rhythm") or "").lower() == "ambient"
+        and float((mir_data.get("metrics") or {}).get("onset_density_hz") or 0.0) < 1.2
     )
 
     if status["onnx_ready"] and status["runtime_ready"]:
@@ -715,6 +839,8 @@ def tag_audio_instruments(
             shape = getattr(inp_meta, "shape", None)
             if isinstance(shape, (list, tuple)) and len(shape) >= 2 and isinstance(shape[1], int) and shape[1] > 0:
                 target_len = shape[1]
+            elif isinstance(shape, (list, tuple)) and len(shape) == 1 and isinstance(shape[0], int) and shape[0] > 0:
+                target_len = shape[0]
 
             wav_full = np.asarray(samples, dtype=np.float32)
             total_n = int(wav_full.size)
@@ -736,6 +862,8 @@ def tag_audio_instruments(
 
             if isinstance(shape, (list, tuple)) and len(shape) == 1:
                 feed = windows[0]
+                raw_outputs = session.run(None, {inp_name: feed})
+                probs = _extract_audioset_batch_probs(raw_outputs, np)
             else:
                 batch_dim_fixed_one = (
                     isinstance(shape, (list, tuple))
@@ -809,36 +937,17 @@ def tag_audio_instruments(
 
             # 4. Vocal Detection & Style Profiling
             vocal_scores: dict[str, float] = {}
-            best_primary_p = 0.0
-            best_primary_label: str | None = None
-            best_secondary_p = 0.0
-            best_secondary_label: str | None = None
             for idx, vlabel in AUDIOSET_VOCAL_INDEX.items():
                 if idx < int(probs.size):
                     p = float(probs[idx])
                     if math.isfinite(p):
-                        clamped_p = max(0.0, min(1.0, p))
-                        vocal_scores[vlabel] = clamped_p
-                        if vlabel in _PRIMARY_VOCAL_LABELS:
-                            if clamped_p > best_primary_p:
-                                best_primary_p = clamped_p
-                                best_primary_label = vlabel
-                        elif vlabel in _SECONDARY_VOCAL_LABELS:
-                            if clamped_p > best_secondary_p:
-                                best_secondary_p = clamped_p
-                                best_secondary_label = vlabel
-            primary_hit = best_primary_p >= PANNS_VOCAL_THRESHOLD
-            secondary_solo_hit = best_secondary_p >= PANNS_SECONDARY_VOCAL_SOLO_THRESHOLD
-            has_vocals = primary_hit or secondary_solo_hit
-            vocal_profile = classify_vocal_profile(vocal_scores, mir) if has_vocals else None
-            best_vocal_p = best_primary_p if (primary_hit or not secondary_solo_hit) else best_secondary_p
-            best_vocal_label = (
-                best_primary_label if primary_hit else (best_secondary_label if secondary_solo_hit else None)
-            )
+                        vocal_scores[vlabel] = max(0.0, min(1.0, p))
+            has_vocals, best_vocal_p, best_vocal_label = _evaluate_vocal_gate(vocal_scores)
+            vocal_profile = classify_vocal_profile(vocal_scores, mir_data) if has_vocals else None
             vocals = {
                 "has_vocals": has_vocals,
                 "confidence": round(min(1.0, best_vocal_p), 3),
-                "label": best_vocal_label if has_vocals else None,
+                "label": best_vocal_label,
                 "profile": vocal_profile,
             }
 
@@ -885,7 +994,7 @@ def tag_audio_instruments(
                                     "source": "genre-synth",
                                 })
                     else:
-                        acoustic_fb = classify_acoustic_instruments(mir)
+                        acoustic_fb = classify_acoustic_instruments(mir_data)
                         for fb in acoustic_fb:
                             if fb["name"].lower() not in seen_inst and not (is_ambient_drumless and fb.get("family") == "drums"):
                                 seen_inst.add(fb["name"].lower())
@@ -905,12 +1014,27 @@ def tag_audio_instruments(
                     "windows_analyzed": len(windows),
                     "model_path": model_path,
                 }
-        except Exception:
-            pass
+            if require_onnx:
+                return {
+                    "engine": "onnx-panns",
+                    "tags": [],
+                    "genres": [],
+                    "moods": moods[:3],
+                    "vocals": vocals,
+                    "windows_analyzed": len(windows),
+                    "model_path": model_path,
+                }
+        except Exception as exc:
+            if require_onnx:
+                raise OnnxTaggerRequiredError(
+                    f"CPU ONNX inference failed: {exc}",
+                    reason="inference_failed",
+                    model_path=model_path,
+                ) from exc
 
     return {
         "engine": "builtin-acoustic",
-        "tags": classify_acoustic_instruments(mir),
+        "tags": classify_acoustic_instruments(mir_data),
         "genres": [],
         "moods": [],
         "vocals": {"has_vocals": False, "confidence": 0.0, "label": None, "profile": None},

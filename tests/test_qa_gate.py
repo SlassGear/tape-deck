@@ -624,17 +624,34 @@ class SingleCaseAndCliTests(unittest.TestCase):
         # CLI `qa check-reverse --json` runs cleanly in fallback mode (real 14-track audio decode)
         if shutil.which("ffmpeg"):
             with tempfile.TemporaryDirectory(prefix="ace-no-onnx-") as empty_models:
+                # Default qa check-reverse enforces mandatory ONNX and fails when model is absent
+                buf_strict = io.StringIO()
+                with redirect_stdout(buf_strict):
+                    rc_strict = cli_main([
+                        "qa", "check-reverse",
+                        "--root", str(ROOT),
+                        "--models-dir", empty_models,
+                        "--json",
+                    ])
+                self.assertEqual(rc_strict, 1)
+                rep_strict = json.loads(buf_strict.getvalue())
+                self.assertFalse(rep_strict["passed"])
+                self.assertTrue(rep_strict["require_onnx"])
+
+                # Explicit --allow-fallback exercises zero-dep builtin-acoustic fallback cleanly
                 buf = io.StringIO()
                 with redirect_stdout(buf):
                     rc = cli_main([
                         "qa", "check-reverse",
                         "--root", str(ROOT),
                         "--models-dir", empty_models,
+                        "--allow-fallback",
                         "--json",
                     ])
                 self.assertEqual(rc, 0)
                 rep = json.loads(buf.getvalue())
                 self.assertTrue(rep["passed"])
+                self.assertTrue(rep["allow_fallback"])
                 self.assertEqual(rep["engine_mode"], "builtin-acoustic+mir")
                 self.assertEqual(len(rep["cases"]), len(REVERSE_BENCHMARK_CASES))
 
