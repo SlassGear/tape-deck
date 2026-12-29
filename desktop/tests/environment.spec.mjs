@@ -170,3 +170,23 @@ test('a disk that goes away right after a move is explained, and the app works w
   expect(await page.evaluate(async () => (await window.aceStudio.call('data.get')).path)).toBe(disk);
   expect(existsSync(path.join(disk, 'outputs', 'library', 'moved.wav'))).toBe(true);
 });
+
+test('models on a disk that is not connected are named, and are not offered for download', async () => {
+  const disk = path.join(root, 'model disk');
+  mkdirSync(disk);
+  const kit = (method, params) => page.evaluate(([m, p]) => window.aceStudio.kit(1, m, p, () => {}), [method, params]);
+  const folder = path.join(disk, 'models');
+  expect(await kit('locations.set', { kind: 'models', path: folder, keep: false })).not.toHaveProperty('problem');
+  await app.close();
+  renameSync(disk, `${disk} unplugged`);
+  await start(); // The app starts all the same.
+  await openTab();
+  const tab = page.getByTestId('environment-page');
+  await expect(tab.getByRole('group', { name: /模型/ })).toContainText('磁盘未连接');
+  const row = tab.locator('div.flex.items-start').filter({ has: page.getByText('风格反推', { exact: true }) });
+  await expect(row).toContainText('磁盘未连接');
+  await expect(row.getByRole('button')).toHaveCount(0);
+  expect(await kit('install', { feature: 'tagger' })).toMatchObject({ problem: { key: 'location.offline', values: { folder } } });
+  expect(existsSync(disk)).toBe(false);
+  await page.screenshot({ path: test.info().outputPath('offline.png') });
+});

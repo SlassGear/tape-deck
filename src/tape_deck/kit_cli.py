@@ -44,7 +44,10 @@ def add_commands(sub: Any) -> None:
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("status", help="What is installed, and where")
     for name, about in (("install", "Fetch what is missing; an interrupted download goes on"), ("repair", "Check every byte and fetch again what is damaged")):
-        actions.add_parser(name, help=about).add_argument("feature", nargs="?", choices=features, help="Default: all")
+        part = actions.add_parser(name, help=about)
+        part.add_argument("feature", nargs="?", choices=features, help="Default: all")
+        if name == "repair":
+            part.add_argument("--replace", action="store_true", help="Also replace damaged models that you put there or changed yourself")
     bundle = actions.add_parser("import", help="Import an offline bundle")
     bundle.add_argument("path", type=Path)
     bundle.add_argument("--copy", action="store_true", help="Copy the music model into the data folder, so that the bundle can go; otherwise it is used in the bundle")
@@ -75,8 +78,9 @@ def run_components(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     if args.action == "status":
         kit_store.take_over(mgr.paths.models_dir)
     if args.action in ("install", "repair"):
+        options = {"replace": True} if getattr(args, "replace", False) else {}
         for feature in [args.feature] if args.feature else features:
-            fetch(mgr, args.action, feature, progress=_step)
+            fetch(mgr, args.action, feature, progress=_step, **options)
         print(file=sys.stderr)
     elif args.action == "import":
         own = offline_bundle.find(args.path)
@@ -96,6 +100,7 @@ def run_components(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             settle(mgr)
         elif args.path:
             kit.set_location(args.kind, args.path)
+            settle(mgr)
         result = kit.locations()
     elif args.action == "mirror":
         if args.models is not None or args.packs is not None:

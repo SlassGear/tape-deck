@@ -20,7 +20,7 @@ METHODS = frozenset({
 })
 # These take files away or replace them, so nothing may be using them.
 NEED_QUIET = frozenset({"repair", "locations.move", "clean"})
-_CHANGING = frozenset({"model.choose", "locations.move", "bundle.import"})
+_CHANGING = frozenset({"model.choose", "locations.set", "locations.move", "bundle.import"})
 
 
 def in_place(manager: AceMusicManager) -> dict[str, Path]:

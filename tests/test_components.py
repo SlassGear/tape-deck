@@ -125,9 +125,16 @@ class PageTests(KitWorld):
         self.assertTrue(self.steps)
         used = self.weights / "audio.cpp" / SIX
         kept = kit_store.usable()["htdemucs-6s"]
-        self.put(self.tmp / "bad", b"y" * len(self.files[SIX])).replace(kept)
-        self.assertEqual(self.call("repair", feature="htdemucs-6s"), {"result": {}})
-        self.assertEqual(used.read_bytes(), self.files[SIX])
+        for seen, options in (("as it was", {}), ("changed", {"replace": True})):
+            with self.subTest(seen):
+                info = kept.stat()
+                kept.write_bytes(b"y" * len(self.files[SIX]))
+                if options:  # By somebody, not by the disk, so it is only replaced on demand.
+                    self.assertEqual(self.call("repair", feature="htdemucs-6s")["problem"]["key"], "file.wrong")
+                else:
+                    os.utime(kept, ns=(info.st_atime_ns, info.st_mtime_ns))
+                self.assertEqual(self.call("repair", feature="htdemucs-6s", **options), {"result": {}})
+                self.assertEqual((kept.read_bytes(), used.read_bytes()), (self.files[SIX],) * 2)
 
         target = self.tmp / "other disk"
         target.mkdir()
@@ -154,10 +161,12 @@ class PageTests(KitWorld):
         self.call("model.choose", component="panns-mnv2", path=str(file))
         file.unlink()
         (self.weights / "audio-tagger" / TAGGER).unlink()
-        for _ in range(2):
-            self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "offline")
-            self.assertEqual(self.call("install", feature="tagger")["problem"]["key"], "location.offline")
-        self.assertEqual(self.requests, [])
+        row = lambda: self.call("status", feature="tagger")["result"][0]  # noqa: E731
+        self.assertEqual((row()["state"], row()["chosen"], self.requests), ("missing", True, []))
+        self.assertEqual(self.call("install", feature="tagger"), {"result": {}})
+        self.assertEqual((row()["state"], row()["chosen"], file.exists()), ("ready", True, False))
+        self.assertEqual(self.call("model.choose", component="panns-mnv2", path=""), {"result": {}})
+        self.assertNotIn("chosen", row())
 
     def test_the_check_up_agrees_with_the_status(self) -> None:
         self.put(self.weights / "audio.cpp" / SIX, self.files[SIX])
@@ -166,6 +175,60 @@ class PageTests(KitWorld):
         found = [row for row in self.call("checkup", feature="htdemucs-6s")["result"] if row["key"].startswith("component.")]
         self.assertEqual({(row["values"]["component"], row["key"]) for row in found}, {("audiocpp-server", "component.ready"), ("htdemucs-6s", "component.ready")})
         self.assertIn("component.missing", {row["key"] for row in self.call("checkup", feature="tagger")["result"]})
+
+    def away(self) -> tuple[Path, Path]:
+        """The models are on a disk that is not connected any more; an empty mount point may be left of it."""
+        disk = self.tmp / "disk"
+        disk.mkdir()
+        self.assertEqual(self.call("locations.set", kind="models", path=str(disk / "models"), keep=False), {"result": {}})
+        self.assertEqual(self.call("install", feature="tagger"), {"result": {}})
+        shutil.rmtree(self.weights / "audio-tagger")
+        self.requests.clear()
+        disk.rename(self.tmp / "unplugged")
+        return disk, disk / "models"
+
+    def test_a_disk_that_is_away_is_named_and_nothing_is_fetched(self) -> None:
+        for mounted in (False, True):
+            with self.subTest(mounted=mounted):
+                disk, models = self.away()
+                if mounted:
+                    models.mkdir(parents=True)
+                place = self.call("locations.get")["result"]["models"][0]
+                self.assertEqual((place["path"], place["connected"]), (str(models), False))
+                self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "offline")
+                self.assertIn("component.offline", {row["key"] for row in self.call("checkup", feature="tagger")["result"]})
+                for method, params in (
+                    ("install", {"feature": "tagger"}), ("locations.check", {"kind": "models", "path": str(models)}),
+                    ("locations.set", {"kind": "models", "path": str(models), "keep": True}),
+                    ("locations.set", {"kind": "models", "path": str(models), "read_only": True}),
+                    ("locations.move", {"kind": "models", "path": str(models), "own": False}),
+                ):
+                    self.assertEqual(self.call(method, **params)["problem"]["key"], "location.offline", method)
+                self.assertEqual([*disk.rglob("*")] if disk.exists() else [], [models] if mounted else [])
+
+                worker = StudioWorker(home_dir=self.home, fixture_mode=True)  # The next start of the app.
+                try:
+                    self.assertTrue(worker.state()["home_dir"])
+                    rows = worker.kit_service.call(1, "status", {"feature": "tagger"}, lambda _step: None)["result"]
+                    self.assertEqual(rows[0]["state"], "offline")
+                finally:
+                    worker.shutdown()
+                self.assertEqual(self.requests, [])
+                if disk.exists():
+                    shutil.rmtree(disk)
+                (self.tmp / "unplugged").rename(disk)
+                self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "ready")
+                self.assertEqual(self.call("locations.set", kind="models", path=str(self.tmp / "slassgear" / "models"), keep=False), {"result": {}})
+                shutil.rmtree(disk)
+
+    def test_models_of_a_folder_that_is_only_read_are_used(self) -> None:
+        other = self.tmp / "other"
+        self.put(other / kit_store.components()["panns-mnv2"]["path"], self.files[TAGGER])
+        before = self.call("locations.get")["result"]["models"][0]["path"]
+        self.assertEqual(self.call("locations.set", kind="models", path=str(other), read_only=True), {"result": {}})
+        self.assertEqual([p["path"] for p in self.call("locations.get")["result"]["models"]], [before, str(other)])
+        self.assertEqual((self.weights / "audio-tagger" / TAGGER).read_bytes(), self.files[TAGGER])
+        self.assertEqual(self.requests, [])
 
     def test_a_chosen_file_on_a_missing_disk_stays_chosen(self) -> None:
         disk = self.tmp / "disk"
