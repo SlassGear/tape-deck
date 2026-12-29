@@ -58,7 +58,7 @@ export function GenerateBar({
     ? formatUpper
     : t('drawer.outputSummary', { quality: t(`quality.${qualityTier}`), format: formatUpper });
   const hasScore = Boolean(composition.score.trim());
-  const abcOff = !sfx && !composition.abc && !hasScore;
+  const abcOn = !sfx && (composition.abc || hasScore);
 
   return (
     <div
@@ -85,9 +85,9 @@ export function GenerateBar({
             )}
           />
           <span className="font-mono text-[11px]">{outputLabel}</span>
-          {abcOff && (
+          {abcOn && (
             <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground">
-              {t('drawer.abcOffTag')}
+              {t('drawer.abcOnTag')}
             </span>
           )}
         </button>

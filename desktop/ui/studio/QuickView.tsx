@@ -196,8 +196,8 @@ export function QuickView({
     if (carried.includes('cfgScale')) {
       parts.push(`CFG ${composition.cfgScale.toFixed(1)}`);
     }
-    if (mode !== 'sfx' && !composition.abc && !hasScore) {
-      parts.push(t('drawer.abcOffTag'));
+    if (mode !== 'sfx' && (composition.abc || hasScore)) {
+      parts.push(t('drawer.abcOnTag'));
     }
     if (parts.length === 0) {
       parts.push(`${composition.sampler}/${composition.steps}`);

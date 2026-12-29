@@ -923,7 +923,7 @@ class TestCLIMusicianFormTransferAndLoopMode(unittest.TestCase):
         self.assertFalse(has_vocal_melody(gen_kwargs["score"]))
         self.assertIn("seamless loop", gen_kwargs["caption"].lower())
         self.assertIn("purely instrumental, no vocals", gen_kwargs["caption"].lower())
-        self.assertEqual(gen_kwargs["sampling"]["music"]["penalty"], 1.05)
+        self.assertEqual(gen_kwargs["sampling"]["music"]["penalty"], 1.18)
 
         payload = json.loads(stdout_buf.getvalue())
         res = payload["result"]
@@ -1108,7 +1108,7 @@ class TestV72ReviewRegressionGuards(unittest.TestCase):
                 )
 
             with mock.patch.object(worker.manager, "generate", side_effect=_fake_generate):
-                for pen in (1.3, 1.0, 1.2, None):
+                for pen in (1.3, 1.0, 1.2, 1.25, None):
                     sampling = {"music": {"penalty": pen}} if pen is not None else None
                     worker.handle(
                         "track.generate",
@@ -1125,7 +1125,7 @@ class TestV72ReviewRegressionGuards(unittest.TestCase):
                     deadline = time.monotonic() + 10.0
                     while time.monotonic() < deadline and worker.state()["busy"]:
                         time.sleep(0.03)
-            self.assertEqual([c["music"]["penalty"] for c in captured], [1.3, 1.0, 1.05, 1.05])
+            self.assertEqual([c["music"]["penalty"] for c in captured], [1.3, 1.0, 1.2, 1.18, 1.18])
         finally:
             worker.shutdown()
 
@@ -1254,7 +1254,7 @@ class TestV72ReviewRegressionGuards(unittest.TestCase):
         self.assertIn("seamless loop", compiled_en["prompt_en"].lower())
         self.assertIn("fade-out", compiled_en["prompt_en"].lower())
         self.assertIn("无缝", compiled_zh["prompt_zh"])
-        self.assertEqual(compiled_en["engine_options"]["sampling"]["music"]["penalty"], 1.05)
+        self.assertEqual(compiled_en["engine_options"]["sampling"]["music"]["penalty"], 1.18)
         self.assertLessEqual(len(compiled_en["active_prompt"]) + len(compiled_en["compiled_lyrics"]), 4060)
 
         entry = validate_entry(

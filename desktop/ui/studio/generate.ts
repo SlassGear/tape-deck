@@ -1,5 +1,6 @@
 import type { ActiveReferenceTape, ModularComposition, MusicianCompiledResult } from '../types';
 import { creationModeOf } from './compositionOps';
+import { resolveEffectiveHissyfilter } from './settingsMeta';
 
 export function compileComposition(comp: ModularComposition): Promise<MusicianCompiledResult> {
   return window.aceStudio.call<MusicianCompiledResult>('musician.compileModular', {
@@ -62,7 +63,7 @@ export async function buildGenerateRequest(
     timesignature: comp.timesignature || 4,
     language: mode === 'vocal' ? comp.language || null : null,
     format: comp.format,
-    hissyfilter: !isSfx && opts.hissyfilterReady ? (comp.hissyfilter ?? 0.25) : undefined,
+    hissyfilter: !isSfx && opts.hissyfilterReady ? resolveEffectiveHissyfilter(comp, true) : undefined,
     seed: comp.seed.trim() ? Number(comp.seed) : null,
     abc: isSfx ? false : comp.abc || Boolean(score),
     sampler: engine.sampler ?? comp.sampler,

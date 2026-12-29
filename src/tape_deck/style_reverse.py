@@ -3672,9 +3672,9 @@ def analyze_reference_audio(
             rec_dur = max(30, min(180, int(round(src_dur))))
         else:
             rec_dur = max(30, min(180, int((top_preset_obj or {}).get("duration") or 90)))
-    # Music reverse recommends ABC score planning for structural richness (SFX always False);
-    # not gated on instrumental bracket-tag section count since LM folds bracket-only tags to [Instrumental].
-    recommended_abc = mir["recommended_mode"] != "sfx"
+    # Upstream ACE-Music defaults to abc=False to avoid single-staff ABC monotony;
+    # users can opt-in via the ReverseView checkbox or Studio score toggle.
+    recommended_abc = False
 
     result: dict[str, Any] = {
         "analyzer": analyzer,
@@ -4388,7 +4388,7 @@ def build_reverse_variation_recipe(
         "suggested_sections": sections,
         "suggested_lyrics": suggested_lyrics,
         "recommended_duration": int(recommended_duration),
-        "recommended_abc": True,
+        "recommended_abc": False,
         "take_strategy": take_strategy,
         "loop_penalty": loop_penalty,
         "bridge_solo": effective_bridge_solo,

@@ -75,10 +75,24 @@ export function settingsBaseline(
   return { ...(creationModeOf(base) === mode ? base : emptyComposition(mode)), seed: '', promptLang: 'en' };
 }
 
-/** Effective hissyfilter strength: 0 for SFX or uninstalled addon; otherwise explicit value or smart default 0.25. */
+const CHIPTUNE_PRESET_OR_TEXT_RE = /\b(?:8[-\s]?bit|chiptune|nes|2a03|famicom|game\s*boy|gameboy|dmg)\b/i;
+
+export function isChiptuneComposition(comp: ModularComposition): boolean {
+  if (creationModeOf(comp) === 'sfx') return false;
+  if (comp.globalBlocks.some(b => b.enabled && b.kind === 'ensemble' && b.value === 'nes-2a03-chip')) {
+    return true;
+  }
+  const haystack = [comp.basePresetId, comp.baseVariantId, comp.styleEn, comp.freePrompt]
+    .filter(Boolean)
+    .join(' ');
+  return CHIPTUNE_PRESET_OR_TEXT_RE.test(haystack);
+}
+
+/** Effective hissyfilter strength: 0 for SFX, chiptune, or uninstalled addon; otherwise explicit value or smart default 0.25. */
 export function resolveEffectiveHissyfilter(comp: ModularComposition, hissyReady: boolean): number {
   if (creationModeOf(comp) === 'sfx' || !hissyReady) return 0;
-  return comp.hissyfilter ?? 0.25;
+  if (comp.hissyfilter !== undefined) return comp.hissyfilter;
+  return isChiptuneComposition(comp) ? 0 : 0.25;
 }
 
 function valueOf(comp: ModularComposition, key: SettingKey, hissyReady = false): string {
@@ -101,9 +115,6 @@ export function settingIgnoredReason(comp: ModularComposition, key: SettingKey):
   if (key === 'takeStrategy' && comp.takeCount < 2) return 'effect.needsTwoTakes';
   if (key === 'musicTemperature' && !sfx && comp.takeCount > 1 && comp.takeStrategy === 'safe-vs-creative') {
     return 'effect.temperatureFixed';
-  }
-  if (key === 'lockPlanCaption' && comp.takeCount > 1 && comp.takeStrategy === 'safe-vs-creative') {
-    return 'effect.lockFixed';
   }
   if (key === 'abc' && comp.score.trim()) return 'effect.scoreForcesAbc';
   if ((key === 'scoreSemitones' || key === 'scoreOctaves') && !comp.score.trim()) return 'effect.needsScore';

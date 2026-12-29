@@ -92,13 +92,13 @@ class TestV73PresetsAndCatalog(unittest.TestCase):
         self.assertEqual(len(all_music), 75)
 
         for p in all_music:
-            self.assertIs(p.get("abc"), True, f"Music recipe {p['id']}@{p.get('active_variant_id')} must have abc=True")
+            self.assertIs(p.get("abc"), False, f"Music recipe {p['id']}@{p.get('active_variant_id')} must default to abc=False")
 
         for p in sfx_presets:
             self.assertIs(p.get("abc"), False, f"SFX preset {p['id']} must have abc=False")
             self.assertIs(p.get("lock_plan_caption"), True, f"SFX preset {p['id']} must have lock_plan_caption=True")
 
-        # Existing retro presets 01-04 & 06 keep lock_plan_caption=False
+        # Existing retro presets 01-04 & 06 keep lock_plan_caption=False and abc=False
         for pid in (
             "01-8bit-virtuoso",
             "02-8bit-twilight-town",
@@ -108,13 +108,13 @@ class TestV73PresetsAndCatalog(unittest.TestCase):
         ):
             p = PRESET_BY_ID[pid]
             self.assertIs(p.get("lock_plan_caption"), False, f"{pid} must keep lock_plan_caption=False")
-            self.assertIs(p.get("abc"), True, f"{pid} must have abc=True")
+            self.assertIs(p.get("abc"), False, f"{pid} must default to abc=False")
 
     def test_three_new_locked_8bit_presets_61_to_63(self) -> None:
         expected = {
-            "61-8bit-nes-pure-chip": {"bpm": 136, "keyscale": "C major", "duration": 60, "music_temperature": 0.90},
-            "62-8bit-dungeon-boss-locked": {"bpm": 156, "keyscale": "D minor", "duration": 70, "music_temperature": 0.92},
-            "63-8bit-gameboy-chiptune-locked": {"bpm": 118, "keyscale": "G major", "duration": 55, "music_temperature": 0.90},
+            "61-8bit-nes-pure-chip": {"bpm": 136, "keyscale": "C major", "duration": 60, "music_temperature": 0.95},
+            "62-8bit-dungeon-boss-locked": {"bpm": 156, "keyscale": "D minor", "duration": 70, "music_temperature": 0.95},
+            "63-8bit-gameboy-chiptune-locked": {"bpm": 118, "keyscale": "G major", "duration": 55, "music_temperature": 0.95},
         }
         for pid, spec in expected.items():
             self.assertIn(pid, PRESET_BY_ID)
@@ -125,28 +125,28 @@ class TestV73PresetsAndCatalog(unittest.TestCase):
             self.assertEqual(p["keyscale"], spec["keyscale"])
             self.assertEqual(p["duration"], spec["duration"])
             self.assertAlmostEqual(p["music_temperature"], spec["music_temperature"])
-            self.assertIs(p["abc"], True)
+            self.assertIs(p["abc"], False)
             self.assertIs(p["lock_plan_caption"], True)
             self.assertIs(p["loop_mode"], True)
-            self.assertAlmostEqual(p["loop_penalty"], 1.05)
+            self.assertAlmostEqual(p["loop_penalty"], 1.18)
 
             self.assertEqual(validate_recipe_integrity(p), [], f"{pid} should have 0 integrity warnings")
 
             compiled = compile_musician_recipe(p, prompt_lang="en")
             opts = compiled["engine_options"]
-            self.assertIs(opts["abc"], True)
+            self.assertIs(opts["abc"], False)
             self.assertIs(opts["plan_caption_prompt"], True)
             self.assertEqual(opts["plan_caption"], compiled["prompt_en"])
             self.assertEqual(opts["sampler"], "midpoint")
             self.assertEqual(opts["steps"], 16)
-            self.assertAlmostEqual(opts["sampling"]["music"]["penalty"], 1.05)
+            self.assertAlmostEqual(opts["sampling"]["music"]["penalty"], 1.18)
             self.assertAlmostEqual(opts["sampling"]["music"]["temperature"], spec["music_temperature"])
 
             mod = preset_to_modular(p)
-            self.assertIs(mod["abc"], True)
+            self.assertIs(mod["abc"], False)
             self.assertIs(mod["lockPlanCaption"], True)
             self.assertIs(mod["loopMode"], True)
-            self.assertAlmostEqual(mod["loopPenalty"], 1.05)
+            self.assertAlmostEqual(mod["loopPenalty"], 1.18)
             self.assertEqual(mod["sampler"], "midpoint")
             self.assertEqual(mod["steps"], 16)
 
@@ -185,21 +185,21 @@ class TestV73CompilerDefaults(unittest.TestCase):
             "duration": 60,
         }
         opts = compile_musician_recipe(music_recipe)["engine_options"]
-        self.assertIs(opts["abc"], True)
+        self.assertIs(opts["abc"], False)
         self.assertEqual(opts["sampler"], "midpoint")
         self.assertEqual(opts["steps"], 16)
         self.assertAlmostEqual(opts["sampling"]["music"]["penalty"], 1.25)
 
         # Explicit overrides respected
-        custom_recipe = {**music_recipe, "abc": False, "sampler": "ab3", "loop_penalty": 1.35}
+        custom_recipe = {**music_recipe, "abc": True, "sampler": "ab3", "loop_penalty": 1.35}
         custom_opts = compile_musician_recipe(custom_recipe)["engine_options"]
-        self.assertIs(custom_opts["abc"], False)
+        self.assertIs(custom_opts["abc"], True)
         self.assertEqual(custom_opts["sampler"], "ab3")
         self.assertEqual(custom_opts["steps"], 15)
         self.assertAlmostEqual(custom_opts["sampling"]["music"]["penalty"], 1.35)
 
-        # Loop mode lowers unset, 1.2, and 1.25 -> 1.05, while preserving 1.3 / 1.0
-        for pen_in, pen_expected in [(None, 1.05), (1.2, 1.05), (1.25, 1.05), (1.3, 1.3), (1.0, 1.0)]:
+        # Loop mode lowers unset and 1.25 -> 1.18, while preserving explicit 1.2 / 1.3 / 1.0
+        for pen_in, pen_expected in [(None, 1.18), (1.2, 1.2), (1.25, 1.18), (1.3, 1.3), (1.0, 1.0)]:
             r = {**music_recipe, "loop_mode": True}
             if pen_in is not None:
                 r["loop_penalty"] = pen_in
@@ -217,13 +217,13 @@ class TestV73CompilerDefaults(unittest.TestCase):
     def test_compile_modular_composition_music_vs_sfx_defaults(self) -> None:
         music_comp = {"freePrompt": "Bright studio piano piece", "duration": 60}
         m_opts = compile_modular_composition(music_comp)["engine_options"]
-        self.assertIs(m_opts["abc"], True)
+        self.assertIs(m_opts["abc"], False)
         self.assertEqual(m_opts["sampler"], "midpoint")
         self.assertEqual(m_opts["steps"], 16)
         self.assertAlmostEqual(m_opts["sampling"]["music"]["penalty"], 1.25)
 
         # Loop mode lowering & explicit preservation
-        for pen_in, pen_expected in [(None, 1.05), (1.2, 1.05), (1.25, 1.05), (1.3, 1.3), (1.0, 1.0)]:
+        for pen_in, pen_expected in [(None, 1.18), (1.2, 1.2), (1.25, 1.18), (1.3, 1.3), (1.0, 1.0)]:
             c: dict[str, Any] = {"freePrompt": "Game loop BGM", "duration": 50, "loopMode": True}
             if pen_in is not None:
                 c["loopPenalty"] = pen_in
@@ -287,9 +287,9 @@ class TestV73WorkerDefaults(unittest.TestCase):
         return captured[0]
 
     def test_worker_music_defaults_and_hissyfilter_matrix(self) -> None:
-        # 1. Music + hissyfilter_ready=True + omitted params -> abc=True, midpoint/16, penalty=1.25, hissyfilter=0.25
+        # 1. Music + hissyfilter_ready=True + omitted params -> abc=False, midpoint/16, penalty=1.25, hissyfilter=0.25
         kw = self._run_worker_generate({}, hissyfilter_ready=True)
-        self.assertIs(kw["abc"], True)
+        self.assertIs(kw["abc"], False)
         self.assertEqual(kw["sampler"], "midpoint")
         self.assertEqual(kw["steps"], 16)
         self.assertAlmostEqual(kw["sampling"]["music"]["penalty"], 1.25)
@@ -320,8 +320,8 @@ class TestV73WorkerDefaults(unittest.TestCase):
         self.assertEqual(kw_mid["steps"], 16)
 
     def test_worker_loop_mode_and_sfx_isolation(self) -> None:
-        # Loop mode lowers unset, 1.2, 1.25 -> 1.05; preserves 1.3 and 1.0
-        for pen_in, pen_expected in [(None, 1.05), (1.2, 1.05), (1.25, 1.05), (1.3, 1.3), (1.0, 1.0)]:
+        # Loop mode lowers unset and 1.25 -> 1.18; preserves explicit 1.2, 1.3 and 1.0
+        for pen_in, pen_expected in [(None, 1.18), (1.2, 1.2), (1.25, 1.18), (1.3, 1.3), (1.0, 1.0)]:
             params: dict[str, Any] = {"loop_mode": True}
             if pen_in is not None:
                 params["sampling"] = {"music": {"penalty": pen_in}}
@@ -350,8 +350,8 @@ class TestV73WorkerDefaults(unittest.TestCase):
 class TestV73CliDefaults(unittest.TestCase):
     def test_parser_abc_and_no_abc_flags(self) -> None:
         parser = build_parser()
-        # generate defaults to abc=True, supports --abc and --no-abc
-        self.assertIs(parser.parse_args(["gen", "warm piano"]).abc, True)
+        # generate defaults to abc=None (resolves to False), supports --abc and --no-abc
+        self.assertIsNone(parser.parse_args(["gen", "warm piano"]).abc)
         self.assertIs(parser.parse_args(["gen", "warm piano", "--abc"]).abc, True)
         self.assertIs(parser.parse_args(["gen", "warm piano", "--no-abc"]).abc, False)
 
@@ -389,21 +389,21 @@ class TestV73CliDefaults(unittest.TestCase):
     def test_cli_generate_defaults_and_overrides(self) -> None:
         # Default music generate with hissyfilter installed
         kw = self._run_cli(["gen", "Warm Rhodes jazz trio"], hissyfilter_ready=True)
-        self.assertIs(kw["abc"], True)
+        self.assertIs(kw["abc"], False)
         self.assertEqual(kw["sampler"], "midpoint")
         self.assertEqual(kw["steps"], 16)
         self.assertAlmostEqual(kw["sampling"]["music"]["penalty"], 1.25)
         self.assertAlmostEqual(kw["hissyfilter"], 0.25)
 
-        # --no-abc, --sampler ab3, --loop-mode, --hissyfilter 0
+        # --abc, --sampler ab3, --loop-mode, --hissyfilter 0
         kw2 = self._run_cli(
-            ["gen", "Warm Rhodes jazz trio", "--no-abc", "--sampler", "ab3", "--loop-mode", "--hissyfilter", "0"],
+            ["gen", "Warm Rhodes jazz trio", "--abc", "--sampler", "ab3", "--loop-mode", "--hissyfilter", "0"],
             hissyfilter_ready=True,
         )
-        self.assertIs(kw2["abc"], False)
+        self.assertIs(kw2["abc"], True)
         self.assertEqual(kw2["sampler"], "ab3")
         self.assertEqual(kw2["steps"], 15)
-        self.assertAlmostEqual(kw2["sampling"]["music"]["penalty"], 1.05)
+        self.assertAlmostEqual(kw2["sampling"]["music"]["penalty"], 1.18)
         self.assertIsNone(kw2["hissyfilter"])
 
         # Missing hissyfilter weights -> None
@@ -411,32 +411,35 @@ class TestV73CliDefaults(unittest.TestCase):
         self.assertIsNone(kw3["hissyfilter"])
 
     def test_cli_musician_gen_defaults_no_abc_sampler_and_sfx(self) -> None:
-        # Default music preset
+        # Default music preset (8-bit chiptune skips auto-hissyfilter; non-chiptune keeps 0.25)
         kw = self._run_cli(["musician", "gen", "--preset", "01-8bit-virtuoso"], hissyfilter_ready=True)
-        self.assertIs(kw["abc"], True)
+        self.assertIs(kw["abc"], False)
         self.assertEqual(kw["sampler"], "midpoint")
         self.assertEqual(kw["steps"], 16)
         self.assertAlmostEqual(kw["sampling"]["music"]["penalty"], 1.25)
-        self.assertAlmostEqual(kw["hissyfilter"], 0.25)
+        self.assertIsNone(kw["hissyfilter"])
         self.assertIs(kw["plan_caption_prompt"], False)
 
-        # --no-abc overrides preset abc=True; --sampler ab3 picks steps=15; --hissyfilter 0 disables
+        kw_orch = self._run_cli(["musician", "gen", "--preset", "13-orchestra-epic-symphony"], hissyfilter_ready=True)
+        self.assertAlmostEqual(kw_orch["hissyfilter"], 0.25)
+
+        # --abc overrides preset abc=False; --sampler ab3 picks steps=15; --hissyfilter 0 disables
         kw_ov = self._run_cli(
-            ["musician", "gen", "--preset", "01-8bit-virtuoso", "--no-abc", "--sampler", "ab3", "--hissyfilter", "0"],
+            ["musician", "gen", "--preset", "01-8bit-virtuoso", "--abc", "--sampler", "ab3", "--hissyfilter", "0"],
             hissyfilter_ready=True,
         )
-        self.assertIs(kw_ov["abc"], False)
+        self.assertIs(kw_ov["abc"], True)
         self.assertEqual(kw_ov["sampler"], "ab3")
         self.assertEqual(kw_ov["steps"], 15)
         self.assertIsNone(kw_ov["hissyfilter"])
 
-        # New locked 8-bit preset 61 compiles with lock_plan_caption=True, abc=True, loop_penalty=1.05, midpoint/16
+        # Locked 8-bit preset 61 compiles with lock_plan_caption=True, abc=False, loop_penalty=1.18, midpoint/16
         kw_61 = self._run_cli(["musician", "gen", "--preset", "61-8bit-nes-pure-chip"], hissyfilter_ready=True)
-        self.assertIs(kw_61["abc"], True)
+        self.assertIs(kw_61["abc"], False)
         self.assertIs(kw_61["plan_caption_prompt"], True)
         self.assertEqual(kw_61["sampler"], "midpoint")
         self.assertEqual(kw_61["steps"], 16)
-        self.assertAlmostEqual(kw_61["sampling"]["music"]["penalty"], 1.05)
+        self.assertAlmostEqual(kw_61["sampling"]["music"]["penalty"], 1.18)
 
         # SFX preset via musician gen keeps abc=False, midpoint/16, hissyfilter=None even with --abc
         kw_sfx = self._run_cli(
@@ -473,8 +476,8 @@ class TestV73ReviewRegressions(unittest.TestCase):
             "duration": 45,
             "abc": None,
         }
-        self.assertIs(compile_musician_recipe(music_recipe)["engine_options"]["abc"], True)
-        self.assertIs(preset_to_modular(music_recipe)["abc"], True)
+        self.assertIs(compile_musician_recipe(music_recipe)["engine_options"]["abc"], False)
+        self.assertIs(preset_to_modular(music_recipe)["abc"], False)
 
         sfx_recipe = {
             **music_recipe,
@@ -490,7 +493,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
             "abc": None,
             "globalBlocks": [{"uid": "eng-1", "kind": "engine", "value": "custom", "enabled": True, "meta": {"abc": None}}],
         }
-        self.assertIs(compile_modular_composition(m_comp)["engine_options"]["abc"], True)
+        self.assertIs(compile_modular_composition(m_comp)["engine_options"]["abc"], False)
 
         s_comp = {"creationMode": "sfx", "freePrompt": "Thunder crack", "duration": 3.0, "abc": None}
         self.assertIs(compile_modular_composition(s_comp)["engine_options"]["abc"], False)
@@ -518,7 +521,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                 )
                 job = _wait_job(worker, resp["jobs"][0]["id"])
                 self.assertEqual(job["status"], "complete")
-                self.assertIs(captured[-1]["abc"], True)
+                self.assertIs(captured[-1]["abc"], False)
 
                 resp_sfx = worker.handle(
                     "track.generate",
@@ -702,7 +705,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                 self.assertAlmostEqual(captured[-1]["sampling"]["music"]["penalty"], 1.25)
                 self.assertAlmostEqual(captured[-1]["sampling"]["plan"]["temperature"], 0.95)
 
-                # sampling={"music": None} with loop_mode=True injects 1.05
+                # sampling={"music": None} with loop_mode=True injects 1.18
                 r4 = worker.handle(
                     "track.generate",
                     {
@@ -713,7 +716,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                     },
                 )
                 self.assertEqual(_wait_job(worker, r4["jobs"][0]["id"])["status"], "complete")
-                self.assertAlmostEqual(captured[-1]["sampling"]["music"]["penalty"], 1.05)
+                self.assertAlmostEqual(captured[-1]["sampling"]["music"]["penalty"], 1.18)
 
     # 4. worker.py retake / replace / rerender / cut hissyfilter pass-through
     def test_worker_edit_operations_hissyfilter_passthrough(self) -> None:
@@ -933,13 +936,13 @@ class TestV73ReviewRegressions(unittest.TestCase):
                 self.assertEqual(rc, 0)
                 self.assertAlmostEqual(captured[-1]["sampling"]["music"]["penalty"], 1.3)
 
-                # batch command: music item defaults to abc=True, explicit abc=False preserved, SFX forced False
+                # batch command: music item defaults to abc=False, explicit abc=True preserved, SFX forced False
                 manifest = {
-                    "title": "V7.3 Batch Test",
+                    "title": "V8.8 Batch Test",
                     "audio_format": "mp3",
                     "tracks": [
                         {"id": "b1-music-default", "prompt": "Warm piano"},
-                        {"id": "b2-music-no-abc", "prompt": "Fast synth draft", "abc": False},
+                        {"id": "b2-music-with-abc", "prompt": "Structured melody", "abc": True},
                         {"id": "b3-sfx-item", "prompt": "Cinematic boom", "creation_mode": "sfx", "abc": True},
                     ],
                 }
@@ -953,7 +956,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                 ):
                     rc = cli_main(["batch", str(manifest_path), "--out-dir", str(batch_out)])
                 self.assertEqual(rc, 0)
-                self.assertEqual([c["abc"] for c in captured], [True, False, False])
+                self.assertEqual([c["abc"] for c in captured], [False, True, False])
 
     # 7. compile_musician_recipe() with is_sfx=True (including via category="sfx-cinema-film")
     #    + explicit music_temperature keeps fallback penalty 1.2
@@ -1015,7 +1018,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
         self.assertIn("False", str(params["abc"]["default_val"]))
         self.assertIn("loop_penalty", params)
         self.assertIn("1.25", str(params["loop_penalty"]["default_val"]))
-        self.assertIn("1.05", str(params["loop_penalty"]["default_val"]))
+        self.assertIn("1.18", str(params["loop_penalty"]["default_val"]))
         self.assertIn("hissyfilter", params)
         self.assertIn("0.25", str(params["hissyfilter"]["default_val"]))
 

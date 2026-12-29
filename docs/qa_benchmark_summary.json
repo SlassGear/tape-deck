@@ -1,6 +1,6 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-29T12:00:00+08:00",
+  "updated_at": "2026-12-30T01:30:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + Mandatory CPU PANNs MobileNetV2 ONNX (~20 MB, 13 vocal classes, 12-TET modal reverse & closed-loop QA) + audio.cpp HTDemucs-6s",
   "overall_score": 97.57,
@@ -769,5 +769,15 @@
       {"name": "v71_organic_stage_arc_and_vocal_to_ins", "score": 95.0, "passed": true},
       {"name": "v72_dual_form_timeline_and_qa_scorecard", "score": 96.0, "passed": true}
     ]
+  },
+  "v88_anti_repetition_restoration": {
+    "updated_at": "2026-12-30T01:30:00+08:00",
+    "default_music_abc": false,
+    "default_loop_mode_penalty": 1.18,
+    "safe_vs_creative_temps": [0.95, 1.10],
+    "chiptune_auto_hissyfilter": false,
+    "regenerated_8bit_samples": 9,
+    "mean_high_similarity_fraction": 0.122,
+    "max_high_similarity_fraction": 0.26
   }
 }

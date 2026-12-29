@@ -764,14 +764,17 @@ class SingleCaseAndCliTests(unittest.TestCase):
         self.assertEqual(cat["count"], 67)
         self.assertEqual(len(cat["draft_lyrics_templates"]), 4)
 
-        # Loop mode preset defaults loop_penalty to 1.05 and appends seamless-loop phrasing
+        # Loop mode preset defaults loop_penalty to 1.18 (>= 1.15 floor) and preserves explicit 1.2
         loop_preset = PRESET_BY_ID["57-guofeng-changan-loop"]
         mod_loop = preset_to_modular(loop_preset)
         self.assertTrue(mod_loop["loopMode"])
-        self.assertEqual(mod_loop["loopPenalty"], 1.05)
-        mod_loop["loopPenalty"] = 1.2
+        self.assertEqual(mod_loop["loopPenalty"], 1.18)
+        mod_loop["loopPenalty"] = 1.25
         compiled_loop = compile_modular_composition(mod_loop, prompt_lang="en")
-        self.assertEqual(compiled_loop["engine_options"]["sampling"]["music"]["penalty"], 1.05)
+        self.assertEqual(compiled_loop["engine_options"]["sampling"]["music"]["penalty"], 1.18)
+        mod_loop["loopPenalty"] = 1.2
+        compiled_loop_exp = compile_modular_composition(mod_loop, prompt_lang="en")
+        self.assertEqual(compiled_loop_exp["engine_options"]["sampling"]["music"]["penalty"], 1.2)
         self.assertIn("loop", compiled_loop["prompt_en"].lower())
         self.assertIn("fade-out", compiled_loop["prompt_en"].lower())
 

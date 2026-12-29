@@ -669,7 +669,7 @@ export function Timeline({
                     setComposition(prev => {
                       if (next === 'vocal-score-transfer') {
                         const restoredPenalty =
-                          prev.loopMode && prev.loopPenalty === 1.05
+                          prev.loopMode && prev.loopPenalty === 1.18
                             ? (preLoopPenaltyRef.current ?? 1.25)
                             : prev.loopPenalty;
                         if (prev.loopMode) preLoopPenaltyRef.current = null;
@@ -714,11 +714,11 @@ export function Timeline({
                             return {
                               ...prev,
                               loopMode: true,
-                              loopPenalty: 1.05,
+                              loopPenalty: 1.18,
                             };
                           }
                           const restoredPenalty =
-                            prev.loopPenalty === 1.05
+                            prev.loopPenalty === 1.18
                               ? (preLoopPenaltyRef.current ?? 1.25)
                               : prev.loopPenalty;
                           preLoopPenaltyRef.current = null;

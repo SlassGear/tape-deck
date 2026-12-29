@@ -369,8 +369,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "G major",
         "timesignature": 4,
         "duration": 60,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 8301,
         "sections": [
             {"tag": "Hook A1", "cue": "bright expressive solo violin and flute stating catchy G major IV-V-iii-vi royal-road theme", "lyrics": ""},
@@ -437,8 +437,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D major",
         "timesignature": 4,
         "duration": 60,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 8302,
         "sections": [
             {"tag": "Hook A1", "cue": "blistering solo violin and overdriven electric guitar unison riff with active 8th-note bass", "lyrics": ""},
@@ -509,7 +509,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.22,
         "seed": 8303,
         "sections": [
@@ -579,8 +579,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "A minor",
         "timesignature": 3,
         "duration": 60,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 8304,
         "sections": [
             {"tag": "Hook A1", "cue": "intimate warm felt upright piano playing delicate 3/4 A minor waltz arpeggios", "lyrics": ""},
@@ -653,8 +653,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "F major",
         "timesignature": 4,
         "duration": 55,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 8305,
         "sections": [
             {"tag": "Hook A1", "cue": "punchy big-band horn section riff over bouncy slap electric bass and crisp pocket drums", "lyrics": ""},
@@ -729,8 +729,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 65,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 8306,
         "sections": [
             {"tag": "Hook A1", "cue": "crisp baroque harpsichord arpeggios and expressive solo violin over active 8th-note bass", "lyrics": ""},
@@ -802,7 +802,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 55,
-        "abc": True,
+        "abc": False,
         "lock_plan_caption": True,
         "loop_penalty": 1.20,
         "music_temperature": 0.92,
@@ -872,8 +872,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "C minor",
         "timesignature": 4,
         "duration": 60,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 8308,
         "sections": [
             {"tag": "Hook A1", "cue": "tense narrow-band muted synth pulse and sparse tight industrial tactical percussion", "lyrics": ""},
@@ -941,8 +941,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "F minor",
         "timesignature": 4,
         "duration": 60,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 8309,
         "sections": [
             {"tag": "Hook A1", "cue": "pulsing 1980s Moog synth bass and punchy gated-reverb drums with heavy sidechain pump", "lyrics": ""},
@@ -1015,9 +1015,9 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "E minor",
         "timesignature": 4,
         "duration": 60,
-        "abc": True,
+        "abc": False,
         "lock_plan_caption": True,
-        "loop_penalty": 1.05,
+        "loop_penalty": 1.18,
         "seed": 8310,
         "sections": [
             {
@@ -1127,7 +1127,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "A minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.20,
         "seed": 8311,
         "sections": [
@@ -1241,7 +1241,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "F minor",
         "timesignature": 4,
         "duration": 95,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.20,
         "seed": 8312,
         "sections": [
@@ -1357,7 +1357,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 3,
         "duration": 95,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.20,
         "seed": 8313,
         "sections": [
@@ -1472,7 +1472,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "E minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.20,
         "seed": 8314,
         "sections": [
@@ -1587,7 +1587,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "F# minor",
         "timesignature": 4,
         "duration": 95,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.20,
         "seed": 8319,
         "sections": [
@@ -1707,7 +1707,7 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 95,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.20,
         "seed": 8316,
         "sections": [

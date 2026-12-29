@@ -139,7 +139,7 @@ test('Quick create reaches every style and keeps the choices next to it', async 
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
     await page.getByTestId('input-bpm').fill('99');
     await page.getByTestId('select-advanced-format').selectOption('flac');
-    await expect(page.getByTestId('quick-carried-settings')).toContainText('1');
+    await expect(page.getByTestId('quick-carried-settings')).toContainText('2');
     await generate.click();
     await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
     expect(await lastGenerate(app())).toMatchObject({
@@ -183,10 +183,9 @@ test('Quick create reaches every style and keeps the choices next to it', async 
 test('A written score can be seen, heard, edited and rendered again', async () => {
   await withApp('score', async ({ page, app }) => {
     await recordGenerate(app());
-    // V8.1 default: ABC score is enabled out of the box inside Engine Params; uncheck first to test no-score flow.
+    // V8.8 default: ABC score is off out of the box inside Engine Params (no-score flow works directly).
     const restoreScoreAbc = await openQuickEngineParams(page);
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
-    await page.getByTestId('advanced-toggle-abc').uncheck();
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await restoreScoreAbc();
     await page.getByTestId('simple-prompt-input').fill('雨夜钢琴');
     await page.getByTestId('btn-simple-generate').click();
@@ -826,9 +825,8 @@ test('Timeline shows organic stage-arc guide without skeleton button; Inspector 
     // 2. Inspector Output Drawer → Score exposes experimental draft button + honest hint in InfoPopover
     await openOutputDrawer(page);
     await page.getByTestId('setting-group-toggle-score').click();
-    // V7.3 defaults abc to true; uncheck it first so we can verify skeleton auto-enables & unlock restores abc: false.
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
-    await page.getByTestId('advanced-toggle-abc').uncheck();
+    // V8.8 defaults abc to false; verify skeleton auto-enables abc and unlock restores abc: false.
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     const skeletonBtn = page.getByTestId('btn-inspector-generate-skeleton');
     await expect(skeletonBtn).toBeVisible();
     await expect(skeletonBtn).toContainText('草稿谱（实验）');
@@ -1469,7 +1467,7 @@ test('V7.2 Native TrackTimelineView, QA Scorecard, Dual-Method Form UX, Library 
     await expect(loopToggle).toHaveAttribute('aria-pressed', 'false');
     await loopToggle.click();
     await expect(loopToggle).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.05');
+    await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.18');
 
     // Verify btn-toggle-loop-mode (ON) meets WCAG AA (>= 4.5:1) across Light, Dark, SlassGear
     for (const theme of ['light', 'dark', 'slassgear']) {
@@ -1813,7 +1811,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
 
     // Switching tiers inside Quick Create "More settings" updates sampler/steps and hides cleanly in SFX mode
     await page.getByTestId('quick-engine-params-toggle').click();
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await page.getByTestId('quality-tier-fast').click();
     await expect(page.getByTestId('quality-tier-fast')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('ab3');
@@ -1839,7 +1837,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     for (const grp of ['takes', 'score', 'render', 'prompt']) {
       await page.getByTestId(`setting-group-toggle-${grp}`).click();
     }
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('select-advanced-sampler')).toHaveValue('midpoint');
     await expect(page.getByTestId('input-advanced-steps')).toHaveValue('16');
@@ -1909,7 +1907,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     // Switching back to Instrumental restores music quality defaults cleanly
     await page.getByTestId('btn-mode-instrumental').click();
     await openOutputDrawer(page);
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await expect(page.getByTestId('quality-tier-selector')).toBeVisible();
     await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
     await expect(samplerSelect).toHaveValue('midpoint');
@@ -1919,15 +1917,15 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('input-hissyfilter')).toBeEnabled();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
 
-    // 4. Existing 01-8bit-virtuoso keeps lockPlanCaption: false (with abc: true); its nes-pure-locked variant (folded 61-8bit-nes-pure-chip) enables lockPlanCaption: true + twin-seeds + abc: true + loopMode: true + 136 BPM
+    // 4. Existing 01-8bit-virtuoso keeps lockPlanCaption: false (with abc: false); its nes-pure-locked variant (folded 61-8bit-nes-pure-chip) enables lockPlanCaption: true + twin-seeds + abc: false + loopMode: true + 136 BPM
     await loadMusicianPreset(page, '01-8bit-virtuoso');
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await expect(page.getByTestId('chk-lock-plan-caption')).not.toBeChecked();
     await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
 
     await loadMusicianPreset(page, '01-8bit-virtuoso', 'nes-pure-locked');
     await expect(page.getByTestId('input-bpm')).toHaveValue('136');
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await expect(page.getByTestId('chk-lock-plan-caption')).toBeEnabled();
     await expect(page.getByTestId('chk-lock-plan-caption')).toBeChecked();
     await expect(page.getByTestId('strategy-twin-seeds')).toHaveAttribute('aria-pressed', 'true');
@@ -1942,13 +1940,14 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
       take_count: 2,
       take_strategy: 'twin-seeds',
       plan_caption_prompt: true,
-      abc: true,
+      abc: false,
       sampler: 'midpoint',
       steps: 16,
-      hissyfilter: 0.25,
+      hissyfilter: 0,
     });
 
-    // 5. Dragging hissyfilter slider to 0% explicitly sends hissyfilter: 0 (does NOT auto-revert to 0.25) and Reset restores 25%
+    // 5. On regular (non-chiptune) music, dragging hissyfilter slider to 0% explicitly sends hissyfilter: 0 and Reset restores 25%
+    await loadMusicianPreset(page, '13-orchestra-epic-symphony');
     await page.getByTestId('studio-takes-1').click();
     await page.getByTestId('input-prompt').fill('V7.4 去嘶声显式关闭验证');
     await openOutputDrawer(page);
@@ -1961,7 +1960,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
     const disabledPayload = await lastGenerate(app());
     expect(disabledPayload).toMatchObject({
-      abc: true,
+      abc: false,
       sampler: 'midpoint',
       steps: 16,
       hissyfilter: 0,
@@ -1977,7 +1976,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('track-card-4')).toBeVisible({ timeout: 25_000 });
     const defaultPayload = await lastGenerate(app());
     expect(defaultPayload).toMatchObject({
-      abc: true,
+      abc: false,
       sampler: 'midpoint',
       steps: 16,
       hissyfilter: 0.25,
@@ -2614,16 +2613,16 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('info-take-controls-content')).toBeHidden();
 
-    // ABC score defaults ON inside btn-quick-more -> quick-engine-params-toggle; unchecking adds drawer.abcOffTag ("不写谱") to note & carried count
+    // ABC score defaults OFF inside btn-quick-more -> quick-engine-params-toggle; checking adds drawer.abcOnTag ("写谱") to note & carried count
     await page.getByTestId('btn-quick-more').click();
     const quickParamsToggle = page.getByTestId('quick-engine-params-toggle');
     await quickParamsToggle.click();
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
-    await page.getByTestId('advanced-toggle-abc').uncheck();
-    await expect(quickParamsToggle).toContainText('不写谱');
-    await expect(page.getByTestId('quick-carried-settings')).toContainText('1');
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await page.getByTestId('advanced-toggle-abc').check();
-    await expect(quickParamsToggle).not.toContainText('不写谱');
+    await expect(quickParamsToggle).toContainText('写谱');
+    await expect(page.getByTestId('quick-carried-settings')).toContainText('1');
+    await page.getByTestId('advanced-toggle-abc').uncheck();
+    await expect(quickParamsToggle).not.toContainText('写谱');
     await page.getByTestId('btn-quick-more').click();
 
     // Clear style so Musician Mode enters cleanly on an empty canvas

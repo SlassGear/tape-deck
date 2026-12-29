@@ -1524,7 +1524,7 @@
     },
     {
       "id": "tpl-8bit-boss-battle",
-      "revision": 1,
+      "revision": 2,
       "kind": "template",
       "genre_index": 1,
       "genre_key": "8bit-bgm",
@@ -1559,10 +1559,10 @@
       "author": "SG-03 Tape Deck",
       "license": "FSL-1.1-MIT",
       "audio": {
-        "sha256": "9a84fdffa8675e56539f4fc54bc3ec3f9fcb68164dfc390d24f79dd37ffc06f0",
-        "size": 1200421,
+        "sha256": "462ad7e323d890e959b3ffd98750806b05c3457950fdda934cc09227644ffe9d",
+        "size": 2994240,
         "format": "mp3",
-        "path": "/assets/music/9a84fdffa8675e56539f4fc54bc3ec3f9fcb68164dfc390d24f79dd37ffc06f0.mp3",
+        "path": "/assets/music/462ad7e323d890e959b3ffd98750806b05c3457950fdda934cc09227644ffe9d.mp3",
         "filename": "presets/03-8bit-boss-battle.mp3"
       },
       "duration_seconds": 75.0,
@@ -1570,7 +1570,8 @@
       "mood_tags": [
         "heroic-battle",
         "dark-tense"
-      ]
+      ],
+      "abc": false
     },
     {
       "id": "tpl-bossa-nova-sunset",

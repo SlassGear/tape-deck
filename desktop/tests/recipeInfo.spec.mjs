@@ -233,8 +233,8 @@ test.describe('modularUtils V7.2 regression unit tests', () => {
     expect(comp.draftLyrics).toContain('黑云压城铁马破霜来');
   });
 
-  test('applyBlueprintToComposition clears loopMode and restores 1.05 penalty on non-loop blueprint', () => {
-    const start = { ...createEmptyComposition(), loopMode: true, loopPenalty: 1.05 };
+  test('applyBlueprintToComposition clears loopMode and restores 1.18 penalty on non-loop blueprint', () => {
+    const start = { ...createEmptyComposition(), loopMode: true, loopPenalty: 1.18 };
     const next = applyBlueprintToComposition(start, {
       id: 'epic-cinematic',
       mode: 'instrumental',
@@ -251,7 +251,7 @@ test.describe('modularUtils V7.2 regression unit tests', () => {
     expect(next.loopPenalty).toBe(1.25);
   });
 
-  test('trackToModular sets loopPenalty 1.05 when track.loop_mode is true', () => {
+  test('trackToModular sets loopPenalty 1.18 when track.loop_mode is true and abc matches score presence', () => {
     const comp = trackToModular({
       id: 'trk-loop',
       title: 'Loop BGM',
@@ -267,8 +267,8 @@ test.describe('modularUtils V7.2 regression unit tests', () => {
       created_at: new Date().toISOString(),
     });
     expect(comp.loopMode).toBe(true);
-    expect(comp.loopPenalty).toBe(1.05);
-    expect(comp.abc).toBe(true);
+    expect(comp.loopPenalty).toBe(1.18);
+    expect(comp.abc).toBe(false);
     expect(comp.sampler).toBe('midpoint');
     expect(comp.steps).toBe(16);
     expect(comp.hissyfilter).toBeUndefined();
@@ -280,7 +280,7 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
 
   test('createEmptyComposition vs emptyComposition(sfx) defaults are cleanly isolated with midpoint/16 baseline', () => {
     const music = createEmptyComposition();
-    expect(music.abc).toBe(true);
+    expect(music.abc).toBe(false);
     expect(music.sampler).toBe('midpoint');
     expect(music.steps).toBe(16);
     expect(music.loopPenalty).toBe(1.25);
@@ -345,7 +345,7 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
       stages: [{ tag: 'Intro', cue: '', lyrics: '' }],
     });
     expect(backToMusic.creationMode).toBe('instrumental');
-    expect(backToMusic.abc).toBe(true);
+    expect(backToMusic.abc).toBe(false);
     expect(backToMusic.sampler).toBe('midpoint');
     expect(backToMusic.steps).toBe(16);
     expect(backToMusic.loopPenalty).toBe(1.25);
@@ -384,7 +384,7 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
     expect(fromPreset.lockPlanCaption).toBe(true);
     expect(fromPreset.sampler).toBe('midpoint');
     expect(fromPreset.steps).toBe(16);
-    expect(fromPreset.loopPenalty).toBe(1.05);
+    expect(fromPreset.loopPenalty).toBe(1.18);
     expect(fromPreset.hissyfilter).toBeUndefined();
     expect(fromPreset.baseStageCues).toBeUndefined();
 
@@ -430,7 +430,7 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
     expect(fromLib.lockPlanCaption).toBe(true);
     expect(fromLib.sampler).toBe('midpoint');
     expect(fromLib.steps).toBe(16);
-    expect(fromLib.loopPenalty).toBe(1.05);
+    expect(fromLib.loopPenalty).toBe(1.18);
     expect(fromLib.hissyfilter).toBeUndefined();
     expect(fromLib.baseStageCues).toEqual([
       'square wave arpeggio',
@@ -554,7 +554,7 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
       'en',
     );
     expect(musicComp.creationMode).toBe('instrumental');
-    expect(musicComp.abc).toBe(true);
+    expect(musicComp.abc).toBe(false);
     expect(musicComp.sampler).toBe('midpoint');
     expect(musicComp.steps).toBe(16);
     expect(musicComp.hissyfilter).toBeUndefined();
@@ -803,6 +803,21 @@ test.describe('V7.4 quality defaults, quality tiers, baseStageCues & structure h
     const quickLoaded = quickStyle(quickDefault, fromPreset, catalog, 'en');
     expect(quickLoaded.lockPlanCaption).toBe(true);
     expect(quickLoaded.takeStrategy).toBe('twin-seeds');
+
+    // V8.8 regression: switching from a locked preset back to an unlocked preset must NOT leak twin-seeds
+    const unlockedPreset = {
+      ...lockedPreset,
+      id: '01-8bit-virtuoso',
+      lock_plan_caption: false,
+      loop_mode: false,
+      sampler: 'midpoint',
+    };
+    const fromUnlocked = presetToModular(unlockedPreset, undefined, 'en');
+    expect(fromUnlocked.lockPlanCaption).toBe(false);
+    expect(fromUnlocked.takeStrategy).toBe('safe-vs-creative');
+    const switchedBack = quickStyle(quickLoaded, fromUnlocked, catalog, 'en');
+    expect(switchedBack.lockPlanCaption).toBe(false);
+    expect(switchedBack.takeStrategy).toBe('safe-vs-creative');
   });
 
   test('visibleStructureHealth surfaces both advisory and warning while hiding ok; quickDurationFit detects vocal & Method 2 mismatches', () => {

@@ -1497,7 +1497,7 @@ RETRO_GROOVE_PRESETS: list[dict[str, Any]] = [
         "keyscale": "A minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7611,
         "sections": [
@@ -1577,7 +1577,7 @@ RETRO_GROOVE_PRESETS: list[dict[str, Any]] = [
         "keyscale": "F major",
         "timesignature": 4,
         "duration": 95,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.32,
         "seed": 7614,
         "sections": [
@@ -1648,7 +1648,7 @@ RETRO_GROOVE_PRESETS: list[dict[str, Any]] = [
         "keyscale": "E minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.28,
         "seed": 7613,
         "sections": [

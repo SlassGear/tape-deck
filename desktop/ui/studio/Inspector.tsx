@@ -1174,7 +1174,7 @@ export function AdvancedSettings({
                   </div>
                   {control(key, Boolean(reason))}
                   {liveNotice && <p className={HINT}>{t(liveNotice)}</p>}
-                  {(reason === 'effect.temperatureFixed' || reason === 'effect.lockFixed') && (
+                  {reason === 'effect.temperatureFixed' && (
                     <Button variant="outline" size="xs" data-testid={`btn-twin-for-${key}`} onClick={() => edit({ takeStrategy: 'twin-seeds' })}>
                       {t('pro.useTwin')}
                     </Button>

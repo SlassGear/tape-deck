@@ -155,9 +155,10 @@ class JobQueueTests(unittest.TestCase):
         return seen
 
     def test_a_score_stage_only_when_a_score_is_written(self) -> None:
-        self.assertEqual([s for s in self.stages() if s != "starting"], ["planning", "score", "render"])
-        self.assertEqual(self.worker.state()["tracks"][0]["score_abc"], FIXTURE_SCORE)
+        self.assertEqual([s for s in self.stages() if s != "starting"], ["planning", "render"])
+        self.assertIsNone(self.worker.state()["tracks"][0]["score_abc"])
         self.assertEqual([s for s in self.stages(abc=True) if s != "starting"], ["planning", "score", "render"])
+        self.assertEqual(self.worker.state()["tracks"][0]["score_abc"], FIXTURE_SCORE)
         self.assertEqual([s for s in self.stages(abc=False) if s != "starting"], ["planning", "render"])
 
 

@@ -887,7 +887,7 @@ class WorkerV6SecurityAndRetakeTests(unittest.TestCase):
             v_faithful = worker.handle("style.buildVariation", {"reverse_result": rev_music})
             self.assertEqual(v_faithful["variation_mode"], "faithful")
             self.assertEqual(v_faithful["take_strategy"], "twin-seeds")
-            self.assertTrue(v_faithful["recommended_abc"])
+            self.assertFalse(v_faithful["recommended_abc"])
 
             v_twist = worker.handle(
                 "style.buildVariation",
@@ -1425,7 +1425,7 @@ class CliParserRetakeCoverReverseTests(unittest.TestCase):
                 self.assertEqual(len(state.generate_requests), 1)
                 gen_req = state.generate_requests[0]
                 self.assertIn("muted jazz trumpet solo", gen_req.get("lyrics", ""))
-                self.assertTrue(gen_req.get("abc"))
+                self.assertFalse(gen_req.get("abc"))
             finally:
                 server.shutdown()
                 server.server_close()

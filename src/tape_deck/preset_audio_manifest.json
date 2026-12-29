@@ -1,23 +1,23 @@
 {
   "01-8bit-virtuoso": {
-    "sha256": "881115e5c82704e9715e4486610dd9c9801e7da2ab62b058c12e7e854afe9a4d",
-    "size": 1195406,
+    "sha256": "f3e39a516438e5f75c3098b8ffcd09e02592561ce26c18edf10c7b43ae9f687d",
+    "size": 2996160,
     "format": "mp3",
-    "path": "/assets/music/881115e5c82704e9715e4486610dd9c9801e7da2ab62b058c12e7e854afe9a4d.mp3",
+    "path": "/assets/music/f3e39a516438e5f75c3098b8ffcd09e02592561ce26c18edf10c7b43ae9f687d.mp3",
     "filename": "01-8bit-virtuoso.mp3"
   },
   "02-8bit-twilight-town": {
-    "sha256": "90d4d54b052ef5d7c11811f5bd9200ec708bf2193b5e38a29057e68ce835c5f6",
-    "size": 960513,
+    "sha256": "82de1c022fd40502702fa67560e03d8d84d538fc4ad87f856698a111989c37f2",
+    "size": 2391360,
     "format": "mp3",
-    "path": "/assets/music/90d4d54b052ef5d7c11811f5bd9200ec708bf2193b5e38a29057e68ce835c5f6.mp3",
+    "path": "/assets/music/82de1c022fd40502702fa67560e03d8d84d538fc4ad87f856698a111989c37f2.mp3",
     "filename": "02-8bit-twilight-town.mp3"
   },
   "03-8bit-boss-battle": {
-    "sha256": "9a84fdffa8675e56539f4fc54bc3ec3f9fcb68164dfc390d24f79dd37ffc06f0",
-    "size": 1200421,
+    "sha256": "462ad7e323d890e959b3ffd98750806b05c3457950fdda934cc09227644ffe9d",
+    "size": 2994240,
     "format": "mp3",
-    "path": "/assets/music/9a84fdffa8675e56539f4fc54bc3ec3f9fcb68164dfc390d24f79dd37ffc06f0.mp3",
+    "path": "/assets/music/462ad7e323d890e959b3ffd98750806b05c3457950fdda934cc09227644ffe9d.mp3",
     "filename": "03-8bit-boss-battle.mp3"
   },
   "04-16bit-snes-fantasy": {
@@ -420,24 +420,24 @@
     "filename": "60_symphonic-rock-boss-loop.mp3"
   },
   "61-8bit-nes-pure-chip": {
-    "sha256": "7a159bced9b3f13cd8203d203f50b9596eafebff18ab149fcf4310439435c03e",
-    "size": 946302,
+    "sha256": "0aa767be6b90ff6bd0322edbb58aeb51260d42c076109aad7c558fdf32ed0f39",
+    "size": 2389440,
     "format": "mp3",
-    "path": "/assets/music/7a159bced9b3f13cd8203d203f50b9596eafebff18ab149fcf4310439435c03e.mp3",
+    "path": "/assets/music/0aa767be6b90ff6bd0322edbb58aeb51260d42c076109aad7c558fdf32ed0f39.mp3",
     "filename": "61-8bit-nes-pure-chip.mp3"
   },
   "62-8bit-dungeon-boss-locked": {
-    "sha256": "a8fe23b2269ad1b1dcabe2a461a20eb70d898c1b6484adbe74e04869027eb047",
-    "size": 1121009,
+    "sha256": "3f034fde52070d71e4faef8ba2dc9a2c915b617da31f696871fd6f03ee54a719",
+    "size": 2797440,
     "format": "mp3",
-    "path": "/assets/music/a8fe23b2269ad1b1dcabe2a461a20eb70d898c1b6484adbe74e04869027eb047.mp3",
+    "path": "/assets/music/3f034fde52070d71e4faef8ba2dc9a2c915b617da31f696871fd6f03ee54a719.mp3",
     "filename": "62-8bit-dungeon-boss-locked.mp3"
   },
   "63-8bit-gameboy-chiptune-locked": {
-    "sha256": "34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb",
-    "size": 866472,
+    "sha256": "4c0df693bcc3c54e6c05e6b57c4736a5de1e1254d64786d70e087a465fa8ff45",
+    "size": 2401920,
     "format": "mp3",
-    "path": "/assets/music/34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb.mp3",
+    "path": "/assets/music/4c0df693bcc3c54e6c05e6b57c4736a5de1e1254d64786d70e087a465fa8ff45.mp3",
     "filename": "63-8bit-gameboy-chiptune-locked.mp3"
   },
   "64-jrpg-royal-road-overworld": {
@@ -553,24 +553,24 @@
     "filename": "79-guofeng-operatic-vocal-battle.mp3"
   },
   "01-8bit-virtuoso@nes-pure-locked": {
-    "sha256": "7a159bced9b3f13cd8203d203f50b9596eafebff18ab149fcf4310439435c03e",
-    "size": 946302,
+    "sha256": "0aa767be6b90ff6bd0322edbb58aeb51260d42c076109aad7c558fdf32ed0f39",
+    "size": 2389440,
     "format": "mp3",
-    "path": "/assets/music/7a159bced9b3f13cd8203d203f50b9596eafebff18ab149fcf4310439435c03e.mp3",
+    "path": "/assets/music/0aa767be6b90ff6bd0322edbb58aeb51260d42c076109aad7c558fdf32ed0f39.mp3",
     "filename": "01-8bit-virtuoso@nes-pure-locked.mp3"
   },
   "01-8bit-virtuoso@gameboy-locked": {
-    "sha256": "34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb",
-    "size": 866472,
+    "sha256": "4c0df693bcc3c54e6c05e6b57c4736a5de1e1254d64786d70e087a465fa8ff45",
+    "size": 2401920,
     "format": "mp3",
-    "path": "/assets/music/34202c97a8ac90d73a6d7206a6a3afcc6c9da3388f23c458d18a37e4f2b5cbcb.mp3",
+    "path": "/assets/music/4c0df693bcc3c54e6c05e6b57c4736a5de1e1254d64786d70e087a465fa8ff45.mp3",
     "filename": "01-8bit-virtuoso@gameboy-locked.mp3"
   },
   "03-8bit-boss-battle@dungeon-locked": {
-    "sha256": "a8fe23b2269ad1b1dcabe2a461a20eb70d898c1b6484adbe74e04869027eb047",
-    "size": 1121009,
+    "sha256": "3f034fde52070d71e4faef8ba2dc9a2c915b617da31f696871fd6f03ee54a719",
+    "size": 2797440,
     "format": "mp3",
-    "path": "/assets/music/a8fe23b2269ad1b1dcabe2a461a20eb70d898c1b6484adbe74e04869027eb047.mp3",
+    "path": "/assets/music/3f034fde52070d71e4faef8ba2dc9a2c915b617da31f696871fd6f03ee54a719.mp3",
     "filename": "03-8bit-boss-battle@dungeon-locked.mp3"
   },
   "34-cyberpunk-synthwave@outrun-highway": {
@@ -637,17 +637,17 @@
     "filename": "57-guofeng-changan-loop@wuxia-action.mp3"
   },
   "70-kage-cyber-ninja-8bit@boss-phrygian": {
-    "sha256": "9664e07475a09bb24635c0e3d39b6ef66d7878bbe430cdc65795af1ec4decb1c",
-    "size": 2180160,
+    "sha256": "06de16cd10a510b1785f167c4655b602501b96e3fb0b6cfbc03702f072c62e7a",
+    "size": 2202240,
     "format": "mp3",
-    "path": "/assets/music/9664e07475a09bb24635c0e3d39b6ef66d7878bbe430cdc65795af1ec4decb1c.mp3",
+    "path": "/assets/music/06de16cd10a510b1785f167c4655b602501b96e3fb0b6cfbc03702f072c62e7a.mp3",
     "filename": "70-kage-cyber-ninja-8bit@boss-phrygian.mp3"
   },
   "70-kage-cyber-ninja-8bit@hd-stereo": {
-    "sha256": "736795981f1f38dfe870ae2af29a3a4d156b842cf5a83531f6583bffd733a1b7",
-    "size": 2171520,
+    "sha256": "de9b8085d34f93b98afe88416515ef899f81ddad802e2a378cd68f21d15f78f5",
+    "size": 2202240,
     "format": "mp3",
-    "path": "/assets/music/736795981f1f38dfe870ae2af29a3a4d156b842cf5a83531f6583bffd733a1b7.mp3",
+    "path": "/assets/music/de9b8085d34f93b98afe88416515ef899f81ddad802e2a378cd68f21d15f78f5.mp3",
     "filename": "70-kage-cyber-ninja-8bit@hd-stereo.mp3"
   }
 }

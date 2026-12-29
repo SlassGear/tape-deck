@@ -69,7 +69,7 @@ export function createEmptyComposition(): ModularComposition {
     vocalStyle: '',
     language: '',
     seed: '',
-    abc: true,
+    abc: false,
     lockPlanCaption: false,
     musicTemperature: 1.0,
     loopPenalty: 1.25,
@@ -372,10 +372,10 @@ export function presetToModular(
     vocalStyle: preset.vocal_style?.en || preset.vocal_style?.['zh-CN'] || '',
     language: isSfx ? '' : preset.language || '',
     seed: preset.seed ? String(preset.seed) : '',
-    abc: isSfx ? false : (preset.abc ?? true),
+    abc: isSfx ? false : Boolean(preset.abc ?? false),
     lockPlanCaption: isSfx ? true : Boolean(preset.lock_plan_caption),
     musicTemperature: preset.music_temperature ?? 1.0,
-    loopPenalty: preset.loop_penalty ?? (preset.loop_mode ? 1.05 : isSfx ? 1.2 : 1.25),
+    loopPenalty: preset.loop_penalty ?? (preset.loop_mode ? 1.18 : isSfx ? 1.2 : 1.25),
     cfgScale: preset.cfg_scale ?? 1.0,
     sampler,
     steps,
@@ -434,7 +434,7 @@ export function applyBlueprintToComposition(
     instrumental: isSfx ? true : blueprint.mode === 'vocal' ? false : current.instrumental,
     duration: blueprint.recommended_duration,
     stages: nextStages,
-    abc: isSfx ? false : wasSfx ? true : current.abc,
+    abc: isSfx ? false : wasSfx ? false : current.abc,
     lockPlanCaption: isSfx ? true : wasSfx ? false : current.lockPlanCaption,
     sampler: isSfx ? 'midpoint' : wasSfx ? 'midpoint' : current.sampler,
     steps: isSfx ? 16 : wasSfx ? 16 : current.steps,
@@ -448,8 +448,8 @@ export function applyBlueprintToComposition(
     loopPenalty: isSfx
       ? 1.2
       : isLoopBlueprint
-        ? 1.05
-        : wasSfx || current.loopPenalty === 1.05
+        ? 1.18
+        : wasSfx || current.loopPenalty === 1.18
           ? 1.25
           : current.loopPenalty,
     instrumentalStrategy: isLoopBlueprint ? 'organic-arc' : current.instrumentalStrategy,
@@ -737,7 +737,7 @@ export function libraryEntryToModular(
       ? false
       : Boolean(entry.loop_mode || entry.default_loop || matchingPreset?.loop_mode);
   const loopPenalty =
-    entry.loop_penalty ?? matchingPreset?.loop_penalty ?? (loopMode ? 1.05 : isSfx ? 1.2 : 1.25);
+    entry.loop_penalty ?? matchingPreset?.loop_penalty ?? (loopMode ? 1.18 : isSfx ? 1.2 : 1.25);
   const draftTemplateId = entry.draft_lyrics_template_id || matchingPreset?.draft_lyrics_template_id;
   const draftLyrics = isSfx
     ? ''
@@ -746,7 +746,7 @@ export function libraryEntryToModular(
       (draftTemplateId
         ? catalog?.draft_lyrics_templates?.find(tpl => tpl.id === draftTemplateId)?.lyrics || ''
         : '');
-  const abc = isSfx ? false : (entry.abc ?? matchingPreset?.abc ?? true);
+  const abc = isSfx ? false : Boolean(entry.abc ?? matchingPreset?.abc ?? false);
   const sampler = isSfx ? 'midpoint' : (matchingPreset?.sampler || 'midpoint');
   const steps = isSfx ? 16 : (matchingPreset?.steps ?? SAMPLER_DEFAULT_STEPS[sampler] ?? 16);
   const parsedStages = isSfx
@@ -821,7 +821,7 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
     instrumental: isSfx ? true : track.instrumental,
     language: isSfx || track.instrumental ? '' : validLang,
     seed: lockSeed && track.seed != null ? String(track.seed) : '',
-    abc: isSfx ? false : true,
+    abc: isSfx ? false : Boolean(track.score_abc?.trim()),
     lockPlanCaption: isSfx,
     sampler: 'midpoint',
     steps: 16,
@@ -833,7 +833,7 @@ export function trackToModular(track: TrackRecord, lockSeed = false): ModularCom
     instrumentalStrategy:
       !isSfx && track.form_method === 'vocal-score-transfer' ? 'vocal-score-transfer' : 'organic-arc',
     loopMode: isSfx ? false : Boolean(track.loop_mode),
-    loopPenalty: isSfx ? 1.2 : track.loop_mode ? 1.05 : 1.25,
+    loopPenalty: isSfx ? 1.2 : track.loop_mode ? 1.18 : 1.25,
     stages: isSfx
       ? [{ id: makeUid('stg'), tag: 'SFX Impact', enabled: true, blocks: [], customCue: '', lyrics: '' }]
       : track.lyrics?.trim()

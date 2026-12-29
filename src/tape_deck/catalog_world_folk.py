@@ -297,7 +297,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7701,
         "sections": [
@@ -362,7 +362,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "G major",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7702,
         "sections": [
@@ -427,7 +427,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7703,
         "sections": [
@@ -492,7 +492,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "A minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7704,
         "sections": [
@@ -557,7 +557,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "C major",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7705,
         "sections": [
@@ -622,7 +622,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7706,
         "sections": [
@@ -687,7 +687,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "A minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7707,
         "sections": [
@@ -752,7 +752,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7708,
         "sections": [
@@ -817,7 +817,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 90,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7709,
         "sections": [

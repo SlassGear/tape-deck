@@ -333,13 +333,13 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "steps": {
                 "zh-CN": [
                     "在音乐家里载入 34-cyberpunk-synthwave，在检查器底部展开「高级设置」。",
-                    "草稿迭代阶段切换 sampler=ab3（15 步 = 16 NFE，约 2× 提速），配合 A 稳健 (temp=0.85) / B 灵感 (temp=1.15) 温度策略筛选最佳旋律种子。",
+                    "草稿迭代阶段切换 sampler=ab3（15 步 = 16 NFE，约 2× 提速），配合 A 稳健 (temp=0.95) / B 灵感 (temp=1.10) 温度策略筛选最佳旋律种子。",
                     "两步 ABC 移调流程：① 先锁 seed 并开启 abc=True 与 plan_caption_prompt=True 生成并导出 .abc 乐谱；② 再传入 score（或 --score-file）与 score_semitones 进行精准移调或修订后重渲染。",
                     "最终定稿切换 midpoint（32 NFE）或 euler50（50 NFE）保持 cfg_scale=1.0 渲染无损 FLAC，并运行 QA 验收体检。",
                 ],
                 "en": [
                     "Load 34-cyberpunk-synthwave in Musician and open Advanced settings at the bottom of the inspector.",
-                    "Iterate fast with sampler=ab3 (15 steps = 16 NFE, ~2x speedup) using Safe (temp=0.85) vs Creative (temp=1.15) takes to find the best melody seed.",
+                    "Iterate fast with sampler=ab3 (15 steps = 16 NFE, ~2x speedup) using Safe (temp=0.95) vs Creative (temp=1.10) takes to find the best melody seed.",
                     "Use the 2-step ABC transpose workflow: (1) lock seed and enable abc=True + plan_caption_prompt=True to generate and export the .abc score, then (2) supply score (or --score-file) + score_semitones to transpose or edit and re-render.",
                     "Finalize with midpoint (32 NFE) or euler50 (50 NFE) at cfg_scale=1.0 in lossless FLAC and verify with QA.",
                 ],
@@ -537,18 +537,18 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "key": "abc",
             "label": {"zh-CN": "ABC 总谱规划 (ABC Notation)", "en": "ABC Notation Stage"},
             "default_val": {
-                "zh-CN": "True（V7.3 音乐默认）/ False（SFX 强制关闭）",
-                "en": "True (V7.3 music default) / False (forced off for SFX)",
+                "zh-CN": "False（上游默认，画质与防复读优先）/ True（按需开启、乐谱翻唱或人声曲式迁移自动启用）",
+                "en": "False (upstream default for richer polyphony & anti-repetition) / True (opt-in, score cover, or Vocal-to-Ins)",
             },
             "range": "True / False",
             "beginner_visible": False,
             "effect": {
-                "zh-CN": "V7.3 起所有音乐生成默认开启 ABC 总谱规划：LM 先输出 ABC 文本总谱再生成 25 tok/s 音乐 Token，可显著提升宏观结构稳定度并导出 .abc 供二次移调/续写；显式设 False 或 CLI `--no-abc` 可跳过该阶段。",
-                "en": "Enabled by default for all music in V7.3: the LM writes an explicit ABC notation score before 25 tok/s music tokens for stronger macro form and .abc export/transposition; pass explicit False or CLI `--no-abc` to skip.",
+                "zh-CN": "遵循上游 ACE-Music 默认关闭：由 music 阶段（temp=1.0, penalty=1.25）直接端到端作曲，避免单声部 ABC 在低惩罚（1.005）下的复读瓶颈。需要可编辑 .abc 总谱、五线谱/钢琴卷帘改音符或移调时，勾选开关或 CLI `--abc` 即可启用。",
+                "en": "Off by default (matching upstream ACE-Music): lets the music stage (temp=1.0, penalty=1.25) compose end-to-end without single-staff ABC low-penalty (1.005) repetition loops. Enable via the toggle or CLI `--abc` when you want an editable .abc score or transposition.",
             },
             "tip": {
-                "zh-CN": "影视 SFX 始终强制 abc=False（提速约 10 倍且杜绝多余旋律）；若音乐快速草稿想省去总谱阶段可显式关闭。",
-                "en": "Film SFX always enforces abc=False (~10x faster and prevents unwanted musical pitch); disable explicitly only when sketching fast music drafts.",
+                "zh-CN": "影视 SFX 始终强制 abc=False；导入 .abc 乐谱、使用 Vocal-to-Ins 曲式迁移或需要导出五线谱精修时会自动启用 abc=True。",
+                "en": "Film SFX always enforces abc=False; importing an .abc score, using Vocal-to-Ins transfer, or editing notes in Sheet/Piano Roll automatically enables abc=True.",
             },
         },
         {
@@ -591,26 +591,26 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "key": "sampling_music",
             "label": {"zh-CN": "音乐 Token 采样 (Music Sampling)", "en": "Music Token Sampling"},
             "default_val": {
-                "zh-CN": "temp=1.0, pen=1.25（常规）/ 1.05（循环）/ 1.2（SFX）, win=50",
-                "en": "temp=1.0, pen=1.25 (music) / 1.05 (loop mode) / 1.2 (SFX), win=50",
+                "zh-CN": "temp=1.0, pen=1.25（常规）/ 1.18（循环）/ 1.2（SFX）, win=50",
+                "en": "temp=1.0, pen=1.25 (music) / 1.18 (loop mode) / 1.2 (SFX), win=50",
             },
             "range": "temp 0.80–1.15 / penalty 1.00–1.60",
             "beginner_visible": False,
             "effect": {
-                "zh-CN": "控制 25 tok/s 语义音乐 Token 的创意发散度与局部重复抑制（window=50 即 2 秒滑动窗）。V7.3 默认音乐 penalty 提升至 1.25 以减少死循环复读。",
-                "en": "Controls creativity and local repetition suppression for 25 tokens/sec semantic music tokens (window=50 equals 2 seconds). V7.3 raises the default music penalty to 1.25 to curb stuck loops.",
+                "zh-CN": "控制 25 tok/s 语义音乐 Token 的创意发散度与局部重复抑制（window=50 即 2 秒滑动窗）。默认音乐 penalty 为 1.25，循环模式守住 1.18 底线以防复读塌缩。",
+                "en": "Controls creativity and local repetition suppression for 25 tokens/sec semantic music tokens (window=50 equals 2 seconds). Default music penalty is 1.25, and loop mode holds a 1.18 floor to prevent loop collapse.",
             },
             "tip": {
-                "zh-CN": "稳态游戏循环 BGM 开启循环模式自动降至 1.05（并可降 temp 至 0.85–0.92）；常规乐曲保持 1.25 即可兼顾流畅与段落推进。",
-                "en": "Enable loop mode for steady game BGM (auto-lowers penalty to 1.05, optionally pair with temp 0.85–0.92); keep 1.25 for non-loop tracks.",
+                "zh-CN": "稳态游戏循环 BGM 开启循环模式自动调整至 1.18（高于 1.15 防卡顿底线，显式设定如 1.20 始终保留）；常规乐曲保持 1.25 即可兼顾流畅与段落推进。",
+                "en": "Enable loop mode for steady game BGM (defaults to 1.18, safely above the 1.15 anti-stutter floor, while explicit values like 1.20 are preserved); keep 1.25 for non-loop tracks.",
             },
         },
         {
             "key": "loop_penalty",
             "label": {"zh-CN": "重复惩罚 (Loop Penalty)", "en": "Repetition / Loop Penalty"},
             "default_val": {
-                "zh-CN": "1.25（常规音乐默认）/ 1.05（循环模式）",
-                "en": "1.25 (music default) / 1.05 (loop mode)",
+                "zh-CN": "1.25（常规音乐默认）/ 1.18（循环模式）",
+                "en": "1.25 (music default) / 1.18 (loop mode)",
             },
             "range": "1.00 – 1.60 (SFX 保持引擎默认 1.20)",
             "beginner_visible": False,
@@ -619,8 +619,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Maps to sampling.music.penalty, balancing phrase progression against repetition over a 2-second window: higher suppresses stuck loops, lower favors steady ostinato looping.",
             },
             "tip": {
-                "zh-CN": "常规作品沿用 V7.3 默认 1.25；无缝游戏循环 BGM 开启 --loop-mode 自动降至 1.05（若手动指定如 1.30 或 1.00 则始终保留显式值）。",
-                "en": "Keep V7.3 default 1.25 for full songs; turn on --loop-mode to auto-lower to 1.05 for seamless game BGM (explicit values like 1.30 or 1.00 are always preserved).",
+                "zh-CN": "常规作品沿用默认 1.25；无缝游戏循环 BGM 开启 --loop-mode 自动设为 1.18（若手动指定如 1.20、1.30 或 1.00 则始终保留显式值）。",
+                "en": "Keep default 1.25 for full songs; turn on --loop-mode to auto-set 1.18 for seamless game BGM (explicit values like 1.20, 1.30, or 1.00 are always preserved).",
             },
         },
         {

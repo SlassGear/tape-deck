@@ -24,7 +24,7 @@ GAME_EARWORM_LOOP_BLUEPRINT: dict[str, Any] = {
     "min_duration": 35,
     "max_duration": 70,
     "loop_mode": True,
-    "loop_penalty": 1.05,
+    "loop_penalty": 1.18,
     "stages": [
         {
             "tag": "Hook A1",
@@ -345,7 +345,7 @@ V72_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 95,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.25,
         "seed": 7801,
         "sections": [
@@ -422,7 +422,7 @@ V72_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 100,
-        "abc": True,
+        "abc": False,
         "loop_penalty": 1.2,
         "seed": 7802,
         "sections": [
@@ -453,7 +453,7 @@ V72_PRESETS: list[dict[str, Any]] = [
             "en": "Changan Lantern Market · Guofeng Game Loop",
         },
         "summary": {
-            "zh-CN": "124 BPM 欢快洗脑国风游戏城镇/跑酷循环 BGM，中国徵调式（G major），loop_penalty=1.05 无缝循环，竹笛琵琶古筝配木鱼小堂鼓。",
+            "zh-CN": "124 BPM 欢快洗脑国风游戏城镇/跑酷循环 BGM，中国徵调式（G major），loop_penalty=1.18 无缝循环，竹笛琵琶古筝配木鱼小堂鼓。",
             "en": "124 BPM catchy earworm Chinese guofeng town & adventure game BGM loop in G major Zhi mode with dizi, pipa, guzheng, woodblock, and small tanggu drums.",
         },
         "accent": "#10b981",
@@ -492,8 +492,8 @@ V72_PRESETS: list[dict[str, Any]] = [
         "keyscale": "G major",
         "timesignature": 4,
         "duration": 50,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 7803,
         "sections": [
             {"tag": "Hook A1", "cue": "immediate catchy 4-bar pentatonic dizi flute and bouncy pipa earworm hook", "lyrics": ""},
@@ -521,7 +521,7 @@ V72_PRESETS: list[dict[str, Any]] = [
             "en": "Wuxia Action Stage · Earworm Game Loop",
         },
         "summary": {
-            "zh-CN": "128 BPM 肉鸽/动作武侠关卡洗脑循环 BGM，中国商调式（D minor），loop_penalty=1.05，上头琵琶固定音型叠高辨识度竹笛二胡主钩。",
+            "zh-CN": "128 BPM 肉鸽/动作武侠关卡洗脑循环 BGM，中国商调式（D minor），loop_penalty=1.18，上头琵琶固定音型叠高辨识度竹笛二胡主钩。",
             "en": "128 BPM addictive Chinese wuxia roguelike & action stage BGM loop in D minor Shang mode with driving 16th-note pipa riff, catchy dizi/erhu hook, and tight battle drums.",
         },
         "accent": "#f59e0b",
@@ -560,8 +560,8 @@ V72_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 50,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 7804,
         "sections": [
             {"tag": "Hook A1", "cue": "hypnotic fast 16th-note pipa ostinato riff locked with tight Chinese battle drums", "lyrics": ""},
@@ -589,7 +589,7 @@ V72_PRESETS: list[dict[str, Any]] = [
             "en": "Demon Lord Boss · Guofeng Battle Loop",
         },
         "summary": {
-            "zh-CN": "144 BPM 零废话直入高潮的国风 Boss 战洗脑循环，中国商调式（D minor），loop_penalty=1.05，破空唢呐、高亢竹笛、狂暴琵琶、急促弦乐与重战鼓。",
+            "zh-CN": "144 BPM 零废话直入高潮的国风 Boss 战洗脑循环，中国商调式（D minor），loop_penalty=1.18，破空唢呐、高亢竹笛、狂暴琵琶、急促弦乐与重战鼓。",
             "en": "144 BPM relentless Chinese wuxia final boss battle loop in D minor Shang mode with piercing suona horn, soaring dizi, frantic pipa, dark spiccato strings, and war drums.",
         },
         "accent": "#dc2626",
@@ -628,8 +628,8 @@ V72_PRESETS: list[dict[str, Any]] = [
         "keyscale": "D minor",
         "timesignature": 4,
         "duration": 55,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 7805,
         "sections": [
             {"tag": "Hook A1", "cue": "immediate blistering 16th-note pipa riff and heavy Chinese war drum slam", "lyrics": ""},
@@ -657,7 +657,7 @@ V72_PRESETS: list[dict[str, Any]] = [
             "en": "Final Trial · Symphonic Rock & Organ Boss Loop",
         },
         "summary": {
-            "zh-CN": "150 BPM JRPG 宿命感交响摇滚 Boss 战循环，E minor 弗里吉亚调式，loop_penalty=1.05，失真电吉他、哥特管风琴、短弓急弦乐、史诗铜管与双踩定音鼓。",
+            "zh-CN": "150 BPM JRPG 宿命感交响摇滚 Boss 战循环，E minor 弗里吉亚调式，loop_penalty=1.18，失真电吉他、哥特管风琴、短弓急弦乐、史诗铜管与双踩定音鼓。",
             "en": "150 BPM blistering JRPG symphonic-rock final boss loop in E Phrygian minor with distorted electric guitar, gothic pipe organ, spiccato strings, heroic brass, and double-kick timpani.",
         },
         "accent": "#6366f1",
@@ -703,8 +703,8 @@ V72_PRESETS: list[dict[str, Any]] = [
         "keyscale": "E minor",
         "timesignature": 4,
         "duration": 55,
-        "abc": True,
-        "loop_penalty": 1.05,
+        "abc": False,
+        "loop_penalty": 1.18,
         "seed": 7806,
         "sections": [
             {"tag": "Hook A1", "cue": "immediate urgent E Phrygian distorted electric guitar riff, spiccato strings and double-kick drums", "lyrics": ""},

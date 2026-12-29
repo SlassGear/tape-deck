@@ -180,7 +180,7 @@ export function convertCompositionToInstrumental(
     styleEn: sanitizeStyleForInstrumental(comp.styleEn),
     styleZh: sanitizeStyleForInstrumental(comp.styleZh),
     globalBlocks: nextGlobalBlocks,
-    abc: true,
+    abc: false,
     score: nextAbc,
     ...(resetTranspose ? { scoreSemitones: 0, scoreOctaves: 0 } : { scoreOctaves: 0 }),
     stages: comp.stages.map(s => {
@@ -283,6 +283,9 @@ export function quickStyle(
   if (next.lockPlanCaption) {
     return { ...next, ...kept, takeStrategy: 'twin-seeds' };
   }
+  if (comp.lockPlanCaption) {
+    return { ...next, ...kept, takeStrategy: next.takeStrategy };
+  }
   return { ...next, ...kept };
 }
 
@@ -317,7 +320,12 @@ export function withTakeSeed(comp: ModularComposition, track: TrackRecord): Modu
   const next = { ...comp, seed: track.seed == null ? '' : String(track.seed) };
   if (track.take_variant !== 'safe' && track.take_variant !== 'creative') return next;
   const safe = track.take_variant === 'safe';
-  return { ...next, takeStrategy: 'twin-seeds', musicTemperature: safe ? 0.85 : 1.15, lockPlanCaption: safe };
+  return {
+    ...next,
+    takeStrategy: 'twin-seeds',
+    musicTemperature: safe ? 0.95 : 1.1,
+    lockPlanCaption: safe ? comp.lockPlanCaption : false,
+  };
 }
 
 // ---- Modules ----

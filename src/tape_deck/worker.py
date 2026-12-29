@@ -44,6 +44,7 @@ from .client import (
 from .constants import (
     APP_VERSION,
     DEFAULT_LOOP_MODE_PENALTY,
+    DEFAULT_MUSIC_ABC,
     DEFAULT_MUSIC_HISSYFILTER,
     DEFAULT_MUSIC_LOOP_PENALTY,
     DEFAULT_SFX_LOOP_PENALTY,
@@ -51,6 +52,8 @@ from .constants import (
     QUALITY_PRESETS,
     UPDATE_SCHEMA,
     UPDATE_URL,
+    is_8bit_chiptune_context,
+    resolve_music_loop_penalty,
     resolve_sampler_and_steps,
 )
 from . import data_folder, kit_store
@@ -1714,7 +1717,6 @@ class StudioWorker:
             language = str(params.get("language") or "").strip() or None
             is_sfx = creation_mode == "sfx"
             raw_abc = params.get("abc")
-            abc = False if is_sfx else (True if raw_abc is None else bool(raw_abc))
             plan_caption = str(params.get("plan_caption") or "").strip() or (prompt if is_sfx else None)
             plan_caption_prompt = True if is_sfx else bool(params.get("plan_caption_prompt", False))
             raw_quality = str(params.get("quality") or "").strip().lower() or None
@@ -1730,6 +1732,7 @@ class StudioWorker:
             sampling = params.get("sampling") if isinstance(params.get("sampling"), dict) else None
             cfg_scale = float(params["cfg_scale"]) if params.get("cfg_scale") not in (None, "") else None
             score = None if is_sfx else (str(params.get("score") or "").strip() or None)
+            abc = False if is_sfx else (True if score else (DEFAULT_MUSIC_ABC if raw_abc is None else bool(raw_abc)))
             score_semitones = (
                 None
                 if is_sfx
@@ -1741,16 +1744,27 @@ class StudioWorker:
                 else (int(params["score_octaves"]) if params.get("score_octaves") not in (None, "") else None)
             )
             raw_hissy = _parse_optional_hissyfilter(params.get("hissyfilter"), preserve_zero=True)
+            user_direction = str(params.get("user_direction") or "").strip()
+            recipe = _clean_track_recipe(params.get("recipe"))
             if raw_hissy is None:
+                hissy_ctx: dict[str, Any] = {
+                    "creation_mode": creation_mode,
+                    "category": str(params.get("genre_key") or ""),
+                    "preset_id": str(params.get("template_id") or ""),
+                    "prompt": prompt,
+                }
+                if isinstance(recipe, dict):
+                    hissy_ctx.update(recipe)
+                is_chiptune_auto = is_8bit_chiptune_context(hissy_ctx)
                 hissyfilter: float | None = (
-                    DEFAULT_MUSIC_HISSYFILTER if (not is_sfx and self._is_hissyfilter_ready()) else None
+                    DEFAULT_MUSIC_HISSYFILTER
+                    if (not is_sfx and not is_chiptune_auto and self._is_hissyfilter_ready())
+                    else None
                 )
             elif raw_hissy == 0.0:
                 hissyfilter = None
             else:
                 hissyfilter = raw_hissy
-            user_direction = str(params.get("user_direction") or "").strip()
-            recipe = _clean_track_recipe(params.get("recipe"))
 
             instrumental_strategy = str(params.get("instrumental_strategy") or "organic-arc").strip().lower()
             if instrumental_strategy not in ("organic-arc", "vocal-score-transfer"):
@@ -1763,16 +1777,9 @@ class StudioWorker:
                 if not isinstance(sampling.get("music"), dict):
                     sampling["music"] = {}
                 music_sampling = sampling["music"]
-                cur_pen = music_sampling.get("penalty")
-                if loop_mode:
-                    if (
-                        cur_pen in (None, "")
-                        or abs(float(cur_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
-                        or abs(float(cur_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
-                    ):
-                        music_sampling["penalty"] = DEFAULT_LOOP_MODE_PENALTY
-                elif cur_pen in (None, ""):
-                    music_sampling["penalty"] = DEFAULT_MUSIC_LOOP_PENALTY
+                music_sampling["penalty"] = resolve_music_loop_penalty(
+                    music_sampling.get("penalty"), loop_mode=loop_mode
+                )
 
             use_score_transfer = (
                 creation_mode == "instrumental"
@@ -1837,16 +1844,16 @@ class StudioWorker:
                         take_sampling["plan"] = {}
                     if idx % 2 == 0:
                         variant_tag = "safe"
-                        take_plan_cap = take_plan_cap or prompt
-                        take_plan_lock = True
-                        take_sampling["music"]["temperature"] = 0.85
-                        take_sampling["plan"]["temperature"] = 0.85
+                        # Preserve user/preset lock_plan_caption so unlocked presets keep ACE's
+                        # rich CoT arrangement expansion; keep temperature in the sweet spot (0.95).
+                        take_sampling["music"]["temperature"] = 0.95
+                        take_sampling["plan"]["temperature"] = 0.95
                     else:
                         variant_tag = "creative"
                         take_plan_cap = None
                         take_plan_lock = False
-                        take_sampling["music"]["temperature"] = 1.15
-                        take_sampling["plan"]["temperature"] = 1.12
+                        take_sampling["music"]["temperature"] = 1.10
+                        take_sampling["plan"]["temperature"] = 1.08
 
                 return {
                     "idx": idx,

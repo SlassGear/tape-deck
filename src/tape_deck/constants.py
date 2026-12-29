@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
+from typing import Any, Mapping
 
 from .data_folder import ASIDE, CHOICE, data_folder
 from .home_move import FAILED, HOME_NAME, HomeMoveError, finish_move, move_old_home, notice
@@ -16,15 +18,76 @@ APP_VERSION = "0.3.2"
 DEFAULT_MODEL_REPO = "ACE-Music/ACE-Music-V1-Flash"
 DEFAULT_PORT = 23765
 
-# V7.4 Quality Defaults & 3-Tier Quality Presets (Music vs SFX)
+# V8.8 Quality Defaults & 3-Tier Quality Presets (Music vs SFX)
 DEFAULT_MUSIC_SAMPLER = "midpoint"
 DEFAULT_MUSIC_STEPS = 16
 DEFAULT_SFX_SAMPLER = "midpoint"
 DEFAULT_SFX_STEPS = 16
+DEFAULT_MUSIC_ABC = False
 DEFAULT_MUSIC_LOOP_PENALTY = 1.25
-DEFAULT_LOOP_MODE_PENALTY = 1.05
+DEFAULT_LOOP_MODE_PENALTY = 1.18
 DEFAULT_SFX_LOOP_PENALTY = 1.2
 DEFAULT_MUSIC_HISSYFILTER = 0.25
+
+_CHIPTUNE_8BIT_RE = re.compile(
+    r"\b(?:8[-\s]?bit|chiptune|nes|2a03|famicom|game\s*boy|gameboy|dmg|pulse[-\s]?wave|square[-\s]?wave)\b",
+    re.IGNORECASE,
+)
+_CHIPTUNE_8BIT_PROFILES = frozenset({"nes-2a03-pure", "gameboy-dmg-pure"})
+
+
+def resolve_music_loop_penalty(
+    raw_penalty: Any,
+    *,
+    loop_mode: bool = False,
+) -> float:
+    """Resolve effective music repetition penalty without clobbering explicit user/preset values (e.g. 1.2)."""
+    if loop_mode:
+        if (
+            raw_penalty in (None, "")
+            or abs(float(raw_penalty) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
+        ):
+            return DEFAULT_LOOP_MODE_PENALTY
+        return float(raw_penalty)
+    if raw_penalty in (None, ""):
+        return DEFAULT_MUSIC_LOOP_PENALTY
+    return float(raw_penalty)
+
+
+def is_8bit_chiptune_context(ctx: Mapping[str, Any] | None) -> bool:
+    """Return True for 8-bit hardware/hybrid chiptune contexts (skips auto-hissyfilter to keep LFSR crispness).
+
+    Matches pure/hybrid 8-bit profiles, NES 2A03 ensemble, or explicit 8-bit/NES/Game Boy cues while
+    leaving non-8-bit retro styles (e.g. 16-bit SNES orchestral or cozy pixel farm) unaffected.
+    """
+    if not ctx or not isinstance(ctx, Mapping):
+        return False
+    if str(ctx.get("creation_mode") or "").strip().lower() == "sfx":
+        return False
+    profile = str(ctx.get("purity_profile") or "").strip().lower()
+    if profile in _CHIPTUNE_8BIT_PROFILES:
+        return True
+    ens = str(ctx.get("ensemble_id") or "").strip().lower()
+    if ens == "nes-2a03-chip":
+        return True
+    parts: list[str] = []
+    for k in ("id", "preset_id", "template_id", "basePresetId", "baseVariantId", "variant_id", "prompt", "caption", "styleEn"):
+        v = ctx.get(k)
+        if isinstance(v, str) and v.strip():
+            parts.append(v)
+    style = ctx.get("style")
+    if isinstance(style, Mapping):
+        for v in style.values():
+            if isinstance(v, str) and v.strip():
+                parts.append(v)
+    comp = ctx.get("composition")
+    if isinstance(comp, Mapping):
+        if is_8bit_chiptune_context(comp):
+            return True
+        for b in comp.get("globalBlocks") or []:
+            if isinstance(b, Mapping) and b.get("enabled", True) and b.get("kind") == "ensemble" and b.get("value") == "nes-2a03-chip":
+                return True
+    return bool(_CHIPTUNE_8BIT_RE.search(" ".join(parts)))
 
 QUALITY_PRESETS: dict[str, tuple[str, int]] = {
     "fast": ("ab3", 15),

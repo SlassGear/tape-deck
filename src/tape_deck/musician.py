@@ -31,8 +31,10 @@ from .catalog_variants import (
 )
 from .constants import (
     DEFAULT_LOOP_MODE_PENALTY,
+    DEFAULT_MUSIC_ABC,
     DEFAULT_MUSIC_LOOP_PENALTY,
     DEFAULT_SFX_LOOP_PENALTY,
+    resolve_music_loop_penalty,
     resolve_quality_preset,
     resolve_sampler_and_steps,
 )
@@ -592,7 +594,7 @@ def _preset(
         "timesignature": timesignature,
         "duration": duration,
         "seed": seed,
-        "abc": True,
+        "abc": DEFAULT_MUSIC_ABC,
         "lock_plan_caption": False,
         "sections": default_sections,
         "expected_profile": {
@@ -2210,7 +2212,7 @@ def compile_musician_recipe(
         "timesignature": timesignature,
         "seed": seed,
         "language": None if (instrumental or is_sfx) else language,
-        "abc": False if is_sfx else (True if raw_abc is None else bool(raw_abc)),
+        "abc": False if is_sfx else (DEFAULT_MUSIC_ABC if raw_abc is None else bool(raw_abc)),
     }
     if lock_plan:
         engine_options["plan_caption"] = active_caption
@@ -2220,15 +2222,7 @@ def compile_musician_recipe(
     music_temp = recipe.get("music_temperature")
     loop_pen = recipe.get("loop_penalty")
     if not is_sfx:
-        if loop_mode:
-            if (
-                loop_pen in (None, "")
-                or abs(float(loop_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
-                or abs(float(loop_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
-            ):
-                loop_pen = DEFAULT_LOOP_MODE_PENALTY
-        elif loop_pen in (None, ""):
-            loop_pen = DEFAULT_MUSIC_LOOP_PENALTY
+        loop_pen = resolve_music_loop_penalty(loop_pen, loop_mode=loop_mode)
     if music_temp not in (None, "") or loop_pen not in (None, ""):
         mt = max(0.05, min(2.0, float(music_temp if music_temp not in (None, "") else 1.0)))
         default_lp = DEFAULT_SFX_LOOP_PENALTY if is_sfx else DEFAULT_MUSIC_LOOP_PENALTY
@@ -2382,7 +2376,7 @@ def preset_to_modular(preset: dict[str, Any]) -> dict[str, Any]:
         "vocalStyle": str(vocal.get("en") or vocal.get("zh-CN") or ""),
         "language": str(preset.get("language") or ""),
         "seed": str(preset.get("seed") or ""),
-        "abc": False if is_sfx else (True if preset.get("abc") is None else bool(preset.get("abc"))),
+        "abc": False if is_sfx else (DEFAULT_MUSIC_ABC if preset.get("abc") is None else bool(preset.get("abc"))),
         "lockPlanCaption": True if is_sfx else bool(preset.get("lock_plan_caption", False)),
         "musicTemperature": float(preset.get("music_temperature") or 1.0),
         "loopPenalty": eff_lp,
@@ -2447,7 +2441,7 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
     cfg_scale = comp.get("cfgScale")
     lock_plan = bool(comp.get("lockPlanCaption", False))
     raw_abc = comp.get("abc")
-    abc = False if is_sfx else (True if raw_abc is None else bool(raw_abc))
+    abc = False if is_sfx else (DEFAULT_MUSIC_ABC if raw_abc is None else bool(raw_abc))
     raw_quality: str | None = str(comp.get("quality") or "").strip().lower() or None
     raw_sampler: str | None = str(comp.get("sampler") or "").strip() or None
     raw_steps: int | str | None = comp.get("steps") if comp.get("steps") not in (None, "") else None
@@ -2757,19 +2751,12 @@ def compile_modular_composition(comp: dict[str, Any], *, prompt_lang: str = "en"
         warnings = compiled["warnings"]
 
     if not is_sfx:
+        loop_pen = resolve_music_loop_penalty(loop_pen, loop_mode=loop_mode)
         if loop_mode:
-            if (
-                loop_pen in (None, "")
-                or abs(float(loop_pen) - DEFAULT_SFX_LOOP_PENALTY) < 1e-6
-                or abs(float(loop_pen) - DEFAULT_MUSIC_LOOP_PENALTY) < 1e-6
-            ):
-                loop_pen = DEFAULT_LOOP_MODE_PENALTY
             prompt_en, prompt_zh = _append_loop_mode_phrasing(
                 prompt_en, prompt_zh, compiled_lyrics, lock_plan=lock_plan
             )
             active_caption = prompt_zh if prompt_lang == "zh-CN" else prompt_en
-        elif loop_pen in (None, ""):
-            loop_pen = DEFAULT_MUSIC_LOOP_PENALTY
 
     engine_options: dict[str, Any] = {
         "caption": active_caption,
