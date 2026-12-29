@@ -15,6 +15,7 @@ from typing import Any
 
 from . import kit_cli
 from .client import AceMusicError, AceMusicManager, ProjectPaths
+from .data_folder import InUse
 from .home_move import HomeMoveError
 from .constants import (
     APP_VERSION,
@@ -24,6 +25,7 @@ from .constants import (
     DEFAULT_SFX_LOOP_PENALTY,
     DEFAULT_SFX_SAMPLER,
     DEFAULT_SFX_STEPS,
+    default_studio_home,
     resolve_sampler_and_steps,
 )
 from .musician import (
@@ -1946,7 +1948,6 @@ def _cmd_stems(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             res = install_stem_model(
                 mgr.paths.models_dir,
                 model_id=model_id,
-                source=args.source,
                 progress_cb=(None if args.quiet else lambda m: print(f"[stems] {m}", file=sys.stderr, flush=True)),
             )
         except AceMusicError:
@@ -2700,7 +2701,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_st.add_argument("--model", choices=("htdemucs", "htdemucs-6s"), default=None, help="Stem separation model (default: htdemucs-6s)")
     p_st.add_argument("--install", action="store_true", help="Install the requested stem separation model")
     p_st.add_argument("--list", action="store_true", help="List installed stem models and/or session stems")
-    p_st.add_argument("--source", choices=("huggingface", "modelscope", "auto"), default="huggingface", help="Download source for --install")
+    p_st.add_argument("--source", choices=("huggingface", "modelscope", "auto"), default=None, help=argparse.SUPPRESS)  # Every source is tried; scripts may still name one.
     p_st.add_argument("-o", "--output", default=None, help="Output directory for downloaded stem files")
     p_st.add_argument("-f", "--format", choices=("wav", "flac", "mp3", "ogg"), default="wav", help="Output audio format for stems")
     p_st.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
@@ -2793,15 +2794,21 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
+    use: InUse | None = None
     try:
+        use = InUse(default_studio_home(Path(__file__).resolve().parents[2], follow=False))
         paths = ProjectPaths.discover()
         # The folder chosen in the app, or `deploy` would download the weights a second time.
         if chosen := kit_cli.saved_models_dir(paths.root):
             paths = ProjectPaths.discover(models_dir=chosen)
+            if not paths.models_dir.is_dir():
+                print(f"Note: the folder of the music model, {paths.models_dir}, cannot be found. Is its disk connected?", file=sys.stderr)
+        mgr = AceMusicManager(paths=paths, host=args.host, port=args.port)
     except HomeMoveError as exc:
+        if use:
+            use.close()
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    mgr = AceMusicManager(paths=paths, host=args.host, port=args.port)
 
     prev_handlers: list[tuple[Any, Any]] = []
     cleaning_up = False
@@ -2828,7 +2835,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "components":
             return kit_cli.run_components(mgr, args)
         if args.command == "data":
-            return kit_cli.run_data(mgr, args)
+            return kit_cli.run_data(mgr, args, use)
         if args.command == "deploy":
             return _cmd_deploy(mgr, args)
         if args.command == "service":
@@ -2887,6 +2894,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             mgr.cleanup_owned_service()
         finally:
+            use.close()
             for sig, prev in prev_handlers:
                 try:
                     signal.signal(sig, prev)

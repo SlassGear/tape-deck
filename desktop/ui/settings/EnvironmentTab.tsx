@@ -2,7 +2,7 @@ import { Environment, EnvironmentPage, bytes, type Bridge, type Text } from '@sl
 import { FolderInput } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui';
-import { createTranslator } from '../i18n';
+import { createTranslator, jobText } from '../i18n';
 import type { AppState, Locale } from '../types';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -147,7 +147,7 @@ function DataFolder({ state, busy, onApplyState, t }: Pick<EnvironmentTabProps, 
           <div className="space-y-2.5 rounded-lg bg-muted/60 p-3">
             <p className="break-all">{t('data.to', { path: target })}</p>
             <p className="text-muted-foreground">{t('data.note')}</p>
-            {moving && <p role="status" className="tabular-nums">{job?.message || t('data.moving')}</p>}
+            {moving && <p role="status" className="tabular-nums">{jobText(t, job, 'message') || t('data.moving')}</p>}
             <div className="flex gap-2">
               {!moving && (
                 <Button type="button" size="sm" data-testid="btn-data-confirm" onClick={() => void move(target)}>

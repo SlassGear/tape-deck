@@ -795,6 +795,12 @@ export interface JobRecord {
   take_count?: number;
   plan?: PlanMetadata | null;
   error?: string | null;
+  /** Of the catalogs, for texts that are not only English. */
+  label_key?: string;
+  message_key?: string | null;
+  message_values?: Record<string, string>;
+  error_key?: string | null;
+  error_values?: Record<string, string>;
   track_id?: string;
   started_at: number;
   finished_at?: number | null;

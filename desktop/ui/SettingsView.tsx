@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TapeDeckLoading } from './components/brand';
 import { Button, Card, cn } from './components/ui';
+import { jobText } from './i18n';
 import { AddonsTab } from './settings/AddonsTab';
 import { EngineTab } from './settings/EngineTab';
 import { EnvironmentTab } from './settings/EnvironmentTab';
@@ -189,19 +190,19 @@ export function SettingsView({
             label={
               latestFailedOp
                 ? t('settings.serviceErrorTitle')
-                : activeOps?.label || t('status.warming')
+                : jobText(t, activeOps, 'label') || t('status.warming')
             }
           />
           <div className="min-w-0 flex-1">
             <div className="font-semibold text-foreground">
               {latestFailedOp
                 ? t('settings.serviceErrorTitle')
-                : activeOps?.label || t('status.warming')}
+                : jobText(t, activeOps, 'label') || t('status.warming')}
             </div>
             <div className="mt-0.5 text-muted-foreground">
               {latestFailedOp
-                ? latestFailedOp.error || latestFailedOp.message
-                : activeOps?.message || t('status.warming')}
+                ? jobText(t, latestFailedOp, 'error') || latestFailedOp.message
+                : jobText(t, activeOps, 'message') || t('status.warming')}
             </div>
           </div>
           {latestFailedOp && (

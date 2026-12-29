@@ -131,7 +131,7 @@ export function AddonsTab({
         engine_installed?: boolean;
         installed_models?: string[];
         state?: AppState;
-      }>('stems.installModel', { model: 'htdemucs-6s', source: form.model_source });
+      }>('stems.installModel', { model: 'htdemucs-6s' });
       if (res?.state) onApplyState?.(res.state);
       onNotice?.(t('settings.v041StemsSuccess'));
     } catch (err) {

@@ -10,11 +10,13 @@ import platform
 import shutil
 import subprocess
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
 
 from . import kit_store
 from .client import is_windows, windows_no_window_kwargs
+from .data_folder import need_weights
 
 AUDIOCPP_PIN = "b677fc9b7517"
 
@@ -148,6 +150,20 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
             tmp_path.unlink(missing_ok=True)
 
 
+@lru_cache(maxsize=4)
+def _is_pinned_server(path: Path, _size: int, _modified: int) -> bool:
+    return kit_store.sha256(path) == AUDIOCPP_SERVER_SHA256.get(platform.system())
+
+
+def server_in_place() -> Path | None:
+    """The program where the engine looks for it, when it is the pinned one or one the user named."""
+    server = _resolve_engine_path()
+    if server is None:
+        return None
+    info = server.stat()
+    return server if server != audiocpp_server_path() or _is_pinned_server(server, info.st_size, info.st_mtime_ns) else None
+
+
 def _write_build_json() -> None:
     # The engine reads what this build can do from here.
     build_json = audiocpp_server_path().parent / "build.json"
@@ -186,10 +202,13 @@ def _unpack_audiocpp_server(archive: Path) -> Path:
 
 def finish_stem_model(models_dir: Path, model_id: str, files: dict[str, Path]) -> None:
     """Put a model that is on this computer to use: the program, the model and the recipe the engine reads."""
+    need_weights(Path(models_dir))
     meta, audio_cpp_dir = STEM_MODELS[model_id], Path(models_dir) / "audio.cpp"
-    override = os.environ.get("ACEMUSIC_AUDIOCPP_SERVER", "").strip()
-    if not (override and Path(override).expanduser().is_file()):
+    server = server_in_place()
+    if server is None:
         _unpack_audiocpp_server(files["audiocpp-server"])
+    elif server == audiocpp_server_path():
+        _write_build_json()
     kit_store.place(files[model_id], audio_cpp_dir / meta["filename"])
     _write_json_atomic(
         audio_cpp_dir / f"{model_id}.json",
@@ -207,19 +226,19 @@ def install_stem_model(
     models_dir: Path,
     model_id: str = "htdemucs-6s",
     *,
-    source: str = "huggingface",
     progress_cb: Callable[[str], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Install audiocpp_server and a HTDemucs model with its recipe. `source` is unused: every source is tried."""
+    """Install audiocpp_server and a HTDemucs model with its recipe."""
     if model_id not in STEM_MODELS:
         raise ValueError(
             f"Unknown stem model {model_id!r}. Supported models: {', '.join(STEM_MODELS)}."
         )
     kit_store.require("audiocpp-server")
     root = Path(models_dir)
+    need_weights(root)
     kit_store.take_over(root)
-    kit_store.install(model_id, say=progress_cb, cancelled=cancelled)
+    kit_store.install(model_id, have={"audiocpp-server"} if server_in_place() else (), say=progress_cb, cancelled=cancelled)
     finish_stem_model(root, model_id, kit_store.usable())
     if progress_cb:
         progress_cb(f"Installed stem model {model_id}")

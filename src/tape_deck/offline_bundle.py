@@ -1,13 +1,14 @@
 """Tape Deck's own offline bundle: acemusic, the music model weights and whatever else is in its models folder.
 
-The weights are used where they are. The parts that kakunouko knows go through it, checked against the app's lock, so
-only the weights and an acemusic of another version depend on the hashes in the bundle's list.
+The weights are used where they are or copied into the data folder. The parts that kakunouko knows go through it, checked
+against the app's lock, so only the weights and an acemusic of another version depend on the hashes in the bundle's list.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import tarfile
 import zipfile
@@ -17,6 +18,7 @@ from typing import Any, Callable
 from . import kit_store
 from .client import AceMusicError, AceMusicManager, _parse_semver, is_windows, windows_no_window_kwargs
 from .constants import DOWNLOAD_PAGE_PATH, LIBRARY_ORIGIN
+from .data_folder import DataFolderError, copy_file, digest_on_disk
 
 SCHEMA = "tape-deck-offline-bundle"
 WEIGHTS = "ace-music-weights"  # Shown by the environment page beside the components.
@@ -78,24 +80,34 @@ def _files(root: Path, manifest: dict[str, Any]) -> list[tuple[Path, dict[str, A
     return found
 
 
+def _weights(root: Path, manifest: dict[str, Any]) -> list[tuple[Path, dict[str, Any], Path]]:
+    """File, row and path below the models folder of all that kakunouko does not know."""
+    models_dir = _models_dir(root, manifest)
+    known = {Path(row["path"]) for row in kit_store.components().values() if row["kind"] == "model"}
+    found = [(file, row, file.relative_to(models_dir)) for file, row in _files(root, manifest) if file.is_relative_to(models_dir)]
+    return [entry for entry in found if entry[2] not in known]
+
+
 def inspect(path: Path, manager: AceMusicManager) -> dict[str, Any]:
     """The report of kakunouko, with the weights added and without a complaint about another acemusic."""
-    folder = path.parent
-    files = _files(folder.resolve(), read(path))
-    weights = sum(file.stat().st_size for file, _ in files)
+    folder, manifest = path.parent, read(path)
+    root, own = folder.resolve(), manager.paths.root / "models"
+    _files(root, manifest)
+    weights = sum(file.stat().st_size for file, _, _ in _weights(root, manifest))
     try:
         report = kit_store.kit().inspect_bundle(path)
     except Exception as exc:
         if getattr(exc, "key", "") != "bundle.empty":
             raise
-        report = {"folder": str(folder), "items": [], "missing": [], "model_folder": "", "pack_folder": "", "free": None}
+        report = {"folder": str(folder), "items": [], "missing": [], "pack_folder": ""}
+    present = manager.paths.models_dir == _models_dir(root, manifest)
     report["items"] = [
         *(item for item in report["items"] if not (item["id"] == "acemusic" and item.get("issue"))),
-        {"id": WEIGHTS, "kind": "model", "size": weights, "included": True,
-         "present": manager.paths.models_dir == _models_dir(folder.resolve(), read(path))},
+        {"id": WEIGHTS, "kind": "model", "size": weights, "included": True, "present": present},
     ]
     report["ready"] = not any(item.get("issue") and not item["present"] for item in report["items"])
-    report["copy_bytes"] = 0  # Everything stays in the bundle.
+    # The page asks whether to copy the weights or to use them in the bundle.
+    report |= {"copy_bytes": 0 if present else weights, "model_folder": str(own), "free": shutil.disk_usage(manager.paths.root).free}
     return report
 
 
@@ -107,8 +119,9 @@ def load(
     path: Path,
     manager: AceMusicManager,
     *,
+    copy: bool = False,
     origin: str = LIBRARY_ORIGIN,
-    say: Callable[[str], None] = lambda message: None,
+    step: Callable[[dict[str, Any]], None] = lambda progress: None,
     cancelled: Callable[[], bool] = lambda: False,
 ) -> Path:
     """Check the bundle, install its acemusic, and return the folder with the weights for the caller to use."""
@@ -118,22 +131,60 @@ def load(
     if not models_dir.is_dir():
         raise AceMusicError(f"Offline bundle missing models directory: {models_dir}")
     files = _files(root, manifest)
-    for number, (file, row) in enumerate(files, 1):
-        say(f"Checking {file.name} ({number}/{len(files)})")
-        if row.get("sha256") and kit_store.sha256(file, cancelled) != str(row["sha256"]).lower():
+
+    def reading(stage: str, file: Path) -> Callable[[int], None]:
+        done = 0
+
+        def advance(count: int) -> None:
+            nonlocal done
+            if cancelled():
+                raise InterruptedError("Cancelled")
+            done += count
+            step({"stage": stage, "file": file.name, "bytes_done": done, "bytes_total": file.stat().st_size, "rate": 0})
+
+        advance(0)
+        return advance
+
+    for file, row in files:
+        if row.get("sha256") and digest_on_disk(file, reading("verify", file)).hex() != str(row["sha256"]).lower():
             raise AceMusicError(f"Offline bundle file is damaged; copy or download it again: {row['path']}")
+    kit_store.copy_models(models_dir, cancelled)
 
     binary = manifest.get("binary") or {}
     archive = _inside(root, binary["path"]) if binary.get("path") else None
     pinned = kit_store.components().get("acemusic")
     if pinned and archive and archive.is_file() and kit_store.sha256(archive) == pinned["files"][0]["sha256"]:
-        say("Installing acemusic")
-        # With `reference`: models of the bundle are used in it, like its weights.
-        kit_store.kit().import_bundle(root, reference=True, cancelled=cancelled)
-        manager.install_binary(force=True, progress_cb=say)
+        kit_store.kit().import_bundle(root, progress=step, cancelled=cancelled)
+        manager.install_binary(force=True, progress_cb=lambda message: None)
     elif archive and archive.is_file():
         _install_other(archive, manager)
-    return models_dir
+    if not copy:
+        return models_dir
+
+    own = manager.paths.root / "models"
+    weights = [entry for entry in _weights(root, manifest) if not _same(entry[0], own / entry[2])]
+    need, free = sum(file.stat().st_size for file, _, _ in weights), shutil.disk_usage(manager.paths.root).free
+    if need > free:
+        amounts = {"need": f"{need / 1e9:.1f}", "free": f"{free / 1e9:.1f}"}
+        raise DataFolderError("space", f"Not enough space in {own}: {amounts['need']} GB needed, {amounts['free']} GB free", path=own, **amounts)
+    for file, row, relative in weights:
+        target = own / relative
+        working = target.with_name(f".{target.name}.copying")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        working.unlink(missing_ok=True)
+        try:
+            read_now = copy_file(file, working, reading("copy", file)).hex()
+            if row.get("sha256") and read_now != str(row["sha256"]).lower():
+                raise AceMusicError(f"Offline bundle file is damaged; copy or download it again: {row['path']}")
+            os.replace(working, target)
+        finally:
+            working.unlink(missing_ok=True)
+    return own
+
+
+def _same(file: Path, copy: Path) -> bool:
+    """An import that was stopped goes on where it was."""
+    return copy.is_file() and copy.stat().st_size == file.stat().st_size and kit_store.sha256(copy) == kit_store.sha256(file)
 
 
 def _install_other(archive: Path, manager: AceMusicManager) -> None:

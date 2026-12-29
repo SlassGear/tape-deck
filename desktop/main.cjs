@@ -132,6 +132,7 @@ let readyToQuit = false;
 // The home folder, and where the songs and settings are: the same unless the user moved them.
 let baseDir = null;
 let homeDir = null;
+let movingData = false;
 let showcaseDir = null;
 let nextId = 0;
 const pending = new Map();
@@ -293,7 +294,7 @@ function launchWorker() {
       pending.delete(msg.id);
       clearTimeout(waiter.timer);
       if ('error' in msg) {
-        waiter.reject(new StudioError('error.operation', msg.error));
+        waiter.reject(new StudioError(msg.key || 'error.operation', translated(msg.key, msg.values) ?? msg.error));
       } else {
         waiter.resolve(msg.result);
       }
@@ -301,6 +302,13 @@ function launchWorker() {
       log.write(`Invalid worker response: ${error.message}\n`);
     }
   });
+}
+
+/** Errors with a key have a text in the catalogs, except those of kakunouko. */
+function translated(key, values) {
+  const text = key && prefs.text(key);
+  if (!text || text === key) return null;
+  return Object.entries(values || {}).reduce((filled, [name, value]) => filled.replaceAll(`{${name}}`, value), text);
 }
 
 function callWorker(method, params = {}, controlTimeout = 0, progress = undefined, started = undefined) {
@@ -351,9 +359,15 @@ async function kitCall(sender, call, method, params) {
 
 /** Moves songs, settings, runtime and weights, then starts the worker again where they are now. */
 async function moveData(params) {
-  const result = await callWorker('data.move', params);
+  movingData = true;
+  let result;
+  try {
+    result = await callWorker('data.move', params);
+  } finally {
+    movingData = false;
+  }
   await stopWorker();
-  launchWorker();
+  if (!exitFlow) launchWorker(); // The window may have been closed just as the move ended.
   return result;
 }
 
@@ -478,7 +492,8 @@ async function stopWorker() {
   if (alive()) {
     // Allow up to 25s for worker.shutdown() to stop a managed GPU service (acemusic/vLLM).
     // When no service is owned (e.g., external service or fixture mode), this returns in <5ms.
-    await callWorker('shutdown', {}, 25000).catch(() => {});
+    // A move of the data folder is taken back first, which includes what the disk still has to write.
+    await callWorker('shutdown', {}, movingData ? 10 * 60 * 1000 : 25000).catch(() => {});
     if (alive()) {
       try {
         worker.stdin.end();

@@ -193,6 +193,24 @@
       "components": [
         "panns-mnv2"
       ]
+    },
+    {
+      "id": "audiocpp-server-only",
+      "components": [
+        "audiocpp-server"
+      ]
+    },
+    {
+      "id": "htdemucs-6s-only",
+      "components": [
+        "htdemucs-6s"
+      ]
+    },
+    {
+      "id": "htdemucs-only",
+      "components": [
+        "htdemucs"
+      ]
     }
   ]
 }

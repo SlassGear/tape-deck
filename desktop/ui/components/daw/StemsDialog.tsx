@@ -32,7 +32,6 @@ export interface StemsDialogProps {
   open: boolean;
   track: TrackRecord | null;
   engineCapabilities?: EngineCapabilities;
-  modelSource?: string;
   locale: Locale;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onPauseMain?: () => void;
@@ -58,7 +57,6 @@ export function StemsDialog({
   open,
   track,
   engineCapabilities,
-  modelSource,
   locale,
   t,
   onPauseMain,
@@ -293,7 +291,6 @@ export function StemsDialog({
         state?: AppState;
       }>('stems.installModel', {
         model: selectedModel,
-        source: modelSource || undefined,
       });
       const nextModels =
         res.installed_models ??

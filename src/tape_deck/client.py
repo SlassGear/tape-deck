@@ -27,7 +27,7 @@ from .constants import (
     PYPI_MIRRORS,
     default_studio_home,
 )
-from .data_folder import data_folder
+from .data_folder import data_folder, need_weights
 from .home_move import RUNTIME_BROKEN_FLAG, broken_venvs
 
 
@@ -212,7 +212,7 @@ class ProjectPaths:
             self.bin_dir,
             self.config_dir,
             self.runtime_dir,
-            self.models_dir,
+            self.root / "models",
             self.outputs_dir,
             self.library_dir,
             self.tracks_dir,
@@ -529,6 +529,7 @@ class AceMusicManager:
         progress_cb: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         """Download and configure the v0.4.1 Audio Encoder & Hissyfilter weights."""
+        need_weights(self.paths.models_dir)
         args = [
             "setup",
             "--audio-encoder",
@@ -654,9 +655,9 @@ class AceMusicManager:
         say = progress_cb or (lambda message: print(f"[deploy] {message}", file=sys.stderr, flush=True))
         row = kit_store.require("acemusic")
         if target.is_file():
-            current = _parse_semver(self.binary_version(refresh=True))
-            if current and current > _parse_semver(row["version"]):
-                say(f"Keeping acemusic {self.binary_version()}, which is newer than {row['version']}")
+            current, pinned = _parse_semver(self.binary_version(refresh=True)), _parse_semver(row["version"])
+            if current and (current > pinned or current == pinned and "acemusic" not in kit_store.usable()):
+                say(f"Keeping acemusic {self.binary_version()}")
                 return target
         kit_store.install("engine", say=say)
         # A copy, because the engine may still be running from the old one when the kit cleans up.
@@ -774,6 +775,7 @@ class AceMusicManager:
         dry_run: bool = False,
         progress_cb: Callable[[str], None] | None = None,
     ) -> None:
+        need_weights(self.paths.models_dir)
         args = [
             "download",
             "--models",
@@ -964,6 +966,7 @@ class AceMusicManager:
                 print("[service] Waiting for already-running service to finish warming up ...", file=sys.stderr, flush=True)
                 return self._wait_for_ready()
 
+        need_weights(self.paths.models_dir)
         args = [
             "service",
             "start",

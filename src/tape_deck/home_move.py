@@ -346,7 +346,10 @@ def _json_candidates(root: Path) -> list[Path]:
 def _read_json(path: Path) -> Any:
     """The JSON value stored in ``path``, or None when it is missing, too big or not JSON."""
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > _MAX_JSON_BYTES:
+        if path.is_symlink() or not path.is_file():
+            return None
+        # A library of many songs is large, and would come up empty with the old paths.
+        if path.stat().st_size > _MAX_JSON_BYTES and path.name not in _JSON_TOP_LEVEL:
             return None
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError):

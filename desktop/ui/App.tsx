@@ -2085,7 +2085,6 @@ export function App() {
         open={Boolean(stemsTarget)}
         track={stemsTarget}
         engineCapabilities={state.engine_capabilities}
-        modelSource={state.settings.model_source}
         locale={prefs.locale}
         t={t}
         onPauseMain={pauseMain}

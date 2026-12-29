@@ -205,7 +205,7 @@ Tape Deck 0.1.0 shipped as ACE Music Studio. Newer versions no longer read anyth
 - **If both folders exist**, Tape Deck uses the new one, leaves the old one untouched and shows a notice at each start. Move anything you still need into the new folder, then delete the old one.
 - **The old install stays separate.** Tape Deck installs as a new app instead of upgrading ACE Music Studio in place. On Windows, uninstall *ACE Music Studio* from *Settings → Apps* (its uninstaller keeps your data); on Linux, delete the old `ACE-Music-Studio-*.AppImage` or unpacked folder and any menu entry it added.
 - **GPU runtime on Windows:** after the move Tape Deck checks that the engine's Python runtime still starts. If it does not, *Engine & Settings* shows the runtime as missing (`tape-deck doctor` too); run the one-click deploy (or `tape-deck deploy`) to rebuild it, which keeps the downloaded models. If that still fails, delete `%USERPROFILE%\.tape-deck\.runtime` and deploy again.
-- **Another disk:** *Settings → Environment* moves songs, settings, runtime and music model together (`tape-deck data --move FOLDER`), and the folders for stem models and packs that all SG tools share (`tape-deck components folder`).
+- **Another disk:** *Settings → Environment* moves songs, settings, runtime and music model together (`tape-deck data --move FOLDER`); that disk needs a file system with links, so not exFAT or FAT32, and the folders for stem models and packs that all SG tools share (`tape-deck components folder`).
 - **Offline bundles:** bundles made for ACE Music Studio 0.1.0 (`ace-offline/`) no longer import. Download a Tape Deck offline bundle (0.2.0 or newer) and import its `tape-deck-offline/tape-deck-offline-*.json`.
 - **Environment variables:** `ACE_MUSIC_STUDIO_HOME` and `ACE_STUDIO_ROOT` are no longer read; set `TAPE_DECK_HOME` instead (a folder chosen that way is used where it is and not moved). `ACE_MUSIC_LIBRARY_ORIGIN` is now `TAPE_DECK_LIBRARY_ORIGIN` and `ACE_MUSIC_STUDIO_PYTHON` is now `TAPE_DECK_PYTHON`.
 - **Commands and skill:** `acemusic-cli` and `ace-music-studio` are gone; use `tape-deck`. If you copied `skills/ace-music-studio/`, replace it with [`skills/tape-deck/`](skills/tape-deck/SKILL.md).
@@ -380,7 +380,7 @@ Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Musi
 > - **旧版本需要单独卸载**：Tape Deck 作为新应用安装，不会覆盖升级 ACE Music Studio。Windows 在「设置 → 应用」里卸载 *ACE Music Studio*（卸载不会删除数据）；Linux 删除旧的 `ACE-Music-Studio-*.AppImage` 或解压目录及其菜单项。
 > - **Windows 上的 GPU 运行时**：搬迁后 Tape Deck 会检查引擎的 Python 运行时能否启动。不能启动时，「引擎与设置」（以及 `tape-deck doctor`）会显示运行时缺失；点「一键自动部署」（或运行 `tape-deck deploy`）重建即可，已下载的模型会保留。仍然失败就删除 `%USERPROFILE%\.tape-deck\.runtime` 再部署一次。
 > - **离线包**：给 ACE Music Studio 0.1.0 做的离线包（`ace-offline/`）不能再导入，请下载 Tape Deck 0.2.0 或更新的离线包，导入其中的 `tape-deck-offline/tape-deck-offline-*.json`。
-> - **换一块盘**：「设置 → 环境」可以把歌曲、设置、运行时和音乐模型整体搬到另一块盘（命令行 `tape-deck data --move 文件夹`），也可以修改各 SG 工具共用的分轨模型和组件位置（`tape-deck components folder`）。
+> - **换一块盘**：「设置 → 环境」可以把歌曲、设置、运行时和音乐模型整体搬到另一块盘（命令行 `tape-deck data --move 文件夹`；目标盘不能是 exFAT 或 FAT32），也可以修改各 SG 工具共用的分轨模型和组件位置（`tape-deck components folder`）。
 > - **环境变量**：不再读取 `ACE_MUSIC_STUDIO_HOME` 和 `ACE_STUDIO_ROOT`，请改设 `TAPE_DECK_HOME`（这样指定的目录原地使用，不会搬迁）。`ACE_MUSIC_LIBRARY_ORIGIN` 改为 `TAPE_DECK_LIBRARY_ORIGIN`，`ACE_MUSIC_STUDIO_PYTHON` 改为 `TAPE_DECK_PYTHON`。
 > - **命令与 Skill**：`acemusic-cli` 和 `ace-music-studio` 已删除，请用 `tape-deck`；如果复制过 `skills/ace-music-studio/`，换成 `skills/tape-deck/`。
 

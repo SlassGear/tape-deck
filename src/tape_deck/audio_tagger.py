@@ -26,6 +26,7 @@ from typing import Any
 
 from . import kit_store
 from .client import ProjectPaths, windows_no_window_kwargs
+from .data_folder import need_weights
 
 MODEL_SUBDIR = "audio-tagger"
 MODEL_FILENAME = "panns_mnv2.onnx"
@@ -1113,6 +1114,7 @@ def tag_audio_instruments(
 
 def finish_local_audio_tagger(models_dir: Path, model: Path) -> None:
     """Put the model that is on this computer into `<models_dir>/audio-tagger/`, with the labels it answers with."""
+    need_weights(models_dir)
     target_dir = models_dir / MODEL_SUBDIR
     kit_store.place(model, target_dir / MODEL_FILENAME)
     labels = {

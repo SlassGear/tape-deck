@@ -738,7 +738,11 @@ class StudioWorker:
         self._fixture_stem_models: list[str] = ["htdemucs-6s"]
 
         self.base_home = self.home_dir  # Where the note about a moved data folder is; main() may name another one.
+        self.in_use: data_folder.InUse | None = None  # What main() holds of it.
         self._moving = False
+        self._calls = 0  # Requests under way, because not every one that writes has a job.
+        self._move_ended = threading.Event()
+        self._move_ended.set()
         self.manager = self._build_manager()
         self.kit_service = KitService(lambda: self.manager, self._use_weights, self._busy)
         online_enabled = self.settings.get("online_library_enabled", True) and not fixture_mode
@@ -820,7 +824,7 @@ class StudioWorker:
                 if self._shutting_down.is_set():
                     self._update_job(job["id"], status="cancelled", message="Cancelled during shutdown", finished_at=time.time())
                 else:
-                    self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+                    self._fail_job(job["id"], exc)
         except Exception as exc:
             print(f"[worker] Auto-start service check failed: {exc}", file=sys.stderr, flush=True)
 
@@ -834,9 +838,10 @@ class StudioWorker:
             for ev in self._cancel_events.values():
                 ev.set()
             self._audio_turn.notify_all()
-        kit_store.close()
+        self._move_ended.wait()  # It is cancelled now and takes back what it copied.
         if not self.fixture_mode:
             self.manager.cleanup_owned_service()
+        kit_store.close()
 
     def _load_settings(self) -> dict[str, Any]:
         defaults: dict[str, Any] = {
@@ -1019,7 +1024,7 @@ class StudioWorker:
 
     def _use_weights(self, folder: Path) -> None:
         with self._lock:
-            self.settings["models_dir"] = str(folder)
+            self.settings["models_dir"] = "" if folder == self.home_dir / "models" else str(folder)
             self._save_settings()
             self._rebuild_manager()
 
@@ -1030,31 +1035,46 @@ class StudioWorker:
     def _move_data(self, target: Path) -> dict[str, Any]:
         """Move the data folder. Afterwards this worker answers nothing more: the app starts another one there."""
         if not target.is_absolute():
-            raise AceMusicError("Choose a folder")
-        with self._lock:
-            if self._busy() or self.kit_service.active:
-                raise AceMusicError("Wait until the running jobs are finished.")
-            job, cancel = self._create_job("data", "Move the data folder")
-        last = -1
+            raise data_folder.DataFolderError("choose", "Choose a folder")
+        # The library refreshes itself in the background and writes there; holding this keeps it from starting.
+        refreshing = self.library._refresh_lock
+        if not refreshing.acquire(timeout=15):
+            raise data_folder.DataFolderError("jobs", "Wait until the running jobs are finished.")
+        try:
+            with self._lock:
+                if self._moving or self._busy() or self._calls or self.kit_service.active:
+                    raise data_folder.DataFolderError("jobs", "Wait until the running jobs are finished.")
+                job, cancel = self._create_job("data", "Move the data folder", {"label_key": "job.data"})
+                self._moving = True
+                self._move_ended.clear()
+        except BaseException:
+            refreshing.release()
+            raise
+        moved, last = False, ()
 
-        def progress(done: int, total: int) -> None:
+        def progress(stage: str, done: int, total: int) -> None:
             nonlocal last
-            percent = done * 100 // max(1, total)
-            if percent != last:
-                last = percent
-                self._update_job(job["id"], message=f"{done / 1e9:.1f} / {total / 1e9:.1f} GB ({percent}%)")
+            if (now := (stage, done * 100 // max(1, total))) != last:
+                last = now
+                self._show_step(job["id"], {"stage": stage, "bytes_done": done, "bytes_total": total})
 
         try:
             if not self.fixture_mode and self.manager.service_status().get("running"):
                 self.manager.stop_service()
-            self._moving = True
-            data_folder.move(self.base_home, target, progress=progress, cancelled=cancel.is_set)
+            data_folder.move(self.base_home, target, use=self.in_use, progress=progress, cancelled=cancel.is_set)
+            moved = True
             return data_folder.describe(self.base_home)
-        except BaseException as exc:
-            self._moving = False
-            stopped = isinstance(exc, InterruptedError)
-            self._update_job(job["id"], status="cancelled" if stopped else "failed", error=None if stopped else str(exc), finished_at=time.time())
+        except InterruptedError:
+            self._update_job(job["id"], status="cancelled", finished_at=time.time())
             raise
+        except BaseException as exc:
+            self._fail_job(job["id"], exc)
+            raise
+        finally:
+            if not moved:
+                self._moving = False
+                refreshing.release()
+            self._move_ended.set()
 
     def _check_updates(self) -> None:
         try:
@@ -1091,6 +1111,7 @@ class StudioWorker:
             job.update(extra)
         cancel = threading.Event()
         with self._lock:
+            self._refuse_while_moving()
             self.jobs.insert(0, job)
             # A job that is not finished is never dropped: it could not be shown or cancelled any more.
             self.jobs = [
@@ -1146,7 +1167,23 @@ class StudioWorker:
             self._gpu_probe_at = time.monotonic() if found is not None else float("inf")
             self._gpu_probing = False
 
+    def _refuse_while_moving(self) -> None:
+        if self._moving:  # Anything written to the old folder now would be lost.
+            raise data_folder.DataFolderError("moving", "The data folder is being moved. Try again when that is finished.")
+
+    def _show_step(self, jid: str, step: dict[str, Any]) -> None:
+        """Progress as kakunouko reports it, for the app to say in its language."""
+        values = {"name": step.get("component") or step.get("file") or "", "amount": kit_store.amount(step)}
+        self._update_job(jid, message=kit_store.describe(step), message_key=f"job.step.{step['stage']}", message_values=values)
+
+    def _fail_job(self, jid: str, exc: BaseException) -> None:
+        self._update_job(
+            jid, status="failed", error=str(exc), error_key=getattr(exc, "key", None), error_values=getattr(exc, "values", {}), finished_at=time.time(),
+        )
+
     def _update_job(self, jid: str, **fields: Any) -> None:
+        if "message" in fields:
+            fields.setdefault("message_key", None)
         with self._lock:
             for job in self.jobs:
                 if job["id"] == jid:
@@ -1285,10 +1322,24 @@ class StudioWorker:
         }
 
     def handle(self, method: str, params: dict[str, Any]) -> Any:
-        if self._moving and method not in ("state", "job.cancel"):
-            # Anything written to the old folder now would be lost.
-            raise AceMusicError("The data folder is being moved.")
+        if method in ("state", "job.cancel", "data.move"):
+            return self._handle(method, params)
+        with self._lock:
+            self._refuse_while_moving()
+            self._calls += 1
+        try:
+            return self._handle(method, params)
+        finally:
+            with self._lock:
+                self._calls -= 1
 
+    def begin_kit_call(self, ident: Any) -> bool:
+        with self._lock:
+            if not self._moving:
+                self.kit_service.begin(ident)
+            return not self._moving
+
+    def _handle(self, method: str, params: dict[str, Any]) -> Any:
         if method == "state":
             return self.state()
 
@@ -1297,6 +1348,7 @@ class StudioWorker:
 
         if method == "setup.set":
             with self._lock:
+                before = str(self.settings.get("models_dir") or "")
                 for key in (
                     "models_dir",
                     "model_source",
@@ -1350,6 +1402,8 @@ class StudioWorker:
                 self.settings["style_reverse_provider"] = ordered[0] if ordered else "local-tagger"
                 if "models_dir" in params:
                     self._reverse_caps_cache = None
+                    if (chosen := str(params["models_dir"] or "")) and chosen != before:
+                        Path(chosen).expanduser().mkdir(parents=True, exist_ok=True)  # Only now: later it may be on a missing disk.
                 if params.get("style_reverse_api_key_clear"):
                     self.settings["style_reverse_api_key"] = ""
                 elif "style_reverse_api_key" in params:
@@ -1384,21 +1438,21 @@ class StudioWorker:
 
         if method == "setup.importOfflineBundle":
             manifest_path = Path(str(params.get("manifest_path") or "")).expanduser().resolve()
-            job, cancel = self._create_job("deploy", "Import offline bundle")
+            job, cancel = self._create_job("deploy", "Import offline bundle", {"label_key": "job.importBundle"})
             try:
                 self.kit_service.load_bundle(
                     manifest_path,
                     origin=self.library.origin,
-                    say=lambda m: self._update_job(job["id"], message=m),
+                    step=lambda step: self._show_step(job["id"], step),
                     cancelled=cancel.is_set,
                 )
             except InterruptedError:
                 self._update_job(job["id"], status="cancelled", message="Cancelled", finished_at=time.time())
                 return self.state()
             except Exception as exc:
-                self._update_job(job["id"], status="failed", error=str(exc), finished_at=time.time())
+                self._fail_job(job["id"], exc)
                 raise
-            self._update_job(job["id"], status="complete", message="Offline bundle imported", finished_at=time.time())
+            self._update_job(job["id"], status="complete", message="Offline bundle imported", message_key="job.imported", finished_at=time.time())
             return self.state()
 
         if method == "data.get":
@@ -1445,12 +1499,7 @@ class StudioWorker:
                         finished_at=time.time(),
                     )
                 except Exception as exc:
-                    self._update_job(
-                        job["id"],
-                        status="failed",
-                        error=str(exc),
-                        finished_at=time.time(),
-                    )
+                    self._fail_job(job["id"], exc)
 
             threading.Thread(target=_run_deploy, daemon=True).start()
             return self.state()
@@ -1474,12 +1523,7 @@ class StudioWorker:
                         finished_at=time.time(),
                     )
                 except Exception as exc:
-                    self._update_job(
-                        job["id"],
-                        status="failed",
-                        error=str(exc),
-                        finished_at=time.time(),
-                    )
+                    self._fail_job(job["id"], exc)
 
             threading.Thread(target=_run_start, daemon=True).start()
             return self.state()
@@ -3961,8 +4005,6 @@ class StudioWorker:
 
         if method == "stems.installModel":
             model_id = str(params.get("model") or "htdemucs-6s").strip() or "htdemucs-6s"
-            with self._lock:
-                source = str(params.get("source") or self.settings.get("model_source") or "huggingface")
             if self.fixture_mode:
                 with self._lock:
                     if model_id not in self._fixture_stem_models:
@@ -3983,7 +4025,6 @@ class StudioWorker:
                 res = install_stem_model(
                     self.manager.paths.models_dir,
                     model_id=model_id,
-                    source=source,
                     progress_cb=lambda m: self._update_job(job["id"], message=m),
                     cancelled=cancel.is_set,
                 )
@@ -4701,13 +4742,17 @@ def main(argv: list[str] | None = None) -> int:
             except (ValueError, OSError):
                 pass
 
+    def failure(rid: Any, exc: Exception) -> dict[str, Any]:
+        return {"id": rid, "error": str(exc), "key": getattr(exc, "key", None), "values": getattr(exc, "values", {})}
+
     fixture_mode = os.environ.get("TAPE_DECK_TEST_MODE", "").lower() == "fixture"
+    in_use = data_folder.InUse(args.home)  # Before looking up where the data is.
     worker = StudioWorker(
         home_dir=data_folder.data_folder(args.home),
         bundled_showcase_dir=args.showcase,
         fixture_mode=fixture_mode,
     )
-    worker.base_home = args.home
+    worker.base_home, worker.in_use = args.home, in_use
     atexit.register(worker.shutdown)
 
     signal_received = False
@@ -4730,9 +4775,6 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     def _kit_call(rid: Any, params: dict[str, Any]) -> None:
-        if worker._moving:
-            emit({"id": rid, "result": {"problem": {"key": "app.failed", "detail": "The data folder is being moved."}}})
-            return
         emit({"id": rid, "result": worker.kit_service.call(
             rid, str(params.get("method")), params.get("params") or {}, lambda step: emit({"id": rid, "progress": step}),
         )})
@@ -4780,7 +4822,9 @@ def main(argv: list[str] | None = None) -> int:
                     worker.kit_service.cancel(params.get("id"))
                     continue
                 if method == "kit.call":
-                    worker.kit_service.begin(req_id)
+                    if not worker.begin_kit_call(req_id):
+                        emit({"id": req_id, "result": {"problem": {"key": "app.failed", "detail": "The data folder is being moved."}}})
+                        continue
                     threading.Thread(target=_kit_call, args=(req_id, params), name="rpc-kit", daemon=True).start()
                     continue
                 if method in async_rpc_methods:
@@ -4793,7 +4837,7 @@ def main(argv: list[str] | None = None) -> int:
                             res = worker.handle(_method, _params)
                             emit({"id": _rid, "result": res})
                         except Exception as exc:
-                            emit({"id": _rid, "error": str(exc)})
+                            emit(failure(_rid, exc))
 
                     threading.Thread(
                         target=_dispatch_async,
@@ -4804,7 +4848,7 @@ def main(argv: list[str] | None = None) -> int:
                 result = worker.handle(method, params)
                 emit({"id": req_id, "result": result})
             except Exception as exc:
-                emit({"id": req_id, "error": str(exc)})
+                emit(failure(req_id, exc))
     finally:
         try:
             worker.shutdown()

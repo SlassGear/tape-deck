@@ -16,7 +16,7 @@ import sys
 import threading
 from functools import cache
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from .constants import APP_VERSION
 
@@ -67,6 +67,9 @@ def kit() -> Any:
     """One per process, because moving a folder waits until nobody else uses it. Started on first use."""
     global _kit
     with _opening:
+        if _kit is not None and _kit._gone:  # It crashed or was killed.
+            _kit.close()
+            _kit = None
         if _kit is None:
             program = _program()
             try:
@@ -112,44 +115,107 @@ def sha256(path: Path, cancelled: Callable[[], bool] | None = None) -> str:
     return digest.hexdigest()
 
 
+def features() -> dict[str, list[str]]:
+    """Component ids by feature. Those named `...-only` are for one component of a feature whose others are here already."""
+    return {row["id"]: row["components"] for row in json.loads(COMPONENTS_FILE.read_text(encoding="utf-8"))["features"]}
+
+
+def shown_features() -> list[str]:
+    return [ident for ident in features() if not ident.endswith("-only")]
+
+
+def alone(ident: str) -> str:
+    """The feature that has only this component."""
+    return next(name for name, parts in features().items() if parts == [ident])
+
+
 def usable() -> dict[str, Path]:
-    """Path by id of everything that is here."""
-    features = json.loads(COMPONENTS_FILE.read_text(encoding="utf-8"))["features"]
-    rows = [row for feature in features for row in kit().status(feature["id"])]
+    """Path by id of everything that kakunouko has."""
+    rows = [row for feature in shown_features() for row in kit().status(feature)]
     return {row["id"]: Path(row["path"]) for row in rows if row["state"] in _USABLE and row.get("path")}
 
 
-def take_over(models_dir: Path) -> None:
-    """Use what an earlier version, an offline bundle or the user put into the weights folder instead of fetching it again."""
-    here = usable()
+def forget_deleted() -> None:
+    """A model file chosen in place and deleted since would count as being on a missing disk for ever."""
+    if not all(place["connected"] for place in kit().locations()["models"]):
+        return
     for ident, row in components().items():
-        file = models_dir / row.get("path", "")
-        pinned = row["files"][0]
+        if row["kind"] != "model" or kit().status(alone(ident))[0]["state"] != "offline":
+            continue
+        try:
+            kit().install(alone(ident))  # Only its error says which file it was; nothing is fetched.
+        except Exception as exc:
+            chosen = Path(getattr(exc, "values", {}).get("folder", ""))
+            if getattr(exc, "key", "") == "location.offline" and chosen.is_absolute() and chosen.parent.parent.is_dir():
+                kit().choose_model(ident)
+
+
+def take_over(models_dir: Path) -> None:
+    """Use what an earlier version or the user put into the weights folder instead of fetching it again."""
+    forget_deleted()
+    if any(models_dir.parent.glob("tape-deck-offline-*.json")):
+        copy_models(models_dir)  # The weights of a bundle are used in it.
+        return
+    for ident, file in _models_in(models_dir, usable()):
+        kit().choose_model(ident, file)
+
+
+def copy_models(folder: Path, cancelled: Callable[[], bool] | None = None) -> None:
+    """Copy the models of an offline bundle to kakunouko's own folder: all SG tools use that one, the bundle may go."""
+    place_of = kit().locations()["models"][0]
+    if not place_of["connected"]:
+        return
+    for ident, file in _models_in(folder, usable(), cancelled):
+        target = Path(place_of["path"]) / components()[ident]["path"]
+        if not target.exists():
+            place(file, target, copy=True)
+        kit().install(alone(ident), cancelled=cancelled)  # Checks the copy.
+
+
+def _models_in(folder: Path, here: dict[str, Path], cancelled: Callable[[], bool] | None = None) -> list[tuple[str, Path]]:
+    """The pinned models that `folder` has and `here` lacks."""
+    found = []
+    for ident, row in components().items():
+        file, pinned = folder / row.get("path", ""), row["files"][0]
         if row["kind"] != "model" or ident in here or not file.is_file() or file.stat().st_size != pinned["size"]:
             continue
-        if sha256(file) == pinned["sha256"]:
-            kit().choose_model(ident, file)
+        if sha256(file, cancelled) == pinned["sha256"]:
+            found.append((ident, file))
+    return found
 
 
-def _describe(step: dict[str, Any]) -> str:
-    name, done, total = step.get("component") or step.get("file") or "", step.get("bytes_done") or 0, step.get("bytes_total") or 0
-    amount = f" {done / 1e6:.1f} / {total / 1e6:.1f} MB" if total else ""
+def amount(step: dict[str, Any]) -> str:
+    done, total = step.get("bytes_done") or 0, step.get("bytes_total") or 0
+    unit, name = (1e9, "GB") if total >= 1e9 else (1e6, "MB")
+    return f"{done / unit:.1f} / {total / unit:.1f} {name}" if total else ""
+
+
+def describe(step: dict[str, Any]) -> str:
     verb = {"download": "Downloading", "verify": "Checking", "unpack": "Unpacking", "copy": "Copying"}.get(step["stage"], "Waiting for")
-    return f"{verb} {name}{amount}".rstrip()
+    return " ".join(filter(None, (verb, step.get("component") or step.get("file"), amount(step))))
 
 
-def install(feature: str, *, say: Say | None = None, cancelled: Callable[[], bool] | None = None) -> None:
-    """Fetch what is missing. An interrupted download goes on where it stopped."""
+def without(feature: str, have: Iterable[str]) -> str | None:
+    """The feature for what `feature` needs besides `have`, None for nothing."""
+    parts = [ident for ident in features()[feature] if ident not in have]
+    return next((name for name, others in features().items() if others == parts), None) if parts else None
+
+
+def install(feature: str, *, have: Iterable[str] = (), say: Say | None = None, cancelled: Callable[[], bool] | None = None) -> None:
+    """Fetch what is missing besides `have`. An interrupted download goes on where it stopped."""
+    wanted = without(feature, have)
+    if wanted is None:
+        return
     last = ""
 
     def progress(step: dict[str, Any]) -> None:
         nonlocal last
-        text = _describe(step)
+        text = describe(step)
         if say and text != last:
             last = text
             say(text)
 
-    kit().install(feature, progress=progress, cancelled=cancelled)
+    kit().install(wanted, progress=progress, cancelled=cancelled)
 
 
 def holds(path: Path, text: str) -> bool:
@@ -176,6 +242,8 @@ def place(source: Path, target: Path, *, copy: bool = False) -> None:
         there, here = target.stat(), source.stat()
         if os.path.samestat(there, here) or (there.st_size, there.st_mtime_ns) == (here.st_size, here.st_mtime_ns):
             return
+        if there.st_size == here.st_size and sha256(target) == sha256(source):
+            return  # Such as the file of an offline bundle, which is not ours to replace.
     except FileNotFoundError:
         pass
     target.parent.mkdir(parents=True, exist_ok=True)

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import unittest
 from pathlib import Path
 
@@ -96,7 +97,7 @@ class InstallTests(KitWorld):
         said: list[str] = []
         self.manager.install_binary(force=True, progress_cb=said.append)
         self.assertEqual(self.program.read_bytes(), engine("0.4.3"))
-        self.assertIn("newer", said[0])
+        self.assertIn("Keeping", said[0])
 
     def test_an_unpacked_server_too_large_or_wrong_is_refused(self) -> None:
         archive = self.put(self.tmp / "server.gz", self.files[next(n for n in self.files if n.startswith("audio-cpu"))])
@@ -139,6 +140,54 @@ class PageTests(KitWorld):
         self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "unverified")
         self.assertEqual(self.call("install", feature="tagger"), {"result": {}})
         self.assertEqual((self.call("status", feature="tagger")["result"][0]["state"], self.requests), ("ready", []))
+
+    def test_a_chosen_file_that_was_deleted_is_fetched_again(self) -> None:
+        file = self.put(self.weights / "audio-tagger" / TAGGER, self.files[TAGGER])
+        self.assertEqual(self.call("status", feature="tagger")["result"][0]["path"], str(file))
+        file.unlink()
+        self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "missing")
+        self.assertEqual(self.call("install", feature="tagger"), {"result": {}})
+        self.assertTrue(file.is_file())
+
+    def test_a_chosen_file_on_a_missing_disk_stays_chosen(self) -> None:
+        disk = self.tmp / "disk"
+        file = self.put(disk / "models" / "mine" / TAGGER, self.files[TAGGER])
+        self.call("model.choose", component="panns-mnv2", path=str(file))
+        disk.rename(self.tmp / "unplugged")
+        (self.weights / "audio-tagger" / TAGGER).unlink()
+        self.assertEqual(self.call("status", feature="tagger")["result"][0]["state"], "offline")
+        self.assertEqual(self.call("install", feature="tagger")["problem"]["key"], "location.offline")
+
+    @unittest.skipIf(WINDOWS, "a script cannot pose as acemusic.exe")
+    def test_what_an_earlier_version_installed_is_not_fetched_again(self) -> None:
+        self.put(self.weights / "audio.cpp" / SIX, self.files[SIX])
+        self.put(stems.audiocpp_server_path(), SERVER)
+        for version in ("0.4.1", "0.4.3"):
+            self.put(self.program, engine(version)).chmod(0o755)
+            for feature in ("engine", "htdemucs-6s"):
+                self.assertNotIn("missing", {row["state"] for row in self.call("status", feature=feature)["result"]})
+                self.assertEqual(self.call("install", feature=feature), {"result": {}})
+                self.assertEqual({row["state"] for row in self.call("status", feature=feature)["result"]}, {"ready"})
+            self.assertEqual(self.program.read_bytes(), engine(version))
+        self.assertEqual(self.call("repair", feature="htdemucs-6s"), {"result": {}})
+        self.assertEqual(stems.get_stems_install_status(self.weights)["installed_models"], ["htdemucs-6s"])
+        self.assertEqual(self.requests, [])
+        self.put(self.program, engine("0.4.0")).chmod(0o755)
+        self.assertEqual(self.call("status", feature="engine")["result"][0]["state"], "missing")
+
+    def test_the_kit_comes_back_after_it_died(self) -> None:
+        kit = kit_store.kit()
+        kit._process.kill()
+        kit._reader.join()
+        self.assertIn("result", self.call("status", feature="tagger"))
+
+    def test_the_gpu_service_stops_before_the_kit(self) -> None:
+        worker, order = StudioWorker(home_dir=self.home, fixture_mode=True), []
+        worker.fixture_mode = False
+        with unittest.mock.patch.object(kit_store, "close", lambda: order.append("kit")), \
+                unittest.mock.patch.object(worker.manager, "cleanup_owned_service", lambda: order.append("service")):
+            worker.shutdown()
+        self.assertEqual(order, ["service", "kit"])
 
     def test_refusals(self) -> None:
         self.assertEqual(self.call("model.fetch", urls=[])["problem"]["key"], "app.failed")
@@ -204,9 +253,27 @@ class BundleTests(KitWorld):
             report = call("bundle.inspect", path=str(chosen))["result"]
             self.assertTrue(report["ready"])
             self.assertEqual([i["id"] for i in report["items"] if i["included"] and not i["present"]], [offline_bundle.WEIGHTS])
-        self.assertEqual(call("bundle.import", path=report["folder"], reference=False, model_folder=""), {"result": None})
+        self.assertEqual(call("bundle.import", path=report["folder"], reference=True, model_folder=report["model_folder"]), {"result": None})
         self.assertEqual(worker.settings["models_dir"], str(path.parent / "models"))
         self.assertTrue(call("bundle.inspect", path=str(path))["result"]["items"][-1]["present"])
+
+    def test_a_bundle_that_was_unplugged_does_not_stop_other_installs(self) -> None:
+        for number, (reference, version) in enumerate(((False, "0.4.1"), (True, "0.4.1"), (True, "0.4.0"))):
+            with self.subTest(reference=reference, version=version):
+                path, worker = self.bundle(engine_version=version, parts=("audiocpp-server", "htdemucs-6s")), self.worker()
+                self.assertEqual(worker.kit_service.call(1, "bundle.import", {"path": str(path), "reference": reference, "model_folder": ""}, lambda _s: None), {"result": None})
+                chosen, own = worker.settings["models_dir"], self.home / "models"
+                self.assertEqual(chosen, str(path.parent / "models") if reference else "")
+                self.assertEqual((own / "dit" / "x.safetensors").is_file(), not number)
+                kept = kit_store.usable()["htdemucs-6s"]
+                self.assertFalse(kept.is_relative_to(path.parent))
+                path.parent.rename(self.tmp / f"unplugged-{number}")
+                kit_store.kit().install("tagger")
+                self.assertTrue(kept.is_file())
+                self.assertEqual({p["connected"] for p in kit_store.kit().locations()["models"]}, {True})
+                self.assertTrue(worker.state()["setup"]["models_ready"] or reference)
+                (self.home / "studio_settings.json").unlink()
+                shutil.rmtree(own / "dit", ignore_errors=True)
 
     def test_a_bundle_of_kakunouko(self) -> None:
         stems.install_stem_model(self.weights, "htdemucs")

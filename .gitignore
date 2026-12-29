@@ -17,6 +17,8 @@ tracks_index.json
 custom_presets.json
 studio_settings.json
 data-folder.json
+data-folder.lock
+data-move.json
 docs/walkthrough/
 __pycache__/
 *.pyc

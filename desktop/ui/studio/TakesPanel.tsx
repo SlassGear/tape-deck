@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { PixelSeedLock, TapeDeckLoading } from '../components/brand';
 import { Badge, Button, Menu, QuietDisclosure, cn, type MenuItem } from '../components/ui';
+import { jobText } from '../i18n';
 import { QaScoreBadge, TrackTimelineView } from '../player/TrackTimelineView';
 import type {
   JobRecord,
@@ -123,10 +124,10 @@ export function JobProgress({ job, t }: { job: JobRecord; t: Translate }): React
   return (
     <div data-testid="active-generation-card" className="rounded-xl border border-action/45 bg-card p-3">
       <div className="flex items-center gap-3">
-        <TapeDeckLoading size={60} label={job.label} />
+        <TapeDeckLoading size={60} label={jobText(t, job, 'label')} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-semibold" title={job.message || undefined}>{job.label || t('studio.activeJob')}</span>
+            <span className="truncate text-xs font-semibold" title={jobText(t, job, 'message') || undefined}>{jobText(t, job, 'label') || t('studio.activeJob')}</span>
             <Button variant="ghost" size="xs" onClick={() => cancelJob(job.id)}>
               {t('status.cancel')}
             </Button>
@@ -178,12 +179,12 @@ export function JobList({ jobs, t }: { jobs: JobRecord[]; t: Translate }): React
             {waiting.map((job, i) => (
               <li key={job.id} data-testid={`job-queued-${i}`} className="flex items-center gap-2 py-1 text-xs">
                 <span className="font-mono text-[11px] text-muted-foreground">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate">{job.label || t('studio.activeJob')}</span>
+                <span className="min-w-0 flex-1 truncate">{jobText(t, job, 'label') || t('studio.activeJob')}</span>
                 <Button
                   variant="ghost"
                   size="xs"
                   data-testid={`btn-cancel-queued-${i}`}
-                  aria-label={`${t('status.cancel')} ${job.label}`}
+                  aria-label={`${t('status.cancel')} ${jobText(t, job, 'label')}`}
                   onClick={() => cancelJob(job.id)}
                 >
                   <X className="h-3 w-3" />

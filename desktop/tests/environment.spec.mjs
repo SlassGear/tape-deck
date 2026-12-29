@@ -55,7 +55,8 @@ test('the environment page shows components and imports an old offline bundle', 
   writeBundle(bundle);
   await answerDialogs(bundle);
   await tab.getByRole('button', { name: '导入离线包' }).click();
-  await expect(tab).toContainText('离线包里的音乐模型和引擎');
+  await expect(tab).toContainText('离线包里的音乐模型');
+  await tab.getByText('直接使用离线包里的模型').click();
   await tab.getByRole('button', { name: '安装', exact: true }).last().click();
   const settings = path.join(dir, 'home', 'studio_settings.json');
   await expect.poll(() => existsSync(settings) && JSON.parse(readFileSync(settings, 'utf8')).models_dir).toBe(path.join(bundle, 'models'));
@@ -72,6 +73,15 @@ test('the data folder moves with the songs, and a missing disk is explained', as
   writeFileSync(path.join(home, 'tracks_index.json'), JSON.stringify([{ id: 't1', title: 'Moved', audio_path: song }]));
   await start();
   await openTab();
+
+  // Errors of the worker come in the language of the app.
+  writeFileSync(path.join(root, 'in the way.txt'), '');
+  mkdirSync(path.join(root, 'tape-deck', 'photos'), { recursive: true });
+  await answerDialogs(root);
+  await page.getByTestId('btn-data-move').click();
+  await page.getByTestId('btn-data-confirm').click();
+  await expect(page.getByTestId('data-folder').getByRole('alert')).toContainText('并且不是空的', { timeout: 20_000 });
+  await page.getByTestId('data-folder').getByRole('button', { name: '取消' }).click();
 
   const disk = path.join(root, 'big disk');
   mkdirSync(disk);

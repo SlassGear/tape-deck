@@ -11,7 +11,7 @@ from typing import Any
 from . import data_folder, kit_store, offline_bundle
 from .client import AceMusicError, AceMusicManager
 from .constants import default_studio_home
-from .kit_service import KitService, settle
+from .kit_service import KitService, fetch, settle, status
 
 KINDS = ("models", "components", "updates")
 
@@ -30,7 +30,7 @@ def _save_models_dir(home: Path, folder: Path) -> None:
         settings = json.loads(file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         settings = {}
-    settings["models_dir"] = str(folder)
+    settings["models_dir"] = "" if folder == home / "models" else str(folder)
     working = file.with_suffix(".tmp")
     working.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     working.chmod(0o600)  # It may hold an API key.
@@ -38,14 +38,16 @@ def _save_models_dir(home: Path, folder: Path) -> None:
 
 
 def add_commands(sub: Any) -> None:
-    features = [f["id"] for f in json.loads(kit_store.COMPONENTS_FILE.read_text(encoding="utf-8"))["features"]]
+    features = kit_store.shown_features()
     parser = sub.add_parser("components", help="Install, check and move acemusic, the stem models and the audio tagger")
     parser.add_argument("--json", action="store_true")
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("status", help="What is installed, and where")
     for name, about in (("install", "Fetch what is missing; an interrupted download goes on"), ("repair", "Check every byte and fetch again what is damaged")):
         actions.add_parser(name, help=about).add_argument("feature", nargs="?", choices=features, help="Default: all")
-    actions.add_parser("import", help="Import an offline bundle").add_argument("path", type=Path)
+    bundle = actions.add_parser("import", help="Import an offline bundle")
+    bundle.add_argument("path", type=Path)
+    bundle.add_argument("--copy", action="store_true", help="Copy the music model into the data folder, so that the bundle can go; otherwise it is used in the bundle")
     create = actions.add_parser("bundle", help="Make an offline bundle of the components (without the music model)")
     create.add_argument("folder", type=Path)
     create.add_argument("--feature", action="append", choices=features, default=[])
@@ -63,25 +65,25 @@ def add_commands(sub: Any) -> None:
 
 
 def _step(progress: dict[str, Any]) -> None:
-    print(f"\r\033[K{kit_store._describe(progress)}", end="", file=sys.stderr, flush=True)
+    print(f"\r\033[K{kit_store.describe(progress)}", end="", file=sys.stderr, flush=True)
 
 
 def run_components(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     kit = kit_store.kit()
-    features = [f["id"] for f in json.loads(kit_store.COMPONENTS_FILE.read_text(encoding="utf-8"))["features"]]
+    features = kit_store.shown_features()
     result: Any = None
     if args.action in ("status", "install"):
         kit_store.take_over(mgr.paths.models_dir)
     if args.action in ("install", "repair"):
         for feature in [args.feature] if args.feature else features:
-            getattr(kit, args.action)(feature, progress=_step)
-        settle(mgr, engine=args.feature in (None, "engine"))
+            fetch(mgr, args.action, feature, progress=_step)
         print(file=sys.stderr)
     elif args.action == "import":
         own = offline_bundle.find(args.path)
         if own:
             service = KitService(lambda: mgr, lambda folder: _use(mgr, folder), lambda: False)
-            service.load_bundle(own, say=lambda message: print(f"[import] {message}", file=sys.stderr, flush=True))
+            service.load_bundle(own, copy=args.copy, step=_step)
+            print(file=sys.stderr)
         else:
             kit.import_bundle(args.path, progress=_step)
             settle(mgr)
@@ -101,7 +103,7 @@ def run_components(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             kit.set_mirrors(**{key: now.get(key, "") if getattr(args, key) is None else getattr(args, key) for key in ("models", "packs")})
         result = kit.mirrors()
     if result is None:
-        result = {feature: kit.status(feature) for feature in features}
+        result = {feature: status(mgr, feature) for feature in features}
         if not args.json:
             for feature, rows in result.items():
                 for row in rows:
@@ -118,20 +120,20 @@ def _use(mgr: AceMusicManager, folder: Path) -> None:
     mgr.paths = ProjectPaths.discover(root=mgr.paths.root, models_dir=folder)
 
 
-def run_data(mgr: AceMusicManager, args: argparse.Namespace) -> int:
+def run_data(mgr: AceMusicManager, args: argparse.Namespace, use: data_folder.InUse) -> int:
     home = default_studio_home(Path(__file__).resolve().parents[2], follow=False)
     if args.move:
         if mgr.service_status().get("running"):
             raise AceMusicError("Stop the engine first: tape-deck service stop")
-        last = -1
+        last = ()
 
-        def progress(done: int, total: int) -> None:
+        def progress(stage: str, done: int, total: int) -> None:
             nonlocal last
-            if (percent := done * 100 // max(1, total)) != last:
-                last = percent
-                print(f"\r\033[K{done / 1e9:.1f} / {total / 1e9:.1f} GB ({percent}%)", end="", file=sys.stderr, flush=True)
+            if (now := (stage, done * 100 // max(1, total))) != last:
+                last = now
+                _step({"stage": stage, "bytes_done": done, "bytes_total": total})
 
-        data_folder.move(home, args.move, progress=progress)
+        data_folder.move(home, args.move, use=use, progress=progress)
         print(file=sys.stderr)
     now = data_folder.describe(home)
     print(json.dumps(now, ensure_ascii=False, indent=2) if args.json else now["path"])
