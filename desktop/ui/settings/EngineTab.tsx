@@ -36,7 +36,7 @@ export interface EngineTabProps {
   busy: boolean;
   saving?: boolean;
   onDeploy: () => Promise<void>;
-  onImportOffline: () => Promise<void>;
+  onOpenEnvironment: () => void;
   onAutoDetect: () => Promise<void>;
   onStartService: () => Promise<void>;
   onStopService: () => Promise<void>;
@@ -53,7 +53,7 @@ export function EngineTab({
   busy,
   saving = false,
   onDeploy,
-  onImportOffline,
+  onOpenEnvironment,
   onAutoDetect,
   onStartService,
   onStopService,
@@ -248,7 +248,7 @@ export function EngineTab({
             size="sm"
             data-testid="btn-import-offline"
             disabled={busy}
-            onClick={() => void onImportOffline()}
+            onClick={onOpenEnvironment}
             className="h-9"
           >
             <PackageCheck className="h-3.5 w-3.5" />

@@ -4675,28 +4675,38 @@ test('V9.1 UX Polish: First-Visit Guide Modal, Default Sections, Master-Detail S
       const activeBlocks = activePanel.locator('[data-block]');
       await expect(activeBlocks).toHaveCount(0);
 
+      const quickAddInActiveStage = async (triggerTestId, query) => {
+        await activePanel.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        const trigger = page.getByTestId(triggerTestId);
+        await expect(trigger).toBeVisible();
+        await trigger.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        await page.evaluate(
+          () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        await trigger.click();
+        const popover = page.getByTestId(`${triggerTestId}-popover`);
+        await expect(popover).toBeVisible();
+        const search = popover.getByTestId('slot-quick-add-search');
+        await expect(search).toBeVisible();
+        await expect(search).toBeFocused();
+        await search.fill(query);
+        await expect(search).toHaveValue(query);
+        await search.press('Enter');
+      };
+
       // Add 1st block via active-stage-empty-cta -> empty CTA hides & btn-ghost-add-active-stage appears
       const stageEmptyCta = page.getByTestId('active-stage-empty-cta');
-      await stageEmptyCta.scrollIntoViewIfNeeded();
-      await page.waitForTimeout(100);
-      await expect(stageEmptyCta).toBeVisible();
-      await stageEmptyCta.click();
-      await expect(page.getByTestId('active-stage-empty-cta-popover')).toBeVisible();
-      await page.getByTestId('slot-quick-add-search').fill('piano');
-      await page.getByTestId('slot-quick-add-search').press('Enter');
+      await quickAddInActiveStage('active-stage-empty-cta', 'piano');
       await expect(activeBlocks).toHaveCount(1);
       await expect(stageEmptyCta).toBeHidden();
       await expect(page.getByTestId('stage-block-count-0')).toHaveText('1');
+      // Wait for the 75ms-debounced compileComposition() to mount the arrangement-arc banner above
+      // stage-row before opening the next popover; otherwise Chromium's scroll anchoring fires a
+      // scroll event on the canvas mid-interaction and dismisses SlotQuickAddPopover.
+      await expect(page.getByTestId('timeline-arrangement-arc')).toBeVisible();
 
       // Add 2nd block via btn-ghost-add-active-stage
-      const stageGhostAdd = page.getByTestId('btn-ghost-add-active-stage');
-      await stageGhostAdd.scrollIntoViewIfNeeded();
-      await page.waitForTimeout(100);
-      await expect(stageGhostAdd).toBeVisible();
-      await stageGhostAdd.click();
-      await expect(page.getByTestId('btn-ghost-add-active-stage-popover')).toBeVisible();
-      await page.getByTestId('slot-quick-add-search').fill('flute');
-      await page.getByTestId('slot-quick-add-search').press('Enter');
+      await quickAddInActiveStage('btn-ghost-add-active-stage', 'flute');
       await expect(activeBlocks).toHaveCount(2);
       await expect(page.getByTestId('stage-block-count-0')).toHaveText('2');
       await page.keyboard.press('Escape');
@@ -4722,12 +4732,7 @@ test('V9.1 UX Polish: First-Visit Guide Modal, Default Sections, Master-Detail S
         [3, 'cello'],
       ]) {
         await page.getByTestId(`stage-header-${stageIdx}`).click();
-        const emptyCta = page.getByTestId('active-stage-empty-cta');
-        await emptyCta.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(100);
-        await emptyCta.click();
-        await page.getByTestId('slot-quick-add-search').fill(query);
-        await page.getByTestId('slot-quick-add-search').press('Enter');
+        await quickAddInActiveStage('active-stage-empty-cta', query);
         await expect(activeBlocks).toHaveCount(1);
         await page.keyboard.press('Escape');
       }

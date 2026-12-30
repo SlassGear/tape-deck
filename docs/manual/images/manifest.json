@@ -7,8 +7,8 @@
   "deviceScaleFactor": 2,
   "totalImages": 19,
   "missingSelectorsCount": 0,
-  "docsRoot": "/home/winkidney/mnt/fedora-storage/workspace/d4ctech.com/tape-deck/docs/manual/images",
-  "siteRoot": "/home/winkidney/mnt/fedora-storage/workspace/d4ctech.com/slassgear-home/src/img/tape-deck-manual",
+  "docsRoot": "docs/manual/images",
+  "siteRoot": "../slassgear-home/src/img/tape-deck-manual",
   "images": [
     {
       "locale": "zh-CN",

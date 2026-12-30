@@ -165,6 +165,397 @@
           "file": "panns_mnv2.onnx"
         }
       ]
+    },
+    {
+      "id": "ace-decoder-config",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/decoder/config.json",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 144,
+          "sha256": "f1a440488800691f618fa7a8141dab9802a286f539e0a1ab6be0c885f36fd080"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "decoder/config.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-decoder-weights",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/decoder/weights.safetensors",
+      "files": [
+        {
+          "name": "weights.safetensors",
+          "size": 724341928,
+          "sha256": "e36eb8810b8eb80ab82de01996c911a3633eeb4b7ddb0c54c7ca469219790d77"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "decoder/weights.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "ace-dit-config",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/dit/config.json",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 2580,
+          "sha256": "4a99c114858753c95bc1a11f5a5abcb3b5d3373dd9adbc8c4575ba08682979b4"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "dit/config.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-dit-weights",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/dit/weights.safetensors",
+      "files": [
+        {
+          "name": "weights.safetensors",
+          "size": 5875962576,
+          "sha256": "338b34787ac0dd4b35310de62f6025bd0a1fd4a33e89daf0aa602cc2f1252db9"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "dit/weights.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "ace-dit-tok-merges",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/dit/tokenizer/merges.txt",
+      "files": [
+        {
+          "name": "merges.txt",
+          "size": 3353259,
+          "sha256": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "dit/tokenizer/merges.txt"
+        }
+      ]
+    },
+    {
+      "id": "ace-dit-tok-json",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/dit/tokenizer/tokenizer.json",
+      "files": [
+        {
+          "name": "tokenizer.json",
+          "size": 12807982,
+          "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "dit/tokenizer/tokenizer.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-dit-tok-config",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/dit/tokenizer/tokenizer_config.json",
+      "files": [
+        {
+          "name": "tokenizer_config.json",
+          "size": 16709,
+          "sha256": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "dit/tokenizer/tokenizer_config.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-dit-tok-vocab",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/dit/tokenizer/vocab.json",
+      "files": [
+        {
+          "name": "vocab.json",
+          "size": 6722759,
+          "sha256": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "dit/tokenizer/vocab.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-chat",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/chat_template.jinja",
+      "files": [
+        {
+          "name": "chat_template.jinja",
+          "size": 7755,
+          "sha256": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/chat_template.jinja"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-config",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/config.json",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 3736,
+          "sha256": "506a1989fdca04878d0df8aed11506fc84e62f5365c86ef0b610704b7c82a42b"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/config.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-model",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/model.safetensors",
+      "files": [
+        {
+          "name": "model.safetensors",
+          "size": 2610043320,
+          "sha256": "134bdb975ccb47ed6bef75d2933a0d51510392d006e2f690111715b5e314763b"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/model.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-preproc",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/preprocessor_config.json",
+      "files": [
+        {
+          "name": "preprocessor_config.json",
+          "size": 390,
+          "sha256": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/preprocessor_config.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-proc",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/processor_config.json",
+      "files": [
+        {
+          "name": "processor_config.json",
+          "size": 1192,
+          "sha256": "d601e2fe0de1bc11852de3aa843f01a1677ca84f4dc743916c9ce4b8d30fb384"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/processor_config.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-tok",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/tokenizer.json",
+      "files": [
+        {
+          "name": "tokenizer.json",
+          "size": 26084173,
+          "sha256": "180dc437638af067d84fa6fc44cc14a0073785b6451684dd2a0c25115b4814e9"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/tokenizer.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-tok-config",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/tokenizer_config.json",
+      "files": [
+        {
+          "name": "tokenizer_config.json",
+          "size": 1167,
+          "sha256": "1c1b379d36cfe15f429377390bbd59f8668051231a5e1ffe0ea0ee32ca3f8937"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/tokenizer_config.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-loop-config",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/loop/config.json",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 105,
+          "sha256": "f29204824559f53becbb0ac54f29e12ffcc2ea61339c6b63314dbffe9e66a4cf"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/loop/config.json"
+        }
+      ]
+    },
+    {
+      "id": "ace-lm-int8-loop-weights",
+      "version": "24af681c6be5",
+      "platform": "any",
+      "kind": "model",
+      "license": "ACE-Music-V1-Flash-Community",
+      "path": "audio/ace-music-v1-flash/lm-int8/loop/weights.safetensors",
+      "files": [
+        {
+          "name": "weights.safetensors",
+          "size": 8397032,
+          "sha256": "c89242cc2f040dc5c845f7c200cc2eb699a5158362968727b1d09ee0beb42c75"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "ACE-Music/ACE-Music-V1-Flash",
+          "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
+          "file": "lm-int8/loop/weights.safetensors"
+        }
+      ]
     }
   ],
   "features": [
@@ -172,6 +563,28 @@
       "id": "engine",
       "components": [
         "acemusic"
+      ]
+    },
+    {
+      "id": "music-model",
+      "components": [
+        "ace-decoder-config",
+        "ace-decoder-weights",
+        "ace-dit-config",
+        "ace-dit-weights",
+        "ace-dit-tok-merges",
+        "ace-dit-tok-json",
+        "ace-dit-tok-config",
+        "ace-dit-tok-vocab",
+        "ace-lm-int8-chat",
+        "ace-lm-int8-config",
+        "ace-lm-int8-model",
+        "ace-lm-int8-preproc",
+        "ace-lm-int8-proc",
+        "ace-lm-int8-tok",
+        "ace-lm-int8-tok-config",
+        "ace-lm-int8-loop-config",
+        "ace-lm-int8-loop-weights"
       ]
     },
     {
@@ -210,6 +623,108 @@
       "id": "htdemucs-only",
       "components": [
         "htdemucs"
+      ]
+    },
+    {
+      "id": "ace-decoder-config-only",
+      "components": [
+        "ace-decoder-config"
+      ]
+    },
+    {
+      "id": "ace-decoder-weights-only",
+      "components": [
+        "ace-decoder-weights"
+      ]
+    },
+    {
+      "id": "ace-dit-config-only",
+      "components": [
+        "ace-dit-config"
+      ]
+    },
+    {
+      "id": "ace-dit-weights-only",
+      "components": [
+        "ace-dit-weights"
+      ]
+    },
+    {
+      "id": "ace-dit-tok-merges-only",
+      "components": [
+        "ace-dit-tok-merges"
+      ]
+    },
+    {
+      "id": "ace-dit-tok-json-only",
+      "components": [
+        "ace-dit-tok-json"
+      ]
+    },
+    {
+      "id": "ace-dit-tok-config-only",
+      "components": [
+        "ace-dit-tok-config"
+      ]
+    },
+    {
+      "id": "ace-dit-tok-vocab-only",
+      "components": [
+        "ace-dit-tok-vocab"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-chat-only",
+      "components": [
+        "ace-lm-int8-chat"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-config-only",
+      "components": [
+        "ace-lm-int8-config"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-model-only",
+      "components": [
+        "ace-lm-int8-model"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-preproc-only",
+      "components": [
+        "ace-lm-int8-preproc"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-proc-only",
+      "components": [
+        "ace-lm-int8-proc"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-tok-only",
+      "components": [
+        "ace-lm-int8-tok"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-tok-config-only",
+      "components": [
+        "ace-lm-int8-tok-config"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-loop-config-only",
+      "components": [
+        "ace-lm-int8-loop-config"
+      ]
+    },
+    {
+      "id": "ace-lm-int8-loop-weights-only",
+      "components": [
+        "ace-lm-int8-loop-weights"
       ]
     }
   ]

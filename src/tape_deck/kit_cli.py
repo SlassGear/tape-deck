@@ -11,7 +11,7 @@ from typing import Any
 from . import data_folder, kit_store, offline_bundle
 from .client import AceMusicError, AceMusicManager
 from .constants import default_studio_home
-from .kit_service import KitService, fetch, settle, status
+from .kit_service import KitService, fetch, resolve_kit_bundle_dir, settle, status
 
 KINDS = ("models", "components", "updates")
 
@@ -74,33 +74,42 @@ def _step(progress: dict[str, Any]) -> None:
 def run_components(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     kit = kit_store.kit()
     features = kit_store.shown_features()
+    use_weights = lambda folder: _use(mgr, folder)  # noqa: E731
     result: Any = None
     if args.action == "status":
         kit_store.take_over(mgr.paths.models_dir)
     if args.action in ("install", "repair"):
         options = {"replace": True} if getattr(args, "replace", False) else {}
         for feature in [args.feature] if args.feature else features:
-            fetch(mgr, args.action, feature, progress=_step, **options)
+            fetch(
+                mgr,
+                args.action,
+                feature,
+                progress=_step,
+                use_weights=use_weights,
+                switch_weights=(feature == kit_store.MUSIC_MODEL_FEATURE),
+                **options,
+            )
         print(file=sys.stderr)
     elif args.action == "import":
         own = offline_bundle.find(args.path)
         if own:
-            service = KitService(lambda: mgr, lambda folder: _use(mgr, folder), lambda: False)
+            service = KitService(lambda: mgr, use_weights, lambda: False)
             service.load_bundle(own, copy=args.copy, step=_step)
             print(file=sys.stderr)
         else:
-            kit.import_bundle(args.path, progress=_step)
-            settle(mgr)
+            kit.import_bundle(resolve_kit_bundle_dir(args.path), progress=_step, reference=not args.copy)
+            settle(mgr, use_weights=use_weights, switch_weights=True)
             print(file=sys.stderr)
     elif args.action == "bundle":
         result = {"path": str(kit.create_bundle(args.folder, args.feature, progress=_step))}
     elif args.action == "folder":
         if args.path and args.move:
             kit.move_location(args.kind, args.path, progress=_step)
-            settle(mgr)
+            settle(mgr, use_weights=use_weights, switch_weights=True)
         elif args.path:
             kit.set_location(args.kind, args.path)
-            settle(mgr)
+            settle(mgr, use_weights=use_weights, switch_weights=True)
         result = kit.locations()
     elif args.action == "mirror":
         if args.models is not None or args.packs is not None:

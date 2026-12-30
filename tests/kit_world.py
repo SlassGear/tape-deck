@@ -51,15 +51,18 @@ class KitWorld(unittest.TestCase):
         self.files: dict[str, bytes] = {}
         for row in lock["components"]:
             name = row["files"][0]["name"]
+            key = row["path"] if row["kind"] == "model" else name
             if row["id"] == "acemusic":
                 data = engine_archive("0.4.1") if name == ENGINE_ARCHIVE else name.encode()
             elif row["id"] == "audiocpp-server":
                 data = gzip.compress(SERVER, mtime=0)
+            elif row["kind"] == "model" and row["path"].startswith(f"{kit_store.MUSIC_MODEL_PREFIX}/"):
+                data = hashlib.sha256(key.encode()).digest() * 2_000  # 64 KB: fast in tests, large enough for resume checks.
             else:
-                data = hashlib.sha256(name.encode()).digest() * 40_000  # More than the smallest tagger model that counts.
-            self.files[name] = data
+                data = hashlib.sha256(key.encode()).digest() * 40_000  # More than the smallest tagger model that counts.
+            self.files[key] = data
             if row["kind"] == "model":
-                row["sources"] = [{"type": "huggingface", "repo": "tape-deck/tests", "revision": "0" * 40, "file": name}]
+                row["sources"] = [{"type": "huggingface", "repo": "tape-deck/tests", "revision": "0" * 40, "file": key}]
             row["files"] = [{"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}]
         self.lock = self.tmp / "components.json"
         self.lock.write_text(json.dumps(lock), encoding="utf-8")
@@ -95,9 +98,14 @@ class KitWorld(unittest.TestCase):
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
-                name = self.path.partition("?")[0].rpartition("/")[2]
-                data, begin = world.files.get(name), 0
-                world.requests.append((name, self.headers.get("Range")))
+                req_path = self.path.partition("?")[0].lstrip("/")
+                if "/resolve/" in req_path:
+                    after = req_path.split("/resolve/", 1)[1]
+                    key = after.split("/", 1)[1] if "/" in after else after
+                else:
+                    key = req_path.rpartition("/")[2]
+                data, begin = world.files.get(key), 0
+                world.requests.append((key, self.headers.get("Range")))
                 if data is None:
                     self.send_error(404)
                     return
@@ -111,7 +119,7 @@ class KitWorld(unittest.TestCase):
                 self.send_header("ETag", f'"{hashlib.md5(data).hexdigest()}"')
                 self.send_header("Content-Length", str(len(data) - begin))
                 self.end_headers()
-                self.wfile.write(data[begin:begin + world.cut.pop(name, len(data))])
+                self.wfile.write(data[begin:begin + world.cut.pop(key, len(data))])
                 self.close_connection = True
 
             def log_message(self, *_args: object) -> None:

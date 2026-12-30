@@ -55,9 +55,21 @@ test.afterEach(async () => {
 });
 
 test('the environment page shows components and imports an old offline bundle', async () => {
-  await openTab();
+  // EngineTab's "Import offline bundle" navigates straight into the kakunouko Environment tab.
+  await page.getByTestId('nav-settings').click();
+  await page.getByTestId('settings-tab-engine').click();
+  const engineImportBtn = page.getByTestId('btn-import-offline');
+  if (!(await engineImportBtn.isVisible())) {
+    await page.getByTestId('settings-engine-maintenance-disclosure').click();
+    await expect(engineImportBtn).toBeVisible();
+  }
+  await engineImportBtn.click();
+  await expect(page.getByTestId('settings-tab-environment')).toHaveAttribute('aria-selected', 'true');
   const tab = page.getByTestId('environment-page');
-  for (const text of ['音乐引擎程序', '4 轨分轨', '风格反推', '离线包', '数据位置']) await expect(tab).toContainText(text);
+  await expect(tab).toContainText('6 轨分轨', { timeout: 20_000 });
+  for (const text of ['音乐引擎程序', 'ACE-Music-V1-Flash 模型权重', '4 轨分轨', '风格反推', '离线包', '数据位置']) {
+    await expect(tab).toContainText(text);
+  }
 
   const bundle = path.join(root, 'bundle');
   writeBundle(bundle);

@@ -30,7 +30,6 @@ export interface SettingsViewProps {
   onUpdatePrefs: (change: Partial<Preferences>) => void;
   onSaveSettings: (patch: Partial<StudioSettings>) => Promise<void>;
   onDeploy: () => Promise<void>;
-  onImportOffline: () => Promise<void>;
   onAutoDetect: () => Promise<void>;
   onStartService: () => Promise<void>;
   onStopService: () => Promise<void>;
@@ -57,7 +56,6 @@ export function SettingsView({
   onUpdatePrefs,
   onSaveSettings,
   onDeploy,
-  onImportOffline,
   onAutoDetect,
   onStartService,
   onStopService,
@@ -66,6 +64,7 @@ export function SettingsView({
   onOpenExternal,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => initialTab || storedSettingsTab());
+  const [focusBundleToken, setFocusBundleToken] = useState(0);
   const [form, setForm] = useState<StudioSettings>(state.settings);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -243,7 +242,10 @@ export function SettingsView({
           busy={Boolean(activeOps)}
           saving={saving}
           onDeploy={onDeploy}
-          onImportOffline={onImportOffline}
+          onOpenEnvironment={() => {
+            handleSelectTab('environment');
+            setFocusBundleToken(n => n + 1);
+          }}
           onAutoDetect={onAutoDetect}
           onStartService={onStartService}
           onStopService={onStopService}
@@ -265,6 +267,7 @@ export function SettingsView({
           locale={prefs.locale}
           active={activeTab === 'environment'}
           busy={state.busy}
+          focusBundleToken={focusBundleToken}
           onApplyState={onApplyState}
           t={t}
         />

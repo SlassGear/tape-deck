@@ -1,6 +1,6 @@
 import { Environment, EnvironmentPage, bytes, type Bridge, type Text } from '@slassgear/libkakunouko-react';
 import { FolderInput } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui';
 import { createTranslator, jobText } from '../i18n';
 import type { AppState, Locale } from '../types';
@@ -32,12 +32,29 @@ const both = (key: string): Text => ({ 'zh-CN': createTranslator('zh-CN')(key), 
 /** One for the whole window: a download goes on while the user is elsewhere. */
 const environment = new Environment(
   bridge,
-  ['engine', 'htdemucs-6s', 'htdemucs', 'tagger'].map(id => ({ id, title: both(`env.${id}`), note: both(`env.${id}.note`) })),
+  ['engine', 'music-model', 'htdemucs-6s', 'htdemucs', 'tagger'].map(id => ({ id, title: both(`env.${id}`), note: both(`env.${id}.note`) })),
 );
 
 const NAMES: Record<string, Text> = {
   acemusic: { 'zh-CN': 'acemusic（Apache-2.0）', en: 'acemusic (Apache-2.0)' },
   'audiocpp-server': { 'zh-CN': 'audiocpp_server', en: 'audiocpp_server' },
+  'ace-lm-int8-model': { 'zh-CN': 'LM INT8 主权重（2.5 GB）', en: 'LM INT8 Weights (2.5 GB)' },
+  'ace-lm-int8-loop-weights': { 'zh-CN': 'LM 循环注意力权重', en: 'LM Loop Weights' },
+  'ace-lm-int8-tok': { 'zh-CN': 'LM 分词器', en: 'LM Tokenizer' },
+  'ace-lm-int8-config': { 'zh-CN': 'LM 模型配置', en: 'LM Config' },
+  'ace-lm-int8-chat': { 'zh-CN': 'LM 对话模板', en: 'LM Chat Template' },
+  'ace-lm-int8-preproc': { 'zh-CN': 'LM 预处理配置', en: 'LM Preprocessor Config' },
+  'ace-lm-int8-proc': { 'zh-CN': 'LM 处理器配置', en: 'LM Processor Config' },
+  'ace-lm-int8-tok-config': { 'zh-CN': 'LM 分词配置', en: 'LM Tokenizer Config' },
+  'ace-lm-int8-loop-config': { 'zh-CN': 'LM 循环配置', en: 'LM Loop Config' },
+  'ace-dit-weights': { 'zh-CN': 'DiT 扩散主权重（5.5 GB）', en: 'DiT Diffusion Weights (5.5 GB)' },
+  'ace-dit-config': { 'zh-CN': 'DiT 模型配置', en: 'DiT Config' },
+  'ace-dit-tok-json': { 'zh-CN': 'DiT 分词器', en: 'DiT Tokenizer' },
+  'ace-dit-tok-vocab': { 'zh-CN': 'DiT 词表', en: 'DiT Vocab' },
+  'ace-dit-tok-merges': { 'zh-CN': 'DiT BPE 合并表', en: 'DiT BPE Merges' },
+  'ace-dit-tok-config': { 'zh-CN': 'DiT 分词配置', en: 'DiT Tokenizer Config' },
+  'ace-decoder-weights': { 'zh-CN': '48 kHz 音频解码器（691 MB）', en: '48 kHz Audio Decoder (691 MB)' },
+  'ace-decoder-config': { 'zh-CN': '解码器配置', en: 'Decoder Config' },
   'htdemucs-6s': { 'zh-CN': 'HTDemucs 6 轨（MIT）', en: 'HTDemucs 6 stems (MIT)' },
   htdemucs: { 'zh-CN': 'HTDemucs 4 轨（MIT）', en: 'HTDemucs 4 stems (MIT)' },
   'panns-mnv2': { 'zh-CN': 'PANNs MobileNetV2（CC-BY-4.0）', en: 'PANNs MobileNetV2 (CC-BY-4.0)' },
@@ -50,14 +67,25 @@ export interface EnvironmentTabProps {
   locale: Locale;
   active: boolean;
   busy: boolean;
+  focusBundleToken?: number;
   onApplyState?: (next: AppState) => void;
   t: Translate;
 }
 
-export function EnvironmentTab({ state, locale, active, busy, onApplyState, t }: EnvironmentTabProps) {
+export function EnvironmentTab({
+  state,
+  locale,
+  active,
+  busy,
+  focusBundleToken = 0,
+  onApplyState,
+  t,
+}: EnvironmentTabProps) {
   // The page asks kakunouko for everything when it appears, so not before the user looks at it.
   const [seen, setSeen] = useState(active);
   if (active && !seen) setSeen(true);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const handledFocusTokenRef = useRef(0);
 
   useEffect(() => {
     let running = environment.snapshot.task;
@@ -68,9 +96,59 @@ export function EnvironmentTab({ state, locale, active, busy, onApplyState, t }:
     });
   }, [onApplyState]);
 
+  useEffect(() => {
+    if (!active || !seen || !focusBundleToken || focusBundleToken === handledFocusTokenRef.current) return;
+    const root = containerRef.current;
+    if (!root) return;
+
+    let done = false;
+    let rafId = 0;
+    let observer: MutationObserver | null = null;
+    let timerId: number | null = null;
+
+    const findAndFocus = (): boolean => {
+      if (done) return true;
+      const buttons = root.querySelectorAll<HTMLButtonElement>('button');
+      for (const btn of buttons) {
+        const label = (btn.textContent || '').trim();
+        if (/导入离线包|Import.*bundle/i.test(label)) {
+          done = true;
+          handledFocusTokenRef.current = focusBundleToken;
+          btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          btn.focus({ preventScroll: true });
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const cleanup = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+
+    rafId = window.requestAnimationFrame(() => {
+      if (findAndFocus()) {
+        cleanup();
+        return;
+      }
+      observer = new MutationObserver(() => {
+        if (findAndFocus()) cleanup();
+      });
+      observer.observe(root, { childList: true, subtree: true, characterData: true });
+      timerId = window.setTimeout(() => {
+        handledFocusTokenRef.current = focusBundleToken;
+        cleanup();
+      }, 1500);
+    });
+
+    return cleanup;
+  }, [active, focusBundleToken, seen]);
+
   if (!seen) return null;
   return (
-    <div className="space-y-5" data-testid="environment-page">
+    <div ref={containerRef} className="space-y-5" data-testid="environment-page">
       <DataFolder state={state} busy={busy} onApplyState={onApplyState} t={t} />
       <EnvironmentPage env={environment} locale={locale} names={NAMES} apps={APPS} logs={[state.setup.service_log]} />
     </div>

@@ -1918,19 +1918,6 @@ export function App() {
               });
               applyState(next);
             }}
-            onImportOffline={async () => {
-              const picked = await window.aceStudio.choose('offlineManifest');
-              if (!picked) return;
-              try {
-                const next = await window.aceStudio.call<AppState>('setup.importOfflineBundle', {
-                  manifest_path: picked,
-                });
-                applyState(next);
-                showNotice(t('settings.offlineImported'));
-              } catch (err) {
-                setError(err instanceof Error ? err.message : String(err));
-              }
-            }}
             onAutoDetect={async () => {
               const next = await window.aceStudio.call<AppState>('setup.auto');
               applyState(next);

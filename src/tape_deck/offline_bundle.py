@@ -148,7 +148,7 @@ def load(
     for file, row in files:
         if row.get("sha256") and digest_on_disk(file, reading("verify", file)).hex() != str(row["sha256"]).lower():
             raise AceMusicError(f"Offline bundle file is damaged; copy or download it again: {row['path']}")
-    kit_store.copy_models(models_dir, cancelled)
+    kit_store.copy_models(models_dir, cancelled, include_music_model=False)
 
     binary = manifest.get("binary") or {}
     archive = _inside(root, binary["path"]) if binary.get("path") else None

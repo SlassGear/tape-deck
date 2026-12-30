@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import kit_cli
+from . import kit_cli, kit_service, kit_store
 from .client import AceMusicError, AceMusicManager, ProjectPaths
 from .data_folder import InUse
 from .home_move import HomeMoveError
@@ -191,41 +191,38 @@ def _pick_draft_lyrics_template(recipe: dict[str, Any], prompt_lang: str = "en")
 
 
 def _cmd_deploy(mgr: AceMusicManager, args: argparse.Namespace) -> int:
-    if not args.skip_binary:
-        mgr.install_binary(force=args.force_binary)
-    if not args.skip_setup:
-        mgr.setup_runtime(with_drafter=args.with_drafter)
-    if not args.skip_download:
-        mgr.download_models(
-            source=args.source,
-            precision=args.precision,
-            dry_run=args.dry_run,
-        )
-    if not args.dry_run:
-        try:
-            from .audio_tagger import ensure_local_audio_tagger
+    use_weights = lambda folder: kit_cli._use(mgr, folder)  # noqa: E731
+    wrote_progress = False
 
-            tagger_st = ensure_local_audio_tagger(mgr.paths.models_dir, auto_install=True)
-            if tagger_st.get("onnx_ready") and tagger_st.get("runtime_ready"):
-                print(
-                    f"[deploy] CPU ONNX audio tagger ready ({tagger_st['model_path']}).",
-                    file=sys.stderr,
-                )
-            elif not tagger_st.get("runtime_ready"):
-                print(
-                    "[deploy] Warning: CPU ONNX audio tagger runtime missing (install onnxruntime and numpy).",
-                    file=sys.stderr,
-                )
-            else:
-                print(
-                    "[deploy] Warning: CPU ONNX audio tagger model missing; run `tape-deck reverse --install-tagger` when online.",
-                    file=sys.stderr,
-                )
-        except Exception as exc:
-            print(
-                f"[deploy] Warning: failed to provision CPU ONNX audio tagger (offline?): {exc}",
-                file=sys.stderr,
-            )
+    def _on_progress(step: dict[str, Any]) -> None:
+        nonlocal wrote_progress
+        wrote_progress = True
+        kit_cli._step(step)
+
+    def _on_status(message: str) -> None:
+        nonlocal wrote_progress
+        if wrote_progress:
+            print(file=sys.stderr)
+            wrote_progress = False
+        print(f"[deploy] {message}", file=sys.stderr, flush=True)
+
+    kit_service.deploy_with_kakunouko(
+        mgr,
+        source=args.source,
+        pypi_mirror="default",
+        precision=args.precision,
+        use_weights=use_weights,
+        progress=_on_progress,
+        status_cb=_on_status,
+        skip_binary=args.skip_binary,
+        force_binary=args.force_binary,
+        skip_download=args.skip_download,
+        skip_setup=args.skip_setup,
+        dry_run=args.dry_run,
+        with_drafter=args.with_drafter,
+    )
+    if wrote_progress:
+        print(file=sys.stderr)
     print("[deploy] ACE Music V1 Flash local deployment ready.", file=sys.stderr)
     return 0
 

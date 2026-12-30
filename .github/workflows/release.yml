@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build and attach artifacts to (must match the version in pyproject.toml, e.g. v0.2.0)"
+        description: "Existing tag to build and attach artifacts to (must match the version in pyproject.toml, e.g. v0.4.0-preview.1)"
         required: true
 
 permissions:
@@ -45,7 +45,21 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$TAG" --draft --verify-tag --title "SG-03 Tape Deck $TAG" --notes "SG-03 Tape Deck — Local-first AI music workshop & CLI powered by ACE-Music-V1-Flash. Includes Windows x64 installer/portable zip, Linux x64 AppImage/tar.gz, and bundled 8-genre A/B audio showcase."
+            CREATE_ARGS=(--draft --verify-tag --title "SG-03 Tape Deck $TAG")
+            if [[ "$TAG" == *-* ]]; then
+              CREATE_ARGS+=(--prerelease)
+            fi
+            NOTES=$(cat <<'EOF'
+          SG-03 Tape Deck — Local-first AI music workshop & CLI powered by ACE-Music-V1-Flash.
+
+          - **Three Creative Workspaces**: Quick Create, Musician DAW (arrangement blocks, score preview, 3-domain QA), and Song Reverse (local MIR + ONNX tagger + HTDemucs 4/6-stem separation).
+          - **81 Built-in Presets**: Across 12 genres with multi-language vocal, instrumental, and SFX workflows.
+          - **Kakunouko Shared Environment & Native Offline Bundles**: Verified shared model storage, mirror selection, and one-shot offline bundle import.
+          - **Installers**: Windows x64 NSIS installer / portable zip and Linux x64 AppImage / tar.gz with SHA-256 checksums.
+          - **Illustrated User Manual**: https://slassgear.com/tools/tape-deck/manual/
+          EOF
+          )
+            gh release create "$TAG" "${CREATE_ARGS[@]}" --notes "$NOTES"
           fi
 
   build-and-publish:

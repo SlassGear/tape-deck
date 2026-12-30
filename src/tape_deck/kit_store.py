@@ -22,6 +22,8 @@ from .constants import APP_VERSION
 
 # What this version needs, with the size and SHA-256 of every file. It only changes with the app.
 COMPONENTS_FILE = Path(__file__).resolve().parent / "data" / "components.json"
+MUSIC_MODEL_PREFIX = "audio/ace-music-v1-flash"
+MUSIC_MODEL_FEATURE = "music-model"
 _ROOT = Path(__file__).resolve().parents[2]  # resources/studio of an installed app, or the checkout
 _USABLE = ("ready", "unverified")
 _kit: Any = None
@@ -135,37 +137,86 @@ def usable() -> dict[str, Path]:
     return {row["id"]: Path(row["path"]) for row in rows if row["state"] in _USABLE and row.get("path")}
 
 
-def take_over(models_dir: Path) -> None:
+def music_model_dir(here: dict[str, Path] | None = None) -> Path | None:
+    """Common `<base>/audio/ace-music-v1-flash` folder when all ACE-Music-V1-Flash files are ready in one tree."""
+    here = usable() if here is None else here
+    parts = features().get(MUSIC_MODEL_FEATURE, [])
+    if not parts or any(ident not in here for ident in parts):
+        return None
+    comps = components()
+    prefix = f"{MUSIC_MODEL_PREFIX}/"
+    roots: list[Path] = []
+    for ident in parts:
+        row = comps.get(ident)
+        if not row or not str(row.get("path", "")).startswith(prefix):
+            return None
+        sub_parts = Path(row["path"].removeprefix(prefix)).parts
+        path = Path(here[ident])
+        if len(path.parts) <= len(sub_parts):
+            return None
+        tail = tuple(os.path.normcase(part) for part in path.parts[-len(sub_parts):])
+        expected = tuple(os.path.normcase(part) for part in sub_parts)
+        if tail != expected:
+            return None
+        roots.append(path.parents[len(sub_parts) - 1])
+    first = roots[0].resolve()
+    if all(root.resolve() == first for root in roots[1:]):
+        return roots[0]
+    return None
+
+
+def take_over(models_dir: Path, *, include_music_model: bool = False) -> None:
     """Use what an earlier version or the user put into the weights folder instead of fetching it again."""
     try:
-        copy_models(models_dir)
+        copy_models(models_dir, include_music_model=include_music_model)
     except Exception as exc:
         # Then it is fetched like any other, or that says what is wrong.
         print(f"[components] Could not take over the models in {models_dir}: {exc}", file=sys.stderr, flush=True)
 
 
-def copy_models(folder: Path, cancelled: Callable[[], bool] | None = None) -> None:
+def copy_models(
+    folder: Path,
+    cancelled: Callable[[], bool] | None = None,
+    *,
+    include_music_model: bool = False,
+) -> None:
     """Put the models that `folder` has into kakunouko's own folder, which all SG tools use; `folder` may go."""
     place_of = kit().locations()["models"][0]
     if not place_of["connected"]:
         return
-    for ident, file in _models_in(folder, cancelled):
+    for ident, file in _models_in(folder, cancelled, include_music_model=include_music_model):
         target = Path(place_of["path"]) / components()[ident]["path"]
         if not target.exists():
             place(file, target)
         kit().install(alone(ident), cancelled=cancelled)  # Checks it.
 
 
-def _models_in(folder: Path, cancelled: Callable[[], bool] | None = None) -> list[tuple[str, Path]]:
+def _models_in(
+    folder: Path,
+    cancelled: Callable[[], bool] | None = None,
+    *,
+    include_music_model: bool = False,
+) -> list[tuple[str, Path]]:
     """The pinned models that `folder` has and kakunouko lacks. One that is offline was chosen by the user, and stays."""
     here = {row["id"] for feature in shown_features() for row in kit().status(feature) if row["state"] in (*_USABLE, "offline")}
+    prefix = f"{MUSIC_MODEL_PREFIX}/"
     found = []
     for ident, row in components().items():
-        file, pinned = folder / row.get("path", ""), row["files"][0]
-        if row["kind"] != "model" or ident in here or not file.is_file() or file.stat().st_size != pinned["size"]:
+        if row["kind"] != "model" or ident in here:
             continue
-        if sha256(file, cancelled) == pinned["sha256"]:
-            found.append((ident, file))
+        rel = row.get("path", "")
+        if not include_music_model and rel.startswith(prefix):
+            continue
+        pinned = row["files"][0]
+        candidates = [folder / rel]
+        if rel.startswith(prefix):
+            candidates.append(folder / rel.removeprefix(prefix))
+        for file in candidates:
+            if not file.is_file() or file.stat().st_size != pinned["size"]:
+                continue
+            if sha256(file, cancelled) == pinned["sha256"]:
+                found.append((ident, file))
+                break
     return found
 
 
@@ -183,7 +234,9 @@ def describe(step: dict[str, Any]) -> str:
 def without(feature: str, have: Iterable[str]) -> str | None:
     """The feature for what `feature` needs besides `have`, None for nothing."""
     parts = [ident for ident in features()[feature] if ident not in have]
-    return next((name for name, others in features().items() if others == parts), None) if parts else None
+    if not parts:
+        return None
+    return next((name for name, others in features().items() if others == parts), feature)
 
 
 def install(feature: str, *, have: Iterable[str] = (), say: Say | None = None, cancelled: Callable[[], bool] | None = None) -> None:

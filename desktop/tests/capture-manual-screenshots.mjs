@@ -1845,8 +1845,8 @@ async function main() {
       deviceScaleFactor: actualDims.dpr,
       totalImages: allRecords.length,
       missingSelectorsCount: totalMissing,
-      docsRoot: DOCS_IMG_ROOT,
-      siteRoot: SITE_IMG_ROOT,
+      docsRoot: path.relative(REPO_ROOT, DOCS_IMG_ROOT).split(path.sep).join('/'),
+      siteRoot: path.relative(REPO_ROOT, SITE_IMG_ROOT).split(path.sep).join('/'),
       images: allRecords,
     };
 

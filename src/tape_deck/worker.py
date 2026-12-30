@@ -56,7 +56,7 @@ from .constants import (
     resolve_music_loop_penalty,
     resolve_sampler_and_steps,
 )
-from . import data_folder, kit_store
+from . import data_folder, kit_service, kit_store
 from .gpu import read_gpu_memory
 from .home_move import HomeMoveError, finish_move
 from .kit_service import KitService
@@ -1205,7 +1205,7 @@ class StudioWorker:
                 ts, cached = self._reverse_caps_cache
                 if (now - ts) < 30.0:
                     return cached
-            models_dir = self.manager.paths.models_dir
+            models_dir = kit_service.sidecar_models_dir(self.manager)
         caps = {
             "cli": detect_local_ai_clis(),
             "tagger": get_tagger_status(models_dir),
@@ -1235,7 +1235,7 @@ class StudioWorker:
             try:
                 from .stems import get_stems_install_status
 
-                st = get_stems_install_status(self.manager.paths.models_dir)
+                st = get_stems_install_status(kit_service.sidecar_models_dir(self.manager))
                 if isinstance(st, dict) and isinstance(st.get("catalog"), list) and st["catalog"]:
                     installed_set = set(installed_models)
                     catalog = [
@@ -1427,19 +1427,22 @@ class StudioWorker:
             return self.state()
 
         if method == "setup.auto":
-            # Auto-detect existing local installation (e.g. developer checkout or ~/.tape-deck)
+            # Auto-detect existing local installation (e.g. kakunouko shared store, developer checkout, or ~/.tape-deck)
             candidates = [
                 self.home_dir / "models",
                 Path.home() / ".tape-deck" / "models",
                 Path.home() / ".local" / "share" / "acemusic" / "models",
             ]
+            if not self.fixture_mode:
+                try:
+                    if (kit_music := kit_store.music_model_dir()) is not None:
+                        candidates.insert(1, kit_music)
+                except Exception:
+                    pass
             for cand in candidates:
                 st = self.manager.detect_models_status(cand)
                 if st["ready"]:
-                    with self._lock:
-                        self.settings["models_dir"] = str(cand)
-                        self._save_settings()
-                        self._rebuild_manager()
+                    self._use_weights(cand)
                     break
             return self.state()
 
@@ -1473,30 +1476,20 @@ class StudioWorker:
                 source = str(params.get("source") or self.settings.get("model_source") or "huggingface")
                 pypi_mirror = str(params.get("pypi_mirror") or self.settings.get("pypi_mirror") or "tsinghua")
                 precision = params.get("precision") or self.settings.get("precision") or None
-            job, _cancel = self._create_job("deploy", f"Deploy ACE-Music-V1-Flash ({source})")
+            job, cancel = self._create_job("deploy", f"Deploy ACE-Music-V1-Flash ({source})")
 
             def _run_deploy() -> None:
                 try:
-                    self._update_job(job["id"], message="Installing official acemusic binary ...")
-                    self.manager.install_binary(
-                        progress_cb=lambda m: self._update_job(job["id"], message=m)
-                    )
-                    self._update_job(job["id"], message="Preparing Python & GPU inference runtime ...")
-                    self.manager.setup_runtime(
-                        pypi_mirror=pypi_mirror,
-                        progress_cb=lambda m: self._update_job(job["id"], message=m),
-                    )
-                    self._update_job(job["id"], message="Downloading ACE-Music-V1-Flash weights ...")
-                    self.manager.download_models(
+                    kit_service.deploy_with_kakunouko(
+                        self.manager,
                         source=source,
+                        pypi_mirror=pypi_mirror,
                         precision=precision,
-                        progress_cb=lambda m: self._update_job(job["id"], message=m),
+                        use_weights=self._use_weights,
+                        progress=lambda step: self._show_step(job["id"], step),
+                        status_cb=lambda m: self._update_job(job["id"], message=m),
+                        cancelled=cancel.is_set,
                     )
-                    self._update_job(job["id"], message="Provisioning CPU ONNX audio tagger (~20 MB) ...")
-                    try:
-                        ensure_local_audio_tagger(self.manager.paths.models_dir, auto_install=True)
-                    except Exception:
-                        pass
                     with self._lock:
                         self._reverse_caps_cache = None
                     self._update_job(
@@ -1505,6 +1498,8 @@ class StudioWorker:
                         message="Deployment complete",
                         finished_at=time.time(),
                     )
+                except InterruptedError:
+                    self._update_job(job["id"], status="cancelled", message="Cancelled", finished_at=time.time())
                 except Exception as exc:
                     self._fail_job(job["id"], exc)
 
@@ -2439,7 +2434,7 @@ class StudioWorker:
 
         if method == "style.installTagger":
             with self._lock:
-                models_dir = self.manager.paths.models_dir
+                models_dir = kit_service.sidecar_models_dir(self.manager)
             status = install_local_audio_tagger(models_dir)
             self._get_reverse_capabilities(force=True)
             return status
@@ -4034,7 +4029,7 @@ class StudioWorker:
                 from .stems import install_stem_model
 
                 res = install_stem_model(
-                    self.manager.paths.models_dir,
+                    kit_service.sidecar_models_dir(self.manager),
                     model_id=model_id,
                     progress_cb=lambda m: self._update_job(job["id"], message=m),
                     cancelled=cancel.is_set,

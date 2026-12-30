@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -16,6 +17,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -29,6 +33,19 @@ PYTHON_VERSION = "3.12.12"
 IS_WIN = sys.platform == "win32"
 KIT_LOCK = HERE / "kit.lock.json"
 COMPONENTS = REPO / "src" / "tape_deck" / "data" / "components.json"
+ADDON_FEATURE_IDS = frozenset({"htdemucs", "htdemucs-6s", "tagger"})
+ACE_WEIGHTS_PREFIX = "audio/ace-music-v1-flash/"
+TAGGER_LABELS_NAME = "audioset_music_labels.json"
+
+
+def _addon_component_ids(doc: dict) -> frozenset[str]:
+    """Derive addon component IDs dynamically from components.json features."""
+    return frozenset(
+        cid
+        for feat in doc.get("features", ())
+        if feat.get("id") in ADDON_FEATURE_IDS
+        for cid in feat.get("components", ())
+    )
 
 
 def sha256(path: Path) -> str:
@@ -43,13 +60,48 @@ def run(*args: object, **kw: object) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run([str(x) for x in args], check=True, **kw)  # type: ignore[arg-type]
 
 
-def fetch(url: str, digest: str, target: Path) -> Path:
-    with urllib.request.urlopen(url, timeout=120) as response, target.open("wb") as out:
-        shutil.copyfileobj(response, out)
-    if sha256(target) != digest:
-        target.unlink()
-        raise RuntimeError(f"{url} does not have the pinned SHA-256")
-    return target
+def fetch(
+    url: str,
+    digest: str,
+    target: Path,
+    *,
+    expected_size: int | None = None,
+    retries: int = 3,
+) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(f".{target.name}.part")
+    last_err: Exception | None = None
+    for attempt in range(1, max(1, retries) + 1):
+        part.unlink(missing_ok=True)
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": f"SG03-TapeDeck-Packager/{APP_VERSION}"},
+            )
+            with urllib.request.urlopen(req, timeout=180) as response, part.open("wb") as out:
+                shutil.copyfileobj(response, out)
+            if expected_size is not None and part.stat().st_size != expected_size:
+                raise RuntimeError(
+                    f"{url} size mismatch: got {part.stat().st_size}, expected {expected_size}"
+                )
+            if sha256(part).lower() != digest.lower():
+                raise RuntimeError(f"{url} does not have the pinned SHA-256")
+            part.replace(target)
+            return target
+        except (urllib.error.URLError, http.client.HTTPException, OSError, RuntimeError) as exc:
+            part.unlink(missing_ok=True)
+            last_err = exc
+            if attempt < retries:
+                print(
+                    f"[fetch] Attempt {attempt}/{retries} failed for {url}: {exc}; retrying...",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(min(2 * attempt, 6))
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+    raise RuntimeError(f"Failed to fetch {url}: {last_err}") from last_err
 
 
 def fetch_kit(folder: Path) -> Path:
@@ -237,127 +289,229 @@ def _place_file(source: Path, target: Path, copy_mode: str = "hardlink") -> None
     shutil.copyfile(source, target)
 
 
-def _fetch_component(component: dict, target: Path) -> None:
-    file, source = component["files"][0], component["sources"][0]
-    url = f"https://github.com/{source['repo']}/releases/download/{source['tag']}/{file['name']}"
-    print(f"[offline-bundle] Fetching {url} ...", flush=True)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fetch(url, file["sha256"], target)
+def _verify_file(path: Path, expected_size: int | None, expected_sha256: str, label: str) -> str:
+    if not path.is_file():
+        raise RuntimeError(f"Missing expected file for {label}: {path}")
+    actual_size = path.stat().st_size
+    if expected_size is not None and actual_size != expected_size:
+        raise RuntimeError(
+            f"Size mismatch for {label} ({path.name}): got {actual_size}, expected {expected_size}"
+        )
+    actual_sha = sha256(path)
+    if actual_sha.lower() != expected_sha256.lower():
+        raise RuntimeError(
+            f"SHA-256 mismatch for {label} ({path.name}): got {actual_sha}, expected {expected_sha256}"
+        )
+    return actual_sha
+
+
+def _source_url(source: dict, file_spec: dict) -> str:
+    stype = source.get("type")
+    if stype == "github":
+        rel = source.get("file") or file_spec["name"]
+        return f"https://github.com/{source['repo']}/releases/download/{source['tag']}/{urllib.parse.quote(rel, safe='/')}"
+    if stype == "huggingface":
+        endpoint = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
+        revision = source.get("revision") or "main"
+        rel = source.get("file") or file_spec["name"]
+        return f"{endpoint}/{source['repo']}/resolve/{revision}/{urllib.parse.quote(rel, safe='/')}"
+    if source.get("url"):
+        return str(source["url"])
+    raise RuntimeError(f"Unsupported component source: {source!r}")
+
+
+def _fetch_component(component: dict, file_spec: dict, target: Path) -> None:
+    sources = component.get("sources") or []
+    if not sources:
+        raise RuntimeError(f"Component {component.get('id')} has no download sources")
+    last_err: Exception | None = None
+    for source in sources:
+        url = _source_url(source, file_spec)
+        print(f"[offline-bundle] Fetching {component['id']} -> {url} ...", flush=True)
+        try:
+            fetch(url, file_spec["sha256"], target, expected_size=file_spec.get("size"))
+            return
+        except Exception as exc:
+            last_err = exc
+            print(f"[offline-bundle] Source failed ({url}): {exc}", file=sys.stderr, flush=True)
+    raise RuntimeError(f"All sources failed for {component['id']} ({file_spec['name']}): {last_err}") from last_err
+
+
+def _find_local_model(rel_path: str, models_src: Path, htdemucs_dir: Path | None) -> Path | None:
+    candidates: list[Path] = [models_src / rel_path]
+    if rel_path.startswith(ACE_WEIGHTS_PREFIX):
+        candidates.append(models_src / rel_path.removeprefix(ACE_WEIGHTS_PREFIX))
+    if htdemucs_dir is not None:
+        candidates.append(htdemucs_dir / Path(rel_path).name)
+        candidates.append(htdemucs_dir / rel_path)
+    if models_src.name == "ace-music-v1-flash" and models_src.parent.name == "audio":
+        candidates.append(models_src.parent.parent / rel_path)
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
 
 
 def make_offline_bundle(args: argparse.Namespace) -> None:
-    """Build a verified portable Windows/Linux offline bundle for cloud-drive sharing."""
+    """Build a 100% native kakunouko (格纳库) full-featured offline bundle for Windows/Linux."""
     out = Path(args.output).expanduser().resolve()
     if out.exists() and any(out.iterdir()):
         raise RuntimeError(f"Output directory must be empty: {out}")
+    models_src = Path(args.models).expanduser().resolve()
+    if not models_src.is_dir():
+        raise RuntimeError(f"Models directory not found: {models_src}")
+    htdemucs_dir: Path | None = None
+    if args.htdemucs_dir:
+        htdemucs_dir = Path(args.htdemucs_dir).expanduser().resolve()
+        if not htdemucs_dir.is_dir():
+            raise RuntimeError(f"HTDemucs directory not found: {htdemucs_dir}")
+
     out.mkdir(parents=True, exist_ok=True)
     inner = out / "tape-deck-offline"
     inner.mkdir(parents=True, exist_ok=True)
 
     target_os = args.target_os
     version = args.version or APP_VERSION
+    include_addons = getattr(args, "include_addons", True)
     sums: dict[str, str] = {}
 
     # 1. Optional desktop installer at bundle root
+    installer_name: str | None = None
+    installer_digest: str | None = None
     if args.installer:
         inst = Path(args.installer).expanduser().resolve()
         if not inst.is_file():
             raise RuntimeError(f"Installer not found: {inst}")
         dest_inst = out / inst.name
         _place_file(inst, dest_inst, args.copy_mode)
+        installer_name = dest_inst.name
+        installer_digest = sha256(dest_inst)
 
-    # 2. The pinned acemusic archive for the target OS
-    rows = {
-        c["id"]: c
-        for c in json.loads(COMPONENTS.read_text(encoding="utf-8"))["components"]
-        if c["platform"] in (f"{target_os}-x64", "any")
-    }
-    engine = rows["acemusic"]["files"][0]
-    asset_name = engine["name"]
-    bin_archive = inner / asset_name
-    if args.binary_archive:
-        _place_file(Path(args.binary_archive).expanduser().resolve(), bin_archive, args.copy_mode)
-        if sha256(bin_archive) != engine["sha256"]:
-            raise RuntimeError(f"{args.binary_archive} is not the pinned {asset_name}")
-    else:
-        _fetch_component(rows["acemusic"], bin_archive)
-    bin_digest = sha256(bin_archive)
-    sums[asset_name] = bin_digest
+    # 2. Load pinned components dynamically from src/tape_deck/data/components.json
+    doc = json.loads(COMPONENTS.read_text(encoding="utf-8"))
+    addon_ids = _addon_component_ids(doc)
+    platform_tag = f"{target_os}-x64"
+    selected = [
+        c
+        for c in doc["components"]
+        if c["platform"] in (platform_tag, "any")
+        and (include_addons or c["id"] not in addon_ids)
+    ]
 
-    # 3. Model weights (config.json + lm-* + dit + decoder)
-    models_src = Path(args.models).expanduser().resolve()
-    if not models_src.is_dir():
-        raise RuntimeError(f"Models directory not found: {models_src}")
-    models_dest = inner / "models"
-    model_records: list[dict[str, object]] = []
-    for fpath in sorted(models_src.rglob("*")):
-        if not fpath.is_file():
-            continue
-        rel = fpath.relative_to(models_src)
-        if any(part.startswith(".") for part in rel.parts):
-            continue
-        dest = models_dest / rel
-        _place_file(fpath, dest, args.copy_mode)
-        rel_str = (Path("models") / rel).as_posix()
-        digest = sha256(dest)
-        sums[rel_str] = digest
-        model_records.append({"path": rel_str, "size": dest.stat().st_size, "sha256": digest})
-    # The stem models are of no use without the program that runs them.
-    if any((models_dest / rows[i]["path"]).is_file() for i in ("htdemucs", "htdemucs-6s")):
-        server = models_dest / rows["audiocpp-server"]["path"]
-        if not server.is_file():
-            _fetch_component(rows["audiocpp-server"], server)
-            rel_str = server.relative_to(inner).as_posix()
-            sums[rel_str] = sha256(server)
-            model_records.append({"path": rel_str, "size": server.stat().st_size, "sha256": sums[rel_str]})
+    pack_count = 0
+    model_count = 0
+    for row in selected:
+        cid = row["id"]
+        kind = row["kind"]
+        files = row["files"]
 
-    # 4. Licenses
+        if kind == "pack":
+            for file_spec in files:
+                dest = inner / file_spec["name"]
+                if cid == "acemusic" and args.binary_archive:
+                    src = Path(args.binary_archive).expanduser().resolve()
+                    if not src.is_file():
+                        raise RuntimeError(f"Binary archive not found: {src}")
+                    _place_file(src, dest, args.copy_mode)
+                else:
+                    _fetch_component(row, file_spec, dest)
+                digest = _verify_file(dest, file_spec.get("size"), file_spec["sha256"], f"{cid} ({file_spec['name']})")
+                sums[dest.relative_to(inner).as_posix()] = digest
+                pack_count += 1
+        elif kind == "model":
+            for file_spec in files:
+                rel_path = row["path"] if len(files) == 1 else f"{row['path'].rstrip('/')}/{file_spec['name']}"
+                dest = inner / "models" / rel_path
+                local_src = _find_local_model(rel_path, models_src, htdemucs_dir)
+                if local_src is not None:
+                    _place_file(local_src, dest, args.copy_mode)
+                else:
+                    _fetch_component(row, file_spec, dest)
+                digest = _verify_file(dest, file_spec.get("size"), file_spec["sha256"], f"{cid} ({rel_path})")
+                sums[dest.relative_to(inner).as_posix()] = digest
+                model_count += 1
+
+                # Copy optional non-pinned sidecar label map alongside panns_mnv2.onnx if present
+                if cid == "panns-mnv2":
+                    label_candidates: list[Path] = []
+                    if local_src is not None:
+                        label_candidates.append(local_src.parent / TAGGER_LABELS_NAME)
+                    label_candidates.append(models_src / "audio-tagger" / TAGGER_LABELS_NAME)
+                    if models_src.name == "ace-music-v1-flash" and models_src.parent.name == "audio":
+                        label_candidates.append(models_src.parent.parent / "audio-tagger" / TAGGER_LABELS_NAME)
+                    label_src = next((p for p in label_candidates if p.is_file()), None)
+                    if label_src is not None:
+                        label_dest = inner / "models" / "audio-tagger" / TAGGER_LABELS_NAME
+                        _place_file(label_src, label_dest, args.copy_mode)
+                        sums[label_dest.relative_to(inner).as_posix()] = sha256(label_dest)
+        else:
+            raise RuntimeError(f"Unsupported component kind {kind!r} for {cid}")
+
+    # 3. Licenses (LICENSE, THIRD_PARTY.md, ace-music/*)
     for path in copy_licenses(inner / "licenses"):
         sums[path.relative_to(inner).as_posix()] = sha256(path)
 
-    manifest_name = f"tape-deck-offline-v{version}-{target_os}-x64.json"
-    manifest = {
-        "schema": "tape-deck-offline-bundle",
-        "schema_version": 1,
-        "release": f"v{version}",
-        "platform": f"{target_os}-x64",
-        "models_dir": "models",
-        "binary": {
-            "path": asset_name,
-            "size": bin_archive.stat().st_size,
-            "sha256": bin_digest,
-        },
-        "models": model_records,
-    }
-    manifest_path = inner / manifest_name
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    sums[manifest_name] = sha256(manifest_path)
-
+    # 4. Write inner SHA256SUMS.txt (no legacy manifest JSON — kakunouko inspects against components.json)
+    inner_sums_path = inner / "SHA256SUMS.txt"
     sum_lines = [f"{digest}  {rel}" for rel, digest in sorted(sums.items())]
-    (inner / "SHA256SUMS.txt").write_text("\n".join(sum_lines) + "\n", encoding="utf-8")
+    inner_sums_path.write_text("\n".join(sum_lines) + "\n", encoding="utf-8")
+
+    # Optional root SHA256SUMS.txt when installer is bundled at root
+    if installer_name and installer_digest:
+        root_sum_lines = [
+            f"{installer_digest}  {installer_name}",
+            f"{sha256(inner_sums_path)}  tape-deck-offline/SHA256SUMS.txt",
+        ]
+        (out / "SHA256SUMS.txt").write_text("\n".join(root_sum_lines) + "\n", encoding="utf-8")
+
+    # 5. Updated crisp README-使用说明.txt
+    default_installer = (
+        f"Tape-Deck-{version}-win-x64.exe"
+        if target_os == "windows"
+        else f"Tape-Deck-{version}-linux-x86_64.AppImage"
+    )
+    shown_installer = installer_name or default_installer
+    acemusic_bin = "acemusic.exe" if target_os == "windows" else "acemusic"
+    installer_sha_note = (
+        f"根目录安装包 SHA-256：{installer_digest}  {installer_name}\n"
+        if installer_name and installer_digest
+        else ""
+    )
+    addons_note = (
+        " + ONNX 音频反推标签器 + HTDemucs 4/6 轨分轨模型与推理服务"
+        if include_addons
+        else ""
+    )
 
     readme = (
         f"SG-03 Tape Deck v{version} ({target_os.capitalize()} x64) 离线包使用说明\n"
-        f"（Powered by ACE-Music-V1-Flash）\n"
+        f"（格纳库 Kakunouko 原生离线包 · Powered by ACE-Music-V1-Flash）\n"
         f"=====================================================================\n\n"
-        f"1. 保持本文件夹的完整目录结构不变（不要把 tape-deck-offline 里的文件拆散）。\n"
-        f"2. 先双击运行根目录的安装包（Tape-Deck-{version}-win-x64.exe）完成客户端安装。\n"
-        f"   （安装后即可直接打开「模板与案例库」，全部积木模板内置于本地，示例音频支持在线按需试听并自动缓存至本机！）\n"
-        f"3. 如需在本地 NVIDIA 显卡（8 GB 及以上显存）上生成新音乐：\n"
-        f"   a) 打开 Tape Deck → 顶部进入「引擎与设置」\n"
-        f"   b) 点击「导入离线包」，选中本目录中的：\n"
-        f"      tape-deck-offline/{manifest_name}\n"
-        f"   c) 应用会自动校验并提取 Windows 原生 acemusic.exe，原地挂载 8.6 GiB 模型权重（不重复占空间）。\n"
-        f"   d) 若首次在本机运行，点击「一键自动部署环境与模型」（已选清华镜像源，仅补齐 Python/vLLM GPU 运行时，不再重复下载 8.6 GiB 权重）。\n"
-        f"   e) 点击「启动本地推理服务」，等待状态变为「本地引擎就绪」即可开始创作！\n\n"
-        f"可用 tape-deck-offline/SHA256SUMS.txt 核对所有文件完整性。\n\n"
-        f"许可：Tape Deck 采用 FSL-1.1-MIT，个人和商业使用均免费，禁止收费倒卖、套壳竞品和收费托管。官方下载页 https://slassgear.com/downloads/ 。\n"
-        f"模型权重来自 ACE Music（https://acemusic.ai），适用 ACE Music v1 Flash Community License，使用即表示接受该许可及其可接受使用政策。\n"
-        f"许可全文和 NOTICE 在 tape-deck-offline/licenses/。\n"
+        f"1. 请保持本文件夹的完整目录结构不变（切勿拆散或重命名 tape-deck-offline/ 内的目录与文件）。\n"
+        f"2. 运行根目录安装包 {shown_installer} 完成客户端安装。\n"
+        f"3. 打开 Tape Deck → 设置 → 环境与模型（格纳库 / Environment）：\n"
+        f"   a) 点击「导入离线包（Import Offline Bundle）」；\n"
+        f"   b) 选中本文件夹（或其中的 tape-deck-offline 文件夹）；\n"
+        f"   c) 选择「直接使用离线包里的模型」（零额外磁盘占用）或「复制到共享模型目录」；\n"
+        f"   d) 点击「安装」，将一次完成校验并导入 {acemusic_bin} + 8.6 GiB ACE-Music INT8 权重{addons_note}！\n"
+        f"4. 若本机为首次运行，切换到「引擎与部署」并点击「一键在线配置环境与模型」：\n"
+        f"   程序会自动检测到模型权重已就绪，仅通过清华 PyPI 镜像补齐 Python/vLLM GPU 运行时（绝不重复下载 8.6 GiB 模型权重）。\n"
+        f"5. 完整图文操作手册：https://slassgear.com/tools/tape-deck/manual/\n"
+        f"   官方下载与更新页：https://slassgear.com/downloads/\n\n"
+        f"完整性校验：\n"
+        f"{installer_sha_note}"
+        f"离线包内全部文件的 SHA-256 清单见 tape-deck-offline/SHA256SUMS.txt。\n\n"
+        f"许可声明：\n"
+        f"- Tape Deck 采用 FSL-1.1-MIT，个人与商业创作均免费，禁止收费倒卖、套壳竞品及收费托管。\n"
+        f"- 模型权重来自 ACE Music（https://acemusic.ai），适用 ACE Music v1 Flash Community License，使用即表示接受该许可及其可接受使用政策。\n"
+        f"- 完整许可文本与 NOTICE 见 tape-deck-offline/licenses/。\n"
     )
     (out / "README-使用说明.txt").write_text(readme, encoding="utf-8")
     total_gb = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / (1024**3)
-    print(f"Created offline bundle ({total_gb:.2f} GiB, {len(model_records)} model files) -> {out}")
+    print(
+        f"Created native kakunouko offline bundle ({total_gb:.2f} GiB, "
+        f"{pack_count} pack(s), {model_count} model file(s)) -> {out}"
+    )
 
 
 def main() -> int:
@@ -376,14 +530,16 @@ def main() -> int:
     p_sum.add_argument("--os", choices=("linux", "windows"), default=None)
     p_sum.set_defaults(func=make_checksums)
 
-    p_off = sub.add_parser("offline-bundle", help="Build a portable offline bundle (installer + native binary + weights)")
+    p_off = sub.add_parser("offline-bundle", help="Build a native kakunouko offline bundle (installer + packs + pinned models)")
     p_off.add_argument("--output", required=True, type=Path)
     p_off.add_argument("--models", required=True, type=Path)
+    p_off.add_argument("--htdemucs-dir", type=Path, default=None)
     p_off.add_argument("--installer", type=Path, default=None)
     p_off.add_argument("--binary-archive", type=Path, default=None)
     p_off.add_argument("--target-os", choices=("windows", "linux"), default="windows")
     p_off.add_argument("--version", default=APP_VERSION)
     p_off.add_argument("--copy-mode", choices=("hardlink", "copy"), default="hardlink")
+    p_off.add_argument("--include-addons", action=argparse.BooleanOptionalAction, default=True)
     p_off.set_defaults(func=make_offline_bundle)
 
     args = parser.parse_args()
