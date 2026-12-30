@@ -402,19 +402,80 @@ export function presetToModular(
   };
 }
 
-export function applyBlueprintToComposition(
-  current: ModularComposition,
-  blueprint: StructureBlueprint
-): ModularComposition {
-  const isSfx = blueprint.mode === 'sfx';
-  const wasSfx = (current.creationMode || (current.instrumental ? 'instrumental' : 'vocal')) === 'sfx';
-  const prevByTag = new Map<string, ModularStage>();
-  for (const s of current.stages) {
-    const key = s.tag.trim().toLowerCase();
-    if (!prevByTag.has(key)) prevByTag.set(key, s);
+export interface StageMigrationPlan {
+  fromCount: number;
+  toCount: number;
+  migratedBlockCount: number;
+  droppedBlockCount: number;
+  droppedStageNames: string[];
+  hasLyricsLoss: boolean;
+  nextStages: ModularStage[];
+}
+
+export function planStageMigration(
+  oldStages: ModularStage[],
+  targetTemplates: Array<{ tag: string; cue: string; lyrics: string }>
+): StageMigrationPlan {
+  const norm = (tag: string) => tag.trim().toLowerCase();
+  const family = (tag: string) => norm(tag).replace(/\s*\d+$/, '').trim();
+
+  const usedOld = new Set<number>();
+  const assignedOldIdx: Array<number | null> = targetTemplates.map(() => null);
+
+  // Pass 1: Exact normalized tag match
+  for (let ti = 0; ti < targetTemplates.length; ti++) {
+    const targetNorm = norm(targetTemplates[ti].tag);
+    for (let oi = 0; oi < oldStages.length; oi++) {
+      if (usedOld.has(oi)) continue;
+      if (norm(oldStages[oi].tag) === targetNorm) {
+        assignedOldIdx[ti] = oi;
+        usedOld.add(oi);
+        break;
+      }
+    }
   }
-  const nextStages: ModularStage[] = blueprint.stages.map(tpl => {
-    const prev = prevByTag.get(tpl.tag.trim().toLowerCase());
+
+  // Pass 2: Same-family sequential match
+  for (let ti = 0; ti < targetTemplates.length; ti++) {
+    if (assignedOldIdx[ti] !== null) continue;
+    const targetFamily = family(targetTemplates[ti].tag);
+    if (!targetFamily) continue;
+    for (let oi = 0; oi < oldStages.length; oi++) {
+      if (usedOld.has(oi)) continue;
+      if (family(oldStages[oi].tag) === targetFamily) {
+        assignedOldIdx[ti] = oi;
+        usedOld.add(oi);
+        break;
+      }
+    }
+  }
+
+  // Pass 3: Positional sequential fallback for remaining unused old stages
+  // Prioritize unused old stages that carry content (blocks or lyrics), then empty ones, preserving order
+  const remainingWithContent: number[] = [];
+  const remainingEmpty: number[] = [];
+  for (let oi = 0; oi < oldStages.length; oi++) {
+    if (usedOld.has(oi)) continue;
+    const stg = oldStages[oi];
+    if ((stg.blocks?.length ?? 0) > 0 || Boolean(stg.lyrics?.trim())) {
+      remainingWithContent.push(oi);
+    } else {
+      remainingEmpty.push(oi);
+    }
+  }
+  const fallbackPool = [...remainingWithContent, ...remainingEmpty];
+  let poolCursor = 0;
+  for (let ti = 0; ti < targetTemplates.length; ti++) {
+    if (assignedOldIdx[ti] !== null) continue;
+    if (poolCursor >= fallbackPool.length) break;
+    const oi = fallbackPool[poolCursor++];
+    assignedOldIdx[ti] = oi;
+    usedOld.add(oi);
+  }
+
+  const nextStages: ModularStage[] = targetTemplates.map((tpl, ti) => {
+    const oi = assignedOldIdx[ti];
+    const prev = oi !== null ? oldStages[oi] : undefined;
     return {
       id: makeUid('stg'),
       tag: tpl.tag,
@@ -424,6 +485,46 @@ export function applyBlueprintToComposition(
       lyrics: prev?.lyrics?.trim() ? prev.lyrics : tpl.lyrics,
     };
   });
+
+  let migratedBlockCount = 0;
+  let droppedBlockCount = 0;
+  const droppedStageNames: string[] = [];
+  let hasLyricsLoss = false;
+
+  for (let oi = 0; oi < oldStages.length; oi++) {
+    const stg = oldStages[oi];
+    const blockCount = stg.blocks?.length ?? 0;
+    if (usedOld.has(oi)) {
+      migratedBlockCount += blockCount;
+    } else {
+      droppedBlockCount += blockCount;
+      if (blockCount > 0) {
+        droppedStageNames.push(stg.tag);
+      }
+      if (stg.lyrics?.trim()) {
+        hasLyricsLoss = true;
+      }
+    }
+  }
+
+  return {
+    fromCount: oldStages.length,
+    toCount: targetTemplates.length,
+    migratedBlockCount,
+    droppedBlockCount,
+    droppedStageNames,
+    hasLyricsLoss,
+    nextStages,
+  };
+}
+
+export function applyBlueprintToComposition(
+  current: ModularComposition,
+  blueprint: StructureBlueprint
+): ModularComposition {
+  const isSfx = blueprint.mode === 'sfx';
+  const wasSfx = (current.creationMode || (current.instrumental ? 'instrumental' : 'vocal')) === 'sfx';
+  const { nextStages } = planStageMigration(current.stages, blueprint.stages);
   const isLoopBlueprint = blueprint.id === 'game-earworm-loop';
   return {
     ...current,

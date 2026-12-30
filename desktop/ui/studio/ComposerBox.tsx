@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
+  Check,
   ChevronDown,
   Clock,
   Dice5,
@@ -10,14 +11,14 @@ import {
   Pause,
   Play,
   RotateCcw,
-  SlidersHorizontal,
+  Settings,
   Sparkles,
   Wand2,
   X,
   Zap,
 } from 'lucide-react';
 import { PixelSeedLock } from '../components/brand';
-import { Button, InfoPopover, SegmentedTabs, cn } from '../components/ui';
+import { Button, InfoPopover, cn } from '../components/ui';
 import { DND_MIME_VIBE, writeDndPayload } from '../dndUtils';
 import { pickLocalized } from '../i18n';
 import { DawIcon } from '../icons';
@@ -64,7 +65,7 @@ export interface ComposerBoxProps {
   submitting: boolean;
   promptRef?: React.RefObject<HTMLTextAreaElement | null>;
   onSurprise?: () => void;
-  onChooseReference: () => void;
+  onChooseReference?: () => void;
   onSelectPreset: (preset: MusicianPreset) => void;
   onClearStyle: () => void;
   onOpenTemplateBrowser: () => void;
@@ -81,7 +82,7 @@ export interface ComposerBoxProps {
   topNoticeSlot?: React.ReactNode;
 }
 
-type PopoverKey = 'preset' | 'duration' | 'bpm' | 'key';
+type PopoverKey = 'mode' | 'preset' | 'duration' | 'bpm' | 'key';
 
 const MODES: Array<{ value: CreationMode; icon: typeof Music; labelKey: string }> = [
   { value: 'instrumental', icon: Music, labelKey: 'recipe.mode.instrumental' },
@@ -267,6 +268,8 @@ export function ComposerBox({
   const catalog = state.musician;
   const allPresets = catalog?.presets || [];
   const mode = creationModeOf(composition);
+  const activeMode = MODES.find(m => m.value === mode) || MODES[0];
+  const ActiveModeIcon = activeMode.icon;
   const sfx = mode === 'sfx';
   const styled = hasStyle(composition);
   const hasScore = Boolean(composition.score.trim());
@@ -501,7 +504,7 @@ export function ComposerBox({
           aria-label={t('quick.describe')}
           data-testid={isQuick ? 'simple-prompt-input' : 'input-prompt'}
           data-field="freePrompt"
-          rows={isQuick ? 3 : 2}
+          rows={2}
           value={composition.freePrompt}
           onChange={e => {
             const freePrompt = e.target.value;
@@ -516,7 +519,7 @@ export function ComposerBox({
           placeholder={promptPlaceholder}
           className={cn(
             'w-full resize-none border-0 bg-transparent px-4 py-1 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/80 outline-none focus:ring-0 md:py-2',
-            isQuick && 'md:min-h-[104px]',
+            isQuick ? 'md:min-h-[96px]' : 'md:min-h-[72px]',
           )}
         />
 
@@ -670,43 +673,87 @@ export function ComposerBox({
         )}
       </div>
 
-      {/* Bottom Inline Control Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 px-3 py-1.5 md:gap-2 md:px-3.5 md:py-2.5">
-        {/* Left-side inline controls */}
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          {/* 1. Reference Audio icon button */}
-          <button
-            type="button"
-            data-testid={isQuick ? 'btn-simple-reverse-audio' : 'btn-pro-reverse-audio'}
-            aria-label={t('composer.referenceAudioTip')}
-            title={t('composer.referenceAudioTip')}
-            onClick={onChooseReference}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/80 bg-background/85 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <AudioLines className="h-3.5 w-3.5" />
-          </button>
+      {/* Row 1 — Creation Parameters Row */}
+      <div
+        data-testid="composer-params-row"
+        className="flex flex-wrap items-center gap-1.5 border-t border-border/60 px-3 py-1 md:px-3.5 md:py-2"
+      >
+          {/* 1. Reference Audio icon button (Quick Mode only) */}
+          {isQuick && onChooseReference && (
+            <button
+              type="button"
+              data-testid="btn-simple-reverse-audio"
+              aria-label={t('composer.referenceAudioTip')}
+              title={t('composer.referenceAudioTip')}
+              onClick={onChooseReference}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/80 bg-background/85 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <AudioLines className="h-3.5 w-3.5" />
+            </button>
+          )}
 
-          {/* 2. Creation Mode SegmentedTabs + ? Mode Help InfoPopover */}
+          {/* 2. Creation Mode Dropdown + ? Mode Help InfoPopover */}
           <div className="inline-flex items-center gap-1">
-            <SegmentedTabs<CreationMode>
-              value={mode}
-              className="p-0.5 [&_button]:px-2 [&_button]:py-1 [&_button]:text-[11px]"
-              onValueChange={next => {
-                const loses = styled && (next === 'sfx' || mode === 'sfx');
-                setComposition(prev => switchCreationMode(prev, next, locale));
-                if (loses) onReplaced(t('quick.typeCleared'));
-              }}
-              items={MODES.map(({ value, icon: Icon, labelKey }) => ({
-                value,
-                testId: isQuick ? `simple-mode-${value}` : `btn-mode-${value}`,
-                label: (
-                  <span className="inline-flex items-center gap-1">
-                    <Icon className="h-3 w-3" />
-                    {t(labelKey)}
-                  </span>
-                ),
-              }))}
-            />
+            <InlineControlPopover
+              open={openPopover === 'mode'}
+              onOpenChange={next => setOpenPopover(next ? 'mode' : null)}
+              ariaLabel={t('composer.creationMode')}
+              panelTestId="composer-mode-popover"
+              panelClassName="w-44 max-w-[calc(100vw-1rem)] p-1.5 space-y-0.5"
+              trigger={panelId => (
+                <button
+                  type="button"
+                  data-testid="composer-mode-btn"
+                  aria-expanded={openPopover === 'mode'}
+                  aria-controls={openPopover === 'mode' ? panelId : undefined}
+                  aria-haspopup="dialog"
+                  onClick={() => togglePopover('mode')}
+                  className={cn(
+                    PILL_BTN,
+                    openPopover === 'mode' && 'border-selected-border bg-selected text-selected-foreground',
+                  )}
+                >
+                  <ActiveModeIcon
+                    className={cn(
+                      'h-3.5 w-3.5',
+                      openPopover === 'mode' ? 'text-selected-foreground' : 'text-muted-foreground',
+                    )}
+                  />
+                  <span>{t(activeMode.labelKey)}</span>
+                  <ChevronDown className="h-3 w-3 opacity-60" />
+                </button>
+              )}
+            >
+              {MODES.map(({ value, icon: Icon, labelKey }) => {
+                const active = mode === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    data-testid={isQuick ? `simple-mode-${value}` : `btn-mode-${value}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      const loses = styled && (value === 'sfx' || mode === 'sfx');
+                      setComposition(prev => switchCreationMode(prev, value, locale));
+                      setOpenPopover(null);
+                      if (loses) onReplaced(t('quick.typeCleared'));
+                    }}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      active
+                        ? 'bg-selected font-semibold text-selected-foreground'
+                        : 'text-popover-foreground hover:bg-accent hover:text-accent-foreground',
+                    )}
+                  >
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{t(labelKey)}</span>
+                    </span>
+                    {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  </button>
+                );
+              })}
+            </InlineControlPopover>
             <InfoPopover label={t('modeHelp.title')} testId="info-creation-mode" align="left">
               <p className="font-semibold text-popover-foreground">{t('modeHelp.title')}</p>
               <ul className="mt-1.5 space-y-1 text-popover-foreground/90">
@@ -1207,36 +1254,45 @@ export function ComposerBox({
             </InlineControlPopover>
           )}
 
-          {/* 7. More Settings pill */}
+          {/* 7. Far-Right Advanced Settings ICON button */}
           <button
             type="button"
             data-testid={isQuick ? 'btn-quick-more' : 'btn-open-output-drawer'}
+            aria-label={t('composer.advancedSettings')}
+            title={t('composer.advancedSettings')}
             aria-expanded={moreSettingsOpen}
             onClick={() => {
               setOpenPopover(null);
               onToggleMoreSettings?.();
             }}
             className={cn(
-              PILL_BTN,
-              moreSettingsOpen && 'border-selected-border bg-selected text-selected-foreground',
+              'relative ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/80 bg-background/85 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              moreSettingsOpen &&
+                'border-selected-border bg-selected text-selected-foreground hover:bg-selected hover:text-selected-foreground',
             )}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>{t('composer.moreSettings')}</span>
+            <Settings className="h-3.5 w-3.5" />
             {changed.length > 0 && (
               <ModifiedStar
                 testId="composer-more-modified"
+                className="pointer-events-none absolute -right-0.5 -top-0.5 ml-0 text-[11px]"
                 title={t('statusBar.modifiedSummary', { count: changed.length })}
               />
             )}
-            <ChevronDown
-              className={cn('h-3 w-3 opacity-60 transition-transform', moreSettingsOpen && 'rotate-180')}
-            />
           </button>
-        </div>
+      </div>
 
-        {/* Right-side: active score badge + TakeControls + GenerateButton */}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      {/* Row 2 — Generation Control Row */}
+      <div
+        data-testid="composer-generate-row"
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-2 border-t border-border/50 bg-muted/15 px-3 py-1 md:px-3.5 md:py-2',
+          !(moreSettingsOpen && moreSettingsSlot) && !footerExtensionSlot && 'rounded-b-2xl',
+        )}
+      >
+        {/* Left-aligned: TakeControls + active score badge */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <TakeControls composition={composition} setComposition={setComposition} t={t} />
           {!sfx && hasScore && (
             <span
               data-testid={isQuick ? 'simple-using-score' : 'using-score'}
@@ -1264,7 +1320,10 @@ export function ComposerBox({
               </button>
             </span>
           )}
-          <TakeControls composition={composition} setComposition={setComposition} t={t} />
+        </div>
+
+        {/* Right-aligned: GenerateButton */}
+        <div className="ml-auto flex items-center">
           <GenerateButton
             testId={isQuick ? 'btn-simple-generate' : 'btn-generate'}
             label={generateLabel}

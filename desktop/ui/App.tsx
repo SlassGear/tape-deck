@@ -1816,7 +1816,7 @@ export function App() {
                 onSavePreset={handleSaveCustomPreset}
                 onDeletePreset={handleDeleteCustomPreset}
                 onOpenSettings={() => openSettings('engine')}
-                onChooseReference={() => void handleChooseReference()}
+                onOpenExternal={url => window.aceStudio.openExternal(url)}
                 onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
                 onReplaced={text => showNotice(text, true)}
                 onNotice={showNotice}

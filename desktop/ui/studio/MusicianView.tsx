@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AudioLines,
   BookmarkPlus,
   Eraser,
-  LayoutList,
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
@@ -33,6 +31,7 @@ import type {
   MusicianCompiledResult,
   MusicianPreset,
   PlayableItem,
+  StructureBlueprint,
 } from '../types';
 import {
   addBlock,
@@ -53,10 +52,11 @@ import {
   type NewBlockTemplate,
 } from './compositionOps';
 import { ComposerBox } from './ComposerBox';
-import { DurationFormDialog } from './DurationFormDialog';
+import { DurationFormDialog, type FormChangeRequest } from './DurationFormDialog';
 import { compileComposition } from './generate';
 import { Inspector, type DrawerTab, type InspectorField } from './Inspector';
 import { ModuleLibrary, type LibraryTab } from './ModuleLibrary';
+import { MusicianGuideModal, hasSeenMusicianGuide, markMusicianGuideSeen } from './MusicianGuideModal';
 import {
   SONG,
   laneOfSelection,
@@ -72,7 +72,6 @@ import {
   findDurationFormSuggestion,
   isAdvisoryStructureHealth,
   visibleStructureHealth,
-  type DurationFormSuggestion,
 } from './recipeInfo';
 import { SavePresetDialog, type CustomPresetData } from './SavePresetDialog';
 import { changedSettings, settingsBaseline } from './settingsMeta';
@@ -118,7 +117,7 @@ export interface MusicianViewProps {
   onSavePreset: (data: CustomPresetData) => Promise<void>;
   onDeletePreset: (id: string) => Promise<void>;
   onOpenSettings: () => void;
-  onChooseReference: () => void;
+  onOpenExternal?: (url: string) => void;
   onReferenceAudio: (audioPath: string) => void;
   onOpenScore: () => void;
   onReplaced: (message: string) => void;
@@ -200,7 +199,7 @@ export function MusicianView({
   onSavePreset,
   onDeletePreset,
   onOpenSettings,
-  onChooseReference,
+  onOpenExternal,
   onReferenceAudio,
   onOpenScore,
   onReplaced,
@@ -218,8 +217,8 @@ export function MusicianView({
   const [drawerOpen, setDrawerOpen] = useState(() => window.matchMedia(ROOMY).matches);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('takes');
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [stagesRevealed, setStagesRevealed] = useState(false);
-  const [pendingDurationForm, setPendingDurationForm] = useState<DurationFormSuggestion | null>(null);
+  const [guideOpen, setGuideOpen] = useState(() => !hasSeenMusicianGuide());
+  const [pendingFormChange, setPendingFormChange] = useState<FormChangeRequest | null>(null);
   const [request, setRequest] = useState<{ field: InspectorField } | null>(null);
   const [saving, setSaving] = useState(false);
   const [generatingSkeleton, setGeneratingSkeleton] = useState(false);
@@ -306,8 +305,7 @@ export function MusicianView({
     (catalog?.presets.length || 0) +
     (catalog?.custom_presets?.length || 0) +
     state.library.entries.length;
-  const empty = !hasContent(composition);
-  const showSections = !empty || mode === 'vocal' || stagesRevealed || hasLockedScore;
+  const showSections = !sfx;
   const takesCount = state.tracks.length;
 
   const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
@@ -357,10 +355,25 @@ export function MusicianView({
     if (nextDuration === null && sfx) return;
     const suggestion = findDurationFormSuggestion(composition, nextDuration, catalog);
     if (suggestion) {
-      setPendingDurationForm(suggestion);
+      setPendingFormChange({ reason: 'duration', suggestion });
     } else {
       edit({ duration: nextDuration });
     }
+  }
+
+  function handleRequestBlueprint(blueprintItem: StructureBlueprint) {
+    const stageCountChanges = blueprintItem.stages.length !== composition.stages.length;
+    const modeChanges = (blueprintItem.mode === 'sfx') !== sfx;
+    if (stageCountChanges || modeChanges) {
+      setPendingFormChange({
+        reason: 'blueprint',
+        blueprint: blueprintItem,
+        targetDuration: null,
+      });
+      return;
+    }
+    setComposition(prev => applyBlueprintToComposition(prev, blueprintItem));
+    onReplaced(t('pro.blueprintApplied', { name: pickLocalized(blueprintItem.name, locale) }));
   }
 
   const statusActionsRef = useRef({
@@ -410,7 +423,6 @@ export function MusicianView({
     const stage = newStage(nextSectionTag(composition, tag));
     const at = lane === 'global' ? -1 : composition.stages.findIndex(s => s.id === lane.stageId);
     setComposition(prev => insertStage(prev, stage, at < 0 ? undefined : at + 1));
-    setStagesRevealed(true);
     setSelection({ type: 'stage', id: stage.id });
     setDrawerTab('properties');
     setDrawerOpen(true);
@@ -511,38 +523,6 @@ export function MusicianView({
     }
   }
 
-  const emptyStartsStrip = empty ? (
-    <div
-      data-testid="musician-starts"
-      className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-muted/30 px-3 py-1.5"
-    >
-      <span className="text-[11px] font-medium text-muted-foreground">
-        {t('musician.emptyQuickStart')}
-      </span>
-      <Button
-        variant="outline"
-        size="xs"
-        data-testid="start-audio"
-        title={t('pro.start.audioHint')}
-        onClick={onChooseReference}
-      >
-        <AudioLines className="h-3 w-3 text-muted-foreground" />
-        <span>{t('pro.start.audio')}</span>
-      </Button>
-      {!stagesRevealed && mode !== 'vocal' && (
-        <Button
-          variant="outline"
-          size="xs"
-          data-testid="btn-reveal-stages"
-          onClick={() => setStagesRevealed(true)}
-        >
-          <LayoutList className="h-3 w-3 text-muted-foreground" />
-          <span>{t('timeline.revealStages')}</span>
-        </Button>
-      )}
-    </div>
-  ) : null;
-
   const composerTopNotice =
     !state.setup.ready_to_generate || referenceSlot ? (
       <div className="space-y-2">
@@ -621,11 +601,7 @@ export function MusicianView({
               setComposition(prev => applyMacroToComposition(prev, macro, catalog));
               onReplaced(t('pro.macroApplied', { name: pickLocalized(macro.name, locale) }));
             }}
-            onBlueprint={blueprintItem => {
-              setComposition(prev => applyBlueprintToComposition(prev, blueprintItem));
-              setStagesRevealed(true);
-              onReplaced(t('pro.blueprintApplied', { name: pickLocalized(blueprintItem.name, locale) }));
-            }}
+            onBlueprint={handleRequestBlueprint}
           />
         )}
 
@@ -693,13 +669,6 @@ export function MusicianView({
                       onSelect: () => setSaving(true),
                     },
                     {
-                      id: 'audio',
-                      label: t('quick.fromAudio'),
-                      icon: <AudioLines className="h-3.5 w-3.5" />,
-                      testId: 'btn-pro-reverse-audio',
-                      onSelect: onChooseReference,
-                    },
-                    {
                       id: 'clear',
                       label: t('pro.clear'),
                       hint: t('pro.clearHint'),
@@ -764,11 +733,7 @@ export function MusicianView({
                             variant="outline"
                             size="xs"
                             data-testid="btn-apply-suggested-blueprint"
-                            onClick={() => {
-                              setComposition(prev => applyBlueprintToComposition(prev, blueprint));
-                              setStagesRevealed(true);
-                              onReplaced(t('pro.blueprintApplied', { name: blueprint.name[locale] }));
-                            }}
+                            onClick={() => handleRequestBlueprint(blueprint)}
                           >
                             {t('studio.applyBlueprint')}
                           </Button>
@@ -828,7 +793,6 @@ export function MusicianView({
                   submitting={submitting}
                   promptRef={promptRef}
                   onSurprise={handleSurprise}
-                  onChooseReference={onChooseReference}
                   onSelectPreset={onLoadPreset}
                   onClearStyle={() => {
                     setComposition(clearStyle);
@@ -847,7 +811,6 @@ export function MusicianView({
                   footerExtensionSlot={globalBlocksNode}
                 />
               )}
-              afterSongSlot={emptyStartsStrip}
               arrangementArc={compiled?.arrangement_arc?.active}
               draftLyricsTemplates={catalog?.draft_lyrics_templates}
               onOpenScore={onOpenScore}
@@ -910,20 +873,35 @@ export function MusicianView({
         <SavePresetDialog composition={composition} t={t} onSave={onSavePreset} onClose={() => setSaving(false)} />
       )}
 
+      <MusicianGuideModal
+        open={guideOpen}
+        locale={locale}
+        t={t}
+        onOpenOnlineManual={url => {
+          (onOpenExternal ?? (u => window.aceStudio.openExternal(u)))(url);
+        }}
+        onClose={() => {
+          markMusicianGuideSeen();
+          setGuideOpen(false);
+        }}
+      />
+
       <DurationFormDialog
-        suggestion={pendingDurationForm}
+        request={pendingFormChange}
         composition={composition}
         locale={locale}
         t={t}
         onApplyBlueprint={(bp, targetDuration) => {
-          setComposition(prev => ({ ...applyBlueprintToComposition(prev, bp), duration: targetDuration }));
-          setStagesRevealed(true);
-          setPendingDurationForm(null);
+          setComposition(prev => ({
+            ...applyBlueprintToComposition(prev, bp),
+            ...(targetDuration !== null ? { duration: targetDuration } : {}),
+          }));
+          setPendingFormChange(null);
           onReplaced(t('pro.blueprintApplied', { name: pickLocalized(bp.name, locale) }));
         }}
-        onKeepCurrent={targetDuration => {
-          edit({ duration: targetDuration });
-          setPendingDurationForm(null);
+        onKeepCurrent={(targetDuration, reason) => {
+          if (reason === 'duration') edit({ duration: targetDuration });
+          setPendingFormChange(null);
         }}
       />
 

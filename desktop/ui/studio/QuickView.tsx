@@ -531,12 +531,12 @@ export function QuickView({
         onApplyBlueprint={(bp, targetDuration) => {
           setComposition(prev => ({
             ...applyBlueprintToComposition(prev, bp),
-            duration: targetDuration,
+            ...(targetDuration !== null ? { duration: targetDuration } : {}),
           }));
           setPendingDurationForm(null);
           onReplaced(t('pro.blueprintApplied', { name: pickLocalized(bp.name, locale) }));
         }}
-        onKeepCurrent={targetDuration => {
+        onKeepCurrent={(targetDuration, _reason) => {
           setComposition(prev => ({ ...prev, duration: targetDuration }));
           setPendingDurationForm(null);
         }}

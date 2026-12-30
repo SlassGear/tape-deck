@@ -42,6 +42,7 @@ export interface StatusBarProps {
 
 interface StatusPopoverProps {
   align?: 'left' | 'right' | 'center';
+  flushLeft?: boolean;
   triggerTestId?: string;
   triggerLabel: string;
   triggerTitle?: string;
@@ -57,6 +58,7 @@ interface StatusPopoverProps {
  */
 function StatusPopover({
   align = 'left',
+  flushLeft = false,
   triggerTestId,
   triggerLabel,
   triggerTitle,
@@ -170,7 +172,8 @@ function StatusPopover({
         title={triggerTitle || triggerLabel}
         onClick={toggle}
         className={cn(
-          'inline-flex h-5 items-center gap-1.5 rounded px-1.5 text-[11px] leading-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'inline-flex h-5 items-center gap-1.5 rounded text-[11px] leading-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          flushLeft ? 'pl-0 pr-1.5' : 'px-1.5',
           open ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/80 hover:text-foreground',
           triggerClassName,
         )}
@@ -407,13 +410,14 @@ export function StatusBar({
     <aside
       aria-label={t('statusBar.ariaLabel')}
       data-testid="status-bar"
-      className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border bg-muted/75 px-3 text-[11px] text-muted-foreground select-none"
+      className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border bg-muted/75 px-5 text-[11px] text-muted-foreground select-none"
     >
       {/* 1. LEFT ZONE: Unified Engine + GPU VRAM Status · Online Library */}
       <div className="flex min-w-0 shrink-0 items-center gap-1">
         {/* Unified Engine + GPU VRAM Pill (no "ACE-Music" text on bar or hover; details & VRAM live in the same upward popup) */}
         <StatusPopover
           align="left"
+          flushLeft
           panelWidthClass="w-72"
           triggerTestId="status-engine-btn"
           triggerLabel={

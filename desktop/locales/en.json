@@ -1257,5 +1257,26 @@
   "statusBar.entriesBreakdown": "online {online} · bundled {bundled}",
   "statusBar.connectionStatus": "Status",
   "statusBar.refreshLibrary": "Refresh Library",
-  "statusBar.warningsTitle": "{count} warnings"
+  "statusBar.warningsTitle": "{count} warnings",
+
+  "musicianGuide.title": "Welcome to Musician Mode",
+  "musicianGuide.subtitle": "Craft your track with modular instrument blocks and section arrangement. Check the online handbook for a quick walkthrough.",
+  "musicianGuide.tip1": "Drag or click to place instruments, modes, and timbre blocks in whole-song or section slots",
+  "musicianGuide.tip2": "Select any section tab below the song rack to arrange blocks and lyrics for that section",
+  "musicianGuide.tip3": "Modified settings are marked with a red *, and every edit supports Ctrl+Z undo",
+  "musicianGuide.openManual": "Open Online Handbook",
+  "musicianGuide.start": "Start Composing",
+  "migration.blueprintTitle": "Switching form changes section count ({from} → {to}) — continue?",
+  "migration.blueprintDesc": "Applying form \"{name}\" (recommended {min}–{max}s).",
+  "migration.autoMigrateInfo": "All {count} existing section block(s) will migrate automatically by name and order with zero loss.",
+  "migration.lossWarning": "Warning: Shrinking from {from} to {to} sections will drop {count} block(s) from unmatched section(s) ({stages}). You can undo with Ctrl+Z.",
+  "migration.shrinkNotice": "Section count will shrink from {from} to {to}, replacing the current section layout.",
+  "migration.confirmApply": "Apply New Form",
+  "migration.cancelKeep": "Cancel",
+  "composer.advancedSettings": "Advanced Settings",
+  "composer.creationMode": "Creation Mode",
+  "takes.countOption": "{count} take(s)",
+  "timeline.activeStageLabel": "Selected Section",
+  "blocks.stageActiveEmptyTitle": "Click to add blocks to this section",
+  "blocks.stageActiveEmptySubtitle": "Click to pick, or drag instruments & color blocks for this section from the left"
 }

@@ -12,6 +12,7 @@ import {
   createEmptyComposition,
   findPresetAndVariant,
   libraryEntryToModular,
+  planStageMigration,
   presetAudioKey,
   presetToModular,
   resolvePresetVariant,
@@ -1842,5 +1843,334 @@ test.describe('V9.0 duration-form suggestion & modified-star metadata unit tests
     expect(isGroupModified(multiGroup, 'takes', ['takeCount'])).toBe(false);
     expect(isGroupModified(multiGroup, 'score', ['abc'])).toBe(false);
     expect(isGroupModified(multiGroup, 'prompt', ['promptLang'])).toBe(false);
+  });
+});
+
+test.describe('V9.1 stage block migration unit tests', () => {
+  const makeBlock = (uid, value, kind = 'instrument') => ({
+    uid,
+    kind,
+    value,
+    labelZh: value,
+    labelEn: value,
+    enabled: true,
+    accent: '#38bdf8',
+  });
+
+  const makeStage = (tag, { blocks = [], customCue = '', lyrics = '' } = {}) => ({
+    id: `stg-${tag.toLowerCase().replace(/\s+/g, '-')}`,
+    tag,
+    enabled: true,
+    blocks,
+    customCue,
+    lyrics,
+  });
+
+  test('1. exact tag match preserves blocks, customCue, and lyrics 1:1 with zero dropped blocks', () => {
+    const bIntro = makeBlock('b1', 'warm analog pad', 'atmosphere');
+    const bVerse1 = makeBlock('b2', 'fingerpicked acoustic guitar');
+    const bVerse2 = makeBlock('b3', 'upright bass');
+    const bChorus = makeBlock('b4', 'soaring strings');
+
+    const oldStages = [
+      makeStage('  intro ', { blocks: [bIntro], customCue: 'soft tape hiss', lyrics: '' }),
+      makeStage('Verse 1', { blocks: [bVerse1, bVerse2], customCue: 'intimate close-mic', lyrics: 'Walking down the rain-lit street' }),
+      makeStage('CHORUS', { blocks: [bChorus], customCue: '', lyrics: 'Lights rise above the skyline' }),
+    ];
+
+    const targets = [
+      { tag: 'Intro', cue: 'default intro cue', lyrics: 'default intro lyric' },
+      { tag: 'Verse 1', cue: 'default verse cue', lyrics: '' },
+      { tag: 'Chorus', cue: 'default chorus cue', lyrics: '' },
+    ];
+
+    const plan = planStageMigration(oldStages, targets);
+
+    expect(plan.fromCount).toBe(3);
+    expect(plan.toCount).toBe(3);
+    expect(plan.migratedBlockCount).toBe(4);
+    expect(plan.droppedBlockCount).toBe(0);
+    expect(plan.droppedStageNames).toEqual([]);
+    expect(plan.hasLyricsLoss).toBe(false);
+    expect(plan.nextStages).toHaveLength(3);
+
+    expect(plan.nextStages[0].tag).toBe('Intro');
+    expect(plan.nextStages[0].blocks).toEqual([bIntro]);
+    expect(plan.nextStages[0].blocks).not.toBe(oldStages[0].blocks);
+    expect(plan.nextStages[0].customCue).toBe('soft tape hiss');
+    expect(plan.nextStages[0].lyrics).toBe('default intro lyric');
+
+    expect(plan.nextStages[1].tag).toBe('Verse 1');
+    expect(plan.nextStages[1].blocks).toEqual([bVerse1, bVerse2]);
+    expect(plan.nextStages[1].customCue).toBe('intimate close-mic');
+    expect(plan.nextStages[1].lyrics).toBe('Walking down the rain-lit street');
+
+    expect(plan.nextStages[2].tag).toBe('Chorus');
+    expect(plan.nextStages[2].blocks).toEqual([bChorus]);
+    expect(plan.nextStages[2].customCue).toBe('default chorus cue');
+    expect(plan.nextStages[2].lyrics).toBe('Lights rise above the skyline');
+  });
+
+  test('2. same-family match (Verse 1 -> Verse, Chorus 2 -> Chorus) migrates blocks cleanly with zero loss', () => {
+    const bVerseA = makeBlock('bv1', 'muted Rhodes');
+    const bVerseB = makeBlock('bv2', 'brushed snare');
+    const bChorus = makeBlock('bc2', 'full brass stab');
+
+    const oldStages = [
+      makeStage('Verse 1', { blocks: [bVerseA, bVerseB], customCue: 'laid-back groove', lyrics: 'Verse line one' }),
+      makeStage('Chorus 2', { blocks: [bChorus], customCue: 'explosive lift', lyrics: 'Chorus hook two' }),
+    ];
+
+    // Reversed target order proves matching uses Pass-2 family resolution rather than positional order
+    const targets = [
+      { tag: 'Chorus', cue: 'tpl chorus', lyrics: '' },
+      { tag: 'Verse', cue: 'tpl verse', lyrics: '' },
+    ];
+
+    const plan = planStageMigration(oldStages, targets);
+
+    expect(plan.fromCount).toBe(2);
+    expect(plan.toCount).toBe(2);
+    expect(plan.migratedBlockCount).toBe(3);
+    expect(plan.droppedBlockCount).toBe(0);
+    expect(plan.droppedStageNames).toEqual([]);
+    expect(plan.hasLyricsLoss).toBe(false);
+
+    expect(plan.nextStages[0].tag).toBe('Chorus');
+    expect(plan.nextStages[0].blocks).toEqual([bChorus]);
+    expect(plan.nextStages[0].customCue).toBe('explosive lift');
+    expect(plan.nextStages[0].lyrics).toBe('Chorus hook two');
+
+    expect(plan.nextStages[1].tag).toBe('Verse');
+    expect(plan.nextStages[1].blocks).toEqual([bVerseA, bVerseB]);
+    expect(plan.nextStages[1].customCue).toBe('laid-back groove');
+    expect(plan.nextStages[1].lyrics).toBe('Verse line one');
+  });
+
+  test('3. expanding from 2 stages to 6 stages migrates 100% of blocks with zero loss', () => {
+    const b1 = makeBlock('e1', 'solo cello');
+    const b2 = makeBlock('e2', 'harp arpeggios');
+    const b3 = makeBlock('e3', 'orchestral brass');
+    const b4 = makeBlock('e4', 'taiko drums');
+    const b5 = makeBlock('e5', 'cathedral reverb', 'mixing');
+
+    const oldStages = [
+      makeStage('Intro', { blocks: [b1, b2], customCue: 'sparse opening', lyrics: '' }),
+      makeStage('Chorus', { blocks: [b3, b4, b5], customCue: 'full climax', lyrics: 'Rise into the storm' }),
+    ];
+
+    const sixTargets = [
+      { tag: 'Intro', cue: 'tpl intro', lyrics: '' },
+      { tag: 'Verse 1', cue: 'tpl verse 1', lyrics: '' },
+      { tag: 'Pre-Chorus', cue: 'tpl pre', lyrics: '' },
+      { tag: 'Chorus', cue: 'tpl chorus', lyrics: '' },
+      { tag: 'Bridge', cue: 'tpl bridge', lyrics: '' },
+      { tag: 'Outro', cue: 'tpl outro', lyrics: '' },
+    ];
+
+    const totalBlocks = 5;
+    const plan = planStageMigration(oldStages, sixTargets);
+
+    expect(plan.fromCount).toBe(2);
+    expect(plan.toCount).toBe(6);
+    expect(plan.migratedBlockCount).toBe(totalBlocks);
+    expect(plan.droppedBlockCount).toBe(0);
+    expect(plan.droppedStageNames).toEqual([]);
+    expect(plan.hasLyricsLoss).toBe(false);
+    expect(plan.nextStages).toHaveLength(6);
+
+    expect(plan.nextStages[0].blocks).toEqual([b1, b2]);
+    expect(plan.nextStages[0].customCue).toBe('sparse opening');
+    expect(plan.nextStages[1].blocks).toEqual([]);
+    expect(plan.nextStages[1].customCue).toBe('tpl verse 1');
+    expect(plan.nextStages[2].blocks).toEqual([]);
+    expect(plan.nextStages[3].blocks).toEqual([b3, b4, b5]);
+    expect(plan.nextStages[3].customCue).toBe('full climax');
+    expect(plan.nextStages[3].lyrics).toBe('Rise into the storm');
+    expect(plan.nextStages[4].blocks).toEqual([]);
+    expect(plan.nextStages[5].blocks).toEqual([]);
+    expect(plan.nextStages[5].customCue).toBe('tpl outro');
+  });
+
+  test('4. shrinking from 6 stages to 2 stages reports exact droppedBlockCount, droppedStageNames, and hasLyricsLoss while preserving matched stages', () => {
+    const bIntro = makeBlock('s1', 'music box celesta');
+    const bChorus1 = makeBlock('s2', 'lead synth');
+    const bChorus2 = makeBlock('s3', 'punchy kick');
+    const bBridge1 = makeBlock('s4', 'half-time snare');
+    const bBridge2 = makeBlock('s5', 'distortion guitar');
+    const bChorusTwo = makeBlock('s6', 'choir pad');
+
+    const oldStages = [
+      makeStage('Intro', { blocks: [bIntro], customCue: 'delicate bell intro', lyrics: '' }),
+      makeStage('Verse 1', { blocks: [], customCue: '', lyrics: '' }),
+      makeStage('Chorus', { blocks: [bChorus1, bChorus2], customCue: 'wide hook', lyrics: 'Stay with the melody' }),
+      makeStage('Verse 2', { blocks: [], customCue: '', lyrics: '' }),
+      makeStage('Bridge', { blocks: [bBridge1, bBridge2], customCue: 'dramatic breakdown', lyrics: 'Bridge lyric that will drop' }),
+      makeStage('Chorus 2', { blocks: [bChorusTwo], customCue: 'final reprise', lyrics: '' }),
+    ];
+
+    const twoTargets = [
+      { tag: 'Intro', cue: 'tpl intro', lyrics: '' },
+      { tag: 'Chorus', cue: 'tpl chorus', lyrics: '' },
+    ];
+
+    const plan = planStageMigration(oldStages, twoTargets);
+
+    expect(plan.fromCount).toBe(6);
+    expect(plan.toCount).toBe(2);
+    expect(plan.migratedBlockCount).toBe(3);
+    expect(plan.droppedBlockCount).toBe(3);
+    expect(plan.droppedStageNames).toEqual(['Bridge', 'Chorus 2']);
+    expect(plan.hasLyricsLoss).toBe(true);
+
+    expect(plan.nextStages).toHaveLength(2);
+    expect(plan.nextStages[0].tag).toBe('Intro');
+    expect(plan.nextStages[0].blocks).toEqual([bIntro]);
+    expect(plan.nextStages[0].customCue).toBe('delicate bell intro');
+    expect(plan.nextStages[1].tag).toBe('Chorus');
+    expect(plan.nextStages[1].blocks).toEqual([bChorus1, bChorus2]);
+    expect(plan.nextStages[1].customCue).toBe('wide hook');
+    expect(plan.nextStages[1].lyrics).toBe('Stay with the melody');
+
+    // When dropped stages carry blocks but no lyrics, hasLyricsLoss stays false
+    const noLyricsStages = oldStages.map(stg =>
+      stg.tag === 'Bridge' ? { ...stg, lyrics: '   ' } : stg,
+    );
+    const planNoLyricsLoss = planStageMigration(noLyricsStages, twoTargets);
+    expect(planNoLyricsLoss.droppedBlockCount).toBe(3);
+    expect(planNoLyricsLoss.droppedStageNames).toEqual(['Bridge', 'Chorus 2']);
+    expect(planNoLyricsLoss.hasLyricsLoss).toBe(false);
+  });
+
+  test('5. positional Pass-3 fallback prioritizes unused old stages carrying blocks or lyrics over empty ones', () => {
+    const bIntro = makeBlock('p1', 'piano motif');
+    const bSolo1 = makeBlock('p2', 'overdriven electric guitar');
+    const bSolo2 = makeBlock('p3', 'crash cymbals');
+
+    const oldStages = [
+      makeStage('Intro', { blocks: [bIntro], customCue: 'quiet intro', lyrics: '' }),
+      makeStage('Empty Slot A', { blocks: [], customCue: 'ignored empty cue A', lyrics: '' }),
+      makeStage('Empty Slot B', { blocks: [], customCue: 'ignored empty cue B', lyrics: '' }),
+      makeStage('Guitar Solo', { blocks: [bSolo1, bSolo2], customCue: 'soaring lead', lyrics: '' }),
+      makeStage('Spoken Interlude', { blocks: [], customCue: '', lyrics: 'Whispered voiceover line' }),
+    ];
+
+    const targets = [
+      { tag: 'Intro', cue: 'tpl intro', lyrics: '' },
+      { tag: 'Theme A', cue: 'tpl theme A', lyrics: '' },
+      { tag: 'Theme B', cue: 'tpl theme B', lyrics: '' },
+    ];
+
+    const plan = planStageMigration(oldStages, targets);
+
+    expect(plan.fromCount).toBe(5);
+    expect(plan.toCount).toBe(3);
+    expect(plan.migratedBlockCount).toBe(3);
+    expect(plan.droppedBlockCount).toBe(0);
+    expect(plan.droppedStageNames).toEqual([]);
+    expect(plan.hasLyricsLoss).toBe(false);
+
+    // Pass 1 keeps Intro 1:1
+    expect(plan.nextStages[0].tag).toBe('Intro');
+    expect(plan.nextStages[0].blocks).toEqual([bIntro]);
+    expect(plan.nextStages[0].customCue).toBe('quiet intro');
+
+    // Pass 3 skips Empty Slot A/B and maps content-bearing stages in order: Guitar Solo -> Theme A, Spoken Interlude -> Theme B
+    expect(plan.nextStages[1].tag).toBe('Theme A');
+    expect(plan.nextStages[1].blocks).toEqual([bSolo1, bSolo2]);
+    expect(plan.nextStages[1].customCue).toBe('soaring lead');
+
+    expect(plan.nextStages[2].tag).toBe('Theme B');
+    expect(plan.nextStages[2].blocks).toEqual([]);
+    expect(plan.nextStages[2].customCue).toBe('tpl theme B');
+    expect(plan.nextStages[2].lyrics).toBe('Whispered voiceover line');
+  });
+
+  test('6. applyBlueprintToComposition integrates planStageMigration so stage blocks survive blueprint switching consistently', () => {
+    const bIntro = makeBlock('bp1', 'vinyl crackle', 'atmosphere');
+    const bThemeA = makeBlock('bp2', 'warm Rhodes');
+    const bBridge = makeBlock('bp3', 'string swell');
+    const bOutro = makeBlock('bp4', 'soft piano tail');
+
+    const start = createEmptyComposition();
+    start.baseStageCues = ['stale cue'];
+    start.stages = [
+      makeStage('Intro', { blocks: [bIntro], customCue: 'lofi tape start', lyrics: '' }),
+      makeStage('Theme A', { blocks: [bThemeA], customCue: 'gentle pulse', lyrics: '' }),
+      makeStage('Theme B', { blocks: [], customCue: '', lyrics: '' }),
+      makeStage('Bridge', { blocks: [bBridge], customCue: 'tension build', lyrics: '' }),
+      makeStage('Theme A Reprise', { blocks: [], customCue: '', lyrics: '' }),
+      makeStage('Outro', { blocks: [bOutro], customCue: 'fade to dusk', lyrics: '' }),
+    ];
+
+    const fourStageBp = {
+      id: 'pop-compact-4',
+      mode: 'vocal',
+      icon: 'music',
+      accent: '#22c55e',
+      name: { 'zh-CN': '紧凑四段', en: 'Compact 4' },
+      summary: { 'zh-CN': '', en: '' },
+      recommended_duration: 60,
+      min_duration: 45,
+      max_duration: 90,
+      stages: [
+        { tag: 'Intro', cue: 'bp intro', lyrics: '' },
+        { tag: 'Verse 1', cue: 'bp verse 1', lyrics: '' },
+        { tag: 'Chorus 1', cue: 'bp chorus 1', lyrics: '' },
+        { tag: 'Outro', cue: 'bp outro', lyrics: '' },
+      ],
+    };
+
+    const switched = applyBlueprintToComposition(start, fourStageBp);
+
+    expect(switched.duration).toBe(60);
+    expect(switched.baseStageCues).toBeUndefined();
+    expect(switched.stages).toHaveLength(4);
+    // Exact matches preserve Intro & Outro; Pass 3 rescues Theme A & Bridge into Verse 1 & Chorus 1
+    expect(switched.stages[0].tag).toBe('Intro');
+    expect(switched.stages[0].blocks).toEqual([bIntro]);
+    expect(switched.stages[0].customCue).toBe('lofi tape start');
+    expect(switched.stages[1].tag).toBe('Verse 1');
+    expect(switched.stages[1].blocks).toEqual([bThemeA]);
+    expect(switched.stages[2].tag).toBe('Chorus 1');
+    expect(switched.stages[2].blocks).toEqual([bBridge]);
+    expect(switched.stages[3].tag).toBe('Outro');
+    expect(switched.stages[3].blocks).toEqual([bOutro]);
+    expect(switched.stages[3].customCue).toBe('fade to dusk');
+
+    // Second consecutive blueprint switch verifies Pass-2 family matching preserves migrated blocks end-to-end
+    const expandedBp = {
+      id: 'vocal-anthem-6',
+      mode: 'vocal',
+      icon: 'mic',
+      accent: '#a855f7',
+      name: { 'zh-CN': '人声六段', en: 'Vocal Anthem 6' },
+      summary: { 'zh-CN': '', en: '' },
+      recommended_duration: 105,
+      min_duration: 75,
+      max_duration: 140,
+      stages: [
+        { tag: 'Intro', cue: 'anthem intro', lyrics: '' },
+        { tag: 'Verse', cue: 'anthem verse', lyrics: '' },
+        { tag: 'Pre-Chorus', cue: 'anthem pre', lyrics: '' },
+        { tag: 'Chorus', cue: 'anthem chorus', lyrics: '' },
+        { tag: 'Bridge', cue: 'anthem bridge', lyrics: '' },
+        { tag: 'Outro', cue: 'anthem outro', lyrics: '' },
+      ],
+    };
+
+    const switchedAgain = applyBlueprintToComposition(switched, expandedBp);
+    expect(switchedAgain.duration).toBe(105);
+    expect(switchedAgain.stages).toHaveLength(6);
+    expect(switchedAgain.stages[0].blocks).toEqual([bIntro]);
+    expect(switchedAgain.stages[1].blocks).toEqual([bThemeA]);
+    expect(switchedAgain.stages[2].blocks).toEqual([]);
+    expect(switchedAgain.stages[3].blocks).toEqual([bBridge]);
+    expect(switchedAgain.stages[4].blocks).toEqual([]);
+    expect(switchedAgain.stages[5].blocks).toEqual([bOutro]);
+
+    // Original composition stages remain untouched (immutability check)
+    expect(start.stages).toHaveLength(6);
+    expect(start.stages[1].blocks).toEqual([bThemeA]);
   });
 });

@@ -1257,5 +1257,26 @@
   "statusBar.entriesBreakdown": "在线 {online} · 内置 {bundled}",
   "statusBar.connectionStatus": "连接状态",
   "statusBar.refreshLibrary": "刷新在线库",
-  "statusBar.warningsTitle": "{count} 条编排提示"
+  "statusBar.warningsTitle": "{count} 条编排提示",
+
+  "musicianGuide.title": "欢迎进入音乐家模式",
+  "musicianGuide.subtitle": "在这里可以用乐器积木与段落编排精细雕琢整首作品。首次使用建议先浏览线上教学手册。",
+  "musicianGuide.tip1": "在整曲与段落积木槽中拖放或点击添加乐器、调式与音色",
+  "musicianGuide.tip2": "点选整曲下方的段落标签，即可针对该段落单独编排积木与唱词",
+  "musicianGuide.tip3": "偏离默认值的参数均以红色 * 标记，每一步均可 Ctrl+Z 撤销",
+  "musicianGuide.openManual": "打开线上教学手册",
+  "musicianGuide.start": "直接开始创作",
+  "migration.blueprintTitle": "切换曲式将调整段落数量（{from} 段 → {to} 段），确认继续？",
+  "migration.blueprintDesc": "即将套用曲式「{name}」（建议 {min}–{max}s）。",
+  "migration.autoMigrateInfo": "原有 {count} 个段落积木将按段落名称与顺序自动迁移到新曲式，不会丢失。",
+  "migration.lossWarning": "注意：从 {from} 段缩减至 {to} 段，未匹配段落（{stages}）中的 {count} 个积木将会丢失（可随时 Ctrl+Z 撤销）。",
+  "migration.shrinkNotice": "段落数量将从 {from} 段缩减为 {to} 段，原有段落结构将被替换。",
+  "migration.confirmApply": "确认切换曲式",
+  "migration.cancelKeep": "取消",
+  "composer.advancedSettings": "高级设置",
+  "composer.creationMode": "创作模式",
+  "takes.countOption": "{count} 首",
+  "timeline.activeStageLabel": "当前段落",
+  "blocks.stageActiveEmptyTitle": "点击添加当前段落积木",
+  "blocks.stageActiveEmptySubtitle": "点击快速挑选，或从左侧拖入仅作用于本段落的乐器与色彩"
 }

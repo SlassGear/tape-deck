@@ -1,5 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ChevronDown, Copy, Dice5, FileMusic, Plus, Repeat, Sparkles, Trash2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  Copy,
+  CopyPlus,
+  Dice5,
+  Eye,
+  EyeOff,
+  FileMusic,
+  Plus,
+  Repeat,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Badge, Button, InfoPopover, Menu, QuietDisclosure, SegmentedTabs, cn } from '../components/ui';
 import { pickLocalized } from '../i18n';
 import { BLOCK_KIND_COLORS } from '../modularUtils';
@@ -18,6 +32,7 @@ import {
   newStage,
   nudgeBlock,
   removeBlock,
+  updateStage,
   type LaneId,
   type NewBlockTemplate,
   type NudgeKey,
@@ -106,7 +121,10 @@ const FALLBACK_DRAFT_LYRICS_TEMPLATES: DraftLyricsTemplate[] = [
 ];
 
 /** Drop target under the pointer. */
-type Over = { type: 'lane'; lane: string; index: number; copy: boolean } | { type: 'gap'; index: number; copy: boolean } | { type: 'trash' };
+type Over =
+  | { type: 'lane'; lane: string; index: number; copy: boolean; surface?: 'strip' | 'panel' }
+  | { type: 'gap'; index: number; copy: boolean }
+  | { type: 'trash' };
 
 const laneKey = (lane: LaneId) => (lane === 'global' ? 'global' : lane.stageId);
 const isNudge = (key: string): key is NudgeKey => /^Arrow(Left|Right|Up|Down)$/.test(key);
@@ -171,21 +189,35 @@ export function Timeline({
     return (dragged && laneKey(dragged.lane) === laneKey(lane)) || canPlace(composition, block, lane);
   }
 
-  function laneHandlers(lane: LaneId) {
+  function laneHandlers(
+    lane: LaneId,
+    layout: 'wrap' | 'y' = 'wrap',
+    opts?: { appendOnly?: boolean; selectStageOnDrop?: boolean },
+  ) {
     return {
       onDragOver: (e: React.DragEvent) => {
         if (!accepts(lane)) return;
         e.preventDefault();
         const copy = Boolean(dragged) && isCopyDrag(e);
         e.dataTransfer.dropEffect = !dragged || copy ? 'copy' : 'move';
-        const index = insertionIndex(e, e.currentTarget, '[data-block]', lane === 'global' ? 'wrap' : 'y');
-        hover({ type: 'lane', lane: laneKey(lane), index, copy });
+        const index = opts?.appendOnly
+          ? laneBlocks(composition, lane).length
+          : insertionIndex(e, e.currentTarget, '[data-block]', layout);
+        hover({
+          type: 'lane',
+          lane: laneKey(lane),
+          index,
+          copy,
+          surface: opts?.appendOnly ? 'strip' : 'panel',
+        });
       },
       onDragLeave: leave,
       onDrop: (e: React.DragEvent) => {
         if (!accepts(lane)) return;
         e.preventDefault();
-        const index = insertionIndex(e, e.currentTarget, '[data-block]', lane === 'global' ? 'wrap' : 'y');
+        const index = opts?.appendOnly
+          ? undefined
+          : insertionIndex(e, e.currentTarget, '[data-block]', layout);
         if (item?.kind === 'template') {
           const added = makeBlock(item.block);
           setComposition(prev => addBlock(prev, added, lane, index));
@@ -193,6 +225,9 @@ export function Timeline({
         } else if (item?.kind === 'block') {
           const copy = isCopyDrag(e);
           setComposition(prev => moveBlock(prev, item.uid, lane, index, copy));
+          if (opts?.selectStageOnDrop && lane !== 'global') {
+            onSelect({ type: 'stage', id: lane.stageId });
+          }
         }
       },
     };
@@ -211,7 +246,7 @@ export function Timeline({
   function dropOnGap(e: React.DragEvent) {
     if (!movesStage) return;
     e.preventDefault();
-    const index = insertionIndex(e, e.currentTarget, '[data-stage]', 'x');
+    const index = insertionIndex(e, e.currentTarget, '[data-stage]', 'wrap');
     if (item?.kind === 'new-stage') addSection(item.tag, index);
     else if (item?.kind === 'stage') {
       if (!isCopyDrag(e)) setComposition(prev => moveStage(prev, item.id, index));
@@ -273,9 +308,11 @@ export function Timeline({
     return t('pro.drop.add');
   }
 
-  function renderBlocks(blocks: MusicBlock[], lane: LaneId) {
-    const at = over?.type === 'lane' && over.lane === laneKey(lane) ? over.index : -1;
-    const column = lane !== 'global';
+  function renderBlocks(blocks: MusicBlock[], lane: LaneId, column = false) {
+    const at =
+      over?.type === 'lane' && over.lane === laneKey(lane) && over.surface !== 'strip'
+        ? over.index
+        : -1;
     return blocks.map((b, i) => {
       const color = b.accent || BLOCK_KIND_COLORS[b.kind];
       const selected = selection.type === 'block' && selection.uid === b.uid;
@@ -321,10 +358,13 @@ export function Timeline({
     });
   }
 
-  function laneClass(lane: LaneId): string {
+  function laneClass(lane: LaneId, surface?: 'strip' | 'panel'): string {
     if (!block) return '';
     if (!accepts(lane)) return 'opacity-45';
-    const here = over?.type === 'lane' && over.lane === laneKey(lane);
+    const here =
+      over?.type === 'lane' &&
+      over.lane === laneKey(lane) &&
+      (!surface || over.surface === surface);
     return here ? 'daw-drop-active border-dashed' : 'border-dashed border-ring';
   }
 
@@ -393,125 +433,300 @@ export function Timeline({
 
   const globalHint = laneHint('global');
 
+  const [lastActiveStageId, setLastActiveStageId] = useState<string | null>(null);
+
+  const selectedStageId = useMemo<string | null>(() => {
+    if (selection.type === 'stage') {
+      return composition.stages.some(s => s.id === selection.id) ? selection.id : null;
+    }
+    if (selection.type === 'block') {
+      const found = findBlock(composition, selection.uid);
+      if (found && found.lane !== 'global') {
+        const { stageId } = found.lane;
+        return composition.stages.some(s => s.id === stageId) ? stageId : null;
+      }
+    }
+    return null;
+  }, [composition, selection]);
+
+  useEffect(() => {
+    if (selectedStageId) setLastActiveStageId(selectedStageId);
+  }, [selectedStageId]);
+
+  const activeStage = useMemo<ModularStage | null>(() => {
+    if (selectedStageId) {
+      const found = composition.stages.find(s => s.id === selectedStageId);
+      if (found) return found;
+    }
+    if (lastActiveStageId) {
+      const remembered = composition.stages.find(s => s.id === lastActiveStageId);
+      if (remembered) return remembered;
+    }
+    return composition.stages.find(s => s.enabled) || composition.stages[0] || null;
+  }, [composition.stages, selectedStageId, lastActiveStageId]);
+
+  const activeStageLane: LaneId | null = activeStage ? { stageId: activeStage.id } : null;
+  const activeStageHint = activeStageLane ? laneHint(activeStageLane) : null;
+  const copyableActiveStagePrompt = activeStage
+    ? activeStage.blocks
+        .filter(b => b.enabled)
+        .map(b => blockPromptText(b, catalog))
+        .filter(Boolean)
+        .join(', ')
+    : '';
+
   const stageRowNode = (
-    <div
-      data-testid="stage-row"
-      onDragOver={e => {
-        if (!movesStage) return;
-        e.preventDefault();
-        const copy = item?.kind === 'stage' && isCopyDrag(e);
-        e.dataTransfer.dropEffect = item?.kind === 'new-stage' || copy ? 'copy' : 'move';
-        hover({ type: 'gap', index: insertionIndex(e, e.currentTarget, '[data-stage]', 'x'), copy });
-      }}
-      onDragLeave={e => {
-        if (movesStage) leave(e);
-      }}
-      onDrop={dropOnGap}
-      className={cn('flex gap-2 overflow-x-auto rounded-xl p-1', movesStage && 'outline-1 outline-dashed outline-ring')}
-    >
-      {composition.stages.map((stage, i) => {
-        const lane: LaneId = { stageId: stage.id };
-        const selected = selection.type === 'stage' && selection.id === stage.id;
-        const secs = showStageTiming ? seconds(stage) : null;
-        const hint = laneHint(lane);
-        return (
-          <section
-            key={stage.id}
-            data-stage
-            data-testid={`stage-drop-zone-${i}`}
-            aria-label={laneName(composition, lane, locale, t)}
-            {...laneHandlers(lane)}
-            onClick={e => {
-              if (!(e.target as Element).closest('[data-block]')) onSelect({ type: 'stage', id: stage.id });
-            }}
-            style={showStageTiming ? { flexGrow: sectionWeight(stage), flexBasis: 0 } : { flexGrow: 1, flexBasis: 0 }}
-            className={cn(
-              'group relative flex min-w-28 flex-col gap-1.5 rounded-lg border bg-card p-2',
-              showStageTiming ? 'min-h-36' : 'min-h-28',
-              selected ? 'border-foreground/50 ring-1 ring-foreground/20' : 'border-border',
-              !stage.enabled && 'opacity-50',
-              item?.kind === 'stage' && item.id === stage.id && 'opacity-40',
-              laneClass(lane),
-            )}
-          >
-            {(gap === i || (gap === composition.stages.length && i === gap - 1)) && (
-              <span
-                data-testid="insert-marker"
-                className={cn('pointer-events-none absolute inset-y-0 w-1 rounded-full bg-primary', gap === i ? '-left-1.5' : '-right-1.5')}
-              />
-            )}
-            <div className="flex items-start justify-between gap-1">
+    <div className="space-y-2">
+      {/* Top Strip: Compact horizontal stage selector + DnD reorder + drop-on-stage */}
+      <div
+        data-testid="stage-row"
+        onDragOver={e => {
+          if (!movesStage) return;
+          e.preventDefault();
+          const copy = item?.kind === 'stage' && isCopyDrag(e);
+          e.dataTransfer.dropEffect = item?.kind === 'new-stage' || copy ? 'copy' : 'move';
+          hover({ type: 'gap', index: insertionIndex(e, e.currentTarget, '[data-stage]', 'wrap'), copy });
+        }}
+        onDragLeave={e => {
+          if (movesStage) leave(e);
+        }}
+        onDrop={dropOnGap}
+        className={cn(
+          'flex flex-wrap items-center gap-1.5 rounded-xl p-1',
+          movesStage && 'outline-1 outline-dashed outline-ring',
+        )}
+      >
+        {composition.stages.map((stage, i) => {
+          const lane: LaneId = { stageId: stage.id };
+          const isActive = activeStage?.id === stage.id;
+          const secs = showStageTiming ? seconds(stage) : null;
+          return (
+            <section
+              key={stage.id}
+              data-stage
+              data-testid={`stage-drop-zone-${i}`}
+              aria-label={laneName(composition, lane, locale, t)}
+              {...laneHandlers(lane, 'wrap', { appendOnly: true, selectStageOnDrop: true })}
+              onClick={() => onSelect({ type: 'stage', id: stage.id })}
+              className={cn(
+                'relative flex min-w-24 flex-1 items-center rounded-lg border transition-colors cursor-pointer',
+                isActive
+                  ? 'border-selected-border bg-selected text-selected-foreground font-semibold'
+                  : 'border-border bg-card text-foreground hover:bg-accent/60',
+                !stage.enabled && 'opacity-55',
+                item?.kind === 'stage' && item.id === stage.id && 'opacity-40',
+                laneClass(lane, 'strip'),
+              )}
+            >
+              {(gap === i || (gap === composition.stages.length && i === gap - 1)) && (
+                <span
+                  data-testid="insert-marker"
+                  className={cn(
+                    'pointer-events-none absolute inset-y-0 w-1 rounded-full bg-primary',
+                    gap === i ? '-left-1.5' : '-right-1.5',
+                  )}
+                />
+              )}
               <button
                 type="button"
                 draggable
                 data-focus-id={stage.id}
                 data-testid={`stage-header-${i}`}
-                aria-pressed={selected}
+                aria-pressed={isActive}
                 title={`${stage.tag}\n${t('pro.stageKeys')}`}
                 onDragStart={e => drag.start(e, { kind: 'stage', id: stage.id })}
                 onKeyDown={e => onStageKey(e, i)}
-                className="min-w-0 flex-1 rounded text-left cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-left cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className={cn('line-clamp-2 text-xs font-semibold', !stage.enabled && 'line-through')}>
+                <span
+                  className={cn(
+                    'truncate text-xs',
+                    isActive ? 'font-semibold' : 'font-medium',
+                    !stage.enabled && 'line-through text-muted-foreground',
+                  )}
+                >
                   {sectionLabel(stage.tag, locale)}
                 </span>
+                <span className="flex shrink-0 items-center gap-1">
+                  {stage.blocks.length > 0 && (
+                    <span
+                      data-testid={`stage-block-count-${i}`}
+                      className={cn(
+                        'inline-flex h-4 min-w-4 items-center justify-center rounded-full border px-1 font-mono text-[10px] leading-none',
+                        isActive
+                          ? 'border-selected-border/60 bg-background/60 text-selected-foreground'
+                          : 'border-border bg-muted text-muted-foreground',
+                      )}
+                    >
+                      {stage.blocks.length}
+                    </span>
+                  )}
+                  {secs !== null && (
+                    <span className="font-mono text-[10px] opacity-75">≈{secs}s</span>
+                  )}
+                </span>
               </button>
+            </section>
+          );
+        })}
+      </div>
+
+      {/* Active Stage Detail Card (mirrors Global Building Blocks visual & interactive pattern) */}
+      {activeStage && activeStageLane && (
+        <div
+          data-testid="active-stage-panel"
+          data-stage-id={activeStage.id}
+          aria-label={laneName(composition, activeStageLane, locale, t)}
+          {...laneHandlers(activeStageLane, 'wrap')}
+          onClick={e => {
+            if (!(e.target as Element).closest('[data-block], button, input, select, textarea')) {
+              onSelect({ type: 'stage', id: activeStage.id });
+            }
+          }}
+          className={cn(
+            'rounded-xl border border-border bg-card p-3 transition-colors',
+            !activeStage.enabled && 'opacity-70',
+            laneClass(activeStageLane, 'panel'),
+          )}
+        >
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                {t('timeline.activeStageLabel')}
+              </span>
+              <span
+                className={cn(
+                  'inline-flex items-center rounded-md border border-selected-border bg-selected px-1.5 py-0.5 text-[11px] font-semibold text-selected-foreground',
+                  !activeStage.enabled && 'line-through opacity-75',
+                )}
+              >
+                {sectionLabel(activeStage.tag, locale)}
+              </span>
+              {activeStageHint && (
+                <span className="truncate text-[11px] text-muted-foreground" aria-live="polite">
+                  {activeStageHint}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+              {copyableActiveStagePrompt && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  data-testid="btn-copy-stage-blocks-prompt"
+                  title={t('templates.copyBlocksPrompt')}
+                  onClick={() => {
+                    void copyTextToClipboard(copyableActiveStagePrompt).then(ok => {
+                      if (ok) onNotice?.(t('templates.copiedBlockPrompt'));
+                    });
+                  }}
+                  className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  <Copy className="h-3 w-3" />
+                  <span>{t('templates.copyBlocksPrompt')}</span>
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                data-testid="btn-active-stage-toggle"
+                aria-label={t(activeStage.enabled ? 'pro.turnOff' : 'pro.turnOn')}
+                title={t(activeStage.enabled ? 'pro.turnOff' : 'pro.turnOn')}
+                onClick={() =>
+                  setComposition(prev => updateStage(prev, activeStage.id, { enabled: !activeStage.enabled }))
+                }
+              >
+                {activeStage.enabled ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                data-testid="btn-active-stage-duplicate"
+                aria-label={t('pro.duplicate')}
+                title={t('pro.duplicate')}
+                onClick={() => setComposition(prev => duplicateStage(prev, activeStage.id))}
+              >
+                <CopyPlus className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                data-testid="btn-active-stage-remove"
+                aria-label={t('pro.remove')}
+                title={t('pro.remove')}
+                disabled={composition.stages.length < 2}
+                onClick={() => {
+                  onSelect(SONG);
+                  onRemoveStage(activeStage.id);
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
               <SlotQuickAddPopover
-                compact
                 catalog={catalog}
                 composition={composition}
-                lane={lane}
+                lane={activeStageLane}
                 locale={locale}
                 t={t}
                 onAddBlock={onAddBlock}
-                testId={`btn-quick-add-stage-${i}`}
-                className={cn(
-                  selected
-                    ? 'opacity-100'
-                    : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus:pointer-events-auto focus:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100',
-                  'transition-opacity',
-                )}
+                testId="btn-quick-add-active-stage"
               />
             </div>
-            {stage.blocks.length === 0 ? (
+          </div>
+
+          <div className="flex min-h-7 flex-wrap items-center gap-2">
+            {activeStage.blocks.length === 0 ? (
               <SlotQuickAddPopover
-                triggerVariant="ghost-chip"
+                triggerVariant="empty-card"
                 catalog={catalog}
                 composition={composition}
-                lane={lane}
+                lane={activeStageLane}
                 locale={locale}
                 t={t}
                 onAddBlock={onAddBlock}
-                testId={`btn-ghost-add-stage-${i}`}
-                triggerTitle={t('blocks.stageEmptyAdd')}
-                className="w-full justify-center py-1.5 text-[11px]"
+                testId="active-stage-empty-cta"
+                triggerTitle={t('blocks.stageActiveEmptyTitle')}
+                triggerSubtitle={t('blocks.stageActiveEmptySubtitle')}
               />
             ) : (
               <>
-                {renderBlocks(stage.blocks, lane)}
+                {renderBlocks(activeStage.blocks, activeStageLane, false)}
                 <SlotQuickAddPopover
                   triggerVariant="ghost-chip"
                   catalog={catalog}
                   composition={composition}
-                  lane={lane}
+                  lane={activeStageLane}
                   locale={locale}
                   t={t}
                   onAddBlock={onAddBlock}
-                  testId={`btn-ghost-add-stage-${i}`}
-                  triggerTitle={t('blocks.stageGhostAdd')}
-                  className="w-full justify-center py-0.5 text-[11px] opacity-80 hover:opacity-100"
+                  testId="btn-ghost-add-active-stage"
+                  triggerTitle={t('blocks.ghostAdd')}
                 />
               </>
             )}
-            {((vocal && stage.lyrics.trim()) || stage.customCue) && (
-              <p className="line-clamp-3 whitespace-pre-line text-[11px] text-muted-foreground">
-                {(vocal && stage.lyrics.trim()) || stage.customCue}
-              </p>
-            )}
-            <span className="mt-auto text-[11px] text-muted-foreground">{hint || (secs !== null && `≈${secs}s`)}</span>
-          </section>
-        );
-      })}
+          </div>
+
+          {((vocal && activeStage.lyrics.trim()) || activeStage.customCue.trim()) && (
+            <button
+              type="button"
+              data-testid="active-stage-cue-preview"
+              onClick={() => onSelect({ type: 'stage', id: activeStage.id })}
+              className="mt-2.5 block w-full cursor-pointer border-t border-border/60 pt-2 text-left text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+            >
+              <span className="line-clamp-3 whitespace-pre-line">
+                {(vocal && activeStage.lyrics.trim()) || activeStage.customCue}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 

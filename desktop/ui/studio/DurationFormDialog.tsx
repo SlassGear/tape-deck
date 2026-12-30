@@ -1,42 +1,74 @@
 import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, Clock, LayoutList, X } from 'lucide-react';
+import { Clock, Info, LayoutList, TriangleAlert, X } from 'lucide-react';
 import { Button } from '../components/ui';
 import { pickLocalized } from '../i18n';
+import { planStageMigration } from '../modularUtils';
 import type { Locale, ModularComposition, StructureBlueprint } from '../types';
 import { sectionLabel, type Translate } from './musicianModel';
 import type { DurationFormSuggestion } from './recipeInfo';
 
+export type FormChangeRequest =
+  | { reason: 'duration'; suggestion: DurationFormSuggestion }
+  | { reason: 'blueprint'; blueprint: StructureBlueprint; targetDuration: number | null };
+
 export interface DurationFormDialogProps {
-  suggestion: DurationFormSuggestion | null;
+  request?: FormChangeRequest | null;
+  /** Backward-compatible shorthand for duration-triggered suggestions. */
+  suggestion?: DurationFormSuggestion | null;
   composition: ModularComposition;
   locale: Locale;
   t: Translate;
-  onApplyBlueprint: (blueprint: StructureBlueprint, targetDuration: number) => void;
-  onKeepCurrent: (targetDuration: number) => void;
+  onApplyBlueprint: (blueprint: StructureBlueprint, targetDuration: number | null) => void;
+  onKeepCurrent: (targetDuration: number | null, reason: 'duration' | 'blueprint') => void;
 }
 
 export function DurationFormDialog(props: DurationFormDialogProps): React.ReactElement | null {
-  if (!props.suggestion) return null;
-  return <DurationFormDialogContent {...props} suggestion={props.suggestion} />;
+  const activeRequest: FormChangeRequest | null =
+    props.request ?? (props.suggestion ? { reason: 'duration', suggestion: props.suggestion } : null);
+  if (!activeRequest) return null;
+  return (
+    <DurationFormDialogContent
+      activeRequest={activeRequest}
+      composition={props.composition}
+      locale={props.locale}
+      t={props.t}
+      onApplyBlueprint={props.onApplyBlueprint}
+      onKeepCurrent={props.onKeepCurrent}
+    />
+  );
 }
 
 function DurationFormDialogContent({
-  suggestion,
+  activeRequest,
   composition,
   locale,
   t,
   onApplyBlueprint,
   onKeepCurrent,
-}: Omit<DurationFormDialogProps, 'suggestion'> & {
-  suggestion: DurationFormSuggestion;
+}: {
+  activeRequest: FormChangeRequest;
+  composition: ModularComposition;
+  locale: Locale;
+  t: Translate;
+  onApplyBlueprint: (blueprint: StructureBlueprint, targetDuration: number | null) => void;
+  onKeepCurrent: (targetDuration: number | null, reason: 'duration' | 'blueprint') => void;
 }): React.ReactElement {
+  const blueprint =
+    activeRequest.reason === 'duration' ? activeRequest.suggestion.blueprint : activeRequest.blueprint;
+  const targetDuration =
+    activeRequest.reason === 'duration'
+      ? activeRequest.suggestion.targetDuration
+      : activeRequest.targetDuration;
+
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const applyBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onKeepRef = useRef(onKeepCurrent);
   onKeepRef.current = onKeepCurrent;
-  const targetDurationRef = useRef(suggestion.targetDuration);
-  targetDurationRef.current = suggestion.targetDuration;
+  const targetDurationRef = useRef(targetDuration);
+  targetDurationRef.current = targetDuration;
+  const reasonRef = useRef(activeRequest.reason);
+  reasonRef.current = activeRequest.reason;
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement | null;
@@ -46,7 +78,7 @@ function DurationFormDialogContent({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onKeepRef.current(targetDurationRef.current);
+        onKeepRef.current(targetDurationRef.current, reasonRef.current);
         return;
       }
       if (e.key === 'Tab' && dialogRef.current) {
@@ -80,18 +112,26 @@ function DurationFormDialogContent({
     };
   }, []);
 
-  const enabledStages = composition.stages.filter(s => s.enabled !== false);
-  const currentStages = enabledStages.length > 0 ? enabledStages : composition.stages;
+  const migration = planStageMigration(composition.stages, blueprint.stages);
+  const currentStages = composition.stages;
   const currentFlow = currentStages.map(s => sectionLabel(s.tag, locale)).join(' → ');
-  const suggestedFlow = suggestion.blueprint.stages.map(s => sectionLabel(s.tag, locale)).join(' → ');
-  const blueprintName = pickLocalized(suggestion.blueprint.name, locale);
+  const suggestedFlow = blueprint.stages.map(s => sectionLabel(s.tag, locale)).join(' → ');
+  const blueprintName = pickLocalized(blueprint.name, locale);
+  const hasLyrics =
+    activeRequest.reason === 'duration'
+      ? activeRequest.suggestion.hasLyrics
+      : currentStages.some(s => s.lyrics.trim().length > 0);
+  const showLyricsNote = hasLyrics || migration.hasLyricsLoss;
   const titleId = 'duration-form-dialog-title';
+  const stageListSeparator = locale === 'zh-CN' ? '、' : ', ';
+
+  const handleKeep = () => onKeepCurrent(targetDuration, activeRequest.reason);
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
       data-testid="duration-form-dialog-backdrop"
-      onClick={() => onKeepCurrent(suggestion.targetDuration)}
+      onClick={handleKeep}
     >
       <div
         ref={dialogRef}
@@ -109,14 +149,19 @@ function DurationFormDialogContent({
             </span>
             <div className="min-w-0">
               <h3 id={titleId} className="text-sm font-semibold leading-snug">
-                {t('durationDialog.title', { sec: suggestion.targetDuration })}
+                {activeRequest.reason === 'duration'
+                  ? t('durationDialog.title', { sec: activeRequest.suggestion.targetDuration })
+                  : t('migration.blueprintTitle', {
+                      from: migration.fromCount,
+                      to: migration.toCount,
+                    })}
               </h3>
             </div>
           </div>
           <button
             type="button"
             aria-label={t('notice.close')}
-            onClick={() => onKeepCurrent(suggestion.targetDuration)}
+            onClick={handleKeep}
             className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-4 w-4" />
@@ -124,12 +169,23 @@ function DurationFormDialogContent({
         </div>
 
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {t(suggestion.status === 'too_short' ? 'durationDialog.tooShortDesc' : 'durationDialog.tooLongDesc', {
-            sections: suggestion.currentSections,
-            min: suggestion.currentMin,
-            max: suggestion.currentMax,
-            sec: suggestion.targetDuration,
-          })}
+          {activeRequest.reason === 'duration'
+            ? t(
+                activeRequest.suggestion.status === 'too_short'
+                  ? 'durationDialog.tooShortDesc'
+                  : 'durationDialog.tooLongDesc',
+                {
+                  sections: activeRequest.suggestion.currentSections,
+                  min: activeRequest.suggestion.currentMin,
+                  max: activeRequest.suggestion.currentMax,
+                  sec: activeRequest.suggestion.targetDuration,
+                },
+              )
+            : t('migration.blueprintDesc', {
+                name: blueprintName,
+                min: blueprint.min_duration,
+                max: blueprint.max_duration,
+              })}
         </p>
 
         <div className="space-y-2.5">
@@ -139,11 +195,13 @@ function DurationFormDialogContent({
               <span className="inline-flex items-center gap-1 font-mono text-muted-foreground">
                 <Clock className="h-3 w-3" aria-hidden="true" />
                 <span>
-                  {t('durationDialog.rangeMeta', {
-                    sections: suggestion.currentSections,
-                    min: suggestion.currentMin,
-                    max: suggestion.currentMax,
-                  })}
+                  {activeRequest.reason === 'duration'
+                    ? t('durationDialog.rangeMeta', {
+                        sections: activeRequest.suggestion.currentSections,
+                        min: activeRequest.suggestion.currentMin,
+                        max: activeRequest.suggestion.currentMax,
+                      })
+                    : t('recipe.sections', { count: migration.fromCount })}
                 </span>
               </span>
             </div>
@@ -160,9 +218,9 @@ function DurationFormDialogContent({
                 <Clock className="h-3 w-3" aria-hidden="true" />
                 <span>
                   {t('durationDialog.rangeMeta', {
-                    sections: suggestion.blueprint.stages.length,
-                    min: suggestion.blueprint.min_duration,
-                    max: suggestion.blueprint.max_duration,
+                    sections: blueprint.stages.length,
+                    min: blueprint.min_duration,
+                    max: blueprint.max_duration,
                   })}
                 </span>
               </span>
@@ -171,12 +229,59 @@ function DurationFormDialogContent({
           </div>
         </div>
 
-        {suggestion.hasLyrics && (
+        {(migration.droppedBlockCount > 0 ||
+          migration.migratedBlockCount > 0 ||
+          migration.fromCount > migration.toCount) && (
+          <div data-testid="form-migration-notice" className="space-y-1.5">
+            {migration.droppedBlockCount > 0 && (
+              <div
+                data-testid="form-migration-loss-warning"
+                className="flex items-start gap-2 rounded-lg border border-destructive/45 bg-destructive/10 px-3 py-2 text-xs leading-relaxed text-destructive"
+              >
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {t('migration.lossWarning', {
+                    from: migration.fromCount,
+                    to: migration.toCount,
+                    stages: migration.droppedStageNames
+                      .map(tag => sectionLabel(tag, locale))
+                      .join(stageListSeparator),
+                    count: migration.droppedBlockCount,
+                  })}
+                </span>
+              </div>
+            )}
+            {migration.migratedBlockCount > 0 && (
+              <div
+                data-testid="form-migration-auto-info"
+                className="flex items-start gap-2 rounded-lg border border-selected-border/60 bg-selected/35 px-3 py-2 text-xs leading-relaxed text-foreground"
+              >
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-selected-foreground" aria-hidden="true" />
+                <span>{t('migration.autoMigrateInfo', { count: migration.migratedBlockCount })}</span>
+              </div>
+            )}
+            {migration.droppedBlockCount === 0 &&
+              migration.migratedBlockCount === 0 &&
+              migration.fromCount > migration.toCount && (
+                <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {t('migration.shrinkNotice', {
+                      from: migration.fromCount,
+                      to: migration.toCount,
+                    })}
+                  </span>
+                </div>
+              )}
+          </div>
+        )}
+
+        {showLyricsNote && (
           <div
             data-testid="duration-dialog-lyrics-note"
             className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning-foreground"
           >
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t('durationDialog.lyricsNote')}</span>
           </div>
         )}
@@ -186,18 +291,18 @@ function DurationFormDialogContent({
             variant="outline"
             size="sm"
             data-testid="btn-duration-keep-form"
-            onClick={() => onKeepCurrent(suggestion.targetDuration)}
+            onClick={handleKeep}
           >
-            {t('durationDialog.keep')}
+            {activeRequest.reason === 'blueprint' ? t('migration.cancelKeep') : t('durationDialog.keep')}
           </Button>
           <Button
             ref={applyBtnRef}
             variant="action"
             size="sm"
             data-testid="btn-duration-apply-form"
-            onClick={() => onApplyBlueprint(suggestion.blueprint, suggestion.targetDuration)}
+            onClick={() => onApplyBlueprint(blueprint, targetDuration)}
           >
-            {t('durationDialog.apply')}
+            {activeRequest.reason === 'blueprint' ? t('migration.confirmApply') : t('durationDialog.apply')}
           </Button>
         </div>
       </div>
