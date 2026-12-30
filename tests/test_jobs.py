@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import http.server
 import subprocess
 import sys
 import tempfile
@@ -182,6 +183,44 @@ class JobQueueTests(unittest.TestCase):
         self.assertEqual([s for s in self.stages(abc=True) if s != "starting"], ["planning", "score", "render"])
         self.assertEqual(self.worker.state()["tracks"][0]["score_abc"], FIXTURE_SCORE)
         self.assertEqual([s for s in self.stages(abc=False) if s != "starting"], ["planning", "render"])
+
+
+class EngineStatusTests(unittest.TestCase):
+    def status(self, host: str) -> dict:
+        with tempfile.TemporaryDirectory(prefix="tape-deck-status-") as tmp:
+            return AceMusicManager(paths=ProjectPaths.discover(root=Path(tmp)), host=host).service_status()
+
+    def test_an_engine_that_is_stopped_is_found_out_at_once(self) -> None:
+        """Windows tries a closed port again for 2 s, and `state` asks at every poll."""
+        limits = []
+
+        def connect(address, timeout=None, *args, **kwargs):
+            limits.append(timeout)
+            raise TimeoutError("timed out")
+
+        with mock.patch("socket.create_connection", connect):
+            for host in ("http://127.0.0.1:9", "http://localhost:9", "http://192.0.2.1:9"):
+                self.assertFalse(self.status(host)["running"])
+        self.assertLess(max(limits[:2]), 0.5)
+        self.assertEqual(limits[2], 2.0)  # Another computer may need that long.
+
+    def test_a_busy_engine_may_take_its_time_to_answer(self) -> None:
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                time.sleep(0.6)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *args) -> None:
+                pass
+
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                self.assertTrue(self.status(f"http://127.0.0.1:{server.server_address[1]}")["running"])
+            finally:
+                server.shutdown()
 
 
 class EngineStageTests(unittest.TestCase):

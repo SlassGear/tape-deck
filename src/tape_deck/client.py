@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
@@ -261,6 +262,24 @@ class GenerationResult:
             "score_path": str(self.score_path) if self.score_path else None,
             "metadata_path": str(self.metadata_path) if self.metadata_path else None,
         }
+
+
+class _LocalConnection(http.client.HTTPConnection):
+    """A program on this computer is connected to at once, or not there: Windows would try a closed port for 2 s."""
+
+    def connect(self) -> None:
+        patience, self.timeout = self.timeout, 0.3
+        try:
+            super().connect()
+        finally:
+            self.timeout = patience
+        self.sock.settimeout(patience)  # A busy engine may still take its time to answer.
+
+
+class _LocalHandler(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        local = urllib.parse.urlsplit(req.full_url).hostname in ("127.0.0.1", "localhost", "::1")
+        return self.do_open(_LocalConnection, req) if local else super().http_open(req)
 
 
 class AceMusicManager:
@@ -821,7 +840,7 @@ class AceMusicManager:
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _LocalHandler())
         try:
             with opener.open(req, timeout=timeout) as resp:
                 raw = resp.read().decode("utf-8")
