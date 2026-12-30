@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+  findDurationFormSuggestion,
   isAdvisoryStructureHealth,
   parseAbcSections,
   quickDurationFit,
@@ -30,7 +31,10 @@ import {
   QUALITY_TIERS,
   SAMPLER_DEFAULT_STEPS,
   changedSettings,
+  countModifiedBasics,
+  isBasicParamModified,
   isChiptuneComposition,
+  isGroupModified,
   qualityTierOf,
   resetSettings,
   resolveEffectiveHissyfilter,
@@ -1487,5 +1491,356 @@ test.describe('V8.8 repetition regression unit tests (withTakeSeed & chiptune hi
     // Uninstalled addon or SFX always resolves to 0
     expect(resolveEffectiveHissyfilter(snes16Bit, false)).toBe(0);
     expect(resolveEffectiveHissyfilter(emptyComposition('sfx'), true)).toBe(0);
+  });
+});
+
+test.describe('V9.0 duration-form suggestion & modified-star metadata unit tests', () => {
+  function makeStages(count, lyricsAt = {}) {
+    return Array.from({ length: count }, (_, idx) => ({
+      id: `st-${idx + 1}`,
+      tag: `Section ${idx + 1}`,
+      cue: '',
+      lyrics: lyricsAt[idx] || '',
+      blocks: [],
+      enabled: true,
+    }));
+  }
+
+  function makeBlueprint(id, mode, stageCount, minDuration, maxDuration, recommendedDuration) {
+    return {
+      id,
+      mode,
+      icon: 'layers',
+      accent: '#38bdf8',
+      name: { 'zh-CN': id, en: id },
+      summary: { 'zh-CN': id, en: id },
+      recommended_duration: recommendedDuration,
+      min_duration: minDuration,
+      max_duration: maxDuration,
+      stages: Array.from({ length: stageCount }, (_, idx) => ({
+        tag: `Stage ${idx + 1}`,
+        cue: '',
+        lyrics: '',
+      })),
+    };
+  }
+
+  function makeV9Catalog() {
+    return {
+      count: 0,
+      categories: [],
+      palettes: {
+        instruments: { lead: [], harmony: [], bass: [], rhythm: [], texture: [] },
+        emotions: [],
+        dynamic_arcs: [],
+        atmospheres: [],
+        mixing_post: [],
+      },
+      presets: [],
+      blueprints: [
+        makeBlueprint('inst-short', 'instrumental', 2, 15, 45, 30),
+        makeBlueprint('inst-medium', 'instrumental', 4, 40, 80, 60),
+        makeBlueprint('inst-standard', 'instrumental', 6, 60, 135, 90),
+        makeBlueprint('inst-epic', 'instrumental', 9, 140, 220, 180),
+        makeBlueprint('vocal-short', 'vocal', 2, 15, 45, 30),
+        makeBlueprint('vocal-standard', 'vocal', 6, 60, 130, 95),
+        makeBlueprint('vocal-epic', 'vocal', 9, 140, 220, 180),
+        makeBlueprint('sfx-oneshot', 'sfx', 1, 1, 10, 3),
+      ],
+    };
+  }
+
+  test('findDurationFormSuggestion returns null for auto/unchanged duration, SFX mode, locked ABC score, or missing blueprints', () => {
+    const catalog = makeV9Catalog();
+    const sixStageInst = {
+      ...emptyComposition('instrumental'),
+      duration: 90,
+      stages: makeStages(6),
+    };
+
+    // Auto (null) or non-finite duration
+    expect(findDurationFormSuggestion(sixStageInst, null, catalog)).toBeNull();
+    expect(findDurationFormSuggestion(sixStageInst, Number.NaN, catalog)).toBeNull();
+
+    // Unchanged duration (even if already cramped)
+    const alreadyShort = { ...sixStageInst, duration: 30 };
+    expect(findDurationFormSuggestion(alreadyShort, 30, catalog)).toBeNull();
+
+    // SFX mode
+    const sfxComp = {
+      ...emptyComposition('sfx'),
+      duration: 3,
+      stages: makeStages(6),
+    };
+    expect(findDurationFormSuggestion(sfxComp, 30, catalog)).toBeNull();
+
+    // Locked ABC score present
+    const scoredComp = {
+      ...sixStageInst,
+      score: 'X:1\nM:4/4\nL:1/4\nK:C\nC D E F |',
+    };
+    expect(findDurationFormSuggestion(scoredComp, 30, catalog)).toBeNull();
+
+    // Missing catalog or empty blueprints
+    expect(findDurationFormSuggestion(sixStageInst, 30, undefined)).toBeNull();
+    expect(findDurationFormSuggestion(sixStageInst, 30, { ...catalog, blueprints: [] })).toBeNull();
+  });
+
+  test('findDurationFormSuggestion detects too_short when a 6-stage composition is shortened to 30s', () => {
+    const catalog = makeV9Catalog();
+    const sixStageInst = {
+      ...emptyComposition('instrumental'),
+      duration: 90,
+      stages: makeStages(6),
+    };
+
+    const instSuggestion = findDurationFormSuggestion(sixStageInst, 30, catalog);
+    expect(instSuggestion).not.toBeNull();
+    expect(instSuggestion.status).toBe('too_short');
+    expect(instSuggestion.targetDuration).toBe(30);
+    expect(instSuggestion.currentSections).toBe(6);
+    expect(instSuggestion.currentMin).toBe(60);
+    expect(instSuggestion.currentMax).toBe(135);
+    expect(instSuggestion.blueprint.id).toBe('inst-short');
+    expect(instSuggestion.blueprint.mode).toBe('instrumental');
+    expect(instSuggestion.blueprint.stages.length).toBeLessThan(6);
+    expect(instSuggestion.hasLyrics).toBe(false);
+
+    const sixStageVocal = {
+      ...emptyComposition('vocal'),
+      duration: 95,
+      stages: makeStages(6),
+    };
+    const vocalSuggestion = findDurationFormSuggestion(sixStageVocal, 30, catalog);
+    expect(vocalSuggestion).not.toBeNull();
+    expect(vocalSuggestion.status).toBe('too_short');
+    expect(vocalSuggestion.blueprint.id).toBe('vocal-short');
+    expect(vocalSuggestion.blueprint.mode).toBe('vocal');
+    expect(vocalSuggestion.blueprint.stages.length).toBeLessThan(6);
+    expect(vocalSuggestion.hasLyrics).toBe(false);
+  });
+
+  test('findDurationFormSuggestion detects too_long when a 2-stage composition is lengthened to 180s', () => {
+    const catalog = makeV9Catalog();
+    const twoStageInst = {
+      ...emptyComposition('instrumental'),
+      duration: 30,
+      stages: makeStages(2),
+    };
+
+    const instSuggestion = findDurationFormSuggestion(twoStageInst, 180, catalog);
+    expect(instSuggestion).not.toBeNull();
+    expect(instSuggestion.status).toBe('too_long');
+    expect(instSuggestion.targetDuration).toBe(180);
+    expect(instSuggestion.currentSections).toBe(2);
+    expect(instSuggestion.currentMin).toBe(15);
+    expect(instSuggestion.currentMax).toBe(50);
+    expect(instSuggestion.blueprint.id).toBe('inst-epic');
+    expect(instSuggestion.blueprint.mode).toBe('instrumental');
+    expect(instSuggestion.blueprint.stages.length).toBeGreaterThan(2);
+    expect(instSuggestion.hasLyrics).toBe(false);
+
+    const twoStageVocal = {
+      ...emptyComposition('vocal'),
+      duration: 30,
+      stages: makeStages(2),
+    };
+    const vocalSuggestion = findDurationFormSuggestion(twoStageVocal, 180, catalog);
+    expect(vocalSuggestion).not.toBeNull();
+    expect(vocalSuggestion.status).toBe('too_long');
+    expect(vocalSuggestion.blueprint.id).toBe('vocal-epic');
+    expect(vocalSuggestion.blueprint.mode).toBe('vocal');
+    expect(vocalSuggestion.blueprint.stages.length).toBeGreaterThan(2);
+  });
+
+  test('findDurationFormSuggestion returns null when nextDuration is within the comfortable range', () => {
+    const catalog = makeV9Catalog();
+    // 6-stage instrumental comfortable range is [60 - 10, 135 + 15] = [50, 150]
+    const sixStageInst = {
+      ...emptyComposition('instrumental'),
+      duration: 90,
+      stages: makeStages(6),
+    };
+    expect(findDurationFormSuggestion(sixStageInst, 50, catalog)).toBeNull();
+    expect(findDurationFormSuggestion(sixStageInst, 75, catalog)).toBeNull();
+    expect(findDurationFormSuggestion(sixStageInst, 120, catalog)).toBeNull();
+    expect(findDurationFormSuggestion(sixStageInst, 150, catalog)).toBeNull();
+
+    // 2-stage instrumental comfortable range is [15 - 10, 50 + 15] = [5, 65]
+    const twoStageInst = {
+      ...emptyComposition('instrumental'),
+      duration: 30,
+      stages: makeStages(2),
+    };
+    expect(findDurationFormSuggestion(twoStageInst, 20, catalog)).toBeNull();
+    expect(findDurationFormSuggestion(twoStageInst, 45, catalog)).toBeNull();
+    expect(findDurationFormSuggestion(twoStageInst, 65, catalog)).toBeNull();
+  });
+
+  test('findDurationFormSuggestion sets hasLyrics accurately for vocal vs instrumental stages', () => {
+    const catalog = makeV9Catalog();
+
+    const vocalWithLyrics = {
+      ...emptyComposition('vocal'),
+      duration: 95,
+      stages: makeStages(6, { 1: 'First verse line\nSecond verse line' }),
+    };
+    const withLyricsRes = findDurationFormSuggestion(vocalWithLyrics, 30, catalog);
+    expect(withLyricsRes).not.toBeNull();
+    expect(withLyricsRes.hasLyrics).toBe(true);
+
+    const vocalWhitespaceOnly = {
+      ...emptyComposition('vocal'),
+      duration: 95,
+      stages: makeStages(6, { 1: '   \n\t  ' }),
+    };
+    const noLyricsRes = findDurationFormSuggestion(vocalWhitespaceOnly, 30, catalog);
+    expect(noLyricsRes).not.toBeNull();
+    expect(noLyricsRes.hasLyrics).toBe(false);
+
+    // Lyrics only inside a disabled stage should not trigger hasLyrics
+    const stagesWithDisabledLyrics = makeStages(7, { 6: 'Disabled lyric line' });
+    stagesWithDisabledLyrics[6].enabled = false;
+    const vocalDisabledLyrics = {
+      ...emptyComposition('vocal'),
+      duration: 95,
+      stages: stagesWithDisabledLyrics,
+    };
+    const disabledLyricsRes = findDurationFormSuggestion(vocalDisabledLyrics, 30, catalog);
+    expect(disabledLyricsRes).not.toBeNull();
+    expect(disabledLyricsRes.hasLyrics).toBe(false);
+
+    // Instrumental mode always reports hasLyrics: false
+    const instWithStrayText = {
+      ...emptyComposition('instrumental'),
+      duration: 90,
+      stages: makeStages(6, { 0: 'Stray note' }),
+    };
+    const instRes = findDurationFormSuggestion(instWithStrayText, 30, catalog);
+    expect(instRes).not.toBeNull();
+    expect(instRes.hasLyrics).toBe(false);
+  });
+
+  test('isBasicParamModified and countModifiedBasics return false / 0 when matching baseline and flag music parameter changes', () => {
+    for (const mode of ['instrumental', 'vocal']) {
+      const comp = emptyComposition(mode);
+      const baseline = settingsBaseline(comp, undefined, 'en');
+
+      expect(isBasicParamModified(comp, baseline, 'bpm')).toBe(false);
+      expect(isBasicParamModified(comp, baseline, 'keyscale')).toBe(false);
+      expect(isBasicParamModified(comp, baseline, 'timesignature')).toBe(false);
+      expect(isBasicParamModified(comp, baseline, 'duration')).toBe(false);
+      expect(countModifiedBasics(comp, baseline)).toBe(0);
+
+      // Whitespace-only keyscale difference does not count as modified
+      const paddedKey = { ...comp, keyscale: `  ${baseline.keyscale || ''}  ` };
+      expect(isBasicParamModified(paddedKey, baseline, 'keyscale')).toBe(false);
+      expect(countModifiedBasics(paddedKey, baseline)).toBe(0);
+
+      // Individual basic param changes
+      const bpmChanged = { ...comp, bpm: (baseline.bpm || 120) + 12 };
+      expect(isBasicParamModified(bpmChanged, baseline, 'bpm')).toBe(true);
+      expect(isBasicParamModified(bpmChanged, baseline, 'keyscale')).toBe(false);
+      expect(countModifiedBasics(bpmChanged, baseline)).toBe(1);
+
+      const keyChanged = { ...comp, keyscale: baseline.keyscale === 'D minor' ? 'C major' : 'D minor' };
+      expect(isBasicParamModified(keyChanged, baseline, 'keyscale')).toBe(true);
+      expect(countModifiedBasics(keyChanged, baseline)).toBe(1);
+
+      const meterChanged = { ...comp, timesignature: baseline.timesignature === 3 ? 4 : 3 };
+      expect(isBasicParamModified(meterChanged, baseline, 'timesignature')).toBe(true);
+      expect(countModifiedBasics(meterChanged, baseline)).toBe(1);
+
+      const durChanged = { ...comp, duration: baseline.duration === 90 ? 120 : 90 };
+      expect(isBasicParamModified(durChanged, baseline, 'duration')).toBe(true);
+      expect(countModifiedBasics(durChanged, baseline)).toBe(1);
+
+      // All four changed together
+      const allChanged = {
+        ...comp,
+        bpm: (baseline.bpm || 120) + 20,
+        keyscale: 'F# minor',
+        timesignature: 6,
+        duration: 135,
+      };
+      expect(isBasicParamModified(allChanged, baseline, 'bpm')).toBe(true);
+      expect(isBasicParamModified(allChanged, baseline, 'keyscale')).toBe(true);
+      expect(isBasicParamModified(allChanged, baseline, 'timesignature')).toBe(true);
+      expect(isBasicParamModified(allChanged, baseline, 'duration')).toBe(true);
+      expect(countModifiedBasics(allChanged, baseline)).toBe(4);
+    }
+  });
+
+  test('isBasicParamModified and countModifiedBasics ignore musical fields in SFX mode and only flag duration', () => {
+    const sfx = emptyComposition('sfx');
+    const baseline = settingsBaseline(sfx, undefined, 'en');
+
+    expect(isBasicParamModified(sfx, baseline, 'bpm')).toBe(false);
+    expect(isBasicParamModified(sfx, baseline, 'keyscale')).toBe(false);
+    expect(isBasicParamModified(sfx, baseline, 'timesignature')).toBe(false);
+    expect(isBasicParamModified(sfx, baseline, 'duration')).toBe(false);
+    expect(countModifiedBasics(sfx, baseline)).toBe(0);
+
+    const sfxMusicalEditsOnly = {
+      ...sfx,
+      bpm: 140,
+      keyscale: 'E minor',
+      timesignature: 3,
+    };
+    expect(isBasicParamModified(sfxMusicalEditsOnly, baseline, 'bpm')).toBe(false);
+    expect(isBasicParamModified(sfxMusicalEditsOnly, baseline, 'keyscale')).toBe(false);
+    expect(isBasicParamModified(sfxMusicalEditsOnly, baseline, 'timesignature')).toBe(false);
+    expect(isBasicParamModified(sfxMusicalEditsOnly, baseline, 'duration')).toBe(false);
+    expect(countModifiedBasics(sfxMusicalEditsOnly, baseline)).toBe(0);
+
+    const sfxWithDuration = {
+      ...sfxMusicalEditsOnly,
+      duration: (baseline.duration ?? 3) + 5,
+    };
+    expect(isBasicParamModified(sfxWithDuration, baseline, 'bpm')).toBe(false);
+    expect(isBasicParamModified(sfxWithDuration, baseline, 'keyscale')).toBe(false);
+    expect(isBasicParamModified(sfxWithDuration, baseline, 'timesignature')).toBe(false);
+    expect(isBasicParamModified(sfxWithDuration, baseline, 'duration')).toBe(true);
+    expect(countModifiedBasics(sfxWithDuration, baseline)).toBe(1);
+  });
+
+  test('isGroupModified reports modified groups accurately and respects the hide list', () => {
+    const comp = emptyComposition('instrumental');
+    const baseline = settingsBaseline(comp, undefined, 'en');
+
+    expect(changedSettings(comp, baseline, true)).toEqual([]);
+    expect(isGroupModified([], 'takes')).toBe(false);
+    expect(isGroupModified([], 'score')).toBe(false);
+    expect(isGroupModified([], 'render')).toBe(false);
+    expect(isGroupModified([], 'prompt')).toBe(false);
+
+    // Only format changed -> lights up 'render' unless 'format' is hidden
+    const formatChanged = changedSettings({ ...comp, format: 'wav' }, baseline, true);
+    expect(formatChanged).toEqual(['format']);
+    expect(isGroupModified(formatChanged, 'render')).toBe(true);
+    expect(isGroupModified(formatChanged, 'takes')).toBe(false);
+    expect(isGroupModified(formatChanged, 'score')).toBe(false);
+    expect(isGroupModified(formatChanged, 'prompt')).toBe(false);
+    expect(isGroupModified(formatChanged, 'render', ['format'])).toBe(false);
+
+    // Another visible setting in 'render' still lights up the group when 'format' is hidden
+    const formatAndCfg = changedSettings({ ...comp, format: 'wav', cfgScale: comp.cfgScale + 1 }, baseline, true);
+    expect(formatAndCfg).toEqual(['cfgScale', 'format']);
+    expect(isGroupModified(formatAndCfg, 'render', ['format'])).toBe(true);
+    expect(isGroupModified(formatAndCfg, 'render', ['format', 'cfgScale'])).toBe(false);
+
+    // Cross-group coverage (takes, score, prompt)
+    const multiGroup = changedSettings(
+      { ...comp, takeCount: 4, abc: !comp.abc, promptLang: 'zh-CN' },
+      baseline,
+      true,
+    );
+    expect(isGroupModified(multiGroup, 'takes')).toBe(true);
+    expect(isGroupModified(multiGroup, 'score')).toBe(true);
+    expect(isGroupModified(multiGroup, 'prompt')).toBe(true);
+    expect(isGroupModified(multiGroup, 'render')).toBe(false);
+    expect(isGroupModified(multiGroup, 'takes', ['takeCount'])).toBe(false);
+    expect(isGroupModified(multiGroup, 'score', ['abc'])).toBe(false);
+    expect(isGroupModified(multiGroup, 'prompt', ['promptLang'])).toBe(false);
   });
 });

@@ -25,6 +25,10 @@ export interface SlotQuickAddPopoverProps {
   onAddBlock: (tpl: NewBlockTemplate, lane: LaneId) => void;
   /** Compact icon-only trigger for narrow stage cards; labeled pill for whole-song rack. */
   compact?: boolean;
+  /** Custom visual trigger style (empty CTA card or inline dashed ghost chip). */
+  triggerVariant?: 'default' | 'compact' | 'empty-card' | 'ghost-chip';
+  triggerTitle?: string;
+  triggerSubtitle?: string;
   className?: string;
   testId: string;
 }
@@ -43,9 +47,14 @@ export function SlotQuickAddPopover({
   t,
   onAddBlock,
   compact = false,
+  triggerVariant,
+  triggerTitle,
+  triggerSubtitle,
   className,
   testId,
 }: SlotQuickAddPopoverProps): React.ReactElement | null {
+  const variant = triggerVariant ?? (compact ? 'compact' : 'default');
+  const fullWidth = variant === 'empty-card' || Boolean(className && /\bw-full\b/.test(className));
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<QuickAddKind>('recommended');
@@ -65,7 +74,12 @@ export function SlotQuickAddPopover({
     const pr = panel.getBoundingClientRect();
     const pad = 8;
     const gap = 6;
-    let left = tr.right - pr.width;
+    let left =
+      variant === 'empty-card'
+        ? tr.left + tr.width / 2 - pr.width / 2
+        : variant === 'ghost-chip'
+          ? tr.left
+          : tr.right - pr.width;
     left = Math.max(pad, Math.min(left, window.innerWidth - pr.width - pad));
     const below = tr.bottom + gap;
     const above = tr.top - pr.height - gap;
@@ -76,7 +90,7 @@ export function SlotQuickAddPopover({
           ? above
           : Math.max(pad, window.innerHeight - pr.height - pad);
     setPos({ left, top });
-  }, [open, query, tab]);
+  }, [open, query, tab, variant]);
 
   useEffect(() => {
     if (!open) return;
@@ -235,27 +249,74 @@ export function SlotQuickAddPopover({
     }
   }
 
+  const accessibleLabel = triggerTitle || t('slot.quickAdd');
+
   return (
-    <span ref={rootRef} className="relative inline-flex items-center">
-      <button
-        ref={triggerRef}
-        type="button"
-        data-testid={testId}
-        aria-label={t('slot.quickAdd')}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        title={t('slot.quickAdd')}
-        onClick={toggle}
-        className={cn(
-          'inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          compact ? 'h-5 w-5 p-0' : 'h-6 px-2 text-[11px] font-medium',
-          className,
-          open && 'pointer-events-auto opacity-100 border-selected-border bg-selected text-selected-foreground',
-        )}
-      >
-        <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
-        {!compact && <span>{t('slot.quickAdd')}</span>}
-      </button>
+    <span ref={rootRef} className={cn('relative', fullWidth ? 'block w-full' : 'inline-flex items-center')}>
+      {variant === 'empty-card' ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          data-testid={testId}
+          aria-label={accessibleLabel}
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          title={accessibleLabel}
+          onClick={toggle}
+          className={cn(
+            'ghost-block-slot flex w-full flex-col items-center justify-center gap-1 rounded-xl px-4 py-5 text-center cursor-pointer',
+            className,
+            open && 'border-solid border-selected-border bg-selected/60 text-selected-foreground',
+          )}
+        >
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs">
+            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </span>
+          <span className="text-xs font-medium text-foreground">{accessibleLabel}</span>
+          {triggerSubtitle && (
+            <span className="max-w-md text-[11px] leading-snug text-muted-foreground">{triggerSubtitle}</span>
+          )}
+        </button>
+      ) : variant === 'ghost-chip' ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          data-testid={testId}
+          aria-label={accessibleLabel}
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          title={accessibleLabel}
+          onClick={toggle}
+          className={cn(
+            'ghost-block-slot inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium cursor-pointer',
+            className,
+            open && 'border-solid border-selected-border bg-selected text-selected-foreground opacity-100',
+          )}
+        >
+          <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>{accessibleLabel}</span>
+        </button>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          data-testid={testId}
+          aria-label={t('slot.quickAdd')}
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          title={t('slot.quickAdd')}
+          onClick={toggle}
+          className={cn(
+            'inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            variant === 'compact' ? 'h-5 w-5 p-0' : 'h-6 px-2 text-[11px] font-medium',
+            className,
+            open && 'pointer-events-auto opacity-100 border-selected-border bg-selected text-selected-foreground',
+          )}
+        >
+          <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
+          {variant !== 'compact' && <span>{t('slot.quickAdd')}</span>}
+        </button>
+      )}
 
       {open && (
         <div

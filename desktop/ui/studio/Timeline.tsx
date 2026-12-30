@@ -54,6 +54,8 @@ export interface TimelineProps {
   onSurprise?: () => void;
   /** Unified template/style picker rendered directly underneath the music description input. */
   stylePickerSlot?: React.ReactNode;
+  /** Render the unified ComposerBox with the Global Building Blocks drop-zone embedded as its footer extension. */
+  renderComposer?: (globalBlocksNode: React.ReactNode) => React.ReactNode;
   /** Optional contextual strip placed right below the Whole Song card (e.g. empty quick-starts). */
   afterSongSlot?: React.ReactNode;
   arrangementArc?: string;
@@ -123,6 +125,7 @@ export function Timeline({
   onRemoveStage,
   onSurprise,
   stylePickerSlot,
+  renderComposer,
   afterSongSlot,
   arrangementArc,
   draftLyricsTemplates,
@@ -470,10 +473,41 @@ export function Timeline({
                 )}
               />
             </div>
-            {renderBlocks(stage.blocks, lane)}
-            <p className="line-clamp-3 whitespace-pre-line text-[11px] text-muted-foreground">
-              {(vocal && stage.lyrics.trim()) || stage.customCue}
-            </p>
+            {stage.blocks.length === 0 ? (
+              <SlotQuickAddPopover
+                triggerVariant="ghost-chip"
+                catalog={catalog}
+                composition={composition}
+                lane={lane}
+                locale={locale}
+                t={t}
+                onAddBlock={onAddBlock}
+                testId={`btn-ghost-add-stage-${i}`}
+                triggerTitle={t('blocks.stageEmptyAdd')}
+                className="w-full justify-center py-1.5 text-[11px]"
+              />
+            ) : (
+              <>
+                {renderBlocks(stage.blocks, lane)}
+                <SlotQuickAddPopover
+                  triggerVariant="ghost-chip"
+                  catalog={catalog}
+                  composition={composition}
+                  lane={lane}
+                  locale={locale}
+                  t={t}
+                  onAddBlock={onAddBlock}
+                  testId={`btn-ghost-add-stage-${i}`}
+                  triggerTitle={t('blocks.stageGhostAdd')}
+                  className="w-full justify-center py-0.5 text-[11px] opacity-80 hover:opacity-100"
+                />
+              </>
+            )}
+            {((vocal && stage.lyrics.trim()) || stage.customCue) && (
+              <p className="line-clamp-3 whitespace-pre-line text-[11px] text-muted-foreground">
+                {(vocal && stage.lyrics.trim()) || stage.customCue}
+              </p>
+            )}
             <span className="mt-auto text-[11px] text-muted-foreground">{hint || (secs !== null && `≈${secs}s`)}</span>
           </section>
         );
@@ -481,124 +515,183 @@ export function Timeline({
     </div>
   );
 
-  return (
-    <div ref={rootRef} className="relative select-none space-y-3" data-testid="musician-timeline" data-dragging={item?.kind}>
-      {/* Whole song combined card: live Music Description + Global Building Blocks */}
-      <div
-        data-testid="global-drop-zone"
-        {...laneHandlers('global')}
-        onClick={e => {
-          if (!(e.target as Element).closest('[data-block], textarea, button, input, select')) onSelect(SONG);
-        }}
-        className={cn(
-          'rounded-xl border bg-card p-3',
-          selection.type === 'song' ? 'border-foreground/40' : 'border-border',
-          laneClass('global'),
-        )}
-      >
-        {/* Top Half: Elevated T0 Music Description */}
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            data-testid="select-song"
-            data-focus-id="global"
-            aria-pressed={selection.type === 'song'}
-            onClick={() => onSelect(SONG)}
-            className="rounded text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t('pro.song')}
-          </button>
-          {onSurprise && (
+  const copyableGlobalPrompt = composition.globalBlocks
+    .filter(b => b.enabled)
+    .map(b => blockPromptText(b, catalog))
+    .filter(Boolean)
+    .join(', ');
+
+  const globalBlocksInner = (
+    <>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {renderComposer ? (
+            <button
+              type="button"
+              data-testid="select-song"
+              data-focus-id="global"
+              aria-pressed={selection.type === 'song'}
+              onClick={() => onSelect(SONG)}
+              className="rounded text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('pro.songBlocks')}
+            </button>
+          ) : (
+            <span className="text-[11px] font-medium text-muted-foreground">{t('pro.songBlocks')}</span>
+          )}
+          {globalHint && (
+            <span className="truncate text-[11px] text-muted-foreground" aria-live="polite">
+              {globalHint}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+          {copyableGlobalPrompt && (
             <Button
               type="button"
               variant="ghost"
               size="xs"
-              data-testid="btn-pro-surprise"
-              onClick={e => {
-                e.stopPropagation();
-                onSurprise();
+              data-testid="btn-copy-blocks-prompt"
+              title={t('templates.copyBlocksPrompt')}
+              onClick={() => {
+                void copyTextToClipboard(copyableGlobalPrompt).then(ok => {
+                  if (ok) onNotice?.(t('templates.copiedBlockPrompt'));
+                });
               }}
-              className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+              className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
             >
-              <Dice5 className="h-3 w-3" />
-              <span>{t('simple.surpriseMe')}</span>
+              <Copy className="h-3 w-3" />
+              <span>{t('templates.copyBlocksPrompt')}</span>
             </Button>
           )}
-        </div>
-        <textarea
-          id="song-prompt"
-          data-field="freePrompt"
-          data-testid="input-prompt"
-          aria-label={t('recipe.description')}
-          rows={2}
-          value={composition.freePrompt}
-          onChange={e => setComposition(prev => ({ ...prev, freePrompt: e.target.value }))}
-          onClick={e => e.stopPropagation()}
-          placeholder={t('pro.promptPlaceholder')}
-          className="w-full select-text resize-y rounded-md border border-input bg-background px-2.5 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
-        />
-
-        {/* Unified Template Picker directly below music description (matches Quick Create) */}
-        {stylePickerSlot && <div className="mt-2.5">{stylePickerSlot}</div>}
-
-        {/* Bottom Half: Global Building Blocks + Copy Block Prompt + In-Slot Quick Add */}
-        <div className="mt-2.5 border-t border-border/60 pt-2.5">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="text-[11px] font-medium text-muted-foreground">{t('pro.songBlocks')}</span>
-              {globalHint && (
-                <span className="truncate text-[11px] text-muted-foreground" aria-live="polite">
-                  {globalHint}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
-              {(() => {
-                const copyableGlobalPrompt = composition.globalBlocks
-                  .filter(b => b.enabled)
-                  .map(b => blockPromptText(b, catalog))
-                  .filter(Boolean)
-                  .join(', ');
-                if (!copyableGlobalPrompt) return null;
-                return (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    data-testid="btn-copy-blocks-prompt"
-                    title={t('templates.copyBlocksPrompt')}
-                    onClick={() => {
-                      void copyTextToClipboard(copyableGlobalPrompt).then(ok => {
-                        if (ok) onNotice?.(t('templates.copiedBlockPrompt'));
-                      });
-                    }}
-                    className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
-                  >
-                    <Copy className="h-3 w-3" />
-                    <span>{t('templates.copyBlocksPrompt')}</span>
-                  </Button>
-                );
-              })()}
-              <SlotQuickAddPopover
-                catalog={catalog}
-                composition={composition}
-                lane="global"
-                locale={locale}
-                t={t}
-                onAddBlock={onAddBlock}
-                testId="btn-quick-add-global"
-              />
-            </div>
-          </div>
-          <div className="flex min-h-7 flex-wrap items-center gap-2">
-            {composition.globalBlocks.length === 0 ? (
-              <span className="text-xs text-muted-foreground">{t('pro.songEmpty')}</span>
-            ) : (
-              renderBlocks(composition.globalBlocks, 'global')
-            )}
-          </div>
+          <SlotQuickAddPopover
+            catalog={catalog}
+            composition={composition}
+            lane="global"
+            locale={locale}
+            t={t}
+            onAddBlock={onAddBlock}
+            testId="btn-quick-add-global"
+          />
         </div>
       </div>
+      <div className="flex min-h-7 flex-wrap items-center gap-2">
+        {composition.globalBlocks.length === 0 ? (
+          <SlotQuickAddPopover
+            triggerVariant="empty-card"
+            catalog={catalog}
+            composition={composition}
+            lane="global"
+            locale={locale}
+            t={t}
+            onAddBlock={onAddBlock}
+            testId="global-blocks-empty-cta"
+            triggerTitle={t('blocks.emptyTitle')}
+            triggerSubtitle={t('blocks.emptySubtitle')}
+          />
+        ) : (
+          <>
+            {renderBlocks(composition.globalBlocks, 'global')}
+            <SlotQuickAddPopover
+              triggerVariant="ghost-chip"
+              catalog={catalog}
+              composition={composition}
+              lane="global"
+              locale={locale}
+              t={t}
+              onAddBlock={onAddBlock}
+              testId="btn-ghost-add-global"
+              triggerTitle={t('blocks.ghostAdd')}
+            />
+          </>
+        )}
+      </div>
+    </>
+  );
+
+  const globalBlocksNode = (
+    <div
+      data-testid="global-drop-zone"
+      {...laneHandlers('global')}
+      onClick={e => {
+        if (!(e.target as Element).closest('[data-block], textarea, button, input, select')) onSelect(SONG);
+      }}
+      className={cn(
+        'rounded-b-2xl border border-transparent px-4 py-3 transition-colors',
+        laneClass('global'),
+      )}
+    >
+      {globalBlocksInner}
+    </div>
+  );
+
+  return (
+    <div ref={rootRef} className="relative select-none space-y-3" data-testid="musician-timeline" data-dragging={item?.kind}>
+      {renderComposer ? (
+        renderComposer(globalBlocksNode)
+      ) : (
+        /* Standalone fallback card: live Music Description + Global Building Blocks */
+        <div
+          data-testid="global-drop-zone"
+          {...laneHandlers('global')}
+          onClick={e => {
+            if (!(e.target as Element).closest('[data-block], textarea, button, input, select')) onSelect(SONG);
+          }}
+          className={cn(
+            'rounded-xl border bg-card p-3',
+            selection.type === 'song' ? 'border-foreground/40' : 'border-border',
+            laneClass('global'),
+          )}
+        >
+          {/* Top Half: Elevated T0 Music Description */}
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-testid="select-song"
+              data-focus-id="global"
+              aria-pressed={selection.type === 'song'}
+              onClick={() => onSelect(SONG)}
+              className="rounded text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('pro.song')}
+            </button>
+            {onSurprise && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                data-testid="btn-pro-surprise"
+                onClick={e => {
+                  e.stopPropagation();
+                  onSurprise();
+                }}
+                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                <Dice5 className="h-3 w-3" />
+                <span>{t('simple.surpriseMe')}</span>
+              </Button>
+            )}
+          </div>
+          <textarea
+            id="song-prompt"
+            data-field="freePrompt"
+            data-testid="input-prompt"
+            aria-label={t('recipe.description')}
+            rows={2}
+            value={composition.freePrompt}
+            onChange={e => setComposition(prev => ({ ...prev, freePrompt: e.target.value }))}
+            onClick={e => e.stopPropagation()}
+            placeholder={t('pro.promptPlaceholder')}
+            className="w-full select-text resize-y rounded-md border border-input bg-background px-2.5 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
+          />
+
+          {/* Unified Template Picker directly below music description */}
+          {stylePickerSlot && <div className="mt-2.5">{stylePickerSlot}</div>}
+
+          {/* Bottom Half: Global Building Blocks + Copy Block Prompt + In-Slot Quick Add */}
+          <div className="mt-2.5 border-t border-border/60 pt-2.5">{globalBlocksInner}</div>
+        </div>
+      )}
 
       {afterSongSlot}
 

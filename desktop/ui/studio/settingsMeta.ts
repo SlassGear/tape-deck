@@ -131,6 +131,47 @@ export function changedSettings(
   );
 }
 
+export type BasicParamKey = 'bpm' | 'keyscale' | 'timesignature' | 'duration';
+export const BASIC_PARAM_KEYS: BasicParamKey[] = ['bpm', 'keyscale', 'timesignature', 'duration'];
+
+export function isBasicParamModified(
+  comp: ModularComposition,
+  baseline: ModularComposition,
+  key: BasicParamKey,
+): boolean {
+  if (creationModeOf(comp) === 'sfx') {
+    return key === 'duration' ? comp.duration !== baseline.duration : false;
+  }
+  switch (key) {
+    case 'bpm':
+      return comp.bpm !== baseline.bpm;
+    case 'keyscale':
+      return (comp.keyscale || '').trim() !== (baseline.keyscale || '').trim();
+    case 'timesignature':
+      return comp.timesignature !== baseline.timesignature;
+    case 'duration':
+      return comp.duration !== baseline.duration;
+  }
+}
+
+export function countModifiedBasics(
+  comp: ModularComposition,
+  baseline: ModularComposition,
+): number {
+  return BASIC_PARAM_KEYS.filter(key => isBasicParamModified(comp, baseline, key)).length;
+}
+
+export function isGroupModified(
+  changed: SettingKey[],
+  group: SettingGroup,
+  hide: SettingKey[] = [],
+): boolean {
+  if (changed.length === 0) return false;
+  const hidden = new Set(hide);
+  const changedSet = new Set(changed);
+  return SETTINGS.some(s => s.group === group && !hidden.has(s.key) && changedSet.has(s.key));
+}
+
 export function resetSettings(
   comp: ModularComposition,
   baseline: ModularComposition,

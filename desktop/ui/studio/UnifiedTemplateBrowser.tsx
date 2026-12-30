@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeftRight,
@@ -10,6 +10,7 @@ import {
   Copy,
   Download,
   Globe,
+  Layers,
   Loader2,
   Pause,
   Play,
@@ -45,15 +46,9 @@ import { copyTextToClipboard } from './recipeInfo';
 
 export type UnifiedBrowserVariant = 'modal' | 'page';
 export type UnifiedBrowserMode = 'quick' | 'musician' | 'library';
-export type UnifiedBrowserSource =
-  | 'all'
-  | 'curated'
-  | 'presets'
-  | 'examples'
-  | 'compare'
-  | 'v72'
-  | 'combos'
-  | 'mine';
+export type UnifiedPrimaryTab = 'builtin' | 'online' | 'combos' | 'mine';
+export type BuiltinSubFilter = 'all' | 'curated';
+export type OnlineSubFilter = 'all' | 'compare' | 'v72';
 
 const FALLBACK_MOOD_COLORS: MoodColor[] = [
   { id: 'heroic-battle', name: { 'zh-CN': '高燃热血', en: 'Epic & Fierce' }, accent: '#ef4444' },
@@ -165,9 +160,11 @@ export interface UnifiedTemplateBrowserProps {
  * 1) Full-page `LibraryView` (`variant="page"`, `mode="library"`)
  * 2) Modal dialog `TemplateBrowserModal` (`variant="modal"`, `mode="quick" | "musician"`)
  *
- * Supports 8 unified categories (including dedicated Game BGM & Retro 8/16-bit Chiptune),
- * 8 semantic mood color filters, full-text search, 100% offline audio audition,
- * 8-genre A/B comparison, V7.2 form/loop showcase timelines, and 1-click Apply / + Mix / Style Ref.
+ * Twin First-Class Citizens architecture:
+ * - Tier 1: Built-in Presets (default) vs Online Presets equal-status switcher (+ secondary Combos / Mine tabs)
+ * - Tier 2: Contextual sub-filters (All Built-in / Featured for Built-in; All Online / A/B Compare / V7.2 Form for Online)
+ * - Shared 8-category style rail (counts scoped to active primary tab), 8 semantic mood color filters,
+ *   global cross-source search, 100% audition playback, and 1-click Apply / + Mix / Style Ref.
  */
 export function UnifiedTemplateBrowser({
   variant,
@@ -202,9 +199,9 @@ export function UnifiedTemplateBrowser({
   onRefreshLibrary,
   onCopyNotice,
 }: UnifiedTemplateBrowserProps): React.ReactElement {
-  const defaultSource: UnifiedBrowserSource =
-    mode === 'quick' ? 'curated' : mode === 'library' ? 'compare' : 'all';
-  const [source, setSource] = useState<UnifiedBrowserSource>(defaultSource);
+  const [primaryTab, setPrimaryTab] = useState<UnifiedPrimaryTab>('builtin');
+  const [builtinSub, setBuiltinSub] = useState<BuiltinSubFilter>('all');
+  const [onlineSub, setOnlineSub] = useState<OnlineSubFilter>('all');
   const [category, setCategory] = useState<string>('all');
   const [mood, setMood] = useState<string>('all');
   const [query, setQuery] = useState('');
@@ -212,6 +209,8 @@ export function UnifiedTemplateBrowser({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedTimelines, setExpandedTimelines] = useState<Record<string, boolean>>({});
   const [internalDeleting, setInternalDeleting] = useState<string | null>(null);
+  const builtinTabRef = useRef<HTMLButtonElement | null>(null);
+  const onlineTabRef = useRef<HTMLButtonElement | null>(null);
 
   const [selectedBaseId, selectedVariantFromId] = useMemo(() => {
     if (!selectedId) return [null, null];
@@ -246,8 +245,12 @@ export function UnifiedTemplateBrowser({
 
   const q = query.trim().toLowerCase();
   const searching = Boolean(q);
-  const activeSource: UnifiedBrowserSource =
-    source === 'mine' && customs.length === 0 ? defaultSource : source;
+  const activePrimaryTab: UnifiedPrimaryTab =
+    primaryTab === 'mine' && customs.length === 0
+      ? 'builtin'
+      : primaryTab === 'combos' && (mode === 'quick' || combos.length === 0)
+        ? 'builtin'
+        : primaryTab;
 
   const presetMatchesMood = (p: MusicianPreset) =>
     mood === 'all' || Boolean(p.mood_tags?.includes(mood));
@@ -334,32 +337,29 @@ export function UnifiedTemplateBrowser({
       ...moodQueryTexts(e.mood_tags),
     );
 
-  // Determine which pools are active for category counts & mood counts
-  const includePresets =
-    searching || activeSource === 'all' || activeSource === 'curated' || activeSource === 'presets';
-  const includeEntries =
-    searching ||
-    activeSource === 'all' ||
-    activeSource === 'examples' ||
-    activeSource === 'compare' ||
-    activeSource === 'v72';
+  // Determine which pools are active: strictly scoped to active primary tab, or BOTH during global search
+  const includePresets = searching || activePrimaryTab === 'builtin';
+  const includeEntries = searching || activePrimaryTab === 'online';
 
   const basePresetPool = useMemo(() => {
     if (!includePresets) return [];
-    const list = !searching && activeSource === 'curated' ? curated : allPresets;
+    const list = !searching && builtinSub === 'curated' ? curated : allPresets;
     return searching ? list.filter(presetMatchesQuery) : list;
-  }, [includePresets, searching, activeSource, curated, allPresets, query, moodById]);
+  }, [includePresets, searching, builtinSub, curated, allPresets, query, moodById]);
 
   const baseEntryPool = useMemo(() => {
     if (!includeEntries) return [];
-    const list = !searching && activeSource === 'v72' ? v72All : allEntries;
+    const list = !searching && onlineSub === 'v72' ? v72All : allEntries;
     return searching ? list.filter(entryMatchesQuery) : list;
-  }, [includeEntries, searching, activeSource, v72All, allEntries, query, moodById]);
+  }, [includeEntries, searching, onlineSub, v72All, allEntries, query, moodById]);
 
-  // Left 8-category sidebar counts (reflecting active mood + active source; when on 'curated',
-  // clicking any category switches to 'all', so count against the full catalog to avoid false 0s)
-  const categoryCountPresets = !searching && activeSource === 'curated' ? allPresets : basePresetPool;
-  const categoryCountEntries = !searching && activeSource === 'curated' ? allEntries : baseEntryPool;
+  // Left 8-category sidebar counts reflect ONLY the active primary tab & sub-filter
+  // (on builtin/curated, both "All" and per-category counts come from curated so counts stay consistent;
+  // clicking a 0-count category switches to builtin/all so the user sees the full category)
+  const categoryCountPresets =
+    !searching && activePrimaryTab === 'builtin' ? basePresetPool : [];
+  const categoryCountEntries =
+    !searching && activePrimaryTab === 'online' ? baseEntryPool : [];
 
   const categories = useMemo(() => {
     if (!catalog) return [];
@@ -379,7 +379,7 @@ export function UnifiedTemplateBrowser({
     }));
   }, [catalog, categoryCountPresets, categoryCountEntries, mood, locale]);
 
-  // Mood filter pill counts (reflecting active category + active source; ignore hidden category while searching)
+  // Mood filter pill counts (reflecting active category + active primary tab; ignore hidden category while searching)
   const moodCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of basePresetPool) {
@@ -411,24 +411,27 @@ export function UnifiedTemplateBrowser({
 
   const filteredCustoms = useMemo(() => {
     if (searching) return customs.filter(p => matchesQuery(query, p.name, p.summary));
-    if (activeSource === 'mine' || (activeSource === 'all' && category === 'all' && mood === 'all')) {
+    if (activePrimaryTab === 'mine') {
       return customs;
     }
     return [];
-  }, [searching, activeSource, customs, query, category, mood]);
+  }, [searching, activePrimaryTab, customs, query]);
 
   const filteredCombos = useMemo(() => {
-    if (searching || activeSource === 'combos') {
+    if (searching || activePrimaryTab === 'combos') {
       return combos.filter(c =>
         matchesQuery(query, c.name['zh-CN'], c.name.en, c.summary['zh-CN'], c.summary.en),
       );
     }
     return [];
-  }, [searching, activeSource, combos, query]);
+  }, [searching, activePrimaryTab, combos, query]);
 
-  // 8-genre paired A/B showcases (for 'compare' tab)
+  // 8-genre paired A/B showcases (for online 'compare' sub-filter)
+  const isCompareView = !searching && activePrimaryTab === 'online' && onlineSub === 'compare';
+  const isV72View = !searching && activePrimaryTab === 'online' && onlineSub === 'v72';
+
   const showcasePairs = useMemo(() => {
-    if (searching || activeSource !== 'compare') return [];
+    if (!isCompareView) return [];
     const byGenre = new Map<
       string,
       {
@@ -459,21 +462,19 @@ export function UnifiedTemplateBrowser({
       if (e.variant === 'ambient') grp.ambient = e;
     }
     return Array.from(byGenre.values()).sort((a, b) => a.genre_index - b.genre_index);
-  }, [searching, activeSource, filteredEntries, locale]);
+  }, [isCompareView, filteredEntries, locale]);
 
   const extraCompareEntries = useMemo(() => {
-    if (searching || activeSource !== 'compare') return [];
+    if (!isCompareView) return [];
     const pairedIds = new Set<string>();
     for (const pair of showcasePairs) {
       if (pair.generic) pairedIds.add(pair.generic.id);
       if (pair.ambient) pairedIds.add(pair.ambient.id);
     }
     return filteredEntries.filter(e => !pairedIds.has(e.id));
-  }, [searching, activeSource, filteredEntries, showcasePairs]);
+  }, [isCompareView, filteredEntries, showcasePairs]);
 
-  const isCompareView = !searching && activeSource === 'compare';
-  const showEntriesSection =
-    !isCompareView && filteredEntries.length > 0;
+  const showEntriesSection = !isCompareView && filteredEntries.length > 0;
   const isEmpty = isCompareView
     ? showcasePairs.length === 0 && extraCompareEntries.length === 0
     : filteredPresets.length === 0 &&
@@ -481,113 +482,96 @@ export function UnifiedTemplateBrowser({
       filteredCustoms.length === 0 &&
       filteredCombos.length === 0;
 
-  const allTotalCount = allPresets.length + allEntries.length + customs.length;
   const catAllCount =
-    activeSource === 'curated'
+    activePrimaryTab === 'builtin'
       ? basePresetPool.filter(presetMatchesMood).length
-      : categoryCountPresets.filter(presetMatchesMood).length +
-        categoryCountEntries.filter(entryMatchesMood).length +
-        (activeSource === 'all' && mood === 'all' ? customs.length : 0);
+      : activePrimaryTab === 'online'
+        ? baseEntryPool.filter(entryMatchesMood).length
+        : 0;
 
-  const sourceItems: Array<{
-    id: UnifiedBrowserSource;
-    label: string;
-    count?: number;
-    testId: string;
-  }> = [
-    ...(mode === 'library'
-      ? [
-          {
-            id: 'compare' as const,
-            label: t('library.viewCompare'),
-            testId: 'btn-view-compare',
-          },
-          {
-            id: 'all' as const,
-            label: t('library.viewAll'),
-            count: allTotalCount,
-            testId: 'btn-view-all',
-          },
-          {
-            id: 'presets' as const,
-            label: t('templates.sourcePresets'),
-            count: allPresets.length,
-            testId: 'template-source-presets',
-          },
-          {
-            id: 'examples' as const,
-            label: t('templates.sourceShowcases'),
-            count: allEntries.length,
-            testId: 'template-source-examples',
-          },
-          {
-            id: 'v72' as const,
-            label: t('library.viewV72'),
-            count: v72All.length,
-            testId: 'btn-view-v72',
-          },
-        ]
-      : [
-          {
-            id: 'curated' as const,
-            label: t('templates.sourceCurated'),
-            count: curated.length,
-            testId: 'template-source-curated',
-          },
-          {
-            id: 'all' as const,
-            label: t('modules.all'),
-            count: allTotalCount,
-            testId: 'template-source-all',
-          },
-          {
-            id: 'presets' as const,
-            label: t('templates.sourcePresets'),
-            count: allPresets.length,
-            testId: 'template-source-presets',
-          },
-          {
-            id: 'examples' as const,
-            label: t('templates.sourceShowcases'),
-            count: allEntries.length,
-            testId: 'template-source-examples',
-          },
-          {
-            id: 'compare' as const,
-            label: t('library.viewCompare'),
-            testId: 'btn-view-compare',
-          },
-          {
-            id: 'v72' as const,
-            label: t('library.viewV72'),
-            count: v72All.length,
-            testId: 'btn-view-v72',
-          },
-        ]),
-    ...(mode !== 'quick' && combos.length > 0
-      ? [
-          {
-            id: 'combos' as const,
-            label: t('templates.sourceCombos'),
-            count: combos.length,
-            testId: 'template-source-combos',
-          },
-        ]
-      : []),
-    ...(customs.length > 0
-      ? [
-          {
-            id: 'mine' as const,
-            label: t('modules.mine'),
-            count: customs.length,
-            testId: 'template-source-mine',
-          },
-        ]
-      : []),
-  ];
+  const showCategorySidebar =
+    !searching && (activePrimaryTab === 'builtin' || activePrimaryTab === 'online');
+  const showMoodBar =
+    searching || activePrimaryTab === 'builtin' || activePrimaryTab === 'online';
 
-  const showCategorySidebar = !searching && activeSource !== 'combos' && activeSource !== 'mine';
-  const showMoodBar = activeSource !== 'combos' && activeSource !== 'mine';
+  const onlineStatusTitle =
+    library.status === 'refreshing'
+      ? t('library.sourceRefreshing')
+      : library.status === 'ready'
+        ? `${t('library.sourceOnline')} · ${library.origin.replace(/^https?:\/\//, '')}`
+        : t('library.sourceOffline');
+  const onlineDotClass =
+    library.status === 'ready'
+      ? 'bg-emerald-500'
+      : library.status === 'refreshing'
+        ? 'bg-amber-500 animate-pulse'
+        : library.status === 'offline'
+          ? 'bg-amber-500/80'
+          : 'bg-muted-foreground/50';
+
+  function handlePrimaryTabChange(nextTab: UnifiedPrimaryTab) {
+    setQuery('');
+    setPrimaryTab(nextTab);
+    if (nextTab === 'combos' || nextTab === 'mine') {
+      setCategory('all');
+      setMood('all');
+      return;
+    }
+    if (category !== 'all') {
+      const hasInTarget =
+        nextTab === 'builtin'
+          ? (builtinSub === 'curated' ? curated : allPresets).some(
+              p => p.category === category && presetMatchesMood(p),
+            )
+          : (onlineSub === 'v72' ? v72All : allEntries).some(
+              e => entryCategory(e) === category && entryMatchesMood(e),
+            );
+      if (!hasInTarget) {
+        setCategory('all');
+      }
+    }
+  }
+
+  function handlePrimaryTabKeyDown(
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    current: 'builtin' | 'online',
+  ) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const next: 'builtin' | 'online' = current === 'builtin' ? 'online' : 'builtin';
+      handlePrimaryTabChange(next);
+      (next === 'builtin' ? builtinTabRef : onlineTabRef).current?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      handlePrimaryTabChange('builtin');
+      builtinTabRef.current?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      handlePrimaryTabChange('online');
+      onlineTabRef.current?.focus();
+    }
+  }
+
+  function handleBuiltinSubChange(nextSub: BuiltinSubFilter) {
+    setQuery('');
+    setPrimaryTab('builtin');
+    setBuiltinSub(nextSub);
+    if (nextSub === 'curated' && category !== 'all') {
+      const hasInCurated = curated.some(p => p.category === category && presetMatchesMood(p));
+      if (!hasInCurated) setCategory('all');
+    }
+  }
+
+  function handleOnlineSubChange(nextSub: OnlineSubFilter) {
+    setQuery('');
+    setPrimaryTab('online');
+    setOnlineSub(nextSub);
+    if (category !== 'all') {
+      const targetEntries = nextSub === 'v72' ? v72All : allEntries;
+      const hasInTarget = targetEntries.some(e => entryCategory(e) === category && entryMatchesMood(e));
+      if (!hasInTarget) setCategory('all');
+    }
+  }
 
   function copyText(id: string, text: string) {
     void copyTextToClipboard(text).then(ok => {
@@ -634,7 +618,13 @@ export function UnifiedTemplateBrowser({
     const activeVariant = hasVariants ? p.variants!.find(v => v.id === activeVid) : undefined;
     const isDefaultVariant = !hasVariants || activeVid === 'default' || Boolean(activeVariant?.is_default);
     const meta = curatedOf(p.id);
-    const friendly = mode === 'quick' && !searching && activeSource === 'curated' && meta && isDefaultVariant;
+    const friendly =
+      mode === 'quick' &&
+      !searching &&
+      activePrimaryTab === 'builtin' &&
+      builtinSub === 'curated' &&
+      meta &&
+      isDefaultVariant;
     const name = friendly
       ? locale === 'zh-CN'
         ? meta.labelZh
@@ -1180,11 +1170,14 @@ export function UnifiedTemplateBrowser({
   }
 
   const presetsSectionNode = filteredPresets.length > 0 && (
-    <section className="space-y-2" data-testid="unified-presets-section">
-      {(showEntriesSection || filteredCustoms.length > 0) && (
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            {t('templates.sectionPresets')} ({filteredPresets.length})
+    <section className="space-y-2.5" data-testid="unified-presets-section">
+      {searching && (
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-1.5">
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+            <Layers className="h-3.5 w-3.5 text-muted-foreground" />
+            <span>
+              {t('templates.tabBuiltin')} ({filteredPresets.length})
+            </span>
           </h3>
         </div>
       )}
@@ -1200,24 +1193,27 @@ export function UnifiedTemplateBrowser({
   );
 
   const entriesSectionNode = showEntriesSection && (
-    <section className="space-y-2" data-testid="unified-showcases-section">
-      {(filteredPresets.length > 0 || filteredCustoms.length > 0) && (
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            {t('templates.sectionShowcases')} ({filteredEntries.length})
+    <section className="space-y-2.5" data-testid="unified-showcases-section">
+      {searching && (
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-1.5">
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+            <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+            <span>
+              {t('templates.tabOnline')} ({filteredEntries.length})
+            </span>
           </h3>
         </div>
       )}
       <div
         className={cn(
           'grid grid-cols-1 gap-3',
-          activeSource === 'v72'
+          isV72View
             ? 'md:grid-cols-2'
             : variant === 'page'
               ? 'md:grid-cols-2 xl:grid-cols-3'
               : 'sm:grid-cols-2',
         )}
-        data-testid={activeSource === 'v72' ? 'library-v72-grid' : undefined}
+        data-testid={isV72View ? 'library-v72-grid' : undefined}
       >
         {filteredEntries.map(e => renderShowcaseCard(e))}
       </div>
@@ -1324,39 +1320,261 @@ export function UnifiedTemplateBrowser({
         </div>
       </div>
 
-      {/* Source Tabs Row */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-muted/25 px-5 py-2">
-        {sourceItems.map(item => {
-          const active = !searching && activeSource === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              data-testid={item.testId}
-              aria-pressed={active}
-              onClick={() => {
-                setQuery('');
-                setSource(item.id);
-                if (item.id === 'combos' || item.id === 'mine') {
-                  setCategory('all');
-                  setMood('all');
-                }
-              }}
+      {/* Tier 1: Twin First-Class Citizens Switcher (Built-in Presets vs Online Presets) + Secondary Utility Tabs */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/25 px-5 py-2.5">
+        <div
+          role="tablist"
+          aria-label={t('templates.unifiedTitle')}
+          className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/65 p-1"
+        >
+          <button
+            ref={builtinTabRef}
+            id="template-tab-builtin"
+            type="button"
+            role="tab"
+            aria-selected={activePrimaryTab === 'builtin'}
+            aria-controls="template-browser-tabpanel"
+            tabIndex={activePrimaryTab === 'online' ? -1 : 0}
+            data-testid="template-tab-builtin"
+            onClick={() => handlePrimaryTabChange('builtin')}
+            onKeyDown={e => handlePrimaryTabKeyDown(e, 'builtin')}
+            className={cn(
+              'inline-flex min-w-[132px] items-center justify-center gap-2 rounded-md border px-3.5 py-1.5 text-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              !searching && activePrimaryTab === 'builtin'
+                ? 'border-selected-border bg-selected font-semibold text-selected-foreground shadow-xs'
+                : searching && activePrimaryTab === 'builtin'
+                  ? 'border-border/70 bg-background/60 font-medium text-muted-foreground'
+                  : 'border-transparent bg-transparent font-medium text-muted-foreground hover:bg-accent/70 hover:text-foreground',
+            )}
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0" />
+            <span>{t('templates.tabBuiltin')}</span>
+            <span
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                active
+                'rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none',
+                !searching && activePrimaryTab === 'builtin'
+                  ? 'bg-background/75 text-selected-foreground'
+                  : 'bg-background/70 text-muted-foreground',
+              )}
+            >
+              {allPresets.length}
+            </span>
+          </button>
+
+          <button
+            ref={onlineTabRef}
+            id="template-tab-online"
+            type="button"
+            role="tab"
+            aria-selected={activePrimaryTab === 'online'}
+            aria-controls="template-browser-tabpanel"
+            tabIndex={activePrimaryTab === 'online' ? 0 : -1}
+            data-testid="template-tab-online"
+            onClick={() => handlePrimaryTabChange('online')}
+            onKeyDown={e => handlePrimaryTabKeyDown(e, 'online')}
+            className={cn(
+              'inline-flex min-w-[132px] items-center justify-center gap-2 rounded-md border px-3.5 py-1.5 text-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              !searching && activePrimaryTab === 'online'
+                ? 'border-selected-border bg-selected font-semibold text-selected-foreground shadow-xs'
+                : searching && activePrimaryTab === 'online'
+                  ? 'border-border/70 bg-background/60 font-medium text-muted-foreground'
+                  : 'border-transparent bg-transparent font-medium text-muted-foreground hover:bg-accent/70 hover:text-foreground',
+            )}
+          >
+            {library.status === 'refreshing' ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            ) : (
+              <Globe className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{t('templates.tabOnline')}</span>
+            <span
+              data-testid="online-tab-status-dot"
+              title={onlineStatusTitle}
+              aria-hidden="true"
+              className={cn(
+                'h-2 w-2 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/25',
+                onlineDotClass,
+              )}
+            />
+            <span
+              className={cn(
+                'rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none',
+                !searching && activePrimaryTab === 'online'
+                  ? 'bg-background/75 text-selected-foreground'
+                  : 'bg-background/70 text-muted-foreground',
+              )}
+            >
+              {allEntries.length}
+            </span>
+          </button>
+        </div>
+
+        {/* Secondary Utility Tabs (Combos & Mine) cleanly separated to the right */}
+        {((mode !== 'quick' && combos.length > 0) || customs.length > 0) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {mode !== 'quick' && combos.length > 0 && (
+              <button
+                type="button"
+                data-testid="template-source-combos"
+                aria-pressed={!searching && activePrimaryTab === 'combos'}
+                onClick={() => handlePrimaryTabChange('combos')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  !searching && activePrimaryTab === 'combos'
+                    ? 'border-selected-border bg-selected font-medium text-selected-foreground'
+                    : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                <span>{t('templates.sourceCombos')}</span>
+                <span className="font-mono text-[10px]">{combos.length}</span>
+              </button>
+            )}
+            {customs.length > 0 && (
+              <button
+                type="button"
+                data-testid="template-source-mine"
+                aria-pressed={!searching && activePrimaryTab === 'mine'}
+                onClick={() => handlePrimaryTabChange('mine')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  !searching && activePrimaryTab === 'mine'
+                    ? 'border-selected-border bg-selected font-medium text-selected-foreground'
+                    : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                <span>{t('modules.mine')}</span>
+                <span className="font-mono text-[10px]">{customs.length}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Primary Tab Panel: Tier 2 Sub-Filter + Mood Bar + Main Body */}
+      <div
+        id="template-browser-tabpanel"
+        role="tabpanel"
+        aria-labelledby={
+          activePrimaryTab === 'online'
+            ? 'template-tab-online'
+            : activePrimaryTab === 'builtin'
+              ? 'template-tab-builtin'
+              : undefined
+        }
+        className="flex min-h-0 flex-1 flex-col"
+      >
+      {/* Tier 2: Contextual Sub-Filter Pills + Subtle Source Description */}
+      {!searching && activePrimaryTab === 'builtin' && (
+        <div
+          data-testid="template-subbar-builtin"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-background/85 px-5 py-1.5"
+        >
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('templates.tabBuiltin')}>
+            <button
+              type="button"
+              data-testid="template-source-presets"
+              aria-pressed={builtinSub === 'all'}
+              onClick={() => handleBuiltinSubChange('all')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                builtinSub === 'all'
                   ? 'border-selected-border bg-selected font-medium text-selected-foreground'
                   : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
               )}
             >
-              <span>{item.label}</span>
-              {item.count !== undefined && (
-                <span className="font-mono text-[10px]">{item.count}</span>
-              )}
+              <span>{t('templates.builtinAll')}</span>
+              <span className="font-mono text-[10px]">{allPresets.length}</span>
             </button>
-          );
-        })}
-      </div>
+            <button
+              type="button"
+              data-testid="template-source-curated"
+              aria-pressed={builtinSub === 'curated'}
+              onClick={() => handleBuiltinSubChange('curated')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                builtinSub === 'curated'
+                  ? 'border-selected-border bg-selected font-medium text-selected-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <span>{t('templates.builtinCurated')}</span>
+              <span className="font-mono text-[10px]">{curated.length}</span>
+            </button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">{t('templates.builtinDesc')}</p>
+        </div>
+      )}
+
+      {!searching && activePrimaryTab === 'online' && (
+        <div
+          data-testid="template-subbar-online"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-background/85 px-5 py-1.5"
+        >
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('templates.tabOnline')}>
+            <button
+              type="button"
+              data-testid="btn-view-all"
+              aria-pressed={onlineSub === 'all'}
+              onClick={() => handleOnlineSubChange('all')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                onlineSub === 'all'
+                  ? 'border-selected-border bg-selected font-medium text-selected-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <span>{t('templates.onlineAll')}</span>
+              <span className="font-mono text-[10px]">{allEntries.length}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-view-compare"
+              aria-pressed={onlineSub === 'compare'}
+              onClick={() => handleOnlineSubChange('compare')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                onlineSub === 'compare'
+                  ? 'border-selected-border bg-selected font-medium text-selected-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <span>{t('library.viewCompare')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-view-v72"
+              aria-pressed={onlineSub === 'v72'}
+              onClick={() => handleOnlineSubChange('v72')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                onlineSub === 'v72'
+                  ? 'border-selected-border bg-selected font-medium text-selected-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <span>{t('library.viewV72')}</span>
+              <span className="font-mono text-[10px]">{v72All.length}</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[11px] text-muted-foreground">{t('templates.onlineDesc')}</p>
+            {onRefreshLibrary && (
+              <Button
+                variant="outline"
+                size="xs"
+                data-testid={variant === 'page' ? 'btn-refresh-online' : 'btn-refresh-library'}
+                onClick={onRefreshLibrary}
+                className="h-6 px-2 text-[11px]"
+              >
+                <RefreshCw
+                  className={cn('h-3 w-3', library.status === 'refreshing' && 'animate-spin')}
+                />
+                <span>{t('library.refresh')}</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Mood Color Filter Strip (8 semantic emotion colors) */}
       {showMoodBar && (
@@ -1446,7 +1664,9 @@ export function UnifiedTemplateBrowser({
                   data-testid={`template-cat-${c.id}`}
                   aria-pressed={active}
                   onClick={() => {
-                    if (activeSource === 'curated') setSource('all');
+                    if (activePrimaryTab === 'builtin' && builtinSub === 'curated' && c.count === 0) {
+                      setBuiltinSub('all');
+                    }
                     setCategory(active ? 'all' : c.id);
                   }}
                   className={cn(
@@ -1476,8 +1696,14 @@ export function UnifiedTemplateBrowser({
                 aria-label={t('templates.categoriesLabel')}
                 value={category}
                 onChange={e => {
-                  if (activeSource === 'curated') setSource('all');
-                  setCategory(e.target.value);
+                  const nextCat = e.target.value;
+                  if (activePrimaryTab === 'builtin' && builtinSub === 'curated' && nextCat !== 'all') {
+                    const target = categories.find(c => c.id === nextCat);
+                    if (target && target.count === 0) {
+                      setBuiltinSub('all');
+                    }
+                  }
+                  setCategory(nextCat);
                 }}
                 className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
               >
@@ -1495,14 +1721,70 @@ export function UnifiedTemplateBrowser({
 
           {isEmpty && (
             <p className="py-12 text-center text-xs text-muted-foreground">
-              {t(!searching && activeSource === 'mine' ? 'quick.mineEmpty' : 'modules.none')}
+              {t(!searching && activePrimaryTab === 'mine' ? 'quick.mineEmpty' : 'modules.none')}
             </p>
+          )}
+
+          {/* 8-Genre A/B Compare View */}
+          {isCompareView && (
+            <div className="space-y-5">
+              {showcasePairs.map(pair => (
+                <Card
+                  key={pair.genre_key}
+                  className="relative overflow-hidden bg-muted/30 p-3.5"
+                >
+                  <div
+                    className="absolute inset-y-0 left-0 w-1"
+                    style={{ backgroundColor: pair.accent }}
+                  />
+                  <div className="mb-3 flex items-baseline gap-2 pl-2">
+                    <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-semibold text-secondary-foreground">
+                      #{String(pair.genre_index).padStart(2, '0')}
+                    </span>
+                    <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                      {pair.genre_label}
+                    </h2>
+                    <span className="text-xs text-muted-foreground">{pair.genre_sub}</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                    {pair.generic && renderShowcaseCard(pair.generic, pair.ambient)}
+                    {pair.ambient && renderShowcaseCard(pair.ambient, pair.generic)}
+                  </div>
+                </Card>
+              ))}
+
+              {extraCompareEntries.length > 0 && (
+                <section className="space-y-2.5 pt-1">
+                  <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                    {t('library.moreTemplatesHeading')}
+                  </h2>
+                  <div
+                    className={cn(
+                      'grid grid-cols-1 gap-3.5',
+                      variant === 'page' ? 'md:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2',
+                    )}
+                  >
+                    {extraCompareEntries.map(e => renderShowcaseCard(e))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+
+          {/* Twin First-Class Sections: Built-in Presets & Online Presets (grouped cleanly during global search) */}
+          {!isCompareView && (
+            <>
+              {presetsSectionNode}
+              {entriesSectionNode}
+            </>
           )}
 
           {/* Custom presets */}
           {filteredCustoms.length > 0 && (
             <section className="space-y-2">
-              <h3 className="text-xs font-semibold text-muted-foreground">{t('modules.mine')}</h3>
+              <h3 className="text-xs font-semibold text-muted-foreground">
+                {t('modules.mine')} ({filteredCustoms.length})
+              </h3>
               <div
                 className={cn(
                   'grid grid-cols-1 gap-2',
@@ -1578,66 +1860,6 @@ export function UnifiedTemplateBrowser({
             </section>
           )}
 
-          {/* 8-Genre A/B Compare View */}
-          {isCompareView && (
-            <div className="space-y-5">
-              {showcasePairs.map(pair => (
-                <Card
-                  key={pair.genre_key}
-                  className="relative overflow-hidden bg-muted/30 p-3.5"
-                >
-                  <div
-                    className="absolute inset-y-0 left-0 w-1"
-                    style={{ backgroundColor: pair.accent }}
-                  />
-                  <div className="mb-3 flex items-baseline gap-2 pl-2">
-                    <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-semibold text-secondary-foreground">
-                      #{String(pair.genre_index).padStart(2, '0')}
-                    </span>
-                    <h2 className="text-sm font-semibold tracking-tight text-foreground">
-                      {pair.genre_label}
-                    </h2>
-                    <span className="text-xs text-muted-foreground">{pair.genre_sub}</span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-                    {pair.generic && renderShowcaseCard(pair.generic, pair.ambient)}
-                    {pair.ambient && renderShowcaseCard(pair.ambient, pair.generic)}
-                  </div>
-                </Card>
-              ))}
-
-              {extraCompareEntries.length > 0 && (
-                <section className="space-y-2.5 pt-1">
-                  <h2 className="text-sm font-semibold tracking-tight text-foreground">
-                    {t('library.moreTemplatesHeading')}
-                  </h2>
-                  <div
-                    className={cn(
-                      'grid grid-cols-1 gap-3.5',
-                      variant === 'page' ? 'md:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2',
-                    )}
-                  >
-                    {extraCompareEntries.map(e => renderShowcaseCard(e))}
-                  </div>
-                </section>
-              )}
-            </div>
-          )}
-
-          {/* Unified Presets + Showcases sections (order adapts cleanly to page vs creation modal) */}
-          {!isCompareView &&
-            (mode === 'library' ? (
-              <>
-                {entriesSectionNode}
-                {presetsSectionNode}
-              </>
-            ) : (
-              <>
-                {presetsSectionNode}
-                {entriesSectionNode}
-              </>
-            ))}
-
           {/* Starter Combos */}
           {filteredCombos.length > 0 && (
             <section className="space-y-2">
@@ -1676,6 +1898,7 @@ export function UnifiedTemplateBrowser({
             </section>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

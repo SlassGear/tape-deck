@@ -44,18 +44,90 @@ async function openOutputDrawer(page) {
   }
 }
 
+/** Opens the unified TemplateBrowserModal via ComposerBox's preset popover. */
+async function openTemplateBrowser(page, mode = 'musician') {
+  const browseId = mode === 'quick' ? 'btn-quick-browse-templates' : 'btn-open-template-browser';
+  const browseBtn = page.getByTestId(browseId);
+  if (!(await browseBtn.isVisible())) {
+    await page.getByTestId('composer-preset-btn').click();
+    await expect(browseBtn).toBeVisible();
+  }
+  await browseBtn.click();
+  await expect(page.getByTestId('template-browser-modal')).toBeVisible();
+}
+
+/** Sets BPM via ComposerBox's inline BPM popover and closes it cleanly. */
+async function setComposerBpm(page, value) {
+  const bpmInput = page.getByTestId('input-bpm');
+  if (!(await bpmInput.isVisible())) {
+    await page.getByTestId('composer-bpm-btn').click();
+    await expect(bpmInput).toBeVisible();
+  }
+  await bpmInput.fill(String(value));
+  await bpmInput.blur();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('composer-bpm-popover')).toBeHidden();
+}
+
+/** Sets duration via ComposerBox's inline Duration popover and optionally handles DurationFormDialog. */
+async function setComposerDuration(page, presetOrValue, dialogAction = null) {
+  const popover = page.getByTestId('composer-duration-popover');
+  if (!(await popover.isVisible())) {
+    await page.getByTestId('composer-duration-btn').click();
+    await expect(popover).toBeVisible();
+  }
+  if (
+    typeof presetOrValue === 'string' &&
+    /^(?:simple-duration-|btn-(?:sfx-)?dur-)/.test(presetOrValue)
+  ) {
+    await page.getByTestId(presetOrValue).click();
+  } else {
+    const input = page.getByTestId('input-duration');
+    await input.fill(String(presetOrValue));
+    await input.press('Enter');
+  }
+  if (dialogAction === 'keep') {
+    await expect(page.getByTestId('duration-form-dialog')).toBeVisible();
+    await page.getByTestId('btn-duration-keep-form').click();
+    await expect(page.getByTestId('duration-form-dialog')).toBeHidden();
+  } else if (dialogAction === 'apply') {
+    await expect(page.getByTestId('duration-form-dialog')).toBeVisible();
+    await page.getByTestId('btn-duration-apply-form').click();
+    await expect(page.getByTestId('duration-form-dialog')).toBeHidden();
+  } else if (dialogAction === 'keep-if-shown') {
+    const dlg = page.getByTestId('duration-form-dialog');
+    if (await dlg.isVisible()) {
+      await page.getByTestId('btn-duration-keep-form').click();
+      await expect(dlg).toBeHidden();
+    }
+  }
+}
+
+/** Deep-links to Settings → Engine via the bottom StatusBar Engine popover. */
+async function openStatusEngineSettings(page) {
+  await page.getByTestId('status-engine-btn').click();
+  const pop = page.getByTestId('status-engine-btn-popover');
+  await expect(pop).toBeVisible();
+  await pop.locator('button').last().click();
+  await expect(pop).toBeHidden();
+}
+
 /** Opens Musician Mode's unified TemplateBrowserModal, searches for a preset by id, optionally selects a variant pill, and loads it (auto-closing the modal). */
 async function loadMusicianPreset(page, id, variantId = null) {
-  await page.getByTestId('btn-open-template-browser').click();
-  await expect(page.getByTestId('template-browser-modal')).toBeVisible();
-  await page.getByTestId('template-modal-search').fill(id);
+  await openTemplateBrowser(page, 'musician');
+  const modal = page.getByTestId('template-browser-modal');
+  const search = modal.getByTestId('template-modal-search');
+  await search.fill(id);
+  await expect(search).toHaveValue(id);
   if (variantId) {
-    const pill = page.getByTestId(`preset-variant-pill-${id}-${variantId}`);
+    const pill = modal.getByTestId(`preset-variant-pill-${id}-${variantId}`);
     await pill.click();
     await expect(pill).toHaveAttribute('aria-pressed', 'true');
   }
-  await page.getByTestId(`btn-load-preset-${id}`).click();
-  await expect(page.getByTestId('template-browser-modal')).toBeHidden();
+  const loadBtn = modal.getByTestId(`btn-load-preset-${id}`);
+  await expect(loadBtn).toBeVisible();
+  await loadBtn.click();
+  await expect(modal).toBeHidden();
 }
 
 /** Opens the app in its own folders, runs `body`, and cleans up. */
@@ -102,32 +174,31 @@ test('Quick create reaches every style and keeps the choices next to it', async 
     await page.getByTestId('takes-strategy-twin-seeds').click();
 
     // A style that is not one of the picks, by search and by group.
-    // V8.1: Unified TemplateBrowserModal opens via btn-quick-browse-templates (or btn-quick-change-style once styled).
+    // V9.0: Unified TemplateBrowserModal opens via ComposerBox preset popover -> btn-quick-browse-templates.
     await expect(page.getByTestId('simple-vibe-03-8bit-boss-battle')).toBeHidden();
-    await page.getByTestId('btn-quick-browse-templates').click();
-    await expect(page.getByTestId('template-browser-modal')).toBeVisible();
+    await openTemplateBrowser(page, 'quick');
     await page.getByTestId('template-modal-search').fill('boss');
     const boss = page.getByTestId('simple-vibe-03-8bit-boss-battle');
     await boss.click();
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
     await expect(page.getByTestId('quick-style-summary')).toContainText('154 BPM');
-    await expect(page.getByTestId('quick-style-picker')).toBeHidden();
-    await page.getByTestId('btn-quick-change-style').click();
-    await expect(page.getByTestId('template-browser-modal')).toBeVisible();
+    await expect(page.getByTestId('quick-style-picker')).toHaveCount(0);
+    await openTemplateBrowser(page, 'quick');
     await page.getByTestId('template-modal-search').fill('boss');
     await expect(boss).toHaveAttribute('aria-pressed', 'true');
     await boss.click();
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
     await expect(page.getByTestId('quick-style-summary')).toBeHidden();
-    await page.getByTestId('btn-quick-browse-templates').click();
-    await page.getByTestId('template-source-all').click();
+    await openTemplateBrowser(page, 'quick');
+    await expect(page.getByTestId('template-tab-builtin')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('template-source-presets').click();
     const cards = page.getByTestId('template-modal-grid').locator('[data-testid^="simple-vibe-"]');
     expect(await cards.count()).toBe(await page.evaluate(async () => (await window.aceStudio.call('state')).musician.presets.length));
     await cards.nth(2).click();
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
     await expect(page.getByTestId('quick-style-summary')).toBeVisible();
-    await page.getByTestId('btn-quick-change-style').click();
-    await page.getByTestId('template-source-all').click();
+    await openTemplateBrowser(page, 'quick');
+    await page.getByTestId('template-source-presets').click();
     await expect(cards.nth(2)).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
@@ -135,11 +206,14 @@ test('Quick create reaches every style and keeps the choices next to it', async 
     await expect(page.getByTestId('takes-strategy-twin-seeds')).toHaveAttribute('aria-pressed', 'true');
 
     // Tempo and the rest are one click away, without leaving the page.
+    await setComposerBpm(page, '99');
+    await expect(page.getByTestId('modified-mark-bpm')).toBeVisible();
     await openQuickEngineParams(page);
     await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
-    await page.getByTestId('input-bpm').fill('99');
     await page.getByTestId('select-advanced-format').selectOption('flac');
-    await expect(page.getByTestId('quick-carried-settings')).toContainText('2');
+    await expect(page.getByTestId('composer-more-modified')).toBeVisible();
+    await expect(page.getByTestId('modified-mark-format')).toBeVisible();
+    await expect(page.getByTestId('status-modified-indicator')).toBeVisible();
     await generate.click();
     await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
     expect(await lastGenerate(app())).toMatchObject({
@@ -166,7 +240,7 @@ test('Quick create reaches every style and keeps the choices next to it', async 
     // What was written and picked here stays, as with the built-in styles.
     await page.getByTestId('simple-prompt-input').fill('我自己写的描述');
     await page.getByTestId('studio-takes-1').click();
-    await page.getByTestId('btn-quick-browse-templates').click();
+    await openTemplateBrowser(page, 'quick');
     await page.getByTestId('template-source-mine').click();
     await page.locator('[data-testid^="simple-custom-"]').click();
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
@@ -286,11 +360,11 @@ test('A written score can be seen, heard, edited and rendered again', async () =
     await page.getByTestId('mode-switch-simple').click();
     await expect(page.getByTestId('simple-using-score')).toBeVisible();
     // Another style plays the same score.
-    const firstQuickVibe = page.getByTestId('quick-style-grid').locator('[data-testid^="simple-vibe-"]').first();
+    await page.getByTestId('composer-preset-btn').click();
+    const firstQuickVibe = page.getByTestId('composer-preset-popover').locator('[data-testid^="simple-vibe-"]').first();
     await firstQuickVibe.click();
     await expect(page.getByTestId('simple-using-score')).toBeVisible();
-    await page.getByTestId('btn-quick-change-style').click();
-    await expect(page.getByTestId('template-browser-modal')).toBeVisible();
+    await openTemplateBrowser(page, 'quick');
     await page.getByTestId('template-modal-grid').locator('[data-testid^="simple-vibe-"][aria-pressed="true"]').click();
     await expect(page.getByTestId('template-browser-modal')).toBeHidden();
     await expect(page.getByTestId('simple-using-score')).toBeVisible();
@@ -447,9 +521,9 @@ test('Four themes: readable text, and nothing important out of reach when small 
       await expect.poll(async () => Number((await zoom()).toFixed(2))).toBe(1.5);
       expect(await page.evaluate(() => innerWidth)).toBeLessThan(700);
       await reachable();
-      // The inspector drawer starts closed, opens on demand from the output pill, and closes cleanly.
+      // On narrow zoomed viewports (< 900px) the inspector drawer starts closed, opens on demand from the output pill, and closes cleanly.
       await expect(page.getByTestId('inspector')).toBeHidden();
-      await expect(page.getByTestId('input-bpm')).toBeVisible();
+      await expect(page.getByTestId('composer-bpm-btn')).toBeVisible();
       await page.getByTestId('btn-open-output-drawer').click();
       await expect(page.getByTestId('inspector')).toBeVisible();
       await expect(page.getByTestId('input-track-title')).toBeVisible();
@@ -475,6 +549,7 @@ test('Four themes: readable text, and nothing important out of reach when small 
 test('The player shows the real shape of the audio, with a slider that works as before', async () => {
   await withApp('wave', async ({ page }) => {
     await page.getByTestId('nav-library').click();
+    await page.getByTestId('template-tab-online').click();
     await page.getByTestId('btn-play-lib-01-8bit-bgm-generic').click();
     await expect(page.getByTestId('player-waveform')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('player-section')).toHaveCount(0);
@@ -610,7 +685,7 @@ test('An engine that is only stopped does not stand in the way of generating', a
 test('Honest instrumental UI, actual ABC sections in TakesPanel, and section snap chips in RetakeDialog', async () => {
   await withApp('honest-ui', async ({ page }) => {
     // 1. Quick create instrumental summary omits misleading "6 段"
-    await page.getByTestId('btn-quick-browse-templates').click();
+    await openTemplateBrowser(page, 'quick');
     await page.getByTestId('template-modal-search').fill('boss');
     await page.getByTestId('simple-vibe-03-8bit-boss-battle').click();
     const summary = page.getByTestId('quick-style-summary');
@@ -1710,6 +1785,7 @@ test('V7.2 Native TrackTimelineView, QA Scorecard, Dual-Method Form UX, Library 
 
     // 4. Offline Library V7.2 Featured Tracks + Inline TrackTimelineView + "Use Template" preserves Method 2
     await page.getByTestId('nav-library').click();
+    await page.getByTestId('template-tab-online').click();
     await page.getByTestId('btn-view-v72').click();
     const v72Grid = page.getByTestId('library-v72-grid');
     await expect(v72Grid).toBeVisible();
@@ -1800,8 +1876,9 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
   await withApp('v74-quality-defaults', async ({ page, app }) => {
     await recordGenerate(app());
 
-    // 1. Fresh music composition in Quick Create: ABC checked by default inside Engine Params, 0 changed settings, 3-tier selector in More Settings
-    await expect(page.getByTestId('quick-carried-settings')).toBeHidden();
+    // 1. Fresh music composition in Quick Create: ABC off by default inside Engine Params, 0 modified settings, 3-tier selector in More Settings
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
+    await expect(page.getByTestId('status-modified-indicator')).toBeHidden();
     await page.getByTestId('btn-quick-more').click();
     const quickTierSelector = page.getByTestId('quality-tier-selector');
     await expect(quickTierSelector).toBeVisible();
@@ -1830,9 +1907,10 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('btn-quick-more').click();
 
-    // Switch to Pro Studio: 0 changed settings, midpoint / 16 default, loopPenalty 1.25, hissyfilter 25% (fixture hissyfilter_ready: true)
+    // Switch to Pro Studio: 0 modified settings, midpoint / 16 default, loopPenalty 1.25, hissyfilter 25% (fixture hissyfilter_ready: true)
     await page.getByTestId('mode-switch-pro').click();
-    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
+    await expect(page.getByTestId('status-modified-indicator')).toBeHidden();
     await openOutputDrawer(page);
     for (const grp of ['takes', 'score', 'render', 'prompt']) {
       await page.getByTestId(`setting-group-toggle-${grp}`).click();
@@ -1853,7 +1931,10 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('quality-tier-fast')).toHaveAttribute('aria-pressed', 'true');
     await expect(samplerSelect).toHaveValue('ab3');
     await expect(stepsInput).toHaveValue('15');
-    await expect(page.getByTestId('changed-settings')).toBeVisible();
+    await expect(page.getByTestId('modified-mark-qualityTier')).toBeVisible();
+    await expect(page.getByTestId('modified-mark-sampler')).toBeVisible();
+    await expect(page.getByTestId('drawer-output-changed-badge')).toBeVisible();
+    await expect(page.getByTestId('changed-settings')).toHaveCount(0);
 
     await page.getByTestId('quality-tier-high').click();
     await expect(page.getByTestId('quality-tier-high')).toHaveAttribute('aria-pressed', 'true');
@@ -1864,7 +1945,8 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(samplerSelect).toHaveValue('midpoint');
     await expect(stepsInput).toHaveValue('16');
     await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
+    await expect(page.getByTestId('drawer-output-changed-badge')).toBeHidden();
 
     // Manual override steps -> 32 shows quality-tier-custom badge
     await stepsInput.fill('32');
@@ -1876,7 +1958,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('quality-tier-default')).toHaveAttribute('aria-pressed', 'true');
     await expect(samplerSelect).toHaveValue('midpoint');
     await expect(stepsInput).toHaveValue('16');
-    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
 
     // 3. Switching to SFX isolates defaults (abc: false, midpoint/16, loopPenalty 1.20, hissyfilter 0% disabled, quality selector hidden)
     await page.getByTestId('btn-mode-sfx').click();
@@ -1888,7 +1970,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('setting-hissyfilter')).toContainText('0%');
     await expect(page.getByTestId('setting-hissyfilter')).toContainText('音效不使用这一项');
     await expect(page.getByTestId('input-hissyfilter')).toBeDisabled();
-    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
 
     // Verify SFX track.generate payload explicitly isolates defaults
     await page.getByTestId('studio-takes-1').click();
@@ -1915,22 +1997,22 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     await expect(page.getByTestId('setting-loopPenalty')).toContainText('1.25');
     await expect(page.getByTestId('setting-hissyfilter')).toContainText('25%');
     await expect(page.getByTestId('input-hissyfilter')).toBeEnabled();
-    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
 
     // 4. Existing 01-8bit-virtuoso keeps lockPlanCaption: false (with abc: false); its nes-pure-locked variant (folded 61-8bit-nes-pure-chip) enables lockPlanCaption: true + twin-seeds + abc: false + loopMode: true + 136 BPM
     await loadMusicianPreset(page, '01-8bit-virtuoso');
     await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await expect(page.getByTestId('chk-lock-plan-caption')).not.toBeChecked();
-    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
 
     await loadMusicianPreset(page, '01-8bit-virtuoso', 'nes-pure-locked');
-    await expect(page.getByTestId('input-bpm')).toHaveValue('136');
+    await expect(page.getByTestId('composer-bpm-btn')).toContainText('136');
     await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await expect(page.getByTestId('chk-lock-plan-caption')).toBeEnabled();
     await expect(page.getByTestId('chk-lock-plan-caption')).toBeChecked();
     await expect(page.getByTestId('strategy-twin-seeds')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('btn-toggle-loop-mode')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('btn-changed-settings')).toBeHidden();
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
 
     // Default 2-take generation for 01-8bit-virtuoso@nes-pure-locked preserves twin-seeds + plan_caption_prompt: true + midpoint/16
     await page.getByTestId('btn-generate').click();
@@ -1954,7 +2036,7 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
     const hissySlider = page.getByTestId('input-hissyfilter');
     await hissySlider.fill('0');
     await expect(page.getByTestId('setting-hissyfilter')).toContainText('0%');
-    await expect(page.getByTestId('changed-settings')).toContainText('0%');
+    await expect(page.getByTestId('modified-mark-hissyfilter')).toBeVisible();
 
     await page.getByTestId('btn-generate').click();
     await expect(page.getByTestId('track-card-3')).toBeVisible({ timeout: 25_000 });
@@ -2072,77 +2154,74 @@ test('V7.4 Quality Defaults & 3-Tier Quality Selector: midpoint/16 default, fast
 
 test('V7.4 Duration-Structure Fit UI: Method 1 advisory, loopMode tolerance, Method 2 warning & template auto-sync, Quick Create fit bar', async () => {
   await withApp('v74-duration-fit', async ({ page }) => {
-    // 1. Quick Create: Vocal lyrics template at 30s shows compact quick-duration-fit-bar with 1-click sync
+    // 1. Quick Create: Vocal lyrics template at 30s surfaces quick-duration-fit-bar (after dismissing DurationFormDialog if shown) with 1-click sync
     await page.getByTestId('simple-mode-vocal').click();
     await page.getByTestId('btn-simple-lyrics-template').click();
     await expect(page.getByTestId('quick-duration-fit-bar')).toBeHidden();
-    await page.getByTestId('simple-duration-30').click();
+    await setComposerDuration(page, 'simple-duration-30', 'keep-if-shown');
     await expect(page.getByTestId('quick-duration-fit-bar')).toBeVisible();
     await page.getByTestId('btn-quick-sync-duration').click();
     await expect(page.getByTestId('quick-duration-fit-bar')).toBeHidden();
 
-    // 2. Pro Studio Method 1 (6 stages at 30s): advisory card visible, bottom warning badge stays hidden
+    // 2. Pro Studio Method 1 (6 stages at 30s): advisory card visible, StatusBar warning badge stays hidden
     await page.getByTestId('mode-switch-pro').click();
     await page.getByTestId('btn-mode-instrumental').click();
     if (await page.getByTestId('btn-reveal-stages').isVisible()) {
       await page.getByTestId('btn-reveal-stages').click();
     }
-    await page.getByTestId('btn-dur-30').click();
+    await setComposerDuration(page, 'btn-dur-30', 'keep');
     const healthBar = page.getByTestId('structure-health-bar');
     await expect(healthBar).toBeVisible({ timeout: 10_000 });
     await expect(healthBar).toHaveAttribute('data-severity', 'advisory');
-    await expect(page.getByTestId('btn-show-warnings')).toBeHidden();
+    await expect(page.getByTestId('status-warnings-btn')).toBeHidden();
     await expect(page.getByTestId('btn-sync-recommended-duration')).toBeVisible();
 
     // Loop mode at 50s stays within loop tolerance window -> health bar hidden
-    await page.getByTestId('input-duration').fill('50');
-    await page.getByTestId('input-duration').blur();
+    await setComposerDuration(page, 50, 'keep-if-shown');
     await page.getByTestId('btn-toggle-loop-mode').click();
     await expect(healthBar).toBeHidden({ timeout: 10_000 });
     await page.getByTestId('btn-toggle-loop-mode').click();
 
     // 3. Method 2 (vocal-score-transfer): clicking built-in 6-section template auto-syncs 45s -> 100s with 1-click atomic Undo
-    await page.getByTestId('input-duration').fill('45');
-    await page.getByTestId('input-duration').blur();
-    await expect(page.getByTestId('input-duration')).toHaveValue('45');
+    await setComposerDuration(page, 45, 'keep-if-shown');
+    await expect(page.getByTestId('composer-duration-btn')).toContainText('45s');
     await page.getByTestId('strategy-tab-transfer').click();
     await page.getByTestId('btn-draft-tpl-guofeng-battle-6').click();
-    await expect(page.getByTestId('input-duration')).toHaveValue('100');
+    await expect(page.getByTestId('composer-duration-btn')).toContainText('100s');
     await expect(page.getByTestId('input-draft-lyrics')).not.toHaveValue('');
     await expect(healthBar).toBeHidden({ timeout: 10_000 });
 
     // Toast Undo atomically reverts both draftLyrics AND synced duration back to 45s
     await expect(page.getByTestId('btn-notice-undo')).toBeVisible();
     await page.getByTestId('btn-notice-undo').click();
-    await expect(page.getByTestId('input-duration')).toHaveValue('45');
+    await expect(page.getByTestId('composer-duration-btn')).toContainText('45s');
     await expect(page.getByTestId('input-draft-lyrics')).toHaveValue('');
 
     // In-range duration (90s) is preserved without overwriting when applying a Method 2 template
-    await page.getByTestId('input-duration').fill('90');
-    await page.getByTestId('input-duration').blur();
-    await expect(page.getByTestId('input-duration')).toHaveValue('90');
+    await setComposerDuration(page, 90, 'keep-if-shown');
+    await expect(page.getByTestId('composer-duration-btn')).toContainText('90s');
     await page.getByTestId('btn-draft-tpl-guofeng-battle-6').click();
-    await expect(page.getByTestId('input-duration')).toHaveValue('90');
+    await expect(page.getByTestId('composer-duration-btn')).toContainText('90s');
     await expect(page.getByTestId('input-draft-lyrics')).not.toHaveValue('');
 
-    // Lowering duration back to 45s with 6-section draft lyrics surfaces warning-severity health bar + bottom warning badge
-    await page.getByTestId('input-duration').fill('45');
-    await page.getByTestId('input-duration').blur();
+    // Lowering duration back to 45s with 6-section draft lyrics surfaces warning-severity health bar + StatusBar warning badge
+    await setComposerDuration(page, 45, 'keep-if-shown');
     await expect(healthBar).toBeVisible({ timeout: 10_000 });
     await expect(healthBar).toHaveAttribute('data-severity', 'warning');
-    await expect(page.getByTestId('btn-show-warnings')).toBeVisible();
+    await expect(page.getByTestId('status-warnings-btn')).toBeVisible();
     await expect(page.getByTestId('btn-apply-suggested-blueprint')).toBeHidden();
     await page.getByTestId('btn-sync-recommended-duration').click();
     await expect(healthBar).toBeHidden({ timeout: 10_000 });
 
     // Auto duration (null) is preserved when clicking a Method 2 template
-    await page.getByTestId('btn-dur-auto').click();
-    await expect(page.getByTestId('input-duration')).toHaveValue('');
+    await setComposerDuration(page, 'btn-dur-auto');
+    await expect(page.getByTestId('composer-duration-btn')).toContainText('自动');
     await page.getByTestId('btn-draft-tpl-guofeng-wuxia-6').click();
-    await expect(page.getByTestId('input-duration')).toHaveValue('');
+    await expect(page.getByTestId('composer-duration-btn')).toContainText('自动');
 
     // 4. Showcase apply clean compiled prompt: untouched baseStageCues not appended; edited stage cue appended
     await page.getByTestId('nav-library').click();
+    await page.getByTestId('template-tab-online').click();
     await page.getByTestId('btn-use-template-01-8bit-bgm-generic').click();
     await page.getByTestId('mode-switch-pro').click();
     await openOutputDrawer(page);
@@ -2365,9 +2444,9 @@ test('V7.5 Magi Dock Settings Subtabs: keyboard nav, per-tab dirty dots, context
       timeout: 10_000,
     });
 
-    // Clicking topbar btn-engine-status while SettingsView is ALREADY mounted on 'logs' switches directly to 'engine'
+    // Clicking StatusBar engine button while SettingsView is ALREADY mounted on 'logs' switches directly to 'engine'
     await expect(page.getByTestId('settings-tab-logs')).toHaveAttribute('aria-selected', 'true');
-    await page.getByTestId('btn-engine-status').click();
+    await openStatusEngineSettings(page);
     await expect(page.getByTestId('settings-view')).toBeVisible();
     await expect(page.getByTestId('settings-tab-engine')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
@@ -2386,10 +2465,10 @@ test('V7.5 Magi Dock Settings Subtabs: keyboard nav, per-tab dirty dots, context
     await expect(page.getByTestId('settings-tab-reverse')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('settings-panel-reverse')).toBeVisible();
 
-    // Deep-link from top bar engine status pill -> lands directly on 'engine'
+    // Deep-link from StatusBar engine status pill -> lands directly on 'engine'
     await page.getByTestId('nav-library').click();
     await expect(page.getByTestId('library-view')).toBeVisible();
-    await page.getByTestId('btn-engine-status').click();
+    await openStatusEngineSettings(page);
     await expect(page.getByTestId('settings-view')).toBeVisible();
     await expect(page.getByTestId('settings-tab-engine')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
@@ -2454,10 +2533,11 @@ test('V8.0 Calm-UI Information Hierarchy: InfoPopover Esc/outside, QA 1-line sum
     await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await restoreV80Abc();
 
-    // 2. Unified LibraryView: 8-category left rail + 8-mood filter bar + view toggles (Compare / All / V7.2)
+    // 2. Unified LibraryView: Twin Built-in / Online tabs + 8-category left rail + 8-mood filter bar + view toggles (All / Compare / V7.2)
     await page.getByTestId('nav-library').click();
     await expect(page.getByTestId('template-category-rail')).toBeVisible();
     await expect(page.getByTestId('mood-color-filter')).toBeVisible();
+    await page.getByTestId('template-tab-online').click();
     await page.getByTestId('btn-view-v72').click();
     await expect(page.getByTestId('library-v72-grid')).toBeVisible();
     await page.getByTestId('btn-view-all').click();
@@ -2595,8 +2675,9 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
         return { fg: parse(getComputedStyle(el).color).slice(0, 3), bg: rgb };
       });
 
-    // 1. Quick Create: 6 curated quick chips + unified TemplateBrowserModal + TakeControls '?' popover + ABC default-ON in Engine Params
-    await expect(page.getByTestId('quick-style-grid').locator('[data-testid^="simple-vibe-"]')).toHaveCount(6);
+    // 1. Quick Create: ComposerBox inline Preset popover (6 curated picks) + unified TemplateBrowserModal + TakeControls '?' popover + ABC default-OFF in Engine Params
+    await page.getByTestId('composer-preset-btn').click();
+    await expect(page.getByTestId('composer-preset-popover').locator('[data-testid^="simple-vibe-"]')).toHaveCount(6);
     await expect(page.getByTestId('simple-toggle-abc')).toHaveCount(0);
 
     await page.getByTestId('btn-quick-browse-templates').click();
@@ -2613,33 +2694,35 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('info-take-controls-content')).toBeHidden();
 
-    // ABC score defaults OFF inside btn-quick-more -> quick-engine-params-toggle; checking adds drawer.abcOnTag ("写谱") to note & carried count
+    // ABC score defaults OFF inside btn-quick-more -> quick-engine-params-toggle; checking adds drawer.abcOnTag ("写谱") + red '*' markers
     await page.getByTestId('btn-quick-more').click();
     const quickParamsToggle = page.getByTestId('quick-engine-params-toggle');
     await quickParamsToggle.click();
     await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await page.getByTestId('advanced-toggle-abc').check();
     await expect(quickParamsToggle).toContainText('写谱');
-    await expect(page.getByTestId('quick-carried-settings')).toContainText('1');
+    await expect(page.getByTestId('composer-more-modified')).toBeVisible();
+    await expect(page.getByTestId('modified-mark-engine-params')).toBeVisible();
+    await expect(page.getByTestId('status-modified-indicator')).toContainText('1');
     await page.getByTestId('advanced-toggle-abc').uncheck();
     await expect(quickParamsToggle).not.toContainText('写谱');
+    await expect(page.getByTestId('composer-more-modified')).toBeHidden();
     await page.getByTestId('btn-quick-more').click();
 
     // Clear style so Musician Mode enters cleanly on an empty canvas
     await page.getByTestId('btn-simple-clear-style').click();
 
-    // 2. Musician Mode empty first-glance: left ModuleLibrary CLOSED by default, Right Drawer CLOSED, stage-row hidden until revealed
+    // 2. Musician Mode desktop first-glance (V9.0): BOTH left ModuleLibrary AND right Inspector (Takes) OPEN by default; stage-row hidden until revealed
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
     const dock = page.getByTestId('module-dock');
-    await expect(dock).toBeHidden();
-    await page.getByTestId('btn-toggle-dock').click();
     await expect(dock).toBeVisible();
     await expect(dock.locator('[role="tab"]')).toHaveCount(3);
     await expect(page.getByTestId('dock-tab-sound')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('dock-tab-color')).toBeVisible();
     await expect(page.getByTestId('dock-tab-form')).toBeVisible();
-    await expect(page.getByTestId('inspector')).toBeHidden();
+    await expect(page.getByTestId('inspector')).toBeVisible();
+    await expect(page.getByTestId('drawer-tab-takes')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('stage-row')).toBeHidden();
     await expect(page.getByTestId('btn-reveal-stages')).toBeVisible();
 
@@ -2647,7 +2730,7 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     await expect(page.getByTestId('stage-row')).toBeVisible();
     await expect(page.getByTestId('timeline-mode-banner')).toBeVisible();
 
-    // 3. Elevated Music Description (input-prompt) & Top DAW Spec Bar (daw-spec-bar) remain visible and editable even while a stage is selected
+    // 3. Shared ComposerBox (input-prompt + inline BPM/Duration pills) remains visible and editable even while a stage is selected
     const promptInput = page.getByTestId('input-prompt');
     await promptInput.fill('深夜电台 Lo-Fi 节拍');
     await expect(promptInput).toHaveValue('深夜电台 Lo-Fi 节拍');
@@ -2655,23 +2738,22 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     await expect(promptInput).not.toHaveValue('深夜电台 Lo-Fi 节拍');
     await expect(promptInput).not.toHaveValue('');
 
-    const specBar = page.getByTestId('daw-spec-bar');
-    await expect(specBar).toBeVisible();
-    await page.getByTestId('input-bpm').fill('118');
-    await page.getByTestId('input-bpm').blur();
-    await page.getByTestId('btn-dur-90').click();
-    await expect(page.getByTestId('input-duration')).toHaveValue('90');
+    const composerBox = page.getByTestId('composer-box');
+    await expect(composerBox).toBeVisible();
+    await setComposerBpm(page, '118');
+    await expect(page.getByTestId('composer-bpm-btn')).toContainText('118');
+    await setComposerDuration(page, 'btn-dur-90', 'keep-if-shown');
+    await expect(page.getByTestId('composer-duration-btn')).toContainText('90s');
 
     await page.getByTestId('stage-header-0').click();
     await expect(page.getByTestId('inspector')).toBeVisible();
     await expect(page.getByTestId('drawer-tab-properties')).toHaveAttribute('aria-selected', 'true');
     await expect(promptInput).toBeVisible();
-    await expect(specBar).toBeVisible();
+    await expect(composerBox).toBeVisible();
     await promptInput.fill('选中小节时仍可直接编辑整曲描述');
     await expect(promptInput).toHaveValue('选中小节时仍可直接编辑整曲描述');
-    await page.getByTestId('input-bpm').fill('124');
-    await page.getByTestId('input-bpm').blur();
-    await expect(page.getByTestId('input-bpm')).toHaveValue('124');
+    await setComposerBpm(page, '124');
+    await expect(page.getByTestId('composer-bpm-btn')).toContainText('124');
 
     // 4. Tactile DnD & Progressive Disclosure in ModuleLibrary
     await expect(page.getByTestId('dock-family-select')).toBeVisible();
@@ -2727,8 +2809,7 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     await expect(stage0QuickAddBtn).toBeFocused();
 
     // 6. Unified TemplateBrowserModal in Musician Mode: both Replace (btn-load-preset-*) and + Mix (btn-mashup-preset-*) auto-close
-    await page.getByTestId('btn-open-template-browser').click();
-    await expect(page.getByTestId('template-browser-modal')).toBeVisible();
+    await openTemplateBrowser(page, 'musician');
     await page.getByTestId('template-modal-search').fill('lofi');
     await expect(page.getByTestId('btn-load-preset-08-lofi-tokyo-rain')).toBeVisible();
     await expect(page.getByTestId('btn-mashup-preset-08-lofi-tokyo-rain')).toBeVisible();
@@ -2737,7 +2818,7 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     await expect(page.getByTestId('banner-notice')).toBeVisible();
 
     await loadMusicianPreset(page, '03-8bit-boss-battle');
-    await expect(page.getByTestId('input-bpm')).toHaveValue('154');
+    await expect(page.getByTestId('composer-bpm-btn')).toContainText('154');
 
     // 7. Method ② (strategy-tab-transfer) folds stage-row inside toggle-transfer-stage-tuning (collapsed by default, expands on click)
     await page.getByTestId('strategy-tab-transfer').click();
@@ -2769,16 +2850,16 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
     await page.getByTestId('btn-close-inspector').click();
     await expect(page.getByTestId('inspector')).toBeHidden();
 
-    // 9. 3-Theme WCAG AA Contrast >= 4.5:1 across light, dark, slassgear on daw-spec-bar, SlotQuickAddPopover & template-browser-modal
+    // 9. 3-Theme WCAG AA Contrast >= 4.5:1 across light, dark, slassgear on ComposerBox inline pills, SlotQuickAddPopover & template-browser-modal
     for (const theme of ['light', 'dark', 'slassgear']) {
       await pickTheme(page, theme);
       await page.waitForTimeout(150);
 
-      // daw-spec-bar controls
+      // ComposerBox inline control pills
       for (const [label, loc] of [
-        ['daw-spec-bar:input-bpm', page.getByTestId('input-bpm')],
-        ['daw-spec-bar:btn-meter-4', page.getByTestId('btn-meter-4')],
-        ['daw-spec-bar:btn-open-template-browser', page.getByTestId('btn-open-template-browser')],
+        ['composer:preset-btn', page.getByTestId('composer-preset-btn')],
+        ['composer:duration-btn', page.getByTestId('composer-duration-btn')],
+        ['composer:bpm-btn', page.getByTestId('composer-bpm-btn')],
       ]) {
         const sample = await measureContrast(loc);
         const ratio = contrast(sample.fg, sample.bg);
@@ -2800,11 +2881,10 @@ test('V8.1 Musician DAW IA, Tactile DnD, Quick-Add & Unified TemplateBrowserModa
       await expect(page.getByTestId('btn-quick-add-global-popover')).toBeHidden();
 
       // TemplateBrowserModal
-      await page.getByTestId('btn-open-template-browser').click();
-      await expect(page.getByTestId('template-browser-modal')).toBeVisible();
+      await openTemplateBrowser(page, 'musician');
       for (const [label, loc] of [
         ['template-modal:title', page.getByTestId('template-browser-modal').locator('h2')],
-        ['template-modal:source-all', page.getByTestId('template-source-all')],
+        ['template-modal:source-presets', page.getByTestId('template-source-presets')],
         ['template-modal:first-replace-btn', page.getByTestId('template-modal-grid').locator('[data-testid^="btn-load-preset-"]').first()],
       ]) {
         const sample = await measureContrast(loc);
@@ -2837,11 +2917,9 @@ test('V8.2 Unified Template & Showcase Library, 8 Categories (Game BGM), Mood Fi
     expect(navSettingsBox.x).toBeGreaterThan(navLibraryBox.x + navLibraryBox.width + 40);
     expect(Math.abs(navSettingsBox.x - (navKnowledgeBox.x + navKnowledgeBox.width))).toBeLessThan(30);
 
-    // 2. Musician Mode: left dock starts closed; when expanded, ALL 7 sound disclosures & ALL 5 color disclosures start collapsed
+    // 2. Musician Mode: left dock starts OPEN on desktop; ALL 7 sound disclosures & ALL 5 color disclosures start collapsed
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
-    await expect(page.getByTestId('module-dock')).toBeHidden();
-    await page.getByTestId('btn-toggle-dock').click();
     await expect(page.getByTestId('module-dock')).toBeVisible();
     for (const id of ['ensembles', 'lead', 'harmony', 'bass', 'rhythm', 'texture', 'mixing']) {
       await expect(page.getByTestId(`dock-sound-toggle-${id}`)).toHaveAttribute('aria-expanded', 'false');
@@ -2853,14 +2931,12 @@ test('V8.2 Unified Template & Showcase Library, 8 Categories (Game BGM), Mood Fi
     await page.getByTestId('btn-toggle-dock').click();
     await expect(page.getByTestId('module-dock')).toBeHidden();
 
-    // 3. Musician Mode template picker sits directly below input-prompt (matching Quick Create)
-    const promptBox = await page.getByTestId('input-prompt').boundingBox();
-    const pickerBox = await page.getByTestId('musician-style-picker').boundingBox();
-    expect(promptBox && pickerBox).toBeTruthy();
-    expect(pickerBox.y).toBeGreaterThanOrEqual(promptBox.y + promptBox.height - 2);
-    expect(pickerBox.y - (promptBox.y + promptBox.height)).toBeLessThan(48);
-    await expect(page.getByTestId('musician-style-grid').locator('[data-testid^="musician-vibe-"]')).toHaveCount(6);
-    await expect(page.getByTestId('musician-style-grid').locator('[data-testid^="btn-play-style-"]')).toHaveCount(6);
+    // 3. Musician Mode preset quick-picks live inside ComposerBox's inline preset popover (6 curated vibes + play buttons)
+    await page.getByTestId('composer-preset-btn').click();
+    const presetPopover = page.getByTestId('composer-preset-popover');
+    await expect(presetPopover).toBeVisible();
+    await expect(presetPopover.locator('[data-testid^="musician-vibe-"]')).toHaveCount(6);
+    await expect(presetPopover.locator('[data-testid^="btn-play-style-"]')).toHaveCount(6);
 
     // 4. Unified Template Browser Modal: 8 categories (Game BGM #1, Retro Chiptune #2) + 8 Mood Colors cross-filtering + 100% audition & download
     await page.getByTestId('btn-open-template-browser').click();
@@ -2909,12 +2985,15 @@ test('V8.2 Unified Template & Showcase Library, 8 Categories (Game BGM), Mood Fi
     await expect(page.getByTestId('btn-copy-block-prompt')).toContainText(/已复制|Copied/i);
     await page.getByTestId('btn-close-inspector').click();
 
-    // 5. Full-page LibraryView uses the exact same unified browser (categories + moods + 100% audition on showcases & presets)
+    // 5. Full-page LibraryView uses the exact same unified browser (Twin Built-in / Online tabs + categories + moods + 100% audition)
     await page.getByTestId('nav-library').click();
     await expect(page.getByTestId('library-view')).toBeVisible();
+    await expect(page.getByTestId('template-tab-builtin')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('template-cat-game-bgm')).toBeVisible();
     await expect(page.getByTestId('mood-filter-poetic-eastern')).toBeVisible();
-    // P0-2 regression: clicking Game BGM directly on landing compare view renders game-bgm showcases (not empty!)
+    // Switch to Online tab & compare view: clicking Game BGM renders game-bgm showcases (not empty!)
+    await page.getByTestId('template-tab-online').click();
+    await page.getByTestId('btn-view-compare').click();
     await page.getByTestId('template-cat-game-bgm').click();
     await expect(page.getByTestId('library-card-57-guofeng-changan-loop')).toBeVisible();
     // P0-3 regression: global search bypasses hidden category filter
@@ -2936,7 +3015,7 @@ test('V8.3 Game OST Presets (64–79), 3/4 Soulsborne Vocal & KAGE Locked 8-Bit'
     await expect(page.getByTestId('studio-view')).toBeVisible();
 
     // 1. Unified Template Browser Modal shows V8.3 Game OST presets under game-bgm & game-retro with cloud badges + play buttons
-    await page.getByTestId('btn-open-template-browser').click();
+    await openTemplateBrowser(page, 'musician');
     const modal = page.getByTestId('template-browser-modal');
     await expect(modal).toBeVisible();
 
@@ -2963,15 +3042,15 @@ test('V8.3 Game OST Presets (64–79), 3/4 Soulsborne Vocal & KAGE Locked 8-Bit'
     await expect(page.getByTestId('btn-mode-instrumental')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('daw-vocal-strip')).toBeHidden();
     await expect(page.getByTestId('input-lyrics')).toBeHidden();
-    await expect(page.getByTestId('input-bpm')).toHaveValue('112');
-    await expect(page.getByTestId('btn-meter-4')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('composer-bpm-btn')).toContainText('112');
+    await expect(page.getByTestId('composer-key-btn')).toContainText('4/4');
 
     // 3. Load 76-soulsborne-latin-choir-boss: switches to vocal mode with Latin lyrics ("Di-es i-rae"), 126 BPM & 3/4 time signature
     await loadMusicianPreset(page, '76-soulsborne-latin-choir-boss');
     await expect(page.getByTestId('btn-mode-vocal')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('daw-vocal-strip')).toBeVisible();
-    await expect(page.getByTestId('input-bpm')).toHaveValue('126');
-    await expect(page.getByTestId('btn-meter-3')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('composer-bpm-btn')).toContainText('126');
+    await expect(page.getByTestId('composer-key-btn')).toContainText('3/4');
 
     // Inspect Chorus 1 stage (index 2: Intro -> Verse 1 -> Chorus 1) to verify Latin choir lyrics
     await page.getByTestId('stage-header-2').click();
@@ -3154,7 +3233,7 @@ test('V8.5 Preset Variants: Inline Card Switcher, Smart Alias Search, Active Wor
     // 1. Open TemplateBrowserModal under game-retro and verify inline variant strip on #70 KAGE + zero clutter on single-style #02
     await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
-    await page.getByTestId('btn-open-template-browser').click();
+    await openTemplateBrowser(page, 'musician');
     const modal = page.getByTestId('template-browser-modal');
     await expect(modal).toBeVisible();
     await modal.getByTestId('template-cat-game-retro').click();
@@ -3219,13 +3298,13 @@ test('V8.5 Preset Variants: Inline Card Switcher, Smart Alias Search, Active Wor
     await expect(page.getByTestId('active-variant-switcher')).toBeVisible();
     await expect(page.getByTestId('active-variant-pill-boss-phrygian')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('musician-style-summary')).toContainText(/暗夜|Boss/i);
-    await expect(page.getByTestId('input-bpm')).toHaveValue('150');
+    await expect(page.getByTestId('composer-bpm-btn')).toContainText('150');
 
     await page.getByTestId('active-variant-pill-hd-stereo').click();
     await expect(page.getByTestId('active-variant-pill-hd-stereo')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('active-variant-pill-boss-phrygian')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('musician-style-summary')).toContainText(/立体声|HD/i);
-    await expect(page.getByTestId('input-bpm')).toHaveValue('156');
+    await expect(page.getByTestId('composer-bpm-btn')).toContainText('156');
 
     // 4. Switch to Quick Create -> quick-style-summary shows active variant title + active-variant-switcher visible; 1-click switch back to default
     await page.getByTestId('mode-switch-simple').click();
@@ -3283,8 +3362,7 @@ test('V8.5 Preset Variants: Inline Card Switcher, Smart Alias Search, Active Wor
       ).toBeGreaterThanOrEqual(4.5);
 
       // Also verify card inline preset-variant-pill-* contrast inside TemplateBrowserModal across all 3 themes
-      await page.getByTestId('btn-quick-change-style').click();
-      await expect(modal).toBeVisible();
+      await openTemplateBrowser(page, 'quick');
       await modal.getByTestId('template-cat-game-retro').click();
       const cardActive = await measureContrast(
         modal.getByTestId('preset-variant-pill-70-kage-cyber-ninja-8bit-default'),
@@ -4150,4 +4228,246 @@ test('V8.7 In-App QA Standards & Benchmark Panel (Backend + Fallback), 3-Theme C
     await expect(abcCorpusRef).toContainText('K2');
     await expect(abcCorpusRef).toContainText('22.9%');
   });
+});
+
+test('V9.0 UX Refactor: Focal ComposerBox, Mode Help, Musician Dual Docks & Ghost Slots, Twin Library, Red-Star Markers, DurationFormDialog & Graphical StatusBar', async () => {
+  await withApp(
+    'v90-ux-refactor',
+    async ({ page }) => {
+      const measureContrast = async locator =>
+        locator.evaluate(el => {
+          const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+          const parse = str => {
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = str;
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+            return [r, g, b, a / 255];
+          };
+          const comp = (f, b) => [
+            Math.round(f[0] * f[3] + b[0] * (1 - f[3])),
+            Math.round(f[1] * f[3] + b[1] * (1 - f[3])),
+            Math.round(f[2] * f[3] + b[2] * (1 - f[3])),
+          ];
+          const layers = [];
+          for (let cur = el; cur; cur = cur.parentElement) {
+            const c = parse(getComputedStyle(cur).backgroundColor);
+            if (c[3] > 0) layers.unshift(c);
+            if (c[3] >= 0.999) break;
+          }
+          let rgb = [255, 255, 255];
+          for (const l of layers) rgb = comp(l, rgb);
+          return { fg: parse(getComputedStyle(el).color).slice(0, 3), bg: rgb };
+        });
+
+      const surfaceBg = async selector =>
+        page.locator(selector).first().evaluate(el => getComputedStyle(el).backgroundColor);
+
+      // 1. Quick Mode: Focal ComposerBox, distinct canvas vs card surface, Mode '?' popover, inline Preset/Duration/BPM/Key popovers, clean footer
+      const composer = page.getByTestId('composer-box');
+      await expect(composer).toBeVisible();
+      expect(await surfaceBg('.studio-canvas-surface')).not.toBe(await surfaceBg('.composer-card-surface'));
+
+      // TakeControls + btn-simple-generate sit inside composer-box, and old 6-card grid is gone
+      await expect(composer.getByTestId('studio-takes-2')).toBeVisible();
+      await expect(composer.getByTestId('btn-simple-generate')).toBeVisible();
+      await expect(page.getByTestId('quick-style-grid')).toHaveCount(0);
+      await expect(page.getByTestId('quick-style-picker')).toHaveCount(0);
+
+      // Mode '?' help popover opens and explains Instrumental / Vocal / SFX, then closes on Escape
+      const modeHelpBtn = page.getByTestId('info-creation-mode');
+      await modeHelpBtn.click();
+      const modeHelpContent = page.getByTestId('info-creation-mode-content');
+      await expect(modeHelpContent).toBeVisible();
+      await expect(modeHelpContent).toContainText('纯音乐');
+      await expect(modeHelpContent).toContainText('歌曲');
+      await expect(modeHelpContent).toContainText('人声');
+      await expect(modeHelpContent).toContainText('音效');
+      await page.keyboard.press('Escape');
+      await expect(modeHelpContent).toBeHidden();
+
+      // Inline Preset popover loads a preset and clears cleanly via inline X
+      await page.getByTestId('composer-preset-btn').click();
+      const presetPop = page.getByTestId('composer-preset-popover');
+      await expect(presetPop).toBeVisible();
+      await expect(presetPop.locator('[data-testid^="simple-vibe-"]')).toHaveCount(6);
+      await presetPop.locator('[data-testid^="simple-vibe-"]').first().click();
+      await expect(presetPop).toBeHidden();
+      await expect(page.getByTestId('quick-style-summary')).toBeVisible();
+      await expect(page.getByTestId('btn-simple-clear-style')).toBeVisible();
+      await page.getByTestId('btn-simple-clear-style').click();
+      await expect(page.getByTestId('quick-style-summary')).toBeHidden();
+
+      // Duration / BPM / Key inline popovers work cleanly
+      await page.getByTestId('composer-key-btn').click();
+      await expect(page.getByTestId('composer-key-popover')).toBeVisible();
+      await page.getByTestId('select-key').selectOption('D minor');
+      await page.getByTestId('btn-meter-3').click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('composer-key-btn')).toContainText('3/4');
+      await expect(page.getByTestId('modified-mark-keyscale')).toBeVisible();
+      // Reset Key & Meter
+      await page.getByTestId('composer-key-btn').click();
+      await page.getByTestId('reset-key-meter').click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('modified-mark-keyscale')).toBeHidden();
+
+      // 2. In-place red '*' markers (NO changed-settings summary card) + single-item reset
+      await setComposerBpm(page, '132');
+      await expect(page.getByTestId('modified-mark-bpm')).toBeVisible();
+      await expect(page.getByTestId('changed-settings')).toHaveCount(0);
+
+      await page.getByTestId('btn-quick-more').click();
+      await page.getByTestId('select-advanced-format').selectOption('flac');
+      await expect(page.getByTestId('composer-more-modified')).toBeVisible();
+      await expect(page.getByTestId('modified-mark-format')).toBeVisible();
+      await page.getByTestId('quick-engine-params-toggle').click();
+      await page.getByTestId('input-cfgScale').fill('4.5');
+      await expect(page.getByTestId('modified-mark-cfgScale')).toBeVisible();
+      await expect(page.getByTestId('modified-mark-engine-params')).toBeVisible();
+      await expect(page.getByTestId('changed-settings')).toHaveCount(0);
+
+      // Single-item reset clears cfgScale's red '*' while format & bpm stay marked
+      await page.getByTestId('reset-cfgScale').click();
+      await expect(page.getByTestId('modified-mark-cfgScale')).toBeHidden();
+      await expect(page.getByTestId('modified-mark-format')).toBeVisible();
+      await expect(page.getByTestId('modified-mark-bpm')).toBeVisible();
+
+      // 3. 3-Theme Surface Contrast & ModifiedStar WCAG AA (>= 4.5:1) spot-check
+      for (const theme of ['dark', 'light', 'slassgear']) {
+        await pickTheme(page, theme);
+        await page.waitForTimeout(150);
+        const canvasColor = await surfaceBg('.studio-canvas-surface');
+        const cardColor = await surfaceBg('.composer-card-surface');
+        expect(canvasColor, `${theme}: canvas vs composer card background must differ`).not.toBe(cardColor);
+
+        const starSample = await measureContrast(page.getByTestId('modified-mark-bpm'));
+        const starRatio = contrast(starSample.fg, starSample.bg);
+        expect(starRatio, `${theme}:modified-mark-bpm contrast ${starRatio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+
+        const formatStarSample = await measureContrast(page.getByTestId('modified-mark-format'));
+        const formatStarRatio = contrast(formatStarSample.fg, formatStarSample.bg);
+        expect(
+          formatStarRatio,
+          `${theme}:modified-mark-format contrast ${formatStarRatio.toFixed(2)}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      await pickTheme(page, 'dark');
+      await page.getByTestId('btn-quick-more').click();
+
+      // 4. Graphical StatusBar: visible, upward popovers open cleanly and close on Escape
+      const statusBar = page.getByTestId('status-bar');
+      await expect(statusBar).toBeVisible();
+      const statusBarBox = await statusBar.boundingBox();
+      expect(statusBarBox).toBeTruthy();
+
+      for (const triggerId of ['status-engine-btn', 'status-library-btn', 'status-modified-indicator']) {
+        await page.getByTestId(triggerId).click();
+        const pop = page.getByTestId(`${triggerId}-popover`);
+        await expect(pop).toBeVisible();
+        const popBox = await pop.boundingBox();
+        expect(popBox && popBox.y + popBox.height).toBeLessThanOrEqual(statusBarBox.y + 2);
+        await page.keyboard.press('Escape');
+        await expect(pop).toBeHidden();
+      }
+
+      // 5. Musician Mode on 1280x800: BOTH module-dock (3 tabs) AND inspector (Takes tab) OPEN by default + Ghost Slots
+      await page.getByTestId('mode-switch-pro').click();
+      await expect(page.getByTestId('studio-view')).toBeVisible();
+
+      const dock = page.getByTestId('module-dock');
+      await expect(dock).toBeVisible();
+      await expect(page.getByTestId('dock-tab-sound')).toBeVisible();
+      await expect(page.getByTestId('dock-tab-color')).toBeVisible();
+      await expect(page.getByTestId('dock-tab-form')).toBeVisible();
+
+      await expect(page.getByTestId('inspector')).toBeVisible();
+      await expect(page.getByTestId('drawer-tab-takes')).toHaveAttribute('aria-selected', 'true');
+
+      // Global blocks empty CTA -> click -> add 1st block -> empty CTA disappears & inline ghost chip appears -> add 2nd block
+      const globalBlocks = page.getByTestId('global-drop-zone').locator('[data-block]');
+      await expect(globalBlocks).toHaveCount(0);
+      const emptyCta = page.getByTestId('global-blocks-empty-cta');
+      await expect(emptyCta).toBeVisible();
+      await emptyCta.click();
+      await expect(page.getByTestId('global-blocks-empty-cta-popover')).toBeVisible();
+      await page.getByTestId('slot-quick-add-search').fill('piano');
+      await page.getByTestId('slot-quick-add-search').press('Enter');
+      await expect(globalBlocks).toHaveCount(1);
+      await expect(emptyCta).toBeHidden();
+
+      const ghostGlobal = page.getByTestId('btn-ghost-add-global');
+      await expect(ghostGlobal).toBeVisible();
+      await ghostGlobal.click();
+      await expect(page.getByTestId('btn-ghost-add-global-popover')).toBeVisible();
+      await page.getByTestId('slot-quick-add-search').fill('bass');
+      await page.getByTestId('slot-quick-add-search').press('Enter');
+      await expect(globalBlocks).toHaveCount(2);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('btn-ghost-add-global-popover')).toBeHidden();
+
+      // Stage ghost add chip is visible without hovering
+      await expect(page.getByTestId('stage-row')).toBeVisible();
+      await expect(page.getByTestId('btn-ghost-add-stage-0')).toBeVisible();
+
+      // 6. DurationFormDialog (Keep + Apply) + input-duration typing '180' without mid-typing hijack
+      const stageCards = page.getByTestId('stage-row').locator('[data-stage]');
+      const initialStageCount = await stageCards.count();
+      expect(initialStageCount).toBeGreaterThanOrEqual(5);
+
+      // Trigger mismatch (6 stages -> 30s) -> click Keep Form
+      await setComposerDuration(page, 'btn-dur-30', 'keep');
+      await expect(page.getByTestId('composer-duration-btn')).toContainText('30s');
+      expect(await stageCards.count()).toBe(initialStageCount);
+
+      // Trigger again (change to 90s then back to 30s) -> click Apply Recommended Form -> shorter stage count, 30s preserved
+      await setComposerDuration(page, 'btn-dur-90', 'keep-if-shown');
+      await setComposerDuration(page, 'btn-dur-30', 'apply');
+      await expect(page.getByTestId('composer-duration-btn')).toContainText('30s');
+      const shortStageCount = await stageCards.count();
+      expect(shortStageCount).toBeLessThan(initialStageCount);
+
+      // Typing '180' in input-duration must NOT hijack focus mid-typing and only commits on Enter
+      await page.getByTestId('composer-duration-btn').click();
+      const durInput = page.getByTestId('input-duration');
+      await expect(durInput).toBeVisible();
+      await durInput.click();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('Backspace');
+      await durInput.pressSequentially('180');
+      await expect(durInput).toBeFocused();
+      await expect(durInput).toHaveValue('180');
+      await expect(page.getByTestId('duration-form-dialog')).toBeHidden();
+      await durInput.press('Enter');
+      await expect(page.getByTestId('duration-form-dialog')).toBeVisible();
+      await page.getByTestId('btn-duration-apply-form').click();
+      await expect(page.getByTestId('duration-form-dialog')).toBeHidden();
+      await expect(page.getByTestId('composer-duration-btn')).toContainText('180s');
+      expect(await stageCards.count()).toBeGreaterThan(shortStageCount);
+
+      // 7. Unified Library Twin First-Class Citizens
+      await page.getByTestId('nav-library').click();
+      await expect(page.getByTestId('library-view')).toBeVisible();
+      await expect(page.getByTestId('template-tab-builtin')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByTestId('template-subbar-builtin')).toBeVisible();
+      await expect(page.getByTestId('template-category-rail').locator('[data-testid^="template-cat-"]')).toHaveCount(9);
+      await expect(page.getByTestId('mood-color-filter').locator('[data-testid^="mood-filter-"]')).toHaveCount(9);
+
+      // Switch to Online tab: showcases + Compare + V7.2 + 8 categories & 8 moods
+      await page.getByTestId('template-tab-online').click();
+      await expect(page.getByTestId('template-tab-online')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByTestId('template-subbar-online')).toBeVisible();
+      await expect(page.getByTestId('btn-view-compare')).toBeVisible();
+      await expect(page.getByTestId('btn-view-v72')).toBeVisible();
+      await expect(page.getByTestId('unified-showcases-section')).toBeVisible();
+      await expect(page.getByTestId('template-category-rail').locator('[data-testid^="template-cat-"]')).toHaveCount(9);
+      await expect(page.getByTestId('mood-color-filter').locator('[data-testid^="mood-filter-"]')).toHaveCount(9);
+
+      // Cross-source global search displays BOTH unified-presets-section and unified-showcases-section
+      await page.getByTestId('template-modal-search').fill('8-bit');
+      await expect(page.getByTestId('unified-presets-section')).toBeVisible();
+      await expect(page.getByTestId('unified-showcases-section')).toBeVisible();
+    },
+    { width: 1280, height: 800 },
+  );
 });

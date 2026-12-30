@@ -1,4 +1,4 @@
-import type { Locale, ModularComposition, MusicBlock, MusicianCatalog, StructureHealth } from '../types';
+import type { Locale, ModularComposition, MusicBlock, MusicianCatalog, StructureBlueprint, StructureHealth } from '../types';
 import { creationModeOf, sameBlock } from './compositionOps';
 import { WHOLE, playedAt, playedLength, readAbc } from './score/abcRoll';
 import { SETTINGS, settingValueLabel } from './settingsMeta';
@@ -225,6 +225,36 @@ function roundHalfToEven(n: number): number {
   return Math.round(n);
 }
 
+function vocalDurationBounds(stageCnt: number, lyricLines: number): { min: number; max: number } {
+  let min: number;
+  let max: number;
+  if (stageCnt <= 2) {
+    min = 15;
+    max = 50;
+  } else if (stageCnt <= 4) {
+    min = 25;
+    max = 65;
+  } else if (stageCnt <= 6) {
+    min = 55;
+    max = 130;
+  } else if (stageCnt <= 8) {
+    min = 80;
+    max = 165;
+  } else {
+    min = 100;
+    max = 220;
+  }
+
+  if (lyricLines >= 20) {
+    min = Math.max(min, 95);
+    max = Math.max(max, 180);
+  } else if (lyricLines > 0 && lyricLines <= 10 && stageCnt <= 4) {
+    max = Math.min(max, 65);
+  }
+
+  return { min, max };
+}
+
 /**
  * Lightweight local structure-duration check for Quick Create when Vocal lyrics or Method 2 draft lyrics
  * are present with an explicit duration. Zero RPC overhead; mirrors backend `analyze_structure_duration_fit`.
@@ -253,30 +283,9 @@ export function quickDurationFit(composition: ModularComposition): QuickDuration
     if (lyricLines === 0) return null;
     stageCnt = enabled.length;
 
-    if (stageCnt <= 2) {
-      recMin = 15;
-      recMax = 50;
-    } else if (stageCnt <= 4) {
-      recMin = 25;
-      recMax = 65;
-    } else if (stageCnt <= 6) {
-      recMin = 55;
-      recMax = 130;
-    } else if (stageCnt <= 8) {
-      recMin = 80;
-      recMax = 165;
-    } else {
-      recMin = 100;
-      recMax = 220;
-    }
-
-    if (lyricLines >= 20) {
-      recMin = Math.max(recMin, 95);
-      recMax = Math.max(recMax, 180);
-    } else if (lyricLines > 0 && lyricLines <= 10 && stageCnt <= 4) {
-      recMax = Math.min(recMax, 65);
-    }
-
+    const bounds = vocalDurationBounds(stageCnt, lyricLines);
+    recMin = bounds.min;
+    recMax = bounds.max;
     recommendedDuration = roundHalfToEven((recMin + recMax) / 2 / 5) * 5;
   } else if (composition.instrumentalStrategy === 'vocal-score-transfer') {
     const draft = (composition.draftLyrics || '').trim();
@@ -332,6 +341,113 @@ export function quickDurationFit(composition: ModularComposition): QuickDuration
     return { status: 'too_long', sections: stageCnt, min: recMin, max: recMax, recommendedDuration };
   }
   return null;
+}
+
+export interface DurationFormSuggestion {
+  status: 'too_short' | 'too_long';
+  targetDuration: number;
+  currentSections: number;
+  currentMin: number;
+  currentMax: number;
+  blueprint: StructureBlueprint;
+  hasLyrics: boolean;
+}
+
+export function findDurationFormSuggestion(
+  composition: ModularComposition,
+  nextDuration: number | null,
+  catalog?: MusicianCatalog,
+): DurationFormSuggestion | null {
+  if (nextDuration === null || !Number.isFinite(nextDuration)) return null;
+  if (nextDuration === composition.duration) return null;
+  const mode = creationModeOf(composition);
+  if (mode === 'sfx') return null;
+  if (mode === 'instrumental' && composition.instrumentalStrategy === 'vocal-score-transfer') return null;
+  if ((composition.score || '').trim()) return null;
+  if (!catalog?.blueprints?.length) return null;
+
+  const enabledStages = composition.stages.filter(s => s.enabled !== false);
+  const stageCnt = enabledStages.length;
+  if (stageCnt === 0) return null;
+
+  const currentSections = stageCnt;
+  let recMin: number;
+  let recMax: number;
+
+  if (mode === 'vocal') {
+    let lyricLines = 0;
+    for (const s of enabledStages) {
+      lyricLines += s.lyrics
+        .split('\n')
+        .filter(line => line.trim().length > 0).length;
+    }
+
+    const bounds = vocalDurationBounds(stageCnt, lyricLines);
+    recMin = bounds.min;
+    recMax = bounds.max;
+  } else {
+    if (stageCnt <= 2) {
+      recMin = 15;
+      recMax = 50;
+    } else if (stageCnt <= 4) {
+      recMin = 30;
+      recMax = 75;
+    } else if (stageCnt <= 6) {
+      recMin = 60;
+      recMax = 135;
+    } else if (stageCnt <= 8) {
+      recMin = 85;
+      recMax = 175;
+    } else {
+      recMin = 110;
+      recMax = 240;
+    }
+  }
+
+  let status: 'too_short' | 'too_long' | null = null;
+  if (nextDuration < recMin - 10) {
+    status = 'too_short';
+  } else if (nextDuration > recMax + 15) {
+    status = 'too_long';
+  }
+  if (!status) return null;
+
+  const modeMatched = catalog.blueprints.filter(b => b.mode === mode);
+  const candidates = (
+    modeMatched.length > 0 ? modeMatched : catalog.blueprints.filter(b => b.mode !== 'sfx')
+  ).filter(b => b.stages.length !== currentSections);
+
+  if (candidates.length === 0) return null;
+
+  const inRange = candidates
+    .filter(b => nextDuration >= b.min_duration - 5 && nextDuration <= b.max_duration + 5)
+    .sort((a, b) => Math.abs(a.recommended_duration - nextDuration) - Math.abs(b.recommended_duration - nextDuration));
+
+  let blueprint: StructureBlueprint | undefined = inRange[0];
+  if (!blueprint) {
+    const directional = candidates
+      .filter(b => {
+        const rightDirection =
+          status === 'too_short' ? b.stages.length < currentSections : b.stages.length > currentSections;
+        return rightDirection && Math.abs(b.recommended_duration - nextDuration) <= 35;
+      })
+      .sort((a, b) => Math.abs(a.recommended_duration - nextDuration) - Math.abs(b.recommended_duration - nextDuration));
+    blueprint = directional[0];
+  }
+
+  if (!blueprint) return null;
+
+  const hasLyrics = mode === 'vocal' && enabledStages.some(s => s.lyrics.trim().length > 0);
+
+  return {
+    status,
+    targetDuration: nextDuration,
+    currentSections,
+    currentMin: recMin,
+    currentMax: recMax,
+    blueprint,
+    hasLyrics,
+  };
 }
 
 export function formatClock(sec?: number | null): string {

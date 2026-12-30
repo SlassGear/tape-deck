@@ -36,8 +36,9 @@ interface LibraryViewProps {
 
 /**
  * Full-page carrier of the unified Template & Showcase Browser.
- * Shares 100% of its categories, mood color filter, audition playback, A/B compare,
- * and card actions with `TemplateBrowserModal`.
+ * Defaults to Built-in Presets side-by-side with Online Presets as twin first-class citizens,
+ * sharing 100% of categories, mood color filter, global search, audition playback, A/B compare,
+ * V7.2 form/loops, and card actions with `TemplateBrowserModal`.
  */
 export function LibraryView({
   state,

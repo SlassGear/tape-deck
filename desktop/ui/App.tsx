@@ -5,19 +5,17 @@ import {
   Languages,
   Library,
   ListMusic,
-  Loader2,
   Palette,
   RefreshCw,
   Settings,
   SlidersHorizontal,
   Sparkles,
-  TriangleAlert,
   Undo2,
   X,
 } from 'lucide-react';
 import { AboutNameplateModal, TapeDeckLoading, TapeDeckLockup } from './components/brand';
-import { Badge, Button, Menu, SegmentedTabs } from './components/ui';
-import { ExportVideoDialog, ReferenceTapePill, RetakeDialog, StemsDialog } from './components/daw';
+import { Button, Menu, SegmentedTabs } from './components/ui';
+import { ExportVideoDialog, ReferenceTapePill, RetakeDialog, StatusBar, StemsDialog } from './components/daw';
 import type { ReplaceSectionPayload, RerenderPayload } from './components/daw/RetakeDialog';
 import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
@@ -49,6 +47,7 @@ import {
 } from './studio/compositionOps';
 import { buildGenerateRequest } from './studio/generate';
 import { presetMeta } from './studio/presetCatalog';
+import { changedSettings, countModifiedBasics, settingsBaseline } from './studio/settingsMeta';
 import { useCompositionHistory } from './studio/useCompositionHistory';
 import type {
   ActiveReferenceTape,
@@ -139,6 +138,12 @@ export function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [settingsTargetTab, setSettingsTargetTab] = useState<SettingsTab | null>(null);
   const consumeSettingsTargetTab = useCallback(() => setSettingsTargetTab(null), []);
+  const [studioStatusMeta, setStudioStatusMeta] = useState<{
+    warningsCount: number;
+    onOpenWarnings?: () => void;
+    onOpenOutput?: () => void;
+  }>({ warningsCount: 0 });
+  const [quickMoreOpen, setQuickMoreOpen] = useState(false);
 
   function openSettings(target?: SettingsTab) {
     if (target) setSettingsTargetTab(target);
@@ -1381,6 +1386,25 @@ export function App() {
 
   const pauseMain = useCallback(() => audioRef.current?.pause(), []);
 
+  const compMode = creationModeOf(composition);
+  const hissyReady = Boolean(state?.engine_capabilities?.hissyfilter_ready);
+  const studioBaseline = useMemo(
+    () => settingsBaseline(composition, state?.musician, prefs.locale),
+    [composition.basePresetId, composition.baseVariantId, compMode, state?.musician, prefs.locale],
+  );
+  const modifiedCount = useMemo(
+    () =>
+      changedSettings(composition, studioBaseline, hissyReady).filter(k => k !== 'takeCount').length +
+      countModifiedBasics(composition, studioBaseline),
+    [composition, studioBaseline, hissyReady],
+  );
+
+  useEffect(() => {
+    if (tab !== 'studio' || reverseOpen || prefs.studioMode !== 'simple') {
+      setQuickMoreOpen(false);
+    }
+  }, [tab, reverseOpen, prefs.studioMode]);
+
   const active = state?.jobs.filter(j => j.status === 'running' || j.status === 'queued') || [];
   /** Newest first in the state; here in the order they are made. */
   const audioJobs = active
@@ -1435,29 +1459,14 @@ export function App() {
   }
 
   const runningJob = active.find(j => j.status === 'running') || active[0];
-  const waitingJobs = active.length - 1;
-  const engineReady = state.setup.ready_to_generate;
-  const statusLabel = state.setup.fixture_mode
-    ? t('status.fixture')
-    : engineReady
-      ? t('status.ready')
-      : state.setup.service_readiness === 'warming'
-        ? t('status.warming')
-        : state.setup.can_start
-          ? t('status.stopped')
-          : t('status.notConfigured');
+  const waitingJobs = Math.max(0, active.length - 1);
 
-  const gpus = state.gpu_memory || [];
-  // The engine runs on one of them: the one in use is the one of interest.
-  const gpu = gpus.reduce<(typeof gpus)[number] | null>((a, b) => (a && a.used_mib >= b.used_mib ? a : b), null);
-  const gib = (mib: number) => (mib / 1024).toFixed(1);
-  const gpuSummary = gpu
-    ? t('status.gpuMemory', { used: gib(gpu.used_mib), total: Math.round(gpu.total_mib / 1024) })
-    : '';
-  const engineStatusTooltip =
-    gpus.length > 0
-      ? `${statusLabel}\n${gpus.map(g => `${g.name}: ${gib(g.used_mib)} / ${gib(g.total_mib)} GB`).join('\n')}`
-      : statusLabel;
+  function handleRefreshLibrary() {
+    window.aceStudio
+      .call<AppState>('library.refresh')
+      .then(applyState)
+      .catch(e => setError(String(e)));
+  }
 
   const retakePlaybackSeconds =
     retakeTarget && currentPlayable?.id === `track:${retakeTarget.id}`
@@ -1570,58 +1579,6 @@ export function App() {
 
         {/* Right Controls */}
         <div className="flex items-center gap-1.5">
-          {runningJob && (
-            <Badge variant="secondary" className="gap-1.5 py-1 pl-2.5 pr-1.5 text-xs">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              <span>
-                {t('status.running')}
-                {waitingJobs > 0 && ` +${waitingJobs}`}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  window.aceStudio.call('job.cancel', { job_id: runningJob.id }).catch(() => {})
-                }
-                className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
-                title={t('status.cancel')}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </Badge>
-          )}
-
-          <button
-            type="button"
-            data-testid="btn-engine-status"
-            title={engineStatusTooltip}
-            onClick={() => openSettings('engine')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              engineReady
-                ? 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
-                : 'border-warning/35 bg-warning/10 font-medium text-warning-foreground hover:bg-warning/20'
-            }`}
-          >
-            {engineReady ? (
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 rounded-full bg-action"
-              />
-            ) : (
-              <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
-            )}
-            {/* Short while a job is shown next to it, or the header would grow by a line. */}
-            <span className={runningJob && engineReady ? 'sr-only' : ''}>{statusLabel}</span>
-            {gpu && (
-              <span
-                data-testid="gpu-memory"
-                className="hidden rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground 2xl:inline"
-                title={engineStatusTooltip}
-              >
-                {gpuSummary}
-              </span>
-            )}
-          </button>
-
           <button
             type="button"
             data-testid="nav-knowledge"
@@ -1807,6 +1764,7 @@ export function App() {
                 onPlayEntry={(entry, seekSeconds) => void handlePlayLibraryEntry(entry, seekSeconds)}
                 onDownloadPreset={preset => void handleDownloadPreset(preset)}
                 onDownloadEntry={entry => void handleDownloadLibraryEntry(entry)}
+                onRefreshLibrary={handleRefreshLibrary}
                 onGenerate={() => void handleGenerate()}
                 onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
                 onChooseReference={() => void handleChooseReference()}
@@ -1814,6 +1772,8 @@ export function App() {
                 onOpenSettings={() => openSettings('engine')}
                 onReplaced={text => showNotice(text, true)}
                 onNotice={showNotice}
+                moreOpen={quickMoreOpen}
+                onMoreOpenChange={setQuickMoreOpen}
               />
             ) : (
               <MusicianView
@@ -1843,6 +1803,7 @@ export function App() {
                 onPlayEntry={(entry, seekSeconds) => void handlePlayLibraryEntry(entry, seekSeconds)}
                 onDownloadPreset={preset => void handleDownloadPreset(preset)}
                 onDownloadEntry={entry => void handleDownloadLibraryEntry(entry)}
+                onRefreshLibrary={handleRefreshLibrary}
                 onLoadPreset={preset => handleLoadPreset(preset, true)}
                 onApplyEntry={handleApplyEntry}
                 onUseAsStyleRef={handleUseLibraryAsStyleRef}
@@ -1863,6 +1824,7 @@ export function App() {
                   setNotice(null);
                   setError(msg);
                 }}
+                onStudioStatusChange={setStudioStatusMeta}
               />
             )}
           </div>
@@ -1931,12 +1893,7 @@ export function App() {
               openStudio();
             }}
             onUseAsStyleRef={handleUseLibraryAsStyleRef}
-            onRefreshLibrary={() =>
-              window.aceStudio
-                .call<AppState>('library.refresh')
-                .then(applyState)
-                .catch(e => setError(String(e)))
-            }
+            onRefreshLibrary={handleRefreshLibrary}
             onCopyNotice={showNotice}
           />
         )}
@@ -2015,6 +1972,37 @@ export function App() {
           />
         )}
       </main>
+
+      {/* Graphical Application Status Bar */}
+      <StatusBar
+        state={state}
+        locale={prefs.locale}
+        t={t}
+        activeTab={tab}
+        studioMode={studioMode}
+        composition={composition}
+        runningJob={runningJob}
+        waitingJobs={waitingJobs}
+        warningsCount={tab === 'studio' && studioMode === 'pro' ? studioStatusMeta.warningsCount : 0}
+        modifiedCount={tab === 'studio' && studioMode !== 'reverse' ? modifiedCount : 0}
+        onOpenEngineSettings={() => openSettings('engine')}
+        onCancelJob={jobId => {
+          window.aceStudio.call('job.cancel', { job_id: jobId }).catch(() => {});
+        }}
+        onRefreshLibrary={handleRefreshLibrary}
+        onOpenWarnings={
+          tab === 'studio' && studioMode === 'pro' ? studioStatusMeta.onOpenWarnings : undefined
+        }
+        onOpenModifiedSettings={() => {
+          if (tab === 'studio' && studioMode === 'simple') {
+            setQuickMoreOpen(true);
+            return;
+          }
+          if (tab === 'studio' && studioMode === 'pro') {
+            studioStatusMeta.onOpenOutput?.();
+          }
+        }}
+      />
 
       {/* Persistent DAW Master Transport & LED Visualizer */}
       <PlayerDock

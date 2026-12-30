@@ -1,17 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AudioLines,
-  ChevronDown,
-  Dice5,
-  Mic2,
-  Music,
-  Settings,
-  Wand2,
-  X,
-  Zap,
-} from 'lucide-react';
-import { PixelSeedLock } from '../components/brand';
-import { Button, InfoPopover, QuietDisclosure, SegmentedTabs, cn } from '../components/ui';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { ArrowRight, RotateCcw, Settings } from 'lucide-react';
+import { Button, InfoPopover, QuietDisclosure } from '../components/ui';
 import { DropZone } from '../components/daw';
 import {
   DND_MIME_SHOWCASE,
@@ -20,10 +9,14 @@ import {
   readDndPayload,
   readDroppedTextFile,
 } from '../dndUtils';
-import { findPresetAndVariant, formatSelectedPresetId, parseLyricsIntoStages } from '../modularUtils';
+import { pickLocalized } from '../i18n';
+import {
+  applyBlueprintToComposition,
+  findPresetAndVariant,
+  formatSelectedPresetId,
+} from '../modularUtils';
 import type {
   AppState,
-  CreationMode,
   CustomModularPreset,
   JobRecord,
   LibraryEntry,
@@ -39,17 +32,24 @@ import {
   hasContent,
   hasStyle,
   importLyrics,
-  setLyrics,
-  stagesToLyricsText,
-  switchCreationMode,
 } from './compositionOps';
-import { LYRICS_TEMPLATES, SURPRISE_PROMPTS } from './quickContent';
-import { GenerateButton } from './GenerateBar';
-import { AdvancedSettings, FormatSelect, QualityTierControl, SongBasics } from './Inspector';
-import { keyLabel, quickDurationFit } from './recipeInfo';
-import { changedSettings, qualityTierOf, settingsBaseline, type SettingKey } from './settingsMeta';
-import { StylePickerStrip } from './StylePickerStrip';
-import { TakeControls } from './TakeControls';
+import { ComposerBox } from './ComposerBox';
+import { DurationFormDialog } from './DurationFormDialog';
+import { AdvancedSettings, FormatSelect, ModifiedStar, QualityTierControl } from './Inspector';
+import { SURPRISE_PROMPTS } from './quickContent';
+import {
+  findDurationFormSuggestion,
+  quickDurationFit,
+  type DurationFormSuggestion,
+} from './recipeInfo';
+import {
+  changedSettings,
+  qualityTierOf,
+  resetSettings,
+  settingsBaseline,
+  settingValueLabel,
+  type SettingKey,
+} from './settingsMeta';
 import { TemplateBrowserModal } from './TemplateBrowserModal';
 import type { SetComposition } from './useCompositionHistory';
 
@@ -82,6 +82,7 @@ export interface QuickViewProps {
   onPlayEntry: (entry: LibraryEntry, seekSeconds?: number) => void;
   onDownloadPreset?: (preset: MusicianPreset) => void;
   onDownloadEntry?: (entry: LibraryEntry) => void;
+  onRefreshLibrary?: () => void;
   onGenerate: () => void;
   onReferenceAudio: (audioPath: string) => void;
   onChooseReference: () => void;
@@ -91,21 +92,14 @@ export interface QuickViewProps {
   /** Tell what a replacing action did, with an undo button. */
   onReplaced: (message: string) => void;
   onNotice: (message: string) => void;
+  moreOpen?: boolean;
+  onMoreOpenChange?: (open: boolean) => void;
 }
 
-const MODES: Array<{ value: CreationMode; icon: typeof Music; labelKey: string }> = [
-  { value: 'instrumental', icon: Music, labelKey: 'recipe.mode.instrumental' },
-  { value: 'vocal', icon: Mic2, labelKey: 'recipe.mode.vocal' },
-  { value: 'sfx', icon: Zap, labelKey: 'recipe.mode.sfx' },
-];
-
-/** Settings this page always shows. */
+/** Settings always shown directly in the composer toolbar. */
 const SHOWN_ELSEWHERE: SettingKey[] = ['takeCount', 'takeStrategy'];
 /** Settings shown at the top of quick-more-panel (so excluded from the nested engine params disclosure). */
 const QUICK_ENGINE_HIDDEN: SettingKey[] = [...SHOWN_ELSEWHERE, 'format'];
-
-const FIELD =
-  'w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring';
 
 /** What releasing here will do. Only types can be read while dragging, not the content. */
 function dropHintKey(e: React.DragEvent): string | null {
@@ -146,6 +140,7 @@ export function QuickView({
   onPlayEntry,
   onDownloadPreset,
   onDownloadEntry,
+  onRefreshLibrary,
   onGenerate,
   onReferenceAudio,
   onChooseReference,
@@ -154,10 +149,25 @@ export function QuickView({
   onOpenScore,
   onReplaced,
   onNotice,
+  moreOpen,
+  onMoreOpenChange,
 }: QuickViewProps): React.ReactElement {
   const [dropHint, setDropHint] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [showMore, setShowMore] = useState(false);
+  const [internalShowMore, setInternalShowMore] = useState(false);
+  const showMore = moreOpen ?? internalShowMore;
+  const setShowMore = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(showMore) : next;
+      if (onMoreOpenChange) {
+        onMoreOpenChange(resolved);
+      } else {
+        setInternalShowMore(resolved);
+      }
+    },
+    [onMoreOpenChange, showMore],
+  );
+  const [pendingDurationForm, setPendingDurationForm] = useState<DurationFormSuggestion | null>(null);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
   const engineRef = useRef<HTMLDivElement | null>(null);
   const closeModal = useCallback(() => setModalOpen(false), []);
@@ -179,6 +189,7 @@ export function QuickView({
   const hasScore = Boolean(composition.score.trim());
   const quickFit = useMemo(() => quickDurationFit(composition), [composition]);
   const qualityTier = qualityTierOf(composition.sampler, composition.steps);
+
   const engineParamsNote = useMemo(() => {
     const parts: string[] = [];
     if (mode !== 'sfx') {
@@ -217,21 +228,6 @@ export function QuickView({
     t,
   ]);
 
-  const lyricsText = useMemo(() => stagesToLyricsText(composition.stages), [composition.stages]);
-  const [lyricsDraft, setLyricsDraft] = useState(lyricsText);
-  useEffect(() => {
-    // Keep what is being typed; replace it only when the lyrics changed somewhere else.
-    setLyricsDraft(draft => (stagesToLyricsText(parseLyricsIntoStages(draft)) === lyricsText ? draft : lyricsText));
-  }, [lyricsText]);
-
-  const language = (['zh', 'en', 'ja'] as const).find(l => l === composition.language) || (locale === 'zh-CN' ? 'zh' : 'en');
-
-  const durations: Array<number | null> = mode === 'sfx' ? [2, 4, 6] : [30, 60, 120, null];
-  if (!durations.includes(composition.duration)) {
-    durations.push(composition.duration);
-    durations.sort((a, b) => (a ?? Infinity) - (b ?? Infinity)); // "auto" stays last
-  }
-
   function chooseStyle(preset: MusicianPreset) {
     onLoadPreset(preset);
     setModalOpen(false);
@@ -246,6 +242,15 @@ export function QuickView({
     setComposition(clearStyle);
     setModalOpen(false);
     onReplaced(t('quick.styleCleared'));
+  }
+
+  function handleRequestDurationChange(nextDur: number | null) {
+    const suggestion = findDurationFormSuggestion(composition, nextDur, catalog);
+    if (suggestion) {
+      setPendingDurationForm(suggestion);
+      return;
+    }
+    setComposition(prev => ({ ...prev, duration: nextDur }));
   }
 
   /** Generate, or go to what is missing and say so. */
@@ -267,15 +272,6 @@ export function QuickView({
     const others = pool.filter(p => p !== composition.freePrompt.trim());
     const freePrompt = others[Math.floor(Math.random() * others.length)] || pool[0];
     setComposition(prev => ({ ...prev, freePrompt }));
-  }
-
-  function fillLyricsTemplate() {
-    setComposition(prev => ({
-      ...setLyrics(prev, LYRICS_TEMPLATES[language]),
-      language,
-      duration: prev.duration === null ? null : Math.max(prev.duration, 120),
-    }));
-    if (lyricsText) onReplaced(t('quick.lyricsReplaced'));
   }
 
   async function handleDrop(e: React.DragEvent) {
@@ -310,15 +306,119 @@ export function QuickView({
     }
   }
 
+  const formatChanged = carried.includes('format');
+  const engineParamsModified = carried.some(k => !QUICK_ENGINE_HIDDEN.includes(k));
+
+  const topNoticeSlot =
+    !state.setup.ready_to_generate || referenceSlot ? (
+      <>
+        {!state.setup.ready_to_generate && (
+          <div
+            ref={engineRef}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground"
+          >
+            <span>{t('quick.engineOff')}</span>
+            <Button variant="outline" size="xs" onClick={onOpenSettings}>
+              <Settings className="h-3 w-3" />
+              <span>{t('simple.openSettings')}</span>
+            </Button>
+          </div>
+        )}
+        {referenceSlot}
+      </>
+    ) : undefined;
+
+  const moreSettingsSlot = (
+    <div className="space-y-3" data-testid="quick-more-panel">
+      {mode !== 'sfx' && (
+        <QualityTierControl
+          composition={composition}
+          setComposition={setComposition}
+          t={t}
+          modified={carried.includes('sampler') || carried.includes('steps')}
+          onReset={() => setComposition(prev => resetSettings(prev, baseline, ['sampler', 'steps']))}
+        />
+      )}
+      <div className="space-y-1" data-testid="setting-format">
+        <div className="flex items-center justify-between gap-2 text-xs font-medium">
+          <span className="inline-flex items-center">
+            <span>{t('setting.format')}</span>
+            {formatChanged && (
+              <ModifiedStar
+                testId="modified-mark-format"
+                title={t('composer.modifiedTip', {
+                  default: settingValueLabel(baseline, 'format', t, hissyReady),
+                })}
+              />
+            )}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            {formatChanged && (
+              <button
+                type="button"
+                data-testid="reset-format"
+                title={`${t('setting.reset')}: ${settingValueLabel(baseline, 'format', t, hissyReady)}`}
+                aria-label={`${t('setting.reset')}: ${t('setting.format')}`}
+                onClick={() => setComposition(prev => resetSettings(prev, baseline, ['format']))}
+                className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            )}
+            <InfoPopover label={t('info.helpLabel')} testId="info-setting-format" align="right">
+              {t('hint.format')}
+            </InfoPopover>
+          </span>
+        </div>
+        <FormatSelect composition={composition} setComposition={setComposition} t={t} />
+      </div>
+      <QuietDisclosure
+        compact
+        persistId="quick-engine-params"
+        testId="quick-engine-params-toggle"
+        title={
+          <>
+            {t('quick.engineParams')}
+            {engineParamsModified && (
+              <ModifiedStar
+                testId="modified-mark-engine-params"
+                title={t('composer.modifiedShort')}
+              />
+            )}
+          </>
+        }
+        note={engineParamsNote}
+      >
+        <AdvancedSettings
+          composition={composition}
+          setComposition={setComposition}
+          engineCapabilities={state.engine_capabilities}
+          locale={locale}
+          t={t}
+          baseline={baseline}
+          changed={carried}
+          hide={QUICK_ENGINE_HIDDEN}
+          hideQualityTier
+          groupedDisclosures={false}
+          onOpenScore={onOpenScore}
+          onNotice={onNotice}
+        />
+      </QuietDisclosure>
+    </div>
+  );
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-5 md:overflow-hidden" data-testid="simple-studio-view">
-      {/* Side by side each half scrolls on its own, so that the generate button stays in view. */}
+    <div
+      className="studio-canvas-surface min-h-0 flex-1 overflow-y-auto px-5 md:overflow-hidden"
+      data-testid="simple-studio-view"
+    >
+      {/* Side by side each half scrolls on its own, keeping the focal composer clean and centered. */}
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-5 md:h-full md:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.65fr)] md:grid-rows-[minmax(0,1fr)]">
         <DropZone
           testId="simple-drop-zone"
           active={dropHint !== null}
           hint={dropHint ? t(dropHint) : undefined}
-          className="my-4 self-start md:max-h-[calc(100%-2rem)] md:min-h-0 md:flex md:flex-col"
+          className="my-2 self-start md:my-4 md:flex md:max-h-[calc(100%-2rem)] md:min-h-0 md:flex-col"
           onDragOver={e => {
             const hint = dropHintKey(e);
             if (!hint) return;
@@ -331,167 +431,70 @@ export function QuickView({
           }}
           onDrop={handleDrop}
         >
-          <div className="flex flex-col rounded-xl border border-border bg-card md:min-h-0">
-            <div className="space-y-4 p-5 md:min-h-0 md:flex-1 md:overflow-y-auto">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SegmentedTabs<CreationMode>
-                value={mode}
-                onValueChange={next => {
-                  const loses = styled && (next === 'sfx' || mode === 'sfx');
-                  setComposition(prev => switchCreationMode(prev, next, locale));
-                  if (loses) onReplaced(t('quick.typeCleared'));
-                }}
-                items={MODES.map(({ value, icon: Icon, labelKey }) => ({
-                  value,
-                  testId: `simple-mode-${value}`,
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Icon className="h-3.5 w-3.5" />
-                      {t(labelKey)}
-                    </span>
-                  ),
-                }))}
-              />
-              <Button variant="ghost" size="xs" data-testid="btn-simple-reverse-audio" onClick={onChooseReference}>
-                <AudioLines className="h-3.5 w-3.5" />
-                <span>{t('quick.fromAudio')}</span>
-              </Button>
-            </div>
+          <div className="space-y-2 md:min-h-0 md:flex-1 md:overflow-y-auto md:pr-0.5">
+            <ComposerBox
+              variant="quick"
+              state={state}
+              locale={locale}
+              t={t}
+              composition={composition}
+              setComposition={setComposition}
+              baseline={baseline}
+              changed={carried}
+              playingId={playingId}
+              totalTemplates={totalTemplates}
+              job={job}
+              blocked={blocked}
+              submitting={submitting}
+              promptRef={promptRef}
+              onSurprise={surprise}
+              onChooseReference={onChooseReference}
+              onSelectPreset={chooseStyle}
+              onClearStyle={dropStyle}
+              onOpenTemplateBrowser={() => setModalOpen(true)}
+              onPlayPreset={onPlayPreset}
+              onOpenScore={onOpenScore}
+              onDropScore={() => {
+                setComposition(prev => ({ ...prev, score: '' }));
+                onReplaced(t('quick.scoreDropped'));
+              }}
+              onRequestDurationChange={handleRequestDurationChange}
+              onGenerate={generate}
+              onReplaced={onReplaced}
+              moreSettingsOpen={showMore}
+              onToggleMoreSettings={() => setShowMore(v => !v)}
+              moreSettingsSlot={moreSettingsSlot}
+              topNoticeSlot={topNoticeSlot}
+            />
 
-            {!state.setup.ready_to_generate && (
-              <div ref={engineRef} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
-                <span>{t('quick.engineOff')}</span>
-                <Button variant="outline" size="xs" onClick={onOpenSettings}>
-                  <Settings className="h-3 w-3" />
-                  <span>{t('simple.openSettings')}</span>
-                </Button>
-              </div>
-            )}
-            {referenceSlot}
-
-            {/* Description */}
-            <div className="space-y-1.5">
-              <div className="flex min-h-7 items-center justify-between gap-2">
-                <label htmlFor="quick-prompt" className="text-xs font-semibold">
-                  {t('quick.describe')}
-                </label>
-                <div className="flex items-center gap-1.5">
-                  {composition.seed.trim() && (
-                    <span
-                      data-testid="simple-locked-seed-badge"
-                      title={t('effect.seed')}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-selected-border bg-selected py-0.5 pl-2 pr-1 text-[11px] text-selected-foreground"
-                    >
-                      <PixelSeedLock locked size={11} />
-                      {t('quick.sameSeed', { seed: composition.seed.trim() })}
-                      <button
-                        type="button"
-                        aria-label={t('quick.unlockSeed')}
-                        title={t('quick.unlockSeed')}
-                        onClick={() => setComposition(prev => ({ ...prev, seed: '' }))}
-                        className="rounded p-0.5 hover:bg-background cursor-pointer"
-                      >
-                        <X className="h-2.5 w-2.5" />
-                      </button>
-                    </span>
-                  )}
-                  <Button variant="ghost" size="xs" data-testid="btn-simple-surprise" onClick={surprise}>
-                    <Dice5 className="h-3.5 w-3.5" />
-                    <span>{t('simple.surpriseMe')}</span>
-                  </Button>
-                </div>
-              </div>
-              <textarea
-                id="quick-prompt"
-                ref={promptRef}
-                data-testid="simple-prompt-input"
-                rows={3}
-                value={composition.freePrompt}
-                onChange={e => {
-                  const freePrompt = e.target.value;
-                  setComposition(prev => ({ ...prev, freePrompt }));
-                }}
-                placeholder={t(
-                  mode === 'sfx'
-                    ? 'simple.promptPlaceholderSfx'
-                    : mode === 'vocal'
-                      ? 'simple.promptPlaceholderVocal'
-                      : 'simple.promptPlaceholder',
-                )}
-                className={cn(FIELD, 'resize-none')}
-              />
-            </div>
-
-            {/* Lyrics, only for songs */}
-            {mode === 'vocal' && (
-              <div data-testid="simple-lyrics-panel" className="space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor="quick-lyrics" className="text-xs font-semibold">
-                    {t('quick.lyrics')}
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <select
-                      data-testid="simple-language"
-                      aria-label={t('simple.lyricsLang')}
-                      value={language}
-                      onChange={e => {
-                        const next = e.target.value;
-                        setComposition(prev => ({ ...prev, language: next }));
-                      }}
-                      className="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <option value="zh">{t('simple.langZh')}</option>
-                      <option value="en">{t('simple.langEn')}</option>
-                      <option value="ja">{t('simple.langJa')}</option>
-                    </select>
-                    <Button variant="outline" size="xs" data-testid="btn-simple-lyrics-template" onClick={fillLyricsTemplate}>
-                      <Wand2 className="h-3 w-3" />
-                      <span>{t('quick.lyricsTemplate')}</span>
-                    </Button>
-                  </div>
-                </div>
-                <textarea
-                  id="quick-lyrics"
-                  data-testid="simple-lyrics-input"
-                  rows={4}
-                  value={lyricsDraft}
-                  onChange={e => {
-                    const text = e.target.value;
-                    setLyricsDraft(text);
-                    setComposition(prev => setLyrics(prev, text));
-                  }}
-                  placeholder={t('quick.lyricsPlaceholder')}
-                  className={cn(FIELD, 'resize-y text-xs')}
-                />
-              </div>
-            )}
-
-            {/* Length */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold">{t('quick.duration')}</span>
-              {durations.map(value => (
-                <Button
-                  key={String(value)}
-                  variant="outline"
-                  size="xs"
-                  data-testid={`simple-duration-${value ?? 'auto'}`}
-                  aria-pressed={composition.duration === value}
-                  title={value === null ? t('studio.durationAutoHint') : undefined}
-                  onClick={() => setComposition(prev => ({ ...prev, duration: value }))}
-                  className="aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:text-selected-foreground"
+            {/* Minimalist single subtle footer row below ComposerBox */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-2 text-[11px] text-muted-foreground">
+              {styled ? (
+                <button
+                  type="button"
+                  data-testid="btn-switch-to-pro"
+                  onClick={onOpenMusician}
+                  className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
                 >
-                  {value === null ? t('simple.durationAuto') : `${value}s`}
-                </Button>
-              ))}
+                  <span>{t('quick.openMusician')}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              ) : (
+                <span>{t('composer.openComposerHint')}</span>
+              )}
             </div>
-            {quickFit && (
+
+            {/* Quiet backup fit bar shown whenever a mismatch remains without an open modal */}
+            {!pendingDurationForm && quickFit && (
               <div
                 data-testid="quick-duration-fit-bar"
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground"
               >
                 <span>
                   {t(
-                    quickFit.status === 'too_short' ? 'quick.durationTooShort' : 'quick.durationTooLong',
+                    quickFit.status === 'too_short'
+                      ? 'quick.durationTooShort'
+                      : 'quick.durationTooLong',
                     {
                       dur: composition.duration ?? 0,
                       sections: quickFit.sections,
@@ -504,144 +507,40 @@ export function QuickView({
                   variant="outline"
                   size="xs"
                   data-testid="btn-quick-sync-duration"
-                  onClick={() => setComposition(prev => ({ ...prev, duration: quickFit.recommendedDuration }))}
+                  onClick={() =>
+                    setComposition(prev => ({ ...prev, duration: quickFit.recommendedDuration }))
+                  }
                 >
                   {t('studio.syncRecDuration', { sec: quickFit.recommendedDuration })}
                 </Button>
               </div>
             )}
-
-            {/* Style: unified StylePickerStrip shared with Musician Mode */}
-            <StylePickerStrip
-              mode="quick"
-              catalog={catalog}
-              composition={composition}
-              totalCount={totalTemplates}
-              locale={locale}
-              t={t}
-              playingId={playingId}
-              onSelectPreset={chooseStyle}
-              onClearStyle={dropStyle}
-              onOpenBrowser={() => setModalOpen(true)}
-              onPlayPreset={onPlayPreset}
-              onOpenMusician={onOpenMusician}
-            />
-
-            {/* Everything else, folded: the line says what is in use */}
-            <div className="rounded-lg border border-border">
-              <button
-                type="button"
-                data-testid="btn-quick-more"
-                aria-expanded={showMore}
-                onClick={() => setShowMore(v => !v)}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground', !showMore && '-rotate-90')} />
-                <span className="font-semibold">{t('quick.more')}</span>
-                <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-                  {(mode === 'sfx'
-                    ? [composition.format.toUpperCase()]
-                    : [
-                        `${t('recipe.bpm')} ${composition.bpm || t('recipe.auto')}`,
-                        `${t('recipe.key')} ${keyLabel(composition.keyscale, locale, t)}`,
-                        composition.format.toUpperCase(),
-                      ]
-                  ).join(' · ')}
-                </span>
-                {carried.length > 0 && (
-                  <span data-testid="quick-carried-settings" className="ml-auto shrink-0 rounded bg-selected px-1.5 py-0.5 text-[11px] text-selected-foreground">
-                    {t('pro.changed', { count: carried.length })}
-                  </span>
-                )}
-              </button>
-              {showMore && (
-                <div className="space-y-3 border-t border-border p-3" data-testid="quick-more-panel">
-                  {mode !== 'sfx' && <SongBasics composition={composition} setComposition={setComposition} locale={locale} t={t} />}
-                  {mode !== 'sfx' && (
-                    <QualityTierControl composition={composition} setComposition={setComposition} t={t} />
-                  )}
-                  <div className="space-y-1" data-testid="setting-format">
-                    <div className="flex items-center justify-between gap-2 text-xs font-medium">
-                      <span>{t('setting.format')}</span>
-                      <InfoPopover label={t('info.helpLabel')} testId="info-setting-format" align="right">
-                        {t('hint.format')}
-                      </InfoPopover>
-                    </div>
-                    <FormatSelect composition={composition} setComposition={setComposition} t={t} />
-                  </div>
-                  <QuietDisclosure
-                    compact
-                    persistId="quick-engine-params"
-                    testId="quick-engine-params-toggle"
-                    title={t('quick.engineParams')}
-                    note={engineParamsNote}
-                  >
-                    <AdvancedSettings
-                      composition={composition}
-                      setComposition={setComposition}
-                      engineCapabilities={state.engine_capabilities}
-                      locale={locale}
-                      t={t}
-                      baseline={baseline}
-                      changed={carried}
-                      hide={QUICK_ENGINE_HIDDEN}
-                      hideQualityTier
-                      groupedDisclosures={false}
-                      onOpenScore={onOpenScore}
-                      onNotice={onNotice}
-                    />
-                  </QuietDisclosure>
-                </div>
-              )}
-            </div>
-            </div>
-            <div className="sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-xl border-t border-border bg-card px-5 py-3">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <TakeControls composition={composition} setComposition={setComposition} t={t} />
-                {mode !== 'sfx' && hasScore && (
-                  <span
-                    data-testid="simple-using-score"
-                    className="inline-flex items-center gap-1 rounded-md border border-selected-border bg-selected px-2 py-1 text-xs font-semibold text-selected-foreground"
-                    title={t('effect.scoreForcesAbc')}
-                  >
-                    <button type="button" data-testid="btn-simple-open-score" className="cursor-pointer" onClick={onOpenScore}>
-                      {t('quick.usingScore')}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="btn-simple-drop-score"
-                      aria-label={t('quick.dropScore')}
-                      title={t('quick.dropScore')}
-                      className="cursor-pointer rounded p-0.5 hover:bg-background"
-                      onClick={() => {
-                        setComposition(prev => ({ ...prev, score: '' }));
-                        onReplaced(t('quick.scoreDropped'));
-                      }}
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                )}
-              </div>
-              <GenerateButton
-                testId="btn-simple-generate"
-                label={
-                  hasContent(composition)
-                    ? t(mode === 'sfx' ? 'quick.generateSfx' : 'quick.generate', { count: composition.takeCount })
-                    : t('quick.generateEmpty')
-                }
-                submitting={submitting}
-                queueing={Boolean(job) && hasContent(composition)}
-                blocked={hasContent(composition) ? blocked : t('quick.generateEmpty')}
-                onGenerate={generate}
-                t={t}
-              />
-            </div>
           </div>
         </DropZone>
 
-        <div className="min-w-0 pb-4 md:min-h-0 md:overflow-y-auto md:pb-5 md:pr-1 md:pt-4">{takes}</div>
+        <div className="min-w-0 pb-4 md:min-h-0 md:overflow-y-auto md:pb-5 md:pr-1 md:pt-4">
+          {takes}
+        </div>
       </div>
+
+      <DurationFormDialog
+        suggestion={pendingDurationForm}
+        composition={composition}
+        locale={locale}
+        t={t}
+        onApplyBlueprint={(bp, targetDuration) => {
+          setComposition(prev => ({
+            ...applyBlueprintToComposition(prev, bp),
+            duration: targetDuration,
+          }));
+          setPendingDurationForm(null);
+          onReplaced(t('pro.blueprintApplied', { name: pickLocalized(bp.name, locale) }));
+        }}
+        onKeepCurrent={targetDuration => {
+          setComposition(prev => ({ ...prev, duration: targetDuration }));
+          setPendingDurationForm(null);
+        }}
+      />
 
       <TemplateBrowserModal
         open={modalOpen}
@@ -660,7 +559,7 @@ export function QuickView({
         onClose={closeModal}
         onRestoreFocus={() => {
           const target = document.querySelector<HTMLElement>(
-            '[data-testid="btn-quick-change-style"], [data-testid="btn-quick-browse-templates"]',
+            '[data-testid="composer-preset-btn"], [data-testid="btn-quick-browse-templates"]',
           );
           target?.focus();
         }}
@@ -678,6 +577,7 @@ export function QuickView({
         onPlayExample={onPlayEntry}
         onDownloadPreset={onDownloadPreset}
         onDownloadExample={onDownloadEntry}
+        onRefreshLibrary={onRefreshLibrary}
         onCopyNotice={onNotice}
       />
     </div>

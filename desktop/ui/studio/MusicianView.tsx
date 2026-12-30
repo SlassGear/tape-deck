@@ -14,7 +14,7 @@ import {
   TriangleAlert,
   Undo2,
 } from 'lucide-react';
-import { Button, InfoPopover, Menu, SegmentedTabs, cn } from '../components/ui';
+import { Button, Menu, cn } from '../components/ui';
 import { getDroppedAudioFilePath, hasDraggedAudioFiles, readDroppedTextFile } from '../dndUtils';
 import { pickLocalized } from '../i18n';
 import {
@@ -26,7 +26,6 @@ import {
 } from '../modularUtils';
 import type {
   AppState,
-  CreationMode,
   JobRecord,
   LibraryEntry,
   Locale,
@@ -36,14 +35,12 @@ import type {
   PlayableItem,
 } from '../types';
 import {
-  KEY_OPTIONS,
   addBlock,
   applyScore,
   canPlace,
   clearStyle,
   creationModeOf,
   hasContent,
-  hasStyle,
   importLyrics,
   insertStage,
   laneBlocks,
@@ -52,14 +49,13 @@ import {
   normalizeComposition,
   removeStage,
   sameBlock,
-  setLyrics,
-  switchCreationMode,
   type LaneId,
   type NewBlockTemplate,
 } from './compositionOps';
-import { GenerateBar } from './GenerateBar';
+import { ComposerBox } from './ComposerBox';
+import { DurationFormDialog } from './DurationFormDialog';
 import { compileComposition } from './generate';
-import { Inspector, NumberInput, type DrawerTab, type InspectorField } from './Inspector';
+import { Inspector, type DrawerTab, type InspectorField } from './Inspector';
 import { ModuleLibrary, type LibraryTab } from './ModuleLibrary';
 import {
   SONG,
@@ -71,11 +67,15 @@ import {
   type Selection,
   type Translate,
 } from './musicianModel';
-import { LYRICS_TEMPLATES, SURPRISE_PROMPTS } from './quickContent';
-import { isAdvisoryStructureHealth, keyLabel, visibleStructureHealth } from './recipeInfo';
+import { SURPRISE_PROMPTS } from './quickContent';
+import {
+  findDurationFormSuggestion,
+  isAdvisoryStructureHealth,
+  visibleStructureHealth,
+  type DurationFormSuggestion,
+} from './recipeInfo';
 import { SavePresetDialog, type CustomPresetData } from './SavePresetDialog';
 import { changedSettings, settingsBaseline } from './settingsMeta';
-import { StylePickerStrip } from './StylePickerStrip';
 import { TemplateBrowserModal } from './TemplateBrowserModal';
 import { Timeline } from './Timeline';
 import type { SetComposition } from './useCompositionHistory';
@@ -108,6 +108,7 @@ export interface MusicianViewProps {
   onPlayEntry: (entry: LibraryEntry, seekSeconds?: number) => void;
   onDownloadPreset?: (preset: MusicianPreset) => void;
   onDownloadEntry?: (entry: LibraryEntry) => void;
+  onRefreshLibrary?: () => void;
   onLoadPreset: (preset: MusicianPreset) => void;
   onApplyEntry: (entry: LibraryEntry) => void;
   onUseAsStyleRef?: (entry: LibraryEntry) => void;
@@ -123,6 +124,11 @@ export interface MusicianViewProps {
   onReplaced: (message: string) => void;
   onNotice: (message: string) => void;
   onError: (message: string) => void;
+  onStudioStatusChange?: (meta: {
+    warningsCount: number;
+    onOpenWarnings?: () => void;
+    onOpenOutput?: () => void;
+  }) => void;
 }
 
 interface AbcSkeletonResult {
@@ -146,10 +152,6 @@ interface AbcSkeletonResult {
 
 /** Below this the right drawer overlays the canvas instead of docking beside it. */
 const ROOMY = '(min-width: 900px)';
-const SPEC_PILL =
-  'rounded-md border border-input bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:font-medium aria-pressed:text-selected-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const SPEC_INPUT =
-  'h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring';
 
 function useMedia(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
@@ -189,6 +191,7 @@ export function MusicianView({
   onPlayEntry,
   onDownloadPreset,
   onDownloadEntry,
+  onRefreshLibrary,
   onLoadPreset,
   onApplyEntry,
   onUseAsStyleRef,
@@ -203,23 +206,26 @@ export function MusicianView({
   onReplaced,
   onNotice,
   onError,
+  onStudioStatusChange,
 }: MusicianViewProps): React.ReactElement {
   const catalog = state.musician;
   const playingId = playing ? currentPlayable?.id || null : null;
   const [chosen, setSelection] = useState<Selection>(SONG);
   const selection = validSelection(composition, chosen);
   const roomy = useMedia(ROOMY);
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(() => window.matchMedia(ROOMY).matches);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('sound');
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>('properties');
+  const [drawerOpen, setDrawerOpen] = useState(() => window.matchMedia(ROOMY).matches);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('takes');
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [stagesRevealed, setStagesRevealed] = useState(false);
+  const [pendingDurationForm, setPendingDurationForm] = useState<DurationFormSuggestion | null>(null);
   const [request, setRequest] = useState<{ field: InspectorField } | null>(null);
   const [saving, setSaving] = useState(false);
   const [generatingSkeleton, setGeneratingSkeleton] = useState(false);
   const [compiled, setCompiled] = useState<MusicianCompiledResult | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const promptRef = useRef<HTMLTextAreaElement | null>(null);
   const prevJobIdRef = useRef<string | undefined>(job?.id);
   const compositionRef = useRef(composition);
   compositionRef.current = composition;
@@ -281,7 +287,14 @@ export function MusicianView({
     [composition.basePresetId, composition.baseVariantId, mode, catalog, locale],
   );
   const hissyReady = Boolean(state.engine_capabilities?.hissyfilter_ready);
-  const changed = changedSettings(composition, baseline, hissyReady);
+  const changed = useMemo(
+    () => changedSettings(composition, baseline, hissyReady),
+    [composition, baseline, hissyReady],
+  );
+  const outputChanged = useMemo(
+    () => changed.filter(k => k !== 'takeCount'),
+    [changed],
+  );
   const warningsList = compiled?.warnings || [];
   const health = visibleStructureHealth(composition, compiled?.structure_health);
   const warningsCount = warningsList.length + (health && !isAdvisoryStructureHealth(health) ? 1 : 0);
@@ -293,7 +306,6 @@ export function MusicianView({
     (catalog?.presets.length || 0) +
     (catalog?.custom_presets?.length || 0) +
     state.library.entries.length;
-  const durations: Array<number | null> = sfx ? [1.5, 2, 3, 4, 6, 8] : [null, 30, 60, 90, 120, 180, 300];
   const empty = !hasContent(composition);
   const showSections = !empty || mode === 'vocal' || stagesRevealed || hasLockedScore;
   const takesCount = state.tracks.length;
@@ -302,7 +314,11 @@ export function MusicianView({
 
   function focusField(field: InspectorField) {
     if (field === 'freePrompt') {
-      const el = rootRef.current?.querySelector<HTMLTextAreaElement>('[data-testid="input-prompt"]');
+      const el =
+        promptRef.current ||
+        rootRef.current?.querySelector<HTMLTextAreaElement>(
+          '[data-testid="input-prompt"], [data-testid="simple-prompt-input"]',
+        );
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       el?.focus();
       return;
@@ -336,6 +352,42 @@ export function MusicianView({
       setDrawerOpen(true);
     }
   }
+
+  function handleRequestDurationChange(nextDuration: number | null) {
+    if (nextDuration === null && sfx) return;
+    const suggestion = findDurationFormSuggestion(composition, nextDuration, catalog);
+    if (suggestion) {
+      setPendingDurationForm(suggestion);
+    } else {
+      edit({ duration: nextDuration });
+    }
+  }
+
+  const statusActionsRef = useRef({
+    openWarnings: () => {},
+    openOutput: () => {},
+  });
+  statusActionsRef.current.openWarnings = () => focusField('warnings');
+  statusActionsRef.current.openOutput = () => {
+    setRequest(null);
+    setDrawerTab('output');
+    setDrawerOpen(true);
+  };
+
+  useEffect(() => {
+    if (!onStudioStatusChange) return;
+    onStudioStatusChange({
+      warningsCount,
+      onOpenWarnings: () => statusActionsRef.current.openWarnings(),
+      onOpenOutput: () => statusActionsRef.current.openOutput(),
+    });
+  }, [warningsCount, onStudioStatusChange]);
+
+  useEffect(() => {
+    return () => {
+      onStudioStatusChange?.({ warningsCount: 0 });
+    };
+  }, [onStudioStatusChange]);
 
   /** A click on a module that is already there selects & inspects it instead. */
   function addModuleToLane(tpl: NewBlockTemplate, targetLane: LaneId) {
@@ -491,24 +543,46 @@ export function MusicianView({
     </div>
   ) : null;
 
-  const stylePickerSlot = (
-    <StylePickerStrip
-      mode="musician"
-      catalog={catalog}
-      composition={composition}
-      totalCount={totalTemplates}
-      locale={locale}
-      t={t}
-      playingId={playingId}
-      onSelectPreset={onLoadPreset}
-      onClearStyle={() => {
-        setComposition(clearStyle);
-        onReplaced(t('quick.styleCleared'));
-      }}
-      onOpenBrowser={() => setTemplateModalOpen(true)}
-      onPlayPreset={onPlayPreset}
-    />
-  );
+  const composerTopNotice =
+    !state.setup.ready_to_generate || referenceSlot ? (
+      <div className="space-y-2">
+        {!state.setup.ready_to_generate && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+            <span>{t('quick.engineOff')}</span>
+            <Button variant="outline" size="xs" onClick={onOpenSettings}>
+              <Settings className="h-3 w-3" />
+              <span>{t('simple.openSettings')}</span>
+            </Button>
+          </div>
+        )}
+        {referenceSlot}
+      </div>
+    ) : undefined;
+
+  const composerBlocked = hasContent(composition)
+    ? needsDraftLyrics
+      ? t('timeline.draftLyricsRequired')
+      : blocked
+    : t('quick.generateEmpty');
+
+  function handleComposerGenerate() {
+    if (!hasContent(composition)) {
+      focusField('freePrompt');
+      onNotice(t('quick.generateEmpty'));
+    } else if (needsDraftLyrics) {
+      const el = rootRef.current?.querySelector<HTMLTextAreaElement>('[data-testid="input-draft-lyrics"]');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus();
+      onNotice(t('timeline.draftLyricsRequired'));
+    } else {
+      if (!blocked) {
+        setRequest(null);
+        setDrawerTab('takes');
+        setDrawerOpen(true);
+      }
+      onGenerate();
+    }
+  }
 
   return (
     <div
@@ -557,36 +631,20 @@ export function MusicianView({
         )}
 
         <div className="relative flex min-w-0 flex-1 flex-col">
-          {/* Top DAW Control & Spec Bar */}
-          <div className="shrink-0 space-y-2 border-b border-border bg-card/70 px-4 py-2">
-            {/* Row 1: Dock toggle + Creation Mode + Patch selector + Undo/Redo/Drawer/More */}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="xs"
-                data-testid="btn-toggle-dock"
-                aria-expanded={libraryOpen}
-                onClick={() => setLibraryOpen(open => !open)}
-              >
-                {libraryOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
-                <span>{t('modules.title')}</span>
-              </Button>
-
-              <SegmentedTabs<CreationMode>
-                value={mode}
-                onValueChange={next => {
-                  const loses = hasStyle(composition) && (next === 'sfx' || sfx);
-                  setComposition(prev => switchCreationMode(prev, next, locale));
-                  if (loses) onReplaced(t('quick.typeCleared'));
-                }}
-                items={(['instrumental', 'vocal', 'sfx'] as const).map(value => ({
-                  value,
-                  label: t(`recipe.mode.${value}`),
-                  testId: `btn-mode-${value}`,
-                }))}
-              />
-
-              <div className="ml-auto flex items-center gap-1">
+          {/* Minimal Studio Toolbar */}
+          <div className="shrink-0 space-y-2 border-b border-border bg-card/80 px-3 py-1 md:px-4 md:py-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                <Button
+                  variant={libraryOpen ? 'secondary' : 'outline'}
+                  size="xs"
+                  data-testid="btn-toggle-dock"
+                  aria-expanded={libraryOpen}
+                  onClick={() => setLibraryOpen(open => !open)}
+                >
+                  {libraryOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
+                  <span>{t('modules.title')}</span>
+                </Button>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -611,6 +669,9 @@ export function MusicianView({
                 >
                   <Redo2 className="h-3.5 w-3.5" />
                 </Button>
+              </div>
+
+              <div className="flex items-center gap-1">
                 <Button
                   variant={drawerOpen ? 'secondary' : 'outline'}
                   size="xs"
@@ -657,164 +718,7 @@ export function MusicianView({
               </div>
             </div>
 
-            {/* Row 2: Compact Traditional DAW Spec Bar */}
-            <div
-              data-testid="daw-spec-bar"
-              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
-            >
-              {!sfx && (
-                <>
-                  <label className="inline-flex shrink-0 items-center gap-1.5" data-field="bpm">
-                    <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t('recipe.bpm')}</span>
-                    <NumberInput
-                      id="song-bpm"
-                      data-testid="input-bpm"
-                      aria-label={t('recipe.bpm')}
-                      min={40}
-                      max={220}
-                      value={composition.bpm}
-                      onChange={bpm => edit({ bpm })}
-                      placeholder={t('recipe.auto')}
-                      className="h-7 w-16 shrink-0 px-1.5 text-center"
-                    />
-                  </label>
-
-                  <label className="inline-flex shrink-0 items-center gap-1.5" data-field="keyscale">
-                    <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t('recipe.key')}</span>
-                    <select
-                      id="song-key"
-                      data-testid="select-key"
-                      aria-label={t('recipe.key')}
-                      value={composition.keyscale}
-                      onChange={e => edit({ keyscale: e.target.value })}
-                      className={cn(SPEC_INPUT, 'max-w-[136px]')}
-                    >
-                      {KEY_OPTIONS.map(k => (
-                        <option key={k || 'auto'} value={k}>
-                          {keyLabel(k, locale, t)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <div
-                    className="inline-flex shrink-0 items-center gap-1"
-                    data-field="timesignature"
-                    role="group"
-                    aria-label={t('recipe.meter')}
-                  >
-                    <span className="mr-0.5 shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t('recipe.meter')}</span>
-                    {[4, 3, 6].map(m => (
-                      <button
-                        key={m}
-                        type="button"
-                        data-testid={`btn-meter-${m}`}
-                        aria-pressed={composition.timesignature === m}
-                        onClick={() => edit({ timesignature: m })}
-                        className={SPEC_PILL}
-                      >
-                        {m === 6 ? '6/8' : `${m}/4`}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              <div className="inline-flex flex-wrap items-center gap-1" data-field="duration">
-                <span className="mr-0.5 shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t('recipe.duration')}</span>
-                {durations.map(sec => (
-                  <button
-                    key={String(sec)}
-                    type="button"
-                    data-testid={`btn-${sfx ? 'sfx-' : ''}dur-${sec === null ? 'auto' : String(sec).replace('.', '_')}`}
-                    aria-pressed={composition.duration === sec}
-                    onClick={() => edit({ duration: sec })}
-                    className={SPEC_PILL}
-                  >
-                    {sec === null ? t('recipe.auto') : `${sec}s`}
-                  </button>
-                ))}
-                <NumberInput
-                  id="song-duration"
-                  data-testid="input-duration"
-                  aria-label={t('recipe.duration')}
-                  min={sfx ? 1 : 10}
-                  max={sfx ? 10 : 600}
-                  step={sfx ? 0.5 : 1}
-                  value={composition.duration}
-                  onChange={duration => {
-                    if (duration !== null || !sfx) edit({ duration });
-                  }}
-                  placeholder={t('recipe.auto')}
-                  className="ml-0.5 h-7 w-16 shrink-0 px-1.5 text-center"
-                />
-                <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">{t('pro.seconds')}</span>
-                {composition.duration === null && !sfx && (
-                  <InfoPopover label={t('info.helpLabel')} align="right">
-                    {t('studio.durationAutoHint')}
-                  </InfoPopover>
-                )}
-              </div>
-            </div>
-
-            {/* Row 3a: Vocal Strip (only in vocal mode) */}
-            {mode === 'vocal' && (
-              <div
-                data-testid="daw-vocal-strip"
-                className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 text-xs"
-              >
-                <span className="text-[11px] font-semibold text-muted-foreground">{t('pro.vocalStrip')}</span>
-                <select
-                  id="song-language"
-                  data-testid="select-vocal-language"
-                  aria-label={t('simple.lyricsLang')}
-                  value={composition.language}
-                  onChange={e => edit({ language: e.target.value })}
-                  className={SPEC_INPUT}
-                >
-                  <option value="">{t('recipe.auto')}</option>
-                  <option value="zh">中文</option>
-                  <option value="en">English</option>
-                  <option value="ja">日本語</option>
-                  <option value="ko">한국어</option>
-                </select>
-                <input
-                  id="song-vocal"
-                  data-testid="input-vocal-style"
-                  aria-label={t('musician.vocalStyle')}
-                  value={composition.vocalStyle}
-                  onChange={e => edit({ vocalStyle: e.target.value })}
-                  placeholder={t('pro.vocalPlaceholder')}
-                  className={cn(SPEC_INPUT, 'min-w-[160px] flex-1 max-w-xs')}
-                />
-                <div className="flex items-center gap-1">
-                  {(['zh', 'en', 'ja'] as const).map(lang => (
-                    <Button
-                      key={lang}
-                      variant="outline"
-                      size="xs"
-                      data-testid={`btn-skeleton-${lang}`}
-                      onClick={() => {
-                        const had = composition.stages.some(s => s.lyrics.trim());
-                        setComposition(prev => ({
-                          ...setLyrics(prev, LYRICS_TEMPLATES[lang]),
-                          language: lang,
-                          duration: prev.duration === null ? null : Math.max(prev.duration, 120),
-                        }));
-                        if (had) onReplaced(t('quick.lyricsReplaced'));
-                      }}
-                    >
-                      {{ zh: '中文', en: 'English', ja: '日本語' }[lang]}
-                    </Button>
-                  ))}
-                  <InfoPopover label={t('info.helpLabel')} align="right">
-                    {t('pro.lyricsWhere')}
-                  </InfoPopover>
-                </div>
-              </div>
-            )}
-
-            {/* Row 3b: Contextual Health / Warning Strip (0px when healthy) */}
+            {/* Contextual Health / Warning Strip (0px when healthy) */}
             {(warningsList.length > 0 || health) && (
               <div className="space-y-1.5 border-t border-border/60 pt-2">
                 {warningsList.length > 0 && (
@@ -887,17 +791,7 @@ export function MusicianView({
           </div>
 
           {/* Central Scrollable Full-Width Rack */}
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
-            {!state.setup.ready_to_generate && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
-                <span>{t('quick.engineOff')}</span>
-                <Button variant="outline" size="xs" onClick={onOpenSettings}>
-                  <Settings className="h-3 w-3" />
-                  <span>{t('simple.openSettings')}</span>
-                </Button>
-              </div>
-            )}
-            {referenceSlot}
+          <div className="studio-canvas-surface min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-1.5 md:px-4 md:py-3">
             <Timeline
               composition={composition}
               setComposition={setComposition}
@@ -918,7 +812,42 @@ export function MusicianView({
               onAddBlock={addModuleToLane}
               onRemoveStage={dropStage}
               onSurprise={handleSurprise}
-              stylePickerSlot={stylePickerSlot}
+              renderComposer={globalBlocksNode => (
+                <ComposerBox
+                  variant="musician"
+                  state={state}
+                  locale={locale}
+                  t={t}
+                  composition={composition}
+                  setComposition={setComposition}
+                  baseline={baseline}
+                  changed={outputChanged}
+                  playingId={playingId}
+                  totalTemplates={totalTemplates}
+                  job={job}
+                  blocked={composerBlocked}
+                  submitting={submitting}
+                  promptRef={promptRef}
+                  onSurprise={handleSurprise}
+                  onChooseReference={onChooseReference}
+                  onSelectPreset={onLoadPreset}
+                  onClearStyle={() => {
+                    setComposition(clearStyle);
+                    onReplaced(t('quick.styleCleared'));
+                  }}
+                  onOpenTemplateBrowser={() => setTemplateModalOpen(true)}
+                  onPlayPreset={onPlayPreset}
+                  onOpenScore={onOpenScore}
+                  onDropScore={handleClearLockedScore}
+                  onRequestDurationChange={handleRequestDurationChange}
+                  onGenerate={handleComposerGenerate}
+                  onReplaced={onReplaced}
+                  moreSettingsOpen={drawerOpen && drawerTab === 'output'}
+                  onToggleMoreSettings={() => toggleDrawerTab('output')}
+                  topNoticeSlot={composerTopNotice}
+                  footerExtensionSlot={globalBlocksNode}
+                />
+              )}
               afterSongSlot={emptyStartsStrip}
               arrangementArc={compiled?.arrangement_arc?.active}
               draftLyricsTemplates={catalog?.draft_lyrics_templates}
@@ -930,7 +859,7 @@ export function MusicianView({
           </div>
         </div>
 
-        {/* On-Demand 3-Tab Right Drawer */}
+        {/* 3-Tab Right Drawer (open on Takes by default) */}
         {drawerOpen && (
           <Inspector
             composition={composition}
@@ -943,7 +872,7 @@ export function MusicianView({
             selection={selection}
             onSelect={setSelection}
             baseline={baseline}
-            changed={changed}
+            changed={outputChanged}
             request={request}
             onRequestHandled={() => setRequest(null)}
             activeTab={drawerTab}
@@ -965,49 +894,6 @@ export function MusicianView({
         )}
       </div>
 
-      <GenerateBar
-        composition={composition}
-        setComposition={setComposition}
-        t={t}
-        changed={changed.length}
-        warnings={warningsCount}
-        takesCount={takesCount}
-        submitting={submitting}
-        queueing={Boolean(job)}
-        activeDrawerTab={drawerOpen ? drawerTab : null}
-        blocked={
-          hasContent(composition)
-            ? needsDraftLyrics
-              ? t('timeline.draftLyricsRequired')
-              : blocked
-            : t('quick.generateEmpty')
-        }
-        onOpenOutput={() => toggleDrawerTab('output')}
-        onOpenChanged={() => focusField('changed')}
-        onOpenTakes={() => toggleDrawerTab('takes')}
-        onOpenScore={onOpenScore}
-        onDropScore={handleClearLockedScore}
-        onShowWarnings={() => focusField('warnings')}
-        onGenerate={() => {
-          if (!hasContent(composition)) {
-            focusField('freePrompt');
-            onNotice(t('quick.generateEmpty'));
-          } else if (needsDraftLyrics) {
-            const el = rootRef.current?.querySelector<HTMLTextAreaElement>('[data-testid="input-draft-lyrics"]');
-            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            el?.focus();
-            onNotice(t('timeline.draftLyricsRequired'));
-          } else {
-            if (!blocked) {
-              setRequest(null);
-              setDrawerTab('takes');
-              setDrawerOpen(true);
-            }
-            onGenerate();
-          }
-        }}
-      />
-
       {item?.kind === 'files' && (
         <div
           data-testid="drop-files"
@@ -1025,6 +911,23 @@ export function MusicianView({
         <SavePresetDialog composition={composition} t={t} onSave={onSavePreset} onClose={() => setSaving(false)} />
       )}
 
+      <DurationFormDialog
+        suggestion={pendingDurationForm}
+        composition={composition}
+        locale={locale}
+        t={t}
+        onApplyBlueprint={(bp, targetDuration) => {
+          setComposition(prev => ({ ...applyBlueprintToComposition(prev, bp), duration: targetDuration }));
+          setStagesRevealed(true);
+          setPendingDurationForm(null);
+          onReplaced(t('pro.blueprintApplied', { name: pickLocalized(bp.name, locale) }));
+        }}
+        onKeepCurrent={targetDuration => {
+          edit({ duration: targetDuration });
+          setPendingDurationForm(null);
+        }}
+      />
+
       <TemplateBrowserModal
         open={templateModalOpen}
         mode="musician"
@@ -1041,7 +944,9 @@ export function MusicianView({
         onToggleLoop={onToggleLoop}
         onClose={() => setTemplateModalOpen(false)}
         onRestoreFocus={() => {
-          rootRef.current?.querySelector<HTMLElement>('[data-testid="btn-open-template-browser"]')?.focus();
+          rootRef.current
+            ?.querySelector<HTMLElement>('[data-testid="composer-preset-btn"], [data-testid="btn-open-template-browser"]')
+            ?.focus();
         }}
         onSelectPreset={onLoadPreset}
         onMixPreset={mixPreset}
@@ -1057,6 +962,7 @@ export function MusicianView({
         onPlayExample={onPlayEntry}
         onDownloadPreset={onDownloadPreset}
         onDownloadExample={onDownloadEntry}
+        onRefreshLibrary={onRefreshLibrary}
         onCopyNotice={onNotice}
       />
     </div>

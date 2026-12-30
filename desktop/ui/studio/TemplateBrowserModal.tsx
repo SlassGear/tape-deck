@@ -45,12 +45,14 @@ export interface TemplateBrowserModalProps {
   onPlayExample: (entry: LibraryEntry, seekSeconds?: number) => void;
   onDownloadPreset?: (preset: MusicianPreset) => void;
   onDownloadExample?: (entry: LibraryEntry) => void;
+  onRefreshLibrary?: () => void;
   onCopyNotice?: (msg: string) => void;
 }
 
 /**
  * Modal carrier of the unified Template & Showcase Browser shared by Musician Mode and Quick Create.
- * - Opens on demand, auto-focuses search, supports Escape & backdrop close with focus restoration.
+ * - Opens on demand on Built-in Presets (side-by-side with Online Presets as twin first-class citizens),
+ *   auto-focuses global search, and supports Escape & backdrop close with focus restoration.
  * - Renders the exact same `UnifiedTemplateBrowser` used by the full-page `LibraryView`.
  */
 export function TemplateBrowserModal(props: TemplateBrowserModalProps): React.ReactElement | null {
@@ -85,6 +87,7 @@ function TemplateBrowserDialog({
   onPlayExample,
   onDownloadPreset,
   onDownloadExample,
+  onRefreshLibrary,
   onCopyNotice,
 }: TemplateBrowserModalProps): React.ReactElement {
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -195,6 +198,7 @@ function TemplateBrowserDialog({
           onPlayExample={onPlayExample}
           onDownloadPreset={onDownloadPreset}
           onDownloadExample={onDownloadExample}
+          onRefreshLibrary={onRefreshLibrary}
           onCopyNotice={onCopyNotice}
         />
       </div>

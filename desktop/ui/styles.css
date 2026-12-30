@@ -5,24 +5,24 @@
 /* ===== ShadcnUI Default (Zinc / New York) Theme Tokens ===== */
 
 :root {
-  --background: #ffffff;
+  --background: #f3f3f6;
   --foreground: #09090b;
   --card: #ffffff;
   --card-foreground: #09090b;
   --popover: #ffffff;
   --popover-foreground: #09090b;
-  --muted: #f4f4f5;
-  --muted-foreground: #5f5f68;
-  --accent: #f4f4f5;
+  --muted: #eaeaef;
+  --muted-foreground: #55555e;
+  --accent: #ececf1;
   --accent-foreground: #18181b;
   --primary: #18181b;
   --primary-foreground: #fafafa;
-  --secondary: #f4f4f5;
+  --secondary: #ededf2;
   --secondary-foreground: #18181b;
-  --destructive: #c81e1e;
+  --destructive: #be1b1b;
   --destructive-foreground: #fafafa;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
+  --border: #d9d9e0;
+  --input: #d0d0d8;
   --ring: #18181b;
   --radius: 0.625rem;
 
@@ -30,14 +30,14 @@
      what is going on right now; a choice is neutral. */
   --action: #15803d;
   --action-foreground: #ffffff;
-  --action-text: #15803d;
-  --selected: #e4e4e7;
+  --action-text: #146c35;
+  --selected: #e0e0e6;
   --selected-foreground: #09090b;
-  --selected-border: #71717a;
-  --tertiary-foreground: #6b6b74;
-  --raised: #fafafa;
+  --selected-border: #686873;
+  --tertiary-foreground: #62626c;
+  --raised: #f8f8fa;
   --warning: #f59e0b;
-  --warning-foreground: #92400e;
+  --warning-foreground: #8a3c0c;
 
   /* SG-03 Tape Deck Pixel Cartridge Tokens (Light) */
   --cart-outline: #11141a;
@@ -47,32 +47,32 @@
 .dark {
   --background: #09090b;
   --foreground: #fafafa;
-  --card: #111114;
+  --card: #15151a;
   --card-foreground: #fafafa;
-  --popover: #111114;
+  --popover: #18181e;
   --popover-foreground: #fafafa;
-  --muted: #1c1c21;
-  --muted-foreground: #a1a1aa;
-  --accent: #27272a;
+  --muted: #1e1e25;
+  --muted-foreground: #a5a5b0;
+  --accent: #27272f;
   --accent-foreground: #fafafa;
   --primary: #fafafa;
   --primary-foreground: #18181b;
-  --secondary: #27272a;
+  --secondary: #26262e;
   --secondary-foreground: #fafafa;
-  --destructive: #ef4444;
+  --destructive: #f05252;
   --destructive-foreground: #180505;
-  --border: #27272a;
-  --input: #27272a;
+  --border: #2c2c34;
+  --input: #34343f;
   --ring: #d4d4d8;
 
   --action: #4ade80;
   --action-foreground: #052e16;
   --action-text: #4ade80;
-  --selected: #3a3a41;
+  --selected: #3a3a44;
   --selected-foreground: #fafafa;
-  --selected-border: #7c7c87;
-  --tertiary-foreground: #8d8d97;
-  --raised: #18181c;
+  --selected-border: #7c7c8a;
+  --tertiary-foreground: #90909c;
+  --raised: #1b1b22;
   --warning: #f59e0b;
   --warning-foreground: #fcd34d;
 
@@ -83,24 +83,24 @@
 
 /* Optional SlassGear SG-03 Tactical Dark Theme (does not overwrite Default Light/Dark) */
 :root[data-theme="slassgear"] {
-  --background: #14171d;
+  --background: #12151b;
   --foreground: #e6ecf5;
-  --card: #252a34;
+  --card: #232833;
   --card-foreground: #e6ecf5;
-  --popover: #1d222b;
+  --popover: #1c212b;
   --popover-foreground: #e6ecf5;
-  --muted: #1b2028;
-  --muted-foreground: #96a2b6;
-  --accent: #2e3543;
+  --muted: #191e27;
+  --muted-foreground: #9ba7bb;
+  --accent: #2e3544;
   --accent-foreground: #e6ecf5;
   --primary: #e6ecf5;
-  --primary-foreground: #14171d;
-  --secondary: #2d3441;
+  --primary-foreground: #12151b;
+  --secondary: #2c3341;
   --secondary-foreground: #e6ecf5;
   --destructive: #fb7185;
   --destructive-foreground: #1c070c;
-  --border: #323946;
-  --input: #323946;
+  --border: #363e4e;
+  --input: #3e4759;
   --ring: #aebbd0;
   --action: #4ade80;
   --action-foreground: #0b0d11;
@@ -108,8 +108,8 @@
   --selected: #3d4759;
   --selected-foreground: #f4f8ff;
   --selected-border: #7f8da5;
-  --tertiary-foreground: #8b98ad;
-  --raised: #2a303b;
+  --tertiary-foreground: #8f9cb2;
+  --raised: #292f3c;
   --warning: #f59e0b;
   --warning-foreground: #fcd34d;
 }
@@ -307,4 +307,99 @@
   opacity: 0.45;
   filter: grayscale(0.75);
   text-decoration: line-through;
+}
+
+/* ===== V9.0 Crisp Surface Contrast & Composer Elevation ===== */
+
+.studio-canvas-surface {
+  background-color: #f0f0f4;
+}
+
+.dark .studio-canvas-surface {
+  background-color: #09090b;
+}
+
+:root[data-theme="slassgear"] .studio-canvas-surface {
+  background-color: #101319;
+}
+
+.composer-card-surface {
+  background-color: var(--card);
+  border: 1px solid #d4d4dc;
+  box-shadow:
+    0 1px 2px rgba(9, 9, 11, 0.05),
+    0 6px 18px -10px rgba(9, 9, 11, 0.12);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.dark .composer-card-surface {
+  background-color: #16161c;
+  border-color: #32323d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 4px 18px -6px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="slassgear"] .composer-card-surface {
+  background-color: #242a36;
+  border-color: #3b4456;
+  box-shadow:
+    inset 0 1px 0 rgba(230, 236, 245, 0.06),
+    0 4px 18px -6px rgba(0, 0, 0, 0.5);
+}
+
+.composer-card-surface:focus-within {
+  border-color: color-mix(in srgb, var(--ring) 70%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ring) 20%, transparent),
+    0 6px 18px -10px rgba(9, 9, 11, 0.12);
+}
+
+.dark .composer-card-surface:focus-within {
+  border-color: color-mix(in srgb, var(--ring) 70%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 0 2px color-mix(in srgb, var(--ring) 20%, transparent),
+    0 4px 18px -6px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="slassgear"] .composer-card-surface:focus-within {
+  border-color: color-mix(in srgb, var(--ring) 70%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(230, 236, 245, 0.07),
+    0 0 0 2px color-mix(in srgb, var(--ring) 20%, transparent),
+    0 4px 18px -6px rgba(0, 0, 0, 0.5);
+}
+
+.ghost-block-slot {
+  border: 1px dashed var(--border);
+  background-color: color-mix(in srgb, var(--muted) 50%, transparent);
+  color: var(--muted-foreground);
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.ghost-block-slot:hover {
+  border-color: var(--selected-border);
+  background-color: color-mix(in srgb, var(--accent) 80%, transparent);
+  color: var(--foreground);
+}
+
+.ghost-block-slot:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 25%, transparent);
+  color: var(--foreground);
+}
+
+/* High-contrast modified parameter asterisk (WCAG AA >= 4.5:1 across --background, --card, --muted, --selected in all 3 themes) */
+.modified-star {
+  color: #b91c1c;
+}
+
+.dark .modified-star {
+  color: #fca5a5;
+}
+
+:root[data-theme="slassgear"] .modified-star {
+  color: #fca5a5;
 }

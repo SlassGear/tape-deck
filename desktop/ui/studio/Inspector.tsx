@@ -165,8 +165,32 @@ export function NumberInput({
   );
 }
 
+export function ModifiedStar({
+  title,
+  testId,
+  className,
+}: {
+  title?: string;
+  testId?: string;
+  className?: string;
+}): React.ReactElement {
+  return (
+    <span
+      role="img"
+      data-testid={testId}
+      title={title}
+      aria-label={title || '*'}
+      className={cn('modified-star ml-0.5 inline-block font-bold leading-none', className)}
+    >
+      *
+    </span>
+  );
+}
+
 function Field({
   label,
+  labelSuffix,
+  actions,
   htmlFor,
   children,
   hint,
@@ -174,6 +198,8 @@ function Field({
   hintTestId,
 }: {
   label: string;
+  labelSuffix?: React.ReactNode;
+  actions?: React.ReactNode;
   htmlFor?: string;
   children: React.ReactNode;
   hint?: string;
@@ -183,13 +209,19 @@ function Field({
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={htmlFor} className="block text-xs font-medium">
-          {label}
+        <label htmlFor={htmlFor} className="inline-flex min-w-0 items-center text-xs font-medium">
+          <span className="truncate">{label}</span>
+          {labelSuffix}
         </label>
-        {hint && (
-          <InfoPopover label={hintLabel || label} testId={hintTestId} align="right">
-            {hint}
-          </InfoPopover>
+        {(actions || hint) && (
+          <span className="inline-flex shrink-0 items-center gap-1.5">
+            {actions}
+            {hint && (
+              <InfoPopover label={hintLabel || label} testId={hintTestId} align="right">
+                {hint}
+              </InfoPopover>
+            )}
+          </span>
         )}
       </div>
       {children}
@@ -279,6 +311,8 @@ export function Inspector(props: InspectorProps): React.ReactElement {
   const title = found ? blockLabel(found.block, locale) : where;
   const mode = creationModeOf(composition);
   const isInstrumental = mode === 'instrumental';
+  const hissyReady = Boolean(engineCapabilities?.hissyfilter_ready);
+  const formatChanged = changed.includes('format');
   const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
 
   const tabs: Array<{ id: DrawerTab; label: string }> = [
@@ -319,12 +353,11 @@ export function Inspector(props: InspectorProps): React.ReactElement {
               >
                 <span className="truncate">{tab.label}</span>
                 {tab.id === 'output' && changed.length > 0 && (
-                  <span
-                    data-testid="drawer-output-changed-badge"
-                    className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-warning/20 px-1 font-mono text-[10px] font-semibold text-warning-foreground"
-                  >
-                    {changed.length}
-                  </span>
+                  <ModifiedStar
+                    testId="drawer-output-changed-badge"
+                    title={t('statusBar.modifiedSummary', { count: changed.length })}
+                    className="shrink-0"
+                  />
                 )}
                 {tab.id === 'takes' && (
                   <>
@@ -404,12 +437,41 @@ export function Inspector(props: InspectorProps): React.ReactElement {
           </Field>
 
           {mode !== 'sfx' && (
-            <QualityTierControl composition={composition} setComposition={setComposition} t={t} />
+            <QualityTierControl
+              composition={composition}
+              setComposition={setComposition}
+              t={t}
+              modified={changed.includes('sampler') || changed.includes('steps')}
+              onReset={() => setComposition(prev => resetSettings(prev, baseline, ['sampler', 'steps']))}
+            />
           )}
 
           <div data-field="format">
             <Field
               label={t('setting.format')}
+              labelSuffix={
+                formatChanged ? (
+                  <ModifiedStar
+                    testId="modified-mark-format"
+                    title={t('composer.modifiedTip', { default: settingValueLabel(baseline, 'format', t, hissyReady) })}
+                    className="shrink-0"
+                  />
+                ) : undefined
+              }
+              actions={
+                formatChanged ? (
+                  <button
+                    type="button"
+                    data-testid="reset-format"
+                    title={`${t('setting.reset')}: ${settingValueLabel(baseline, 'format', t, hissyReady)}`}
+                    aria-label={`${t('setting.reset')}: ${t('setting.format')}`}
+                    onClick={() => setComposition(prev => resetSettings(prev, baseline, ['format']))}
+                    className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                ) : undefined
+              }
               htmlFor="output-format"
               hint={t('hint.format')}
               hintLabel={t('info.helpLabel')}
@@ -681,12 +743,30 @@ export function SongBasics({
   setComposition,
   locale,
   t,
-}: Pick<InspectorProps, 'composition' | 'setComposition' | 'locale' | 't'>): React.ReactElement {
+  baseline,
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 'locale' | 't'> & {
+  baseline?: ModularComposition;
+}): React.ReactElement {
   const edit = (patch: Partial<ModularComposition>) => setComposition(prev => ({ ...prev, ...patch }));
+  const bpmModified = Boolean(baseline && composition.bpm !== baseline.bpm);
+  const keyModified = Boolean(baseline && composition.keyscale !== baseline.keyscale);
+  const meterModified = Boolean(baseline && composition.timesignature !== baseline.timesignature);
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t('recipe.bpm')} htmlFor="song-bpm">
+        <Field
+          label={t('recipe.bpm')}
+          labelSuffix={
+            bpmModified && baseline ? (
+              <ModifiedStar
+                testId="modified-mark-bpm"
+                title={t('composer.modifiedTip', { default: baseline.bpm ? String(baseline.bpm) : t('recipe.auto') })}
+                className="shrink-0"
+              />
+            ) : undefined
+          }
+          htmlFor="song-bpm"
+        >
           <NumberInput
             id="song-bpm"
             data-field="bpm"
@@ -698,7 +778,19 @@ export function SongBasics({
             placeholder={t('recipe.auto')}
           />
         </Field>
-        <Field label={t('recipe.key')} htmlFor="song-key">
+        <Field
+          label={t('recipe.key')}
+          labelSuffix={
+            keyModified && baseline ? (
+              <ModifiedStar
+                testId="modified-mark-keyscale"
+                title={t('composer.modifiedTip', { default: keyLabel(baseline.keyscale, locale, t) })}
+                className="shrink-0"
+              />
+            ) : undefined
+          }
+          htmlFor="song-key"
+        >
           <select
             id="song-key"
             data-field="keyscale"
@@ -716,7 +808,18 @@ export function SongBasics({
         </Field>
       </div>
       <div className="flex items-center justify-between gap-2" data-field="timesignature" role="group" aria-label={t('recipe.meter')}>
-        <span className="text-xs font-medium">{t('recipe.meter')}</span>
+        <span className="inline-flex items-center text-xs font-medium">
+          <span>{t('recipe.meter')}</span>
+          {meterModified && baseline && (
+            <ModifiedStar
+              testId="modified-mark-timesignature"
+              title={t('composer.modifiedTip', {
+                default: baseline.timesignature === 6 ? '6/8' : `${baseline.timesignature}/4`,
+              })}
+              className="shrink-0"
+            />
+          )}
+        </span>
         <span className="flex gap-1">
           {[4, 3, 6].map(m => (
             <button
@@ -741,7 +844,12 @@ export function QualityTierControl({
   composition,
   setComposition,
   t,
-}: Pick<InspectorProps, 'composition' | 'setComposition' | 't'>): React.ReactElement {
+  modified = false,
+  onReset,
+}: Pick<InspectorProps, 'composition' | 'setComposition' | 't'> & {
+  modified?: boolean;
+  onReset?: () => void;
+}): React.ReactElement {
   const activeTier = qualityTierOf(composition.sampler, composition.steps);
   const tiers: Array<{ id: keyof typeof QUALITY_TIERS; spec: string }> = [
     { id: 'fast', spec: 'ab3 · 15' },
@@ -751,7 +859,16 @@ export function QualityTierControl({
   return (
     <div data-testid="quality-tier-selector" className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium">{t('setting.qualityTier')}</span>
+        <span className="inline-flex min-w-0 items-center font-medium">
+          <span className="truncate">{t('setting.qualityTier')}</span>
+          {modified && (
+            <ModifiedStar
+              testId="modified-mark-qualityTier"
+              title={t('composer.modifiedShort')}
+              className="shrink-0"
+            />
+          )}
+        </span>
         <span className="inline-flex items-center gap-1.5">
           {activeTier === 'custom' && (
             <span
@@ -760,6 +877,18 @@ export function QualityTierControl({
             >
               {t('quality.custom')}
             </span>
+          )}
+          {modified && onReset && (
+            <button
+              type="button"
+              data-testid="reset-qualityTier"
+              title={t('setting.reset')}
+              aria-label={`${t('setting.reset')}: ${t('setting.qualityTier')}`}
+              onClick={onReset}
+              className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
           )}
           <InfoPopover label={t('info.helpLabel')} testId="info-quality-tier" align="right">
             {t('hint.qualityTier')}
@@ -1102,31 +1231,17 @@ export function AdvancedSettings({
   return (
     <div className={groupedDisclosures ? 'space-y-2.5' : 'space-y-4'} data-testid="advanced-settings">
       {changed.length > 0 && (
-        <div data-field="changed" data-testid="changed-settings" className="space-y-1.5 rounded-lg border border-border p-2.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium">{t('pro.changed', { count: changed.length })}</span>
-            <Button variant="ghost" size="xs" data-testid="btn-reset-advanced" onClick={() => reset(changed)}>
-              <RotateCcw className="h-3 w-3" />
-              <span>{t('pro.resetAll')}</span>
-            </Button>
-          </div>
-          {changed.map(key => (
-            <div key={key} className="flex items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 truncate">
-                {t(`setting.${key}`)}: <strong>{settingValueLabel(composition, key, t, hissyReady)}</strong>
-              </span>
-              <button
-                type="button"
-                data-testid={`reset-${key}`}
-                title={`${t('setting.reset')}: ${settingValueLabel(baseline, key, t, hissyReady)}`}
-                aria-label={`${t('setting.reset')}: ${t(`setting.${key}`)}`}
-                onClick={() => reset([key])}
-                className="rounded p-1 text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <RotateCcw className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
+        <div data-field="changed" className="flex items-center justify-end">
+          <Button
+            variant="ghost"
+            size="xs"
+            data-testid="btn-reset-advanced"
+            onClick={() => reset(changed)}
+            className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>{t('pro.resetAll')}</span>
+          </Button>
         </div>
       )}
 
@@ -1138,14 +1253,22 @@ export function AdvancedSettings({
         // What this type of sound never uses is left out, not greyed.
         const shown = reasons.filter(r => r.reason !== 'effect.sfxIgnores' && r.reason !== 'effect.sfxOnly');
         if (!shown.length) return null;
+        const groupHasChanged = shown.some(r => changed.includes(r.key));
         const body = (
           <>
             {group === 'render' && !hideQualityTier && creationModeOf(composition) !== 'sfx' && (
-              <QualityTierControl composition={composition} setComposition={setComposition} t={t} />
+              <QualityTierControl
+                composition={composition}
+                setComposition={setComposition}
+                t={t}
+                modified={changed.includes('sampler') || changed.includes('steps')}
+                onReset={() => reset(['sampler', 'steps'])}
+              />
             )}
             {shown.map(({ key, reason }) => {
               const isSfxHissy = key === 'hissyfilter' && creationModeOf(composition) === 'sfx';
               const isHissyMuted = isSfxHissy || (key === 'hissyfilter' && !hissyReady);
+              const isChanged = changed.includes(key);
               const liveNotice =
                 reason ||
                 (isSfxHissy
@@ -1159,13 +1282,29 @@ export function AdvancedSettings({
                     <span className={cn('inline-flex min-w-0 items-center gap-1 font-medium', (reason || isHissyMuted) && 'text-muted-foreground')}>
                       {key === 'seed' && <PixelSeedLock locked={Boolean(composition.seed.trim())} size={11} />}
                       <span className="truncate">{t(`setting.${key}`)}</span>
-                      {changed.includes(key) && (
-                        <span className="shrink-0 rounded bg-selected px-1 text-[11px] font-normal text-selected-foreground">{t('pro.edited')}</span>
+                      {isChanged && (
+                        <ModifiedStar
+                          testId={`modified-mark-${key}`}
+                          title={t('composer.modifiedTip', { default: settingValueLabel(baseline, key, t, hissyReady) })}
+                          className="shrink-0"
+                        />
                       )}
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1.5">
                       {(key in RANGES || key === 'hissyfilter') && !reason && (
                         <span className="font-mono">{settingValueLabel(composition, key, t, hissyReady)}</span>
+                      )}
+                      {isChanged && (
+                        <button
+                          type="button"
+                          data-testid={`reset-${key}`}
+                          title={`${t('setting.reset')}: ${settingValueLabel(baseline, key, t, hissyReady)}`}
+                          aria-label={`${t('setting.reset')}: ${t(`setting.${key}`)}`}
+                          onClick={() => reset([key])}
+                          className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
                       )}
                       <InfoPopover label={t('info.helpLabel')} testId={`info-setting-${key}`} align="right">
                         {key === 'abc' ? t('help.abcDefault') : t(`hint.${key}`)}
@@ -1187,7 +1326,12 @@ export function AdvancedSettings({
         if (!groupedDisclosures) {
           return (
             <section key={group} data-testid={`setting-group-${group}`} className="space-y-2.5">
-              <h3 className="border-b border-border/70 pb-1 text-[11px] font-semibold text-muted-foreground">{t(`pro.group.${group}`)}</h3>
+              <h3 className="border-b border-border/70 pb-1 text-[11px] font-semibold text-muted-foreground">
+                {t(`pro.group.${group}`)}
+                {groupHasChanged && (
+                  <ModifiedStar testId={`modified-group-${group}`} title={t('composer.modifiedShort')} />
+                )}
+              </h3>
               {body}
             </section>
           );
@@ -1198,7 +1342,14 @@ export function AdvancedSettings({
               compact
               persistId={`inspector-adv-${group}`}
               testId={`setting-group-toggle-${group}`}
-              title={t(`pro.group.${group}`)}
+              title={
+                <>
+                  {t(`pro.group.${group}`)}
+                  {groupHasChanged && (
+                    <ModifiedStar testId={`modified-group-${group}`} title={t('composer.modifiedShort')} />
+                  )}
+                </>
+              }
               note={groupNote(group)}
               force={forceGroup?.group === group ? forceGroup.seq : false}
               bodyClassName="space-y-3"
