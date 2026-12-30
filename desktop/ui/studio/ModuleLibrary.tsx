@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, GripVertical, LayoutTemplate, Plus, Search } from 'lucide-react';
 import { QuietDisclosure, cn } from '../components/ui';
 import { pickLocalized } from '../i18n';
@@ -27,11 +27,8 @@ export interface ModuleLibraryProps {
   t: Translate;
   tab: LibraryTab;
   onTab: (tab: LibraryTab) => void;
-  /** Where a click adds a module. */
-  lane: LaneId;
-  onLane: (lane: LaneId) => void;
   drag: StudioDrag;
-  onAddBlock: (tpl: NewBlockTemplate) => void;
+  onAddBlock: (tpl: NewBlockTemplate, targetLane: LaneId) => void;
   onAddSection: (tag: string) => void;
   onMacro: (macro: MusicianVariationMacro) => void;
   onBlueprint: (blueprint: StructureBlueprint) => void;
@@ -58,8 +55,6 @@ export function ModuleLibrary({
   t,
   tab,
   onTab,
-  lane,
-  onLane,
   drag,
   onAddBlock,
   onAddSection,
@@ -68,6 +63,76 @@ export function ModuleLibrary({
 }: ModuleLibraryProps): React.ReactElement {
   const [query, setQuery] = useState('');
   const [family, setFamily] = useState('all');
+  const [pendingAdd, setPendingAdd] = useState<{
+    tpl: NewBlockTemplate;
+    testId: string;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const [popupPos, setPopupPos] = useState<{ left: number; top: number }>({ left: -9999, top: -9999 });
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const popupId = useId();
+
+  useLayoutEffect(() => {
+    if (!pendingAdd) return;
+    const panel = popupRef.current;
+    if (!panel) return;
+    const tr = pendingAdd.trigger.getBoundingClientRect();
+    const pr = panel.getBoundingClientRect();
+    const pad = 8;
+    const gap = 6;
+    const rightSpace = window.innerWidth - tr.right - gap - pad;
+    const left =
+      rightSpace >= pr.width
+        ? tr.right + gap
+        : Math.max(pad, Math.min(tr.left, window.innerWidth - pr.width - pad));
+    const top = Math.max(pad, Math.min(tr.top, window.innerHeight - pr.height - pad));
+    setPopupPos({ left, top });
+  }, [pendingAdd, composition.stages.length]);
+
+  useEffect(() => {
+    if (!pendingAdd) return;
+    const trigger = pendingAdd.trigger;
+    const raf = window.requestAnimationFrame(() => {
+      popupRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    });
+    function onPointerDown(e: MouseEvent) {
+      const target = e.target as Node;
+      if (popupRef.current?.contains(target) || trigger.contains(target)) return;
+      setPendingAdd(null);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPendingAdd(null);
+        trigger.focus();
+      }
+    }
+    function onOtherOpen(e: Event) {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail !== popupId) setPendingAdd(null);
+    }
+    function onScroll(e: Event) {
+      if (popupRef.current?.contains(e.target as Node)) return;
+      setPendingAdd(null);
+    }
+    function onResize() {
+      setPendingAdd(null);
+    }
+    document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('tape-deck:info-popover-open', onOtherOpen);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('tape-deck:info-popover-open', onOtherOpen);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [pendingAdd, popupId]);
 
   const q = query.trim().toLowerCase();
   /** A search looks everywhere: the user should not have to know which tab has it. */
@@ -87,18 +152,34 @@ export function ModuleLibrary({
 
   function moduleRow(tpl: NewBlockTemplate, testId: string, hint?: string) {
     const label = locale === 'zh-CN' ? tpl.labelZh : tpl.labelEn;
-    const added = !canPlace(composition, tpl, lane);
+    const placedAnywhere =
+      !canPlace(composition, tpl, 'global') ||
+      composition.stages.some(s => !canPlace(composition, tpl, { stageId: s.id }));
+    const isMenuOpen = pendingAdd?.testId === testId;
     return (
       <button
         key={testId}
         type="button"
         draggable
         data-testid={testId}
-        aria-pressed={added}
+        aria-pressed={placedAnywhere}
+        aria-haspopup="dialog"
+        aria-expanded={isMenuOpen}
+        aria-controls={isMenuOpen ? popupId : undefined}
         title={hint ? `${label} · ${hint}\n${dragHint}` : `${label}\n${dragHint}`}
-        onDragStart={e => drag.start(e, { kind: 'template', block: tpl })}
-        onClick={() => onAddBlock(tpl)}
-        className={DRAG_ROW}
+        onDragStart={e => {
+          setPendingAdd(null);
+          drag.start(e, { kind: 'template', block: tpl });
+        }}
+        onClick={e => {
+          if (isMenuOpen) {
+            setPendingAdd(null);
+            return;
+          }
+          window.dispatchEvent(new CustomEvent('tape-deck:info-popover-open', { detail: popupId }));
+          setPendingAdd({ tpl, testId, trigger: e.currentTarget });
+        }}
+        className={cn(DRAG_ROW, isMenuOpen && 'bg-accent text-foreground')}
       >
         <GripVertical
           className="h-3 w-3 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground"
@@ -110,7 +191,7 @@ export function ModuleLibrary({
         />
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {hint && <span className="shrink-0 text-[11px] text-muted-foreground">{hint}</span>}
-        {added ? (
+        {placedAnywhere ? (
           <Check className="h-3 w-3 shrink-0 text-foreground" />
         ) : (
           <Plus className="h-3 w-3 shrink-0 text-muted-foreground" />
@@ -203,6 +284,7 @@ export function ModuleLibrary({
               data-testid={`dock-tab-${name}`}
               onClick={() => {
                 setQuery('');
+                setPendingAdd(null);
                 onTab(name);
               }}
               className="rounded-md py-1 text-xs text-muted-foreground hover:text-foreground aria-selected:bg-background aria-selected:font-medium aria-selected:text-foreground cursor-pointer"
@@ -211,24 +293,6 @@ export function ModuleLibrary({
             </button>
           ))}
         </div>
-        {(q || tab === 'sound' || tab === 'color') && (
-          <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <span className="shrink-0">{t('modules.addTo')}</span>
-            <select
-              data-testid="select-add-target"
-              value={lane === 'global' ? 'global' : lane.stageId}
-              onChange={e => onLane(e.target.value === 'global' ? 'global' : { stageId: e.target.value })}
-              className="h-6 min-w-0 flex-1 rounded-md border border-input bg-background px-1 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="global">{t('pro.song')}</option>
-              {composition.stages.map(s => (
-                <option key={s.id} value={s.id}>
-                  {laneName(composition, { stageId: s.id }, locale, t)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2">
@@ -427,6 +491,80 @@ export function ModuleLibrary({
           </>
         )}
       </div>
+
+      {pendingAdd && (
+        <div
+          ref={popupRef}
+          id={popupId}
+          role="dialog"
+          aria-label={t('modules.addTo')}
+          data-testid="dock-add-target-popover"
+          style={{ left: popupPos.left, top: popupPos.top }}
+          className="fixed z-50 w-52 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
+        >
+          <div className="flex items-center gap-1.5 border-b border-border/80 px-2.5 py-2">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: pendingAdd.tpl.accent || BLOCK_KIND_COLORS[pendingAdd.tpl.kind] }}
+            />
+            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+              {locale === 'zh-CN' ? pendingAdd.tpl.labelZh : pendingAdd.tpl.labelEn}
+            </span>
+          </div>
+          <div className="max-h-60 space-y-0.5 overflow-y-auto p-1">
+            <p className="px-2 py-1 text-[10px] font-medium text-muted-foreground">{t('modules.addTo')}</p>
+            {(() => {
+              const globalAdded = !canPlace(composition, pendingAdd.tpl, 'global');
+              return (
+                <button
+                  type="button"
+                  data-testid="dock-add-target-global"
+                  aria-pressed={globalAdded}
+                  onClick={() => {
+                    onAddBlock(pendingAdd.tpl, 'global');
+                    setPendingAdd(null);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="truncate font-medium text-popover-foreground">{t('pro.song')}</span>
+                  {globalAdded ? (
+                    <Check className="h-3 w-3 shrink-0 text-foreground" />
+                  ) : (
+                    <Plus className="h-3 w-3 shrink-0 text-muted-foreground" />
+                  )}
+                </button>
+              );
+            })()}
+            {composition.stages.length > 0 && <div className="my-1 border-t border-border/60" />}
+            {composition.stages.map((s, idx) => {
+              const stageLane: LaneId = { stageId: s.id };
+              const stageAdded = !canPlace(composition, pendingAdd.tpl, stageLane);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  data-testid={`dock-add-target-stage-${idx}`}
+                  aria-pressed={stageAdded}
+                  onClick={() => {
+                    onAddBlock(pendingAdd.tpl, stageLane);
+                    setPendingAdd(null);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="truncate text-popover-foreground">
+                    {laneName(composition, stageLane, locale, t)}
+                  </span>
+                  {stageAdded ? (
+                    <Check className="h-3 w-3 shrink-0 text-foreground" />
+                  ) : (
+                    <Plus className="h-3 w-3 shrink-0 text-muted-foreground" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

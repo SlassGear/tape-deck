@@ -4380,6 +4380,7 @@ test('V9.0 UX Refactor: Focal ComposerBox, Mode Help, Musician Dual Docks & Ghos
       await expect(page.getByTestId('dock-tab-sound')).toBeVisible();
       await expect(page.getByTestId('dock-tab-color')).toBeVisible();
       await expect(page.getByTestId('dock-tab-form')).toBeVisible();
+      await expect(page.getByTestId('select-add-target')).toHaveCount(0);
 
       await expect(page.getByTestId('inspector')).toBeVisible();
       await expect(page.getByTestId('drawer-tab-takes')).toHaveAttribute('aria-selected', 'true');
@@ -4405,6 +4406,19 @@ test('V9.0 UX Refactor: Focal ComposerBox, Mode Help, Musician Dual Docks & Ghos
       await expect(globalBlocks).toHaveCount(2);
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('btn-ghost-add-global-popover')).toBeHidden();
+
+      // Clicking a module in the left dock opens a target-lane popup (Whole Song + Stages) instead of a fixed dropdown
+      await page.getByTestId('dock-sound-toggle-rhythm').click();
+      const firstRhythmRow = page.locator('[data-testid^="dock-inst-rhythm-"]').first();
+      await expect(firstRhythmRow).toBeVisible();
+      await firstRhythmRow.click();
+      const targetPop = page.getByTestId('dock-add-target-popover');
+      await expect(targetPop).toBeVisible();
+      await expect(page.getByTestId('dock-add-target-global')).toBeVisible();
+      await expect(page.getByTestId('dock-add-target-stage-0')).toBeVisible();
+      await page.getByTestId('dock-add-target-global').click();
+      await expect(targetPop).toBeHidden();
+      await expect(globalBlocks).toHaveCount(3);
 
       // Stage ghost add chip is visible without hovering
       await expect(page.getByTestId('stage-row')).toBeVisible();

@@ -613,10 +613,8 @@ export function MusicianView({
             t={t}
             tab={libraryTab}
             onTab={setLibraryTab}
-            lane={lane}
-            onLane={next => setSelection(next === 'global' ? SONG : { type: 'stage', id: next.stageId })}
             drag={drag}
-            onAddBlock={tpl => addModuleToLane(tpl, lane)}
+            onAddBlock={(tpl, targetLane) => addModuleToLane(tpl, targetLane)}
             onAddSection={addSection}
             onMacro={macro => {
               setComposition(prev => applyMacroToComposition(prev, macro, catalog));
