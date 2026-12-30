@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tape_deck import gpu
 from tape_deck.client import AceMusicError, AceMusicManager, ProjectPaths, _count_bars
-from tape_deck.worker import FIXTURE_SCORE, StudioWorker
+from tape_deck.worker import FIXTURE_SCORE, StudioWorker, _generate_fixture_wav
 
 
 def _wait_for(condition, timeout: float = 15.0):
@@ -45,11 +46,27 @@ class JobQueueTests(unittest.TestCase):
     def finished(self, jid: str) -> dict:
         return _wait_for(lambda: (j := self.job(jid))["status"] not in ("queued", "running") and j)
 
+    @contextlib.contextmanager
+    def held(self):
+        """No song is finished in here, however long a call takes: each asks for the engine, which Windows waits 2 s for."""
+        go = threading.Event()
+
+        def wait(*args, **kwargs) -> float:
+            go.wait()
+            return _generate_fixture_wav(*args, **kwargs)
+
+        with mock.patch("tape_deck.worker._generate_fixture_wav", wait):
+            try:
+                yield
+            finally:
+                go.set()
+
     def test_jobs_render_in_the_order_they_were_sent(self) -> None:
-        first = self.send("one", take_count=4)
-        second, third = self.send("two"), self.send("three")
-        self.assertEqual([self.job(j)["status"] for j in (first, second, third)], ["running", "queued", "queued"])
-        self.assertEqual(self.job(second)["progress"]["stage"], "queued")
+        with self.held():
+            first = self.send("one", take_count=4)
+            second, third = self.send("two"), self.send("three")
+            self.assertEqual([self.job(j)["status"] for j in (first, second, third)], ["running", "queued", "queued"])
+            self.assertEqual(self.job(second)["progress"]["stage"], "queued")
         self.assertEqual(self.finished(third)["status"], "complete")
         self.assertEqual(self.job(second)["status"], "complete")
         # The takes of one job stay together.
@@ -57,11 +74,12 @@ class JobQueueTests(unittest.TestCase):
         self.assertEqual(titles, ["three", "two", "one", "one", "one", "one"])
 
     def test_a_waiting_job_can_be_cancelled_and_the_next_one_goes_on(self) -> None:
-        first = self.send("one", take_count=4)
-        second, third = self.send("two"), self.send("three")
-        self.worker.handle("job.cancel", {"job_id": second})
-        self.assertEqual(self.finished(second)["status"], "cancelled")
-        self.assertEqual(self.job(first)["status"], "running")
+        with self.held():
+            first = self.send("one", take_count=4)
+            second, third = self.send("two"), self.send("three")
+            self.worker.handle("job.cancel", {"job_id": second})
+            self.assertEqual(self.finished(second)["status"], "cancelled")
+            self.assertEqual(self.job(first)["status"], "running")
         self.assertEqual(self.finished(third)["status"], "complete")
         self.assertNotIn("two", [t["base_title"] for t in self.worker.state()["tracks"]])
 
@@ -72,12 +90,13 @@ class JobQueueTests(unittest.TestCase):
         self.assertEqual(self.finished(self.send("good"))["status"], "complete")
 
     def test_waiting_jobs_are_never_dropped_from_the_list(self) -> None:
-        jobs = [self.send(f"song {i}") for i in range(35)]
-        listed = {j["id"]: j["status"] for j in self.worker.state()["jobs"]}
-        self.assertGreater(len(listed), 30)
-        self.assertEqual([listed.get(j) for j in jobs[5:]], ["queued"] * 30)
-        for jid in jobs:
-            self.worker.handle("job.cancel", {"job_id": jid})
+        with self.held():
+            jobs = [self.send(f"song {i}") for i in range(35)]
+            listed = {j["id"]: j["status"] for j in self.worker.state()["jobs"]}
+            self.assertGreater(len(listed), 30)
+            self.assertEqual([listed.get(j) for j in jobs[5:]], ["queued"] * 30)
+            for jid in jobs:
+                self.worker.handle("job.cancel", {"job_id": jid})
 
     def test_many_tracks_are_handled_at_once_and_the_others_left_alone(self) -> None:
         self.finished(self.send("many", take_count=4, abc=True))
@@ -127,17 +146,19 @@ class JobQueueTests(unittest.TestCase):
         self.assertEqual(self.worker.handle("track.delete", {"id": ids[2]})["tracks"], [])
 
     def test_stopping_the_engine_ends_the_songs_that_would_start_it_again(self) -> None:
-        jobs = [self.send("one", take_count=4), self.send("two"), self.send("three")]
-        self.worker.handle("setup.serviceStop", {})
+        with self.held():
+            jobs = [self.send("one", take_count=4), self.send("two"), self.send("three")]
+            self.worker.handle("setup.serviceStop", {})
         self.assertEqual([self.finished(j)["status"] for j in jobs], ["cancelled"] * 3)
 
     def test_a_retake_waits_its_turn(self) -> None:
         self.finished(self.send("one"))
         track = self.worker.state()["tracks"][0]
-        first = self.send("long", take_count=4)
-        self.worker.handle("track.retake", {"track_id": track["id"], "at_seconds": 1.5})
-        retake = self.worker.state()["jobs"][0]
-        self.assertEqual((retake["kind"], retake["status"]), ("retake", "queued"))
+        with self.held():
+            first = self.send("long", take_count=4)
+            self.worker.handle("track.retake", {"track_id": track["id"], "at_seconds": 1.5})
+            retake = self.worker.state()["jobs"][0]
+            self.assertEqual((retake["kind"], retake["status"]), ("retake", "queued"))
         self.assertEqual(self.finished(retake["id"])["status"], "complete")
         self.assertEqual(self.job(first)["status"], "complete")
 

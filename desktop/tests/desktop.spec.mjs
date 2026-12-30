@@ -1177,10 +1177,9 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await expect(page.getByTestId('input-reverse-model')).toHaveValue('Qwen/Qwen2.5-Omni-7B');
 
     // Drag-and-drop local-cli onto local-tagger -> local-cli becomes rank #1!
-    const cliItem = page.getByTestId('reverse-engine-item-local-cli');
+    // By its number: the middle of the card may be the list of CLIs, which cannot be dragged.
     const taggerItem = page.getByTestId('reverse-engine-item-local-tagger');
-    await cliItem.scrollIntoViewIfNeeded();
-    await cliItem.dragTo(taggerItem);
+    await page.getByTestId('reverse-engine-rank-local-cli').dragTo(taggerItem);
     await expect(page.getByTestId('reverse-engine-rank-local-cli')).toContainText('#1');
     await expect(page.getByTestId('reverse-engine-rank-local-tagger')).toContainText('#2');
     await expect(page.getByTestId('reverse-engine-rank-openai-compatible')).toContainText('#3');
