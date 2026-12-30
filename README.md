@@ -405,7 +405,7 @@ Underlying inference engine [ACE-Music-V1-Flash](https://huggingface.co/ACE-Musi
 
 1. 前往 [Releases](https://github.com/SlassGear/tape-deck/releases) 下载对应平台安装包：
    - **Windows x64**：`Tape-Deck-<version>-win-x64.exe`（安装版）或 `.zip`（便携版）
-   - **Windows 离线包（夸克网盘 · 含安装包 + 原生 `acemusic.exe` + 8.6 GiB 权重）**：[SG-03 Tape Deck ｜ 持续更新](https://pan.quark.cn/s/75f503d5dd39)（永久有效、无提取码）
+   - **Windows 全功能离线包（~8.90 GiB · 含安装包 + 原生 `acemusic.exe` + 8.6 GiB 主模型权重 + ONNX 听音 + HTDemucs 4/6 轨分轨，格纳库原生格式）**：[夸克网盘（永久无码）](https://pan.quark.cn/s/14bf569c1e33) · [百度网盘（提取码 `9m76`）](https://pan.baidu.com/s/1GtGLBu4hozbgb34RubN7KQ)
    - **Linux x64**：`Tape-Deck-<version>-linux-x86_64.AppImage` 或 `.tar.gz`
 2. 启动后可直接进入「**模板与案例库**」免显卡离线试听全部 52 首实测音频案例与 81 套预设/变体配方并一键套用。
 3. 需要本地 NVIDIA 显卡（6–8 GB 及以上显存）生成新音乐时，进入「**引擎与设置**」点击「**一键自动部署环境与模型**」（内置 ModelScope 与清华 PyPI 镜像源）或「**导入离线包**」，启动服务即可创作。
