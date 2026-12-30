@@ -357,40 +357,86 @@ export function StatusBar({
       data-testid="status-bar"
       className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border bg-muted/75 px-3 text-[11px] text-muted-foreground select-none"
     >
-      {/* 1. LEFT ZONE: Engine LED · GPU VRAM Gauge · Online Library */}
+      {/* 1. LEFT ZONE: Unified Engine + GPU VRAM Status · Online Library */}
       <div className="flex min-w-0 shrink-0 items-center gap-1">
-        {/* Engine LED Pill */}
+        {/* Unified Engine + GPU VRAM Pill (no "ACE-Music" text on bar; details & VRAM live in the same upward popup) */}
         <StatusPopover
           align="left"
+          panelWidthClass="w-72"
           triggerTestId="status-engine-btn"
-          triggerLabel={`ACE-Music: ${engineStatusLabel}`}
-          triggerTitle={`ACE-Music · ${engineStatusLabel}`}
-          triggerClassName={!engineReady ? 'text-warning-foreground' : undefined}
+          triggerLabel={
+            gpu
+              ? `ACE-Music: ${engineStatusLabel} · GPU ${gpu.name}: ${fmtGb(gpu.usedMb)}/${Math.round(gpu.totalMb / 1024)}G`
+              : `ACE-Music: ${engineStatusLabel}`
+          }
+          triggerTitle={
+            gpu
+              ? `ACE-Music · ${engineStatusLabel} · ${gpu.name} ${fmtGb(gpu.usedMb)} / ${fmtGb(gpu.totalMb)} GB (${gpu.pct}%)`
+              : `ACE-Music · ${engineStatusLabel}`
+          }
+          triggerClassName={
+            !engineReady && !engineWarming
+              ? 'text-warning-foreground'
+              : gpu && gpu.pct > 92
+                ? 'text-destructive'
+                : undefined
+          }
           trigger={() => (
             <>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'h-2 w-2 shrink-0 rounded-full',
-                  engineReady
-                    ? 'bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.55)]'
-                    : 'bg-amber-500 animate-pulse',
-                )}
-              />
-              <span className="font-medium text-foreground">ACE-Music</span>
+              {engineReady ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.55)]"
+                  />
+                  <Cpu className="h-3 w-3 shrink-0 text-foreground/85" aria-hidden="true" />
+                </>
+              ) : engineWarming ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-amber-500 animate-pulse"
+                  />
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-warning-foreground" aria-hidden="true" />
+                </>
+              ) : (
+                <TriangleAlert
+                  data-testid="status-engine-alert-icon"
+                  className="h-3.5 w-3.5 shrink-0 text-warning-foreground"
+                  aria-hidden="true"
+                />
+              )}
+              {gpu && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-1.5 w-9 overflow-hidden rounded-full border border-border/70 bg-muted"
+                  >
+                    <span
+                      className={cn('h-full rounded-full transition-all duration-300', gpuBarColor)}
+                      style={{ width: `${Math.max(4, gpu.pct)}%` }}
+                    />
+                  </span>
+                  <span className="font-mono text-[10px] tabular-nums text-foreground/90">
+                    {fmtGb(gpu.usedMb)}/{Math.round(gpu.totalMb / 1024)}G
+                  </span>
+                </>
+              )}
             </>
           )}
         >
           {close => (
             <div className="space-y-2.5">
+              {/* Engine Status */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <span
-                    className={cn(
-                      'h-2 w-2 rounded-full',
-                      engineReady ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse',
-                    )}
-                  />
+                  {engineReady ? (
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  ) : engineWarming ? (
+                    <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                  ) : (
+                    <TriangleAlert className="h-3.5 w-3.5 text-warning-foreground" />
+                  )}
                   <span>{t('statusBar.engineDetailTitle')}</span>
                 </div>
                 <span
@@ -422,6 +468,13 @@ export function StatusBar({
                   {state.settings.staged ? ` · ${t('statusBar.staged')}` : ''}
                 </dd>
 
+                {recommended?.runtime && (
+                  <>
+                    <dt className="text-muted-foreground">{t('statusBar.runtime')}</dt>
+                    <dd className="truncate text-right font-mono text-foreground">{recommended.runtime}</dd>
+                  </>
+                )}
+
                 {state.engine_capabilities?.version && (
                   <>
                     <dt className="text-muted-foreground">{t('statusBar.version')}</dt>
@@ -432,51 +485,9 @@ export function StatusBar({
                 )}
               </dl>
 
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  onOpenEngineSettings();
-                }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-                <span>{t('statusBar.openEngine')}</span>
-              </button>
-            </div>
-          )}
-        </StatusPopover>
-
-        <span aria-hidden="true" className="h-3 w-px bg-border/80" />
-
-        {/* GPU VRAM Mini-Gauge */}
-        {gpu && (
-          <>
-            <StatusPopover
-              align="left"
-              triggerTestId="status-gpu-btn"
-              triggerLabel={`GPU ${gpu.name}: ${fmtGb(gpu.usedMb)}/${Math.round(gpu.totalMb / 1024)}G`}
-              triggerTitle={`${gpu.name} · ${fmtGb(gpu.usedMb)} / ${fmtGb(gpu.totalMb)} GB (${gpu.pct}%)`}
-              trigger={() => (
-                <>
-                  <Cpu className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-1.5 w-9 overflow-hidden rounded-full border border-border/70 bg-muted"
-                  >
-                    <span
-                      className={cn('h-full rounded-full transition-all duration-300', gpuBarColor)}
-                      style={{ width: `${Math.max(4, gpu.pct)}%` }}
-                    />
-                  </span>
-                  <span className="font-mono text-[10px] tabular-nums text-foreground/90">
-                    {fmtGb(gpu.usedMb)}/{Math.round(gpu.totalMb / 1024)}G
-                  </span>
-                </>
-              )}
-            >
-              {() => (
-                <div className="space-y-2.5">
+              {/* GPU VRAM Telemetry (merged inside the same popup) */}
+              {gpu && (
+                <div className="space-y-2 border-t border-border/70 pt-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 font-semibold text-foreground">
                       <Cpu className="h-3.5 w-3.5 text-muted-foreground" />
@@ -520,26 +531,25 @@ export function StatusBar({
                       ))}
                     </div>
                   )}
-
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-border/70 pt-2 text-[11px]">
-                    <dt className="text-muted-foreground">{t('statusBar.precisionConfig')}</dt>
-                    <dd className="text-right font-mono text-foreground">
-                      {state.settings.precision || recommended?.precision || 'auto'}
-                    </dd>
-                    {recommended?.runtime && (
-                      <>
-                        <dt className="text-muted-foreground">{t('statusBar.runtime')}</dt>
-                        <dd className="text-right font-mono text-foreground">{recommended.runtime}</dd>
-                      </>
-                    )}
-                  </dl>
                 </div>
               )}
-            </StatusPopover>
 
-            <span aria-hidden="true" className="h-3 w-px bg-border/80" />
-          </>
-        )}
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  onOpenEngineSettings();
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                <span>{t('statusBar.openEngine')}</span>
+              </button>
+            </div>
+          )}
+        </StatusPopover>
+
+        <span aria-hidden="true" className="h-3 w-px bg-border/80" />
 
         {/* Online Library Cloud Indicator */}
         <StatusPopover

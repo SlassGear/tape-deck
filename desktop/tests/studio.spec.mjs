@@ -4355,9 +4355,11 @@ test('V9.0 UX Refactor: Focal ComposerBox, Mode Help, Musician Dual Docks & Ghos
       await pickTheme(page, 'dark');
       await page.getByTestId('btn-quick-more').click();
 
-      // 4. Graphical StatusBar: visible, upward popovers open cleanly and close on Escape
+      // 4. Graphical StatusBar: unified Engine+GPU pill hides "ACE-Music" text until opened, upward popovers close on Escape
       const statusBar = page.getByTestId('status-bar');
       await expect(statusBar).toBeVisible();
+      await expect(page.getByTestId('status-engine-btn')).not.toContainText('ACE-Music');
+      await expect(page.getByTestId('status-gpu-btn')).toHaveCount(0);
       const statusBarBox = await statusBar.boundingBox();
       expect(statusBarBox).toBeTruthy();
 
@@ -4365,6 +4367,9 @@ test('V9.0 UX Refactor: Focal ComposerBox, Mode Help, Musician Dual Docks & Ghos
         await page.getByTestId(triggerId).click();
         const pop = page.getByTestId(`${triggerId}-popover`);
         await expect(pop).toBeVisible();
+        if (triggerId === 'status-engine-btn') {
+          await expect(pop).toContainText('ACE-Music');
+        }
         const popBox = await pop.boundingBox();
         expect(popBox && popBox.y + popBox.height).toBeLessThanOrEqual(statusBarBox.y + 2);
         await page.keyboard.press('Escape');
