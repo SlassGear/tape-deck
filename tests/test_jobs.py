@@ -34,6 +34,7 @@ class JobQueueTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix="tape-deck-jobs-")
         self.addCleanup(tmp.cleanup)
         self.worker = StudioWorker(Path(tmp.name), fixture_mode=True)
+        self.addCleanup(lambda: _wait_for(lambda: not self.worker._audio_queue))  # Windows deletes no file that is being written.
         self.addCleanup(self.worker.shutdown)
 
     def send(self, title: str, **params) -> str:
