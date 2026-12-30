@@ -265,29 +265,81 @@ export function StatusBar({
 }: StatusBarProps): React.ReactElement {
   // --- Left Zone Data ---
   const engineReady = Boolean(state.setup.ready_to_generate);
-  const engineWarming = state.setup.service_readiness === 'warming';
+  const engineFailed = !engineReady && state.setup.service_readiness === 'failed';
+  const engineWarming = !engineReady && state.setup.service_readiness === 'warming';
   const engineStatusLabel = state.setup.fixture_mode
     ? t('status.fixture')
     : engineReady
       ? t('status.ready')
-      : engineWarming
-        ? t('status.warming')
-        : state.setup.can_start
-          ? t('status.stopped')
-          : t('status.notConfigured');
+      : engineFailed
+        ? t('status.failed')
+        : engineWarming
+          ? t('status.warming')
+          : state.setup.can_start
+            ? t('status.stopped')
+            : t('status.notConfigured');
 
   const engineEndpoint =
     state.setup.service_host || `http://127.0.0.1:${state.settings.port || 8001}`;
   const recommended = state.setup.hardware?.recommended;
 
   const gpu = useMemo(() => resolveGpu(state), [state]);
+  const vramCritical = Boolean(gpu && gpu.pct > 92);
   const fmtGb = (mb: number) => (mb / 1024).toFixed(1);
-  const gpuBarColor =
-    gpu && gpu.pct > 92
-      ? 'bg-destructive'
-      : gpu && gpu.pct > 80
-        ? 'bg-amber-500'
-        : 'bg-emerald-500';
+  const gpuBarColor = vramCritical
+    ? 'bg-destructive'
+    : gpu && gpu.pct > 80
+      ? 'bg-amber-500'
+      : 'bg-emerald-500';
+
+  function renderEngineIcon(inPopover = false): React.ReactNode {
+    if (engineFailed) {
+      return (
+        <TriangleAlert
+          data-testid={inPopover ? undefined : 'status-engine-error-icon'}
+          className="h-3.5 w-3.5 shrink-0 text-destructive"
+          aria-hidden="true"
+        />
+      );
+    }
+    if (engineWarming) {
+      return (
+        <>
+          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-500 animate-pulse" />
+          {!inPopover && (
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-warning-foreground" aria-hidden="true" />
+          )}
+        </>
+      );
+    }
+    if (!engineReady) {
+      return (
+        <TriangleAlert
+          data-testid={inPopover ? undefined : 'status-engine-alert-icon'}
+          className="h-3.5 w-3.5 shrink-0 text-warning-foreground"
+          aria-hidden="true"
+        />
+      );
+    }
+    if (!inPopover && vramCritical) {
+      return (
+        <TriangleAlert
+          data-testid="status-vram-alert-icon"
+          className="h-3.5 w-3.5 shrink-0 text-destructive"
+          aria-hidden="true"
+        />
+      );
+    }
+    return (
+      <>
+        <span
+          aria-hidden="true"
+          className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.55)]"
+        />
+        {!inPopover && <Cpu className="h-3 w-3 shrink-0 text-foreground/85" aria-hidden="true" />}
+      </>
+    );
+  }
 
   const libraryStatus = state.library?.status || 'idle';
   const libraryOnlineEnabled = state.settings?.online_library_enabled !== false;
@@ -359,53 +411,31 @@ export function StatusBar({
     >
       {/* 1. LEFT ZONE: Unified Engine + GPU VRAM Status · Online Library */}
       <div className="flex min-w-0 shrink-0 items-center gap-1">
-        {/* Unified Engine + GPU VRAM Pill (no "ACE-Music" text on bar; details & VRAM live in the same upward popup) */}
+        {/* Unified Engine + GPU VRAM Pill (no "ACE-Music" text on bar or hover; details & VRAM live in the same upward popup) */}
         <StatusPopover
           align="left"
           panelWidthClass="w-72"
           triggerTestId="status-engine-btn"
           triggerLabel={
             gpu
-              ? `ACE-Music: ${engineStatusLabel} · GPU ${gpu.name}: ${fmtGb(gpu.usedMb)}/${Math.round(gpu.totalMb / 1024)}G`
-              : `ACE-Music: ${engineStatusLabel}`
+              ? `${engineStatusLabel} · GPU ${gpu.name}: ${fmtGb(gpu.usedMb)}/${Math.round(gpu.totalMb / 1024)}G`
+              : engineStatusLabel
           }
           triggerTitle={
             gpu
-              ? `ACE-Music · ${engineStatusLabel} · ${gpu.name} ${fmtGb(gpu.usedMb)} / ${fmtGb(gpu.totalMb)} GB (${gpu.pct}%)`
-              : `ACE-Music · ${engineStatusLabel}`
+              ? `${engineStatusLabel} · ${gpu.name} ${fmtGb(gpu.usedMb)} / ${fmtGb(gpu.totalMb)} GB (${gpu.pct}%)`
+              : engineStatusLabel
           }
           triggerClassName={
-            !engineReady && !engineWarming
-              ? 'text-warning-foreground'
-              : gpu && gpu.pct > 92
-                ? 'text-destructive'
+            engineFailed || vramCritical
+              ? 'text-destructive'
+              : !engineReady
+                ? 'text-warning-foreground'
                 : undefined
           }
           trigger={() => (
             <>
-              {engineReady ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.55)]"
-                  />
-                  <Cpu className="h-3 w-3 shrink-0 text-foreground/85" aria-hidden="true" />
-                </>
-              ) : engineWarming ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full bg-amber-500 animate-pulse"
-                  />
-                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-warning-foreground" aria-hidden="true" />
-                </>
-              ) : (
-                <TriangleAlert
-                  data-testid="status-engine-alert-icon"
-                  className="h-3.5 w-3.5 shrink-0 text-warning-foreground"
-                  aria-hidden="true"
-                />
-              )}
+              {renderEngineIcon(false)}
               {gpu && (
                 <>
                   <span
@@ -417,7 +447,12 @@ export function StatusBar({
                       style={{ width: `${Math.max(4, gpu.pct)}%` }}
                     />
                   </span>
-                  <span className="font-mono text-[10px] tabular-nums text-foreground/90">
+                  <span
+                    className={cn(
+                      'font-mono text-[10px] tabular-nums',
+                      vramCritical ? 'font-semibold text-destructive' : 'text-foreground/90',
+                    )}
+                  >
                     {fmtGb(gpu.usedMb)}/{Math.round(gpu.totalMb / 1024)}G
                   </span>
                 </>
@@ -430,13 +465,7 @@ export function StatusBar({
               {/* Engine Status */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-semibold text-foreground">
-                  {engineReady ? (
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  ) : engineWarming ? (
-                    <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                  ) : (
-                    <TriangleAlert className="h-3.5 w-3.5 text-warning-foreground" />
-                  )}
+                  {renderEngineIcon(true)}
                   <span>{t('statusBar.engineDetailTitle')}</span>
                 </div>
                 <span
@@ -444,7 +473,9 @@ export function StatusBar({
                     'rounded-full px-1.5 py-0.5 text-[10px] font-medium',
                     engineReady
                       ? 'bg-action/15 text-action-text'
-                      : 'bg-warning/15 text-warning-foreground',
+                      : engineFailed
+                        ? 'bg-destructive/15 text-destructive'
+                        : 'bg-warning/15 text-warning-foreground',
                   )}
                 >
                   {engineStatusLabel}

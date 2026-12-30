@@ -613,8 +613,9 @@ export function MusicianView({
             t={t}
             tab={libraryTab}
             onTab={setLibraryTab}
+            showSections={showSections && !sfx}
             drag={drag}
-            onAddBlock={(tpl, targetLane) => addModuleToLane(tpl, targetLane)}
+            onAddBlock={addModuleToLane}
             onAddSection={addSection}
             onMacro={macro => {
               setComposition(prev => applyMacroToComposition(prev, macro, catalog));

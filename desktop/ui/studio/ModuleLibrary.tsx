@@ -27,6 +27,8 @@ export interface ModuleLibraryProps {
   t: Translate;
   tab: LibraryTab;
   onTab: (tab: LibraryTab) => void;
+  /** Whether section stage cards are currently visible on the canvas. */
+  showSections?: boolean;
   drag: StudioDrag;
   onAddBlock: (tpl: NewBlockTemplate, targetLane: LaneId) => void;
   onAddSection: (tag: string) => void;
@@ -55,6 +57,7 @@ export function ModuleLibrary({
   t,
   tab,
   onTab,
+  showSections = true,
   drag,
   onAddBlock,
   onAddSection,
@@ -104,6 +107,7 @@ export function ModuleLibrary({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         setPendingAdd(null);
         trigger.focus();
       }
@@ -162,7 +166,6 @@ export function ModuleLibrary({
         type="button"
         draggable
         data-testid={testId}
-        aria-pressed={placedAnywhere}
         aria-haspopup="dialog"
         aria-expanded={isMenuOpen}
         aria-controls={isMenuOpen ? popupId : undefined}
@@ -269,7 +272,10 @@ export function ModuleLibrary({
             data-testid="dock-search"
             aria-label={t('modules.search')}
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => {
+              setQuery(e.target.value);
+              setPendingAdd(null);
+            }}
             placeholder={t('modules.search')}
             className="h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-xs outline-none focus:ring-2 focus:ring-ring"
           />
@@ -306,7 +312,10 @@ export function ModuleLibrary({
                   data-testid="dock-family-select"
                   aria-label={t('modules.allFamilies')}
                   value={family}
-                  onChange={e => setFamily(e.target.value)}
+                  onChange={e => {
+                    setFamily(e.target.value);
+                    setPendingAdd(null);
+                  }}
                   className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="all">{t('modules.allFamilies')}</option>
@@ -492,79 +501,92 @@ export function ModuleLibrary({
         )}
       </div>
 
-      {pendingAdd && (
-        <div
-          ref={popupRef}
-          id={popupId}
-          role="dialog"
-          aria-label={t('modules.addTo')}
-          data-testid="dock-add-target-popover"
-          style={{ left: popupPos.left, top: popupPos.top }}
-          className="fixed z-50 w-52 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
-        >
-          <div className="flex items-center gap-1.5 border-b border-border/80 px-2.5 py-2">
-            <span
-              className="h-2 w-2 shrink-0 rounded-full"
-              style={{ backgroundColor: pendingAdd.tpl.accent || BLOCK_KIND_COLORS[pendingAdd.tpl.kind] }}
-            />
-            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
-              {locale === 'zh-CN' ? pendingAdd.tpl.labelZh : pendingAdd.tpl.labelEn}
-            </span>
+      {pendingAdd && (() => {
+        const showStageTargets =
+          showSections &&
+          creationModeOf(composition) !== 'sfx' &&
+          composition.stages.length > 0;
+        const renderTargetRow = (
+          key: string,
+          targetLane: LaneId,
+          label: string,
+          rowTestId: string,
+          opts?: { bold?: boolean; disabledStage?: boolean },
+        ) => {
+          const alreadyAdded = !canPlace(composition, pendingAdd.tpl, targetLane);
+          return (
+            <button
+              key={key}
+              type="button"
+              data-testid={rowTestId}
+              onClick={() => {
+                const triggerEl = pendingAdd.trigger;
+                onAddBlock(pendingAdd.tpl, targetLane);
+                setPendingAdd(null);
+                if (!alreadyAdded) {
+                  window.requestAnimationFrame(() => triggerEl.focus());
+                }
+              }}
+              className={cn(
+                'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                opts?.disabledStage && 'opacity-55',
+              )}
+            >
+              <span
+                className={cn(
+                  'truncate text-popover-foreground',
+                  opts?.bold && 'font-medium',
+                  opts?.disabledStage && 'line-through',
+                )}
+              >
+                {label}
+              </span>
+              {alreadyAdded ? (
+                <Check className="h-3 w-3 shrink-0 text-foreground" aria-hidden="true" />
+              ) : (
+                <Plus className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+              )}
+            </button>
+          );
+        };
+        return (
+          <div
+            ref={popupRef}
+            id={popupId}
+            role="dialog"
+            aria-label={t('modules.addTo')}
+            data-testid="dock-add-target-popover"
+            style={{ left: popupPos.left, top: popupPos.top }}
+            className="fixed z-50 w-52 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
+          >
+            <div className="flex items-center gap-1.5 border-b border-border/80 px-2.5 py-2">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: pendingAdd.tpl.accent || BLOCK_KIND_COLORS[pendingAdd.tpl.kind] }}
+              />
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+                {locale === 'zh-CN' ? pendingAdd.tpl.labelZh : pendingAdd.tpl.labelEn}
+              </span>
+            </div>
+            <div className="max-h-60 space-y-0.5 overflow-y-auto p-1">
+              <p className="px-2 py-1 text-[10px] font-medium text-muted-foreground">{t('modules.addTo')}</p>
+              {renderTargetRow('global', 'global', t('pro.song'), 'dock-add-target-global', { bold: true })}
+              {showStageTargets && <div className="my-1 border-t border-border/60" />}
+              {showStageTargets &&
+                composition.stages.map((s, idx) => {
+                  const stageLane: LaneId = { stageId: s.id };
+                  return renderTargetRow(
+                    s.id,
+                    stageLane,
+                    laneName(composition, stageLane, locale, t),
+                    `dock-add-target-stage-${idx}`,
+                    { disabledStage: !s.enabled },
+                  );
+                })}
+            </div>
           </div>
-          <div className="max-h-60 space-y-0.5 overflow-y-auto p-1">
-            <p className="px-2 py-1 text-[10px] font-medium text-muted-foreground">{t('modules.addTo')}</p>
-            {(() => {
-              const globalAdded = !canPlace(composition, pendingAdd.tpl, 'global');
-              return (
-                <button
-                  type="button"
-                  data-testid="dock-add-target-global"
-                  aria-pressed={globalAdded}
-                  onClick={() => {
-                    onAddBlock(pendingAdd.tpl, 'global');
-                    setPendingAdd(null);
-                  }}
-                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="truncate font-medium text-popover-foreground">{t('pro.song')}</span>
-                  {globalAdded ? (
-                    <Check className="h-3 w-3 shrink-0 text-foreground" />
-                  ) : (
-                    <Plus className="h-3 w-3 shrink-0 text-muted-foreground" />
-                  )}
-                </button>
-              );
-            })()}
-            {composition.stages.length > 0 && <div className="my-1 border-t border-border/60" />}
-            {composition.stages.map((s, idx) => {
-              const stageLane: LaneId = { stageId: s.id };
-              const stageAdded = !canPlace(composition, pendingAdd.tpl, stageLane);
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  data-testid={`dock-add-target-stage-${idx}`}
-                  aria-pressed={stageAdded}
-                  onClick={() => {
-                    onAddBlock(pendingAdd.tpl, stageLane);
-                    setPendingAdd(null);
-                  }}
-                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="truncate text-popover-foreground">
-                    {laneName(composition, stageLane, locale, t)}
-                  </span>
-                  {stageAdded ? (
-                    <Check className="h-3 w-3 shrink-0 text-foreground" />
-                  ) : (
-                    <Plus className="h-3 w-3 shrink-0 text-muted-foreground" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        );
+      })()}
     </aside>
   );
 }

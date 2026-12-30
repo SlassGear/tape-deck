@@ -8,6 +8,7 @@
   "status.ready": "本地引擎就绪",
   "status.warming": "模型预热中…",
   "status.stopped": "引擎未启动",
+  "status.failed": "引擎异常",
   "status.notConfigured": "待部署环境",
   "status.fixture": "演示模式",
   "status.running": "任务执行中",

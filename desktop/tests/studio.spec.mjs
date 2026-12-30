@@ -4359,6 +4359,8 @@ test('V9.0 UX Refactor: Focal ComposerBox, Mode Help, Musician Dual Docks & Ghos
       const statusBar = page.getByTestId('status-bar');
       await expect(statusBar).toBeVisible();
       await expect(page.getByTestId('status-engine-btn')).not.toContainText('ACE-Music');
+      const engineBtnTitle = await page.getByTestId('status-engine-btn').getAttribute('title');
+      expect(engineBtnTitle || '').not.toContain('ACE-Music');
       await expect(page.getByTestId('status-gpu-btn')).toHaveCount(0);
       const statusBarBox = await statusBar.boundingBox();
       expect(statusBarBox).toBeTruthy();

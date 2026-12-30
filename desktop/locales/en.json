@@ -8,6 +8,7 @@
   "status.ready": "Engine Ready",
   "status.warming": "Warming Up…",
   "status.stopped": "Engine Stopped",
+  "status.failed": "Engine Error",
   "status.notConfigured": "Setup Needed",
   "status.fixture": "Demo Mode",
   "status.running": "Working",
