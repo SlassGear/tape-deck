@@ -57,6 +57,10 @@ export function launchApp(userDataDir, extraEnv = {}) {
   };
   delete env.WAYLAND_DISPLAY;
   delete env.ELECTRON_RUN_AS_NODE;
+  if (process.platform === 'win32') {
+    // Every real profile has these, and Electron does not start without them.
+    for (const name of ['Roaming', 'Local']) mkdirSync(path.join(env.USERPROFILE, 'AppData', name), { recursive: true });
+  }
   return electron.launch({ executablePath, args, env });
 }
 
