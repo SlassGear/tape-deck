@@ -7,6 +7,9 @@ import { ensureZhLocale, launchApp, makeTempDir, safeCleanup } from './helpers.m
 
 let root, dir, app, page;
 
+/** Windows renames a folder only when nothing in it is open any more, which may be a moment after the app has ended. */
+const unplug = disk => expect(() => renameSync(disk, `${disk} unplugged`)).toPass({ timeout: 10_000 });
+
 /** The next folder dialogs answer these paths. */
 async function answerDialogs(...paths) {
   await app.evaluate(({ dialog }, answers) => {
@@ -105,7 +108,7 @@ test('the data folder moves with the songs, and a missing disk is explained', as
   await expect(page.getByTestId('environment-page')).toContainText('6 轨分轨');
   await app.close();
 
-  renameSync(disk, `${disk} unplugged`);
+  await unplug(disk);
   app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture', HOME: root, USERPROFILE: root, SLASSGEAR_HOME: path.join(root, 'slassgear') });
   // The message is open now, and no window came up behind it.
   await page.waitForTimeout(2000).catch(() => new Promise(resolve => setTimeout(resolve, 2000)));
@@ -153,11 +156,16 @@ test('a disk that goes away right after a move is explained, and the app works w
   await answerDialogs(disk);
   await page.getByTestId('btn-data-move').click();
   const note = path.join(home, 'data-folder.json');
-  const unplug = watch(home, () => {
+  const pull = () => {
     if (!existsSync(note) || !existsSync(disk)) return;
-    renameSync(disk, `${disk} unplugged`);
-    unplug.close();
-  });
+    try {
+      renameSync(disk, `${disk} unplugged`);
+      watcher.close();
+    } catch {
+      setTimeout(pull, 1); // Windows: a file in it is open just now.
+    }
+  };
+  const watcher = watch(home, pull);
   await page.getByTestId('btn-data-confirm').click();
   await expect(page.getByTestId('boot-loading-screen')).toContainText(/现在找不到|cannot be found/, { timeout: 30_000 });
   expect(existsSync(path.join(home, 'studio_settings.json'))).toBe(false);
@@ -178,7 +186,7 @@ test('models on a disk that is not connected are named, and are not offered for 
   const folder = path.join(disk, 'models');
   expect(await kit('locations.set', { kind: 'models', path: folder, keep: false })).not.toHaveProperty('problem');
   await app.close();
-  renameSync(disk, `${disk} unplugged`);
+  await unplug(disk);
   await start(); // The app starts all the same.
   await openTab();
   const tab = page.getByTestId('environment-page');

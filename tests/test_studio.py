@@ -337,6 +337,7 @@ class MusicianModeTests(unittest.TestCase):
                     self.assertIn(mt, MOOD_COLOR_IDS, e["id"])
 
             # Verify online-first on-demand download & SHA-256 local cache for presets (Rift Frame pattern)
+            online_home = Path(tmp).resolve() / "online_home"  # Windows may name the temporary folder in its short form.
             sample_bytes = b"ID3-TEST-MP3-PAYLOAD-" * 128
             sample_sha = hashlib.sha256(sample_bytes).hexdigest()
             sample_rec = {
@@ -365,7 +366,7 @@ class MusicianModeTests(unittest.TestCase):
             th.start()
             try:
                 origin = f"http://127.0.0.1:{srv.server_address[1]}"
-                online_lib = TemplateLibrary(Path(tmp) / "online_home", bundled_dir=None, origin=origin, enabled=True)
+                online_lib = TemplateLibrary(online_home, bundled_dir=None, origin=origin, enabled=True)
                 self.assertIsNone(online_lib.resolve_audio_record(sample_rec))
                 cached_path = online_lib.ensure_audio_record(sample_rec)
                 self.assertTrue(cached_path.is_file())

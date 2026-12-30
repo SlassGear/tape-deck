@@ -1,5 +1,5 @@
 import { expect, _electron as electron } from '@playwright/test';
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,11 +57,16 @@ export function launchApp(userDataDir, extraEnv = {}) {
   };
   delete env.WAYLAND_DISPLAY;
   delete env.ELECTRON_RUN_AS_NODE;
+  if (process.platform === 'win32') {
+    // Every real profile has these, and Electron does not start without them.
+    for (const name of ['Roaming', 'Local']) mkdirSync(path.join(env.USERPROFILE, 'AppData', name), { recursive: true });
+  }
   return electron.launch({ executablePath, args, env });
 }
 
 export function makeTempDir(prefix) {
-  const root = mkdtempSync(path.join(os.tmpdir(), prefix));
+  // Windows may name the temporary folder in its short form; the app shows the long one.
+  const root = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), prefix)));
   const dir = path.join(root, 'studio-workspace');
   mkdirSync(dir, { recursive: true });
   return { root, dir };

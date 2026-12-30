@@ -411,7 +411,7 @@ def _settle(home: Path) -> None:
         if complete := _complete(place, home):  # Without `old` the note was deleted, or this disk lost the new names.
             _take(place, live)
         if complete or old and _pending(old / ASIDE, home):  # Killed after the last one, their names may not be written yet.
-            _flush([home / CHOICE])
+            _flush([home / CHOICE] if (home / CHOICE).exists() else [])
             _sync_folders([*([place] if place.is_dir() else []), live, home])
         if complete:
             _drop(place, home)
@@ -604,7 +604,8 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
             home_move._write_json_atomic(staging / name, content)
         home_move._rewrite_json_files(staging, pairs, strict=True)
         moved_runtime = home_move._rewrite_runtime(staging / ".runtime", pairs)
-        _flush([*home_move._json_candidates(staging), *staging.glob(".runtime/*/venv/pyvenv.cfg")])
+        rewritten = (*home_move._json_candidates(staging), *staging.glob(".runtime/*/venv/pyvenv.cfg"))
+        _flush([path for path in rewritten if path.is_file()])  # Not everyone has every one of them.
 
         files = _states(staging, entries)
         for name in dict.fromkeys((*_DATA, _CACHE, *(entry.name for entry in entries if old != home))):

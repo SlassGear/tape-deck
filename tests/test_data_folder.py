@@ -8,7 +8,6 @@ import io
 import json
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -216,13 +215,43 @@ class DataFolderTests(unittest.TestCase):
         real = os.fsync
 
         def fsync(number: int) -> None:
-            if stat.S_ISDIR(os.fstat(number).st_mode) and (self.home / CHOICE).exists():
+            if (self.home / CHOICE).exists():  # Of a folder, or on Windows of the note itself.
                 raise OSError(errno.EIO, "Input/output error")
             real(number)
 
         with mock.patch.object(os, "fsync", fsync), self.assertRaises(DataFolderError):
             move(self.home, self.disk)
         self.assertTrue((self.home / data_folder.ASIDE / "outputs/library/song.mp3").is_file())
+
+    def test_files_are_written_out_one_by_one_without_a_sync_call(self) -> None:
+        """As on Windows, which has no call for everything at once."""
+        if hasattr(os, "sync"):
+            self.addCleanup(setattr, os, "sync", os.sync)
+            del os.sync
+        whole, real = self.library(), data_folder.copy_file
+        self.assertFalse((self.home / "custom_presets.json").exists())
+
+        def lose(source: Path, target: Path, advance) -> bytes:
+            digest = real(source, target, advance)
+            if source == self.song:
+                target.unlink()
+            return digest
+
+        with mock.patch.object(data_folder, "copy_file", lose), self.assertRaisesRegex(DataFolderError, "nothing was changed"):
+            move(self.home, self.disk)
+        self.assertEqual((self.library(), describe(self.home)["path"]), (whole, str(self.home)))
+
+        move(self.home, self.disk)
+        self.assertEqual((self.library(), describe(self.home)["path"]), (whole, str(self.disk)))
+        move(self.home, self.home)
+        self.assertFalse((self.home / CHOICE).exists())
+        incoming = self.home / data_folder.INCOMING  # A copy whose new names were lost, and no note to flush.
+        incoming.mkdir()
+        for name in ("outputs", "tracks_index.json"):
+            (self.home / name).rename(incoming / name)
+        (incoming / "move.json").write_text(json.dumps({"home": str(self.home), "complete": True}))
+        InUse(self.home).close()
+        self.assertEqual(self.library(), whole)
 
     def test_originals_beat_lone_settings(self) -> None:
         for where in ("disk", "home"):
@@ -488,7 +517,9 @@ class DataFolderTests(unittest.TestCase):
         for track in json.loads((folder / "tracks_index.json").read_text()):
             self.assertTrue(Path(track["audio_path"]).is_relative_to(folder), track)
             self.assertTrue(Path(track["audio_path"]).is_file(), track)
-        return {name: data.replace(str(folder).encode(), b"<data>") for name, data in found.items()}
+        for form in (json.dumps(str(folder))[1:-1], str(folder)):  # JSON doubles the backslashes of Windows.
+            found = {name: data.replace(form.encode(), b"<data>") for name, data in found.items()}
+        return found
 
     @unittest.skipUnless(hasattr(os, "fork"), "needs fork")
     @mock.patch("os.fsync", lambda number: None)
@@ -791,7 +822,7 @@ class DataFolderTests(unittest.TestCase):
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as app:
             app.stdin.write('{"id": 1, "method": "data.get"}\n')
             app.stdin.flush()
-            self.assertIn(str(self.home), app.stdout.readline())
+            self.assertEqual(json.loads(app.stdout.readline())["result"]["path"], str(self.home))
             moved = run("data", "--move", self.disk)
             app.stdin.close()
         self.assertEqual(moved.returncode, 1, moved.stderr)

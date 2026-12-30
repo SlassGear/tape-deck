@@ -59,9 +59,9 @@ async function loadMusicianPreset(page, id, variantId = null) {
 }
 
 /** Opens the app in its own folders, runs `body`, and cleans up. */
-async function withApp(name, body, size = { width: 1360, height: 860 }) {
+async function withApp(name, body, size = { width: 1360, height: 860 }, env = {}) {
   const { root, dir } = makeTempDir(`tape-deck-e2e-${name}-`);
-  let app = await launchApp(dir, FIXTURE);
+  let app = await launchApp(dir, { ...FIXTURE, ...env });
   const open = async () => {
     const page = await app.firstWindow();
     // The window itself, not Playwright's viewport: that one does not go with the zoom.
@@ -74,7 +74,7 @@ async function withApp(name, body, size = { width: 1360, height: 860 }) {
   };
   const restart = async () => {
     await app.close();
-    app = await launchApp(dir, FIXTURE);
+    app = await launchApp(dir, { ...FIXTURE, ...env });
     return open();
   };
   try {
@@ -323,7 +323,7 @@ test('Requests wait in line, and one of them can be taken out', async () => {
     await expect(page.getByTestId('active-generation-card')).toBeHidden();
     const titles = await page.evaluate(async () => (await window.aceStudio.call('state')).tracks.map(tr => tr.base_title));
     expect(new Set(titles)).toEqual(new Set(['第一首', '第三首']));
-  });
+  }, undefined, { TAPE_DECK_TEST_STEP: '0.8' }); // Or the first song ends before the last one is in line.
 });
 
 test('Works: find, sort, and handle many at once', async () => {

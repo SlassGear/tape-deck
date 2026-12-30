@@ -2161,7 +2161,7 @@ class StudioWorker:
                         )
                         for stage in ("planning", *(("score",) if writes_score else ()), "render"):
                             self._update_job(job["id"], progress=_take_progress(cfg["idx"], stage, 0.0, float(fixture_target)))
-                            time.sleep(0.1)
+                            time.sleep(float(os.environ.get("TAPE_DECK_TEST_STEP", 0.1)))
                         if cancel.is_set():
                             _cleanup_uncommitted_vocal()
                             return None, None
