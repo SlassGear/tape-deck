@@ -2590,8 +2590,16 @@ test('V7.5 Magi Dock Settings Subtabs: keyboard nav, per-tab dirty dots, context
   });
 });
 
-test('V8.0 Calm-UI Information Hierarchy: InfoPopover Esc/outside, QA 1-line summary + auto-expand, bottom-right toast, contextual Library/Works/Reverse & 3-theme contrast', async () => {
-  await withApp('v80-calm-ui', async ({ page }) => {
+test('V8.0 Calm-UI Information Hierarchy: InfoPopover Esc/outside, QA 1-line summary + auto-expand, bottom-right toast, contextual Library/Works/Reverse, contextual Online Manual & 3-theme contrast', async () => {
+  await withApp('v80-calm-ui', async ({ app, page }) => {
+    await app().evaluate(({ ipcMain }) => {
+      globalThis.v80ExternalUrls = [];
+      ipcMain.removeHandler('ace:openExternal');
+      ipcMain.handle('ace:openExternal', (_event, url) => {
+        globalThis.v80ExternalUrls.push(url);
+        return true;
+      });
+    });
     // 1. Topbar: nav-knowledge is quiet right-side icon button; idle PlayerDock stays visible (Decisions A1 & A2)
     await expect(page.getByTestId('nav-knowledge')).toBeVisible();
     await expect(page.getByTestId('player-dock')).toBeVisible();
@@ -2708,11 +2716,47 @@ test('V8.0 Calm-UI Information Hierarchy: InfoPopover Esc/outside, QA 1-line sum
       expect(overlaps, 'bottom-right toast must not overlap WorksView btn-encode-upload').toBe(false);
     }
 
-    // 5. KnowledgeView: quick-start roadmap collapsed by default, User Stories visible above fold, no stale v5.0 copy
+    // 5. V9.2 Online Manual link: in-app KnowledgeView removed; nav-knowledge opens context-aware bilingual manual URLs externally
+    await expect(page.getByTestId('knowledge-view')).toHaveCount(0);
+    await expect(page.getByTestId('nav-knowledge')).not.toHaveAttribute('aria-current', 'page');
+
+    // Quick Create (zh-CN) -> #quick
+    await page.getByTestId('mode-switch-simple').click();
+    await expect(page.getByTestId('simple-studio-view')).toBeVisible();
     await page.getByTestId('nav-knowledge').click();
-    await expect(page.getByTestId('knowledge-quick-route-disclosure')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('knowledge-story-US-1')).toBeInViewport();
-    await expect(page.getByTestId('knowledge-view')).not.toContainText('v5.0');
+    await expect(page.getByTestId('knowledge-view')).toHaveCount(0);
+    await expect(page.getByTestId('nav-knowledge')).not.toHaveAttribute('aria-current', 'page');
+
+    // Musician Mode (zh-CN) -> #musician
+    await page.getByTestId('mode-switch-pro').click();
+    await expect(page.getByTestId('studio-view')).toBeVisible();
+    await page.getByTestId('nav-knowledge').click();
+
+    // Reverse Audio (zh-CN) -> #reverse
+    await page.getByTestId('mode-switch-reverse').click();
+    await expect(page.getByTestId('reverse-view')).toBeVisible();
+    await page.getByTestId('nav-knowledge').click();
+
+    // Settings (zh-CN) -> top of manual (no hash)
+    await page.getByTestId('nav-settings').click();
+    await page.getByTestId('nav-knowledge').click();
+
+    // Switch to English -> Works & Library -> /en/.../#library-works
+    await page.getByTestId('btn-toggle-locale').click();
+    await page.getByTestId('nav-works').click();
+    await page.getByTestId('nav-knowledge').click();
+    await page.getByTestId('nav-library').click();
+    await page.getByTestId('nav-knowledge').click();
+    await expect(page.getByTestId('knowledge-view')).toHaveCount(0);
+
+    expect(await app().evaluate(() => globalThis.v80ExternalUrls)).toEqual([
+      'https://slassgear.com/tools/tape-deck/manual/#quick',
+      'https://slassgear.com/tools/tape-deck/manual/#musician',
+      'https://slassgear.com/tools/tape-deck/manual/#reverse',
+      'https://slassgear.com/tools/tape-deck/manual/',
+      'https://slassgear.com/en/tools/tape-deck/manual/#library-works',
+      'https://slassgear.com/en/tools/tape-deck/manual/#library-works',
+    ]);
   });
 });
 
@@ -3780,7 +3824,7 @@ test('V8.6 3-Domain QA Scorecard, Hardware Purity Diagnostics, Advisory Warnings
   });
 });
 
-test('V8.7 In-App QA Standards & Benchmark Panel (Backend + Fallback), 3-Theme Contrast & Knowledge Hub Empirical QA Benchmarks', async () => {
+test('V8.7 In-App QA Standards & Benchmark Panel (Backend + Fallback), 3-Theme Contrast & V9.2 Contextual Online Manual Action', async () => {
   await withApp('v87-qa-standards-benchmarks', async ({ app, page }) => {
     const stubAudioPath = fileURLToPath(
       new URL('../../examples/showcase/audio/01_8bit-bgm_generic.mp3', import.meta.url),
@@ -4252,48 +4296,32 @@ test('V8.7 In-App QA Standards & Benchmark Panel (Backend + Fallback), 3-Theme C
     await expect(fallbackQaCard).toBeVisible();
     await verifyQaStandardsPanel(fallbackQaCard, 'client-fallback');
 
-    // 2. Navigate to Knowledge Hub -> QA/Sources tab and verify Empirical QA Benchmarks
+    // 2. Verify V9.2 IPC cleanup & contextual online manual link while Track QA Diagnostics Panel remains intact
+    const stateHasKnowledge = await page.evaluate(async () => {
+      const state = await window.aceStudio.call('state');
+      return Object.prototype.hasOwnProperty.call(state || {}, 'knowledge');
+    });
+    expect(stateHasKnowledge).toBe(false);
+
+    await app().evaluate(({ ipcMain }) => {
+      globalThis.v87ExternalUrls = [];
+      ipcMain.removeHandler('ace:openExternal');
+      ipcMain.handle('ace:openExternal', (_event, url) => {
+        globalThis.v87ExternalUrls.push(url);
+        return true;
+      });
+    });
+
     await page.getByTestId('nav-knowledge').click();
-    await expect(page.getByTestId('knowledge-view')).toBeVisible();
-    await page.getByTestId('knowledge-tab-sources').click();
-    const sourcesPanel = page.getByTestId('knowledge-panel-sources');
-    await expect(sourcesPanel).toBeVisible();
+    await expect(page.getByTestId('knowledge-view')).toHaveCount(0);
+    await expect(fallbackQaCard).toBeVisible();
 
-    const benchmarksCard = sourcesPanel.getByTestId('knowledge-qa-benchmarks');
-    await expect(benchmarksCard).toBeVisible();
-    await expect(benchmarksCard).toContainText('v8.7');
-
-    const chiptuneSpec = benchmarksCard.getByTestId('knowledge-domain-spec-chiptune_hardware');
-    await expect(chiptuneSpec).toBeVisible();
-    await expect(chiptuneSpec).toContainText('20–75 Hz');
-    await expect(chiptuneSpec).toContainText(/(?:≤|<=)\s*5\.0%/);
-    await expect(chiptuneSpec).toContainText(/(?:≤|<=)\s*8\.0%/);
-    await expect(chiptuneSpec).toContainText('0.170');
-    await expect(chiptuneSpec).toContainText('0.050');
-    await expect(chiptuneSpec).toContainText('LFSR');
-    await expect(chiptuneSpec).toContainText('1990 NES');
-
-    const nesTable = benchmarksCard.getByTestId('knowledge-nes-baselines-table');
-    await expect(nesTable).toBeVisible();
-    await expect(nesTable).toContainText('1990 NES 2A03');
-    await expect(nesTable).toContainText('2.3%');
-    await expect(nesTable).toContainText('2.8%');
-    await expect(nesTable).toContainText('58.4%');
-    await expect(nesTable).toContainText('0.126');
-    await expect(nesTable).toContainText('0.393');
-    await expect(nesTable).toContainText('100.0 S');
-    await expect(nesTable).toContainText('64.9%');
-    await expect(nesTable).toContainText('28.0 F');
-
-    const abcCorpusRef = benchmarksCard.getByTestId('knowledge-abc-corpus-ref');
-    await expect(abcCorpusRef).toBeVisible();
-    await expect(abcCorpusRef).toContainText('45');
-    await expect(abcCorpusRef).toContainText('64.4%');
-    await expect(abcCorpusRef).toContainText('7.5%');
-    await expect(abcCorpusRef).toContainText('K1');
-    await expect(abcCorpusRef).toContainText('61.1%');
-    await expect(abcCorpusRef).toContainText('K2');
-    await expect(abcCorpusRef).toContainText('22.9%');
+    await page.getByTestId('btn-toggle-locale').click();
+    await page.getByTestId('nav-knowledge').click();
+    expect(await app().evaluate(() => globalThis.v87ExternalUrls)).toEqual([
+      'https://slassgear.com/tools/tape-deck/manual/#library-works',
+      'https://slassgear.com/en/tools/tape-deck/manual/#library-works',
+    ]);
   });
 });
 
@@ -4586,8 +4614,23 @@ test('V9.1 UX Polish: First-Visit Guide Modal, Default Sections, Master-Detail S
       await manualBtn.click();
       await expect(guideModal).toBeHidden();
       expect(await app().evaluate(() => globalThis.v91ExternalUrls)).toEqual([
-        'https://slassgear.com/tools/tape-deck/',
+        'https://slassgear.com/tools/tape-deck/manual/#musician',
       ]);
+
+      // Verify English locale MusicianGuideModal opens EN #musician anchor
+      await page.getByTestId('mode-switch-simple').click();
+      await expect(page.getByTestId('simple-prompt-input')).toBeVisible();
+      await page.evaluate(() => window.localStorage.removeItem('tape-deck:musician-guide-seen-v1'));
+      await page.getByTestId('btn-toggle-locale').click();
+      await page.getByTestId('mode-switch-pro').click();
+      await expect(guideModal).toBeVisible();
+      await page.getByTestId('btn-open-online-manual').click();
+      await expect(guideModal).toBeHidden();
+      expect(await app().evaluate(() => globalThis.v91ExternalUrls)).toEqual([
+        'https://slassgear.com/tools/tape-deck/manual/#musician',
+        'https://slassgear.com/en/tools/tape-deck/manual/#musician',
+      ]);
+      await page.getByTestId('btn-toggle-locale').click();
 
       // Already seen -> re-switching back to Musician Mode stays hidden
       await page.getByTestId('mode-switch-simple').click();

@@ -26,7 +26,7 @@ export interface StatusBarProps {
   state: AppState;
   locale: Locale;
   t: (key: string, vars?: Record<string, string | number>) => string;
-  activeTab: 'studio' | 'works' | 'library' | 'knowledge' | 'settings';
+  activeTab: 'studio' | 'works' | 'library' | 'settings';
   studioMode: 'simple' | 'pro' | 'reverse';
   composition: ModularComposition;
   runningJob?: JobRecord;

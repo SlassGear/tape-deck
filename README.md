@@ -23,6 +23,8 @@
   <p>
     <a href="#english">English</a> ·
     <a href="#简体中文">简体中文</a> ·
+    <a href="docs/USER_MANUAL.md">User Manual (图文手册)</a> ·
+    <a href="https://slassgear.com/tools/tape-deck/manual/">Interactive Manual</a> ·
     <a href="#benchmarks">Benchmarks</a> ·
     <a href="#quick-start">Quick Start</a> ·
     <a href="#cli-reference">CLI</a> ·
@@ -316,6 +318,7 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 
 | Document | Description |
 | --- | --- |
+| [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | Official V9.1 Illustrated User Manual (简体中文图文手册; live interactive audition edition at [slassgear.com/tools/tape-deck/manual/](https://slassgear.com/tools/tape-deck/manual/) & [EN](https://slassgear.com/en/tools/tape-deck/manual/)) |
 | [docs/MUSICIAN_HANDBOOK.md](docs/MUSICIAN_HANDBOOK.md) | Prompting & arrangement handbook for Musician Mode |
 | [docs/knowledge/README.md](docs/knowledge/README.md) | Curated engine guide, music theory, world/ethnic non-standard scales & audio models |
 | [docs/QA_SPEC.md](docs/QA_SPEC.md) | Machine-enforced 10-rule hard QA admission specification (CI enforced) |

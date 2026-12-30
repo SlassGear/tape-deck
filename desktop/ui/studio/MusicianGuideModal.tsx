@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { BookOpen, ExternalLink, X } from 'lucide-react';
 import { Button } from '../components/ui';
+import { buildOnlineManualUrl } from '../manualLinks';
 import type { Locale } from '../types';
 import type { Translate } from './musicianModel';
 
@@ -89,10 +90,7 @@ function MusicianGuideModalContent({
     };
   }, []);
 
-  const manualUrl =
-    locale === 'zh-CN'
-      ? 'https://slassgear.com/tools/tape-deck/'
-      : 'https://slassgear.com/en/tools/tape-deck/';
+  const manualUrl = buildOnlineManualUrl(locale, 'musician');
   const titleId = 'musician-guide-modal-title';
   const tips = [t('musicianGuide.tip1'), t('musicianGuide.tip2'), t('musicianGuide.tip3')];
 

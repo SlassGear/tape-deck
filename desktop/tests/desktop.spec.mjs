@@ -667,7 +667,7 @@ test('Musician: top DAW spec bar stays live alongside properties, and changed se
   }
 });
 
-test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops, Knowledge Hub & Light theme', async () => {
+test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops, Online Manual & Light theme', async () => {
   const { root, dir } = makeTempDir('tape-deck-e2e-simple-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
@@ -739,17 +739,26 @@ test('US-6: Beginner Simple Mode (Suno-style default), DND showcase & vibe drops
     await pickTheme(page, 'dark');
     await page.getByTestId('btn-toggle-locale').click();
 
-    // 6. Open Knowledge Hub -> verify all 4 panels & jump from User Story to Pro Mode
+    // 6. Verify V9.2 contextual online manual link (in-app KnowledgeView removed)
+    await app.evaluate(({ ipcMain }) => {
+      globalThis.us6ExternalUrls = [];
+      ipcMain.removeHandler('ace:openExternal');
+      ipcMain.handle('ace:openExternal', (_event, url) => {
+        globalThis.us6ExternalUrls.push(url);
+        return true;
+      });
+    });
+    await expect(page.getByTestId('knowledge-view')).toHaveCount(0);
     await page.getByTestId('nav-knowledge').click();
-    await expect(page.getByTestId('knowledge-view')).toBeVisible();
-    await expect(page.getByTestId('knowledge-panel-stories')).toBeVisible();
-    await page.waitForTimeout(180);
-    if (!process.env.TAPE_DECK_TEST_EXECUTABLE) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '16-knowledge-hub-zh-dark.png') });
-    }
-    await page.getByTestId('btn-story-US-5').click();
+    await expect(page.getByTestId('knowledge-view')).toHaveCount(0);
+    await page.evaluate(() => window.localStorage.setItem('tape-deck:musician-guide-seen-v1', '1'));
+    await page.getByTestId('mode-switch-pro').click();
     await expect(page.getByTestId('studio-view')).toBeVisible();
-    await expect(page.getByTestId('module-dock')).toBeHidden();
+    await page.getByTestId('nav-knowledge').click();
+    expect(await app.evaluate(() => globalThis.us6ExternalUrls)).toEqual([
+      'https://slassgear.com/tools/tape-deck/manual/#quick',
+      'https://slassgear.com/tools/tape-deck/manual/#musician',
+    ]);
   } finally {
     await app.close();
     safeCleanup(root);
@@ -942,7 +951,7 @@ test('Song reverse: what is switched off stays out, and the result goes on uncha
   }
 });
 
-test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Retake Dialog & SheetSage2 Cover)', async () => {
+test('US-7: Audio-Driven Workflow (Contextual Online Manual, Style Reverse, Retake Dialog & SheetSage2 Cover)', async () => {
   const { root, dir } = makeTempDir('tape-deck-e2e-us7-');
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const sampleAudioPath = path.resolve(
@@ -967,29 +976,30 @@ test('US-7: Audio-Driven Workflow (Knowledge Hub 5th article, Style Reverse, Ret
     await page.setViewportSize({ width: 1360, height: 860 });
     await ensureZhLocale(page);
 
-    // 1. Verify Knowledge Hub registers all 5 docs (incl. 05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md) + US-7 & audio model citations
-    const knowledgeState = await page.evaluate(async () => {
+    // 1. Verify V9.2 desktop IPC no longer ships knowledge payload & nav-knowledge opens contextual manual externally
+    const stateHasKnowledge = await page.evaluate(async () => {
       const state = await window.aceStudio.call('state');
-      return state?.knowledge || null;
+      return Object.prototype.hasOwnProperty.call(state || {}, 'knowledge');
     });
-    expect(knowledgeState).toBeTruthy();
-    expect(Array.isArray(knowledgeState.docs)).toBeTruthy();
-    expect(knowledgeState.docs.length).toBeGreaterThanOrEqual(5);
-    expect(
-      knowledgeState.docs.some(
-        doc =>
-          String(doc.file || '').includes('05_AUDIO_ANALYSIS_MODELS_AND_TOOLS.md') ||
-          doc.id === '05-audio-analysis-models',
-      ),
-    ).toBeTruthy();
+    expect(stateHasKnowledge).toBe(false);
+    await expect(page.getByTestId('knowledge-view')).toHaveCount(0);
 
+    await app.evaluate(({ ipcMain }) => {
+      globalThis.us7ExternalUrls = [];
+      ipcMain.removeHandler('ace:openExternal');
+      ipcMain.handle('ace:openExternal', (_event, url) => {
+        globalThis.us7ExternalUrls.push(url);
+        return true;
+      });
+    });
+
+    await page.getByTestId('mode-switch-reverse').click();
+    await expect(page.getByTestId('reverse-view')).toBeVisible();
     await page.getByTestId('nav-knowledge').click();
-    await expect(page.getByTestId('knowledge-view')).toBeVisible();
-    await expect(page.getByTestId('knowledge-story-US-7')).toBeVisible();
-    await page.getByTestId('knowledge-tab-sources').click();
-    await expect(page.getByTestId('knowledge-panel-sources')).toBeVisible();
-    await expect(page.getByTestId('btn-source-sheetsage2-hf')).toBeVisible();
-    await expect(page.getByTestId('btn-source-qwen25-omni')).toBeVisible();
+    await expect(page.getByTestId('knowledge-view')).toHaveCount(0);
+    expect(await app.evaluate(() => globalThis.us7ExternalUrls)).toEqual([
+      'https://slassgear.com/tools/tape-deck/manual/#reverse',
+    ]);
 
     // Return to Beginner Simple Studio
     await page.getByTestId('mode-switch-simple').click();

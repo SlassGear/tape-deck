@@ -1,0 +1,1434 @@
+{
+  "generatedAt": "2026-12-30T15:32:35.973Z",
+  "viewport": {
+    "width": 1400,
+    "height": 880
+  },
+  "deviceScaleFactor": 2,
+  "totalImages": 19,
+  "missingSelectorsCount": 0,
+  "docsRoot": "/home/winkidney/mnt/fedora-storage/workspace/d4ctech.com/tape-deck/docs/manual/images",
+  "siteRoot": "/home/winkidney/mnt/fedora-storage/workspace/d4ctech.com/slassgear-home/src/img/tape-deck-manual",
+  "images": [
+    {
+      "locale": "zh-CN",
+      "scene": "01-quick-lofi.webp",
+      "file": "zh/01-quick-lofi.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 136204,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": [
+            "[data-testid=\"composer-mode-btn\"]",
+            "[data-testid=\"info-creation-mode\"]"
+          ],
+          "box": {
+            "x": 105,
+            "y": 223,
+            "width": 116,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 139,
+            "y": 185
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"simple-prompt-input\"]",
+          "box": {
+            "x": 57,
+            "y": 118,
+            "width": 855,
+            "height": 104
+          },
+          "badgeCenter": {
+            "x": 664,
+            "y": 82
+          }
+        },
+        {
+          "badge": "3",
+          "selector": [
+            "[data-testid=\"composer-preset-btn\"]",
+            "[data-testid=\"composer-duration-btn\"]",
+            "[data-testid=\"composer-bpm-btn\"]",
+            "[data-testid=\"composer-key-btn\"]"
+          ],
+          "box": {
+            "x": 220,
+            "y": 223,
+            "width": 460,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 570,
+            "y": 187
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"btn-quick-more\"]",
+          "box": {
+            "x": 862,
+            "y": 223,
+            "width": 36,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 931,
+            "y": 241
+          }
+        },
+        {
+          "badge": "5",
+          "selector": "[data-testid=\"composer-generate-row\"]",
+          "box": {
+            "x": 57,
+            "y": 259,
+            "width": 855,
+            "height": 61
+          },
+          "badgeCenter": {
+            "x": 624,
+            "y": 355
+          }
+        },
+        {
+          "badge": "6",
+          "selector": [
+            "[data-testid=\"status-bar\"]",
+            "[data-testid=\"player-dock\"]"
+          ],
+          "box": {
+            "x": 2,
+            "y": 795,
+            "width": 1396,
+            "height": 83
+          },
+          "badgeCenter": {
+            "x": 340,
+            "y": 759
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "zh-CN",
+      "scene": "02-quick-vocal.webp",
+      "file": "zh/02-quick-vocal.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 149372,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"composer-mode-btn\"]",
+          "box": {
+            "x": 105,
+            "y": 380,
+            "width": 84,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 29,
+            "y": 398
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"simple-language\"]",
+          "box": {
+            "x": 696,
+            "y": 225,
+            "width": 86,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 763,
+            "y": 191
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"simple-lyrics-input\"]",
+          "box": {
+            "x": 73,
+            "y": 259,
+            "width": 823,
+            "height": 104
+          },
+          "badgeCenter": {
+            "x": 931,
+            "y": 311
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"composer-generate-row\"]",
+          "box": {
+            "x": 57,
+            "y": 416,
+            "width": 855,
+            "height": 61
+          },
+          "badgeCenter": {
+            "x": 624,
+            "y": 511
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "zh-CN",
+      "scene": "03-quick-sfx.webp",
+      "file": "zh/03-quick-sfx.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 134806,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"composer-mode-btn\"]",
+          "box": {
+            "x": 105,
+            "y": 223,
+            "width": 84,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 29,
+            "y": 241
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"simple-prompt-input\"]",
+          "box": {
+            "x": 57,
+            "y": 118,
+            "width": 855,
+            "height": 104
+          },
+          "badgeCenter": {
+            "x": 664,
+            "y": 82
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"composer-duration-btn\"]",
+          "box": {
+            "x": 400,
+            "y": 223,
+            "width": 74,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 437,
+            "y": 294
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"btn-simple-generate\"]",
+          "box": {
+            "x": 750,
+            "y": 268,
+            "width": 148,
+            "height": 44
+          },
+          "badgeCenter": {
+            "x": 933,
+            "y": 290
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "zh-CN",
+      "scene": "04-musician-8bit-kage.webp",
+      "file": "zh/04-musician-8bit-kage.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 318358,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"module-dock\"]",
+          "box": {
+            "x": 2,
+            "y": 61,
+            "width": 256,
+            "height": 741
+          },
+          "badgeCenter": {
+            "x": 242,
+            "y": 79
+          }
+        },
+        {
+          "badge": "2",
+          "selector": [
+            "[data-testid=\"composer-box\"]",
+            "[data-testid=\"global-drop-zone\"]"
+          ],
+          "box": {
+            "x": 269,
+            "y": 105,
+            "width": 759,
+            "height": 374
+          },
+          "badgeCenter": {
+            "x": 649,
+            "y": 79
+          }
+        },
+        {
+          "badge": "3",
+          "selector": [
+            "[data-testid=\"stage-row\"]",
+            "[data-testid=\"active-stage-panel\"]"
+          ],
+          "box": {
+            "x": 269,
+            "y": 630,
+            "width": 759,
+            "height": 172
+          },
+          "badgeCenter": {
+            "x": 1014,
+            "y": 646
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"inspector\"]",
+          "box": {
+            "x": 1046,
+            "y": 61,
+            "width": 352,
+            "height": 741
+          },
+          "badgeCenter": {
+            "x": 1064,
+            "y": 79
+          }
+        },
+        {
+          "badge": "5",
+          "selector": "[data-testid=\"status-bar\"]",
+          "box": {
+            "x": 2,
+            "y": 797,
+            "width": 1396,
+            "height": 32
+          },
+          "badgeCenter": {
+            "x": 160,
+            "y": 765
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "zh-CN",
+      "scene": "05-musician-migration.webp",
+      "file": "zh/05-musician-migration.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 99558,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"duration-form-dialog\"] > div.space-y-2\\.5",
+          "box": {
+            "x": 461,
+            "y": 323,
+            "width": 478,
+            "height": 150
+          },
+          "badgeCenter": {
+            "x": 423,
+            "y": 398
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"form-migration-notice\"]",
+          "box": {
+            "x": 461,
+            "y": 481,
+            "width": 478,
+            "height": 109
+          },
+          "badgeCenter": {
+            "x": 977,
+            "y": 535
+          }
+        },
+        {
+          "badge": "3",
+          "selector": [
+            "[data-testid=\"btn-duration-keep-form\"]",
+            "[data-testid=\"btn-duration-apply-form\"]"
+          ],
+          "box": {
+            "x": 777,
+            "y": 601,
+            "width": 162,
+            "height": 40
+          },
+          "badgeCenter": {
+            "x": 858,
+            "y": 677
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "zh-CN",
+      "scene": "06-musician-inspector.webp",
+      "file": "zh/06-musician-inspector.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 310762,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"quality-tier-selector\"]",
+          "box": {
+            "x": 1061,
+            "y": 126,
+            "width": 320,
+            "height": 76
+          },
+          "badgeCenter": {
+            "x": 1025,
+            "y": 164
+          }
+        },
+        {
+          "badge": "2",
+          "selector": [
+            "[data-testid=\"modified-mark-format\"]",
+            "[data-testid=\"reset-format\"]"
+          ],
+          "box": {
+            "x": 1111,
+            "y": 210,
+            "width": 248,
+            "height": 24
+          },
+          "badgeCenter": {
+            "x": 1355,
+            "y": 192
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"setting-abc\"]",
+          "box": {
+            "x": 1072,
+            "y": 395,
+            "width": 298,
+            "height": 44
+          },
+          "badgeCenter": {
+            "x": 1036,
+            "y": 417
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"select-advanced-format\"]",
+          "box": {
+            "x": 1061,
+            "y": 230,
+            "width": 320,
+            "height": 40
+          },
+          "badgeCenter": {
+            "x": 1025,
+            "y": 250
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "zh-CN",
+      "scene": "07-reverse-audio.webp",
+      "file": "zh/07-reverse-audio.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 172156,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"reverse-step-1\"]",
+          "box": {
+            "x": 56,
+            "y": 75,
+            "width": 796,
+            "height": 110
+          },
+          "badgeCenter": {
+            "x": 18,
+            "y": 130
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"reverse-findings\"]",
+          "box": {
+            "x": 73,
+            "y": 234,
+            "width": 762,
+            "height": 162
+          },
+          "badgeCenter": {
+            "x": 35,
+            "y": 314
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"reverse-variation-selector\"]",
+          "box": {
+            "x": 73,
+            "y": 545,
+            "width": 762,
+            "height": 69
+          },
+          "badgeCenter": {
+            "x": 35,
+            "y": 580
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"reverse-actions\"]",
+          "box": {
+            "x": 2,
+            "y": 738,
+            "width": 1396,
+            "height": 66
+          },
+          "badgeCenter": {
+            "x": 960,
+            "y": 702
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "zh-CN",
+      "scene": "08-template-library.webp",
+      "file": "zh/08-template-library.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 266068,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": [
+            "[data-testid=\"template-tab-builtin\"]",
+            "[data-testid=\"template-tab-online\"]"
+          ],
+          "box": {
+            "x": 21,
+            "y": 135,
+            "width": 292,
+            "height": 38
+          },
+          "badgeCenter": {
+            "x": 345,
+            "y": 154
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"template-category-rail\"]",
+          "box": {
+            "x": 2,
+            "y": 256,
+            "width": 210,
+            "height": 548
+          },
+          "badgeCenter": {
+            "x": 232,
+            "y": 286
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"mood-color-filter\"]",
+          "box": {
+            "x": 2,
+            "y": 216,
+            "width": 1396,
+            "height": 48
+          },
+          "badgeCenter": {
+            "x": 1378,
+            "y": 240
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"musician-preset-55-guofeng-battle-epic\"]",
+          "box": {
+            "x": 995,
+            "y": 272,
+            "width": 386,
+            "height": 271
+          },
+          "badgeCenter": {
+            "x": 1188,
+            "y": 562
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "zh-CN",
+      "scene": "09-works-qa-post.webp",
+      "file": "zh/09-works-qa-post.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 191938,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": [
+            "[data-testid=\"works-list\"] > div:nth-child(2) > div:first-child",
+            "[data-testid=\"track-card-1\"] > div:first-child"
+          ],
+          "box": {
+            "x": 178,
+            "y": 181,
+            "width": 1030,
+            "height": 95
+          },
+          "badgeCenter": {
+            "x": 140,
+            "y": 228
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"track-card-1\"] [data-testid=\"track-qa-card\"]",
+          "box": {
+            "x": 213,
+            "y": 578,
+            "width": 960,
+            "height": 225
+          },
+          "badgeCenter": {
+            "x": 175,
+            "y": 691
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[role=\"menu\"]",
+          "box": {
+            "x": 903,
+            "y": 267,
+            "width": 293,
+            "height": 442
+          },
+          "badgeCenter": {
+            "x": 1234,
+            "y": 488
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"player-dock\"]",
+          "box": {
+            "x": 2,
+            "y": 823,
+            "width": 1395,
+            "height": 55
+          },
+          "badgeCenter": {
+            "x": 1240,
+            "y": 789
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "01-quick-lofi.webp",
+      "file": "en/01-quick-lofi.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 135022,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": [
+            "[data-testid=\"composer-mode-btn\"]",
+            "[data-testid=\"info-creation-mode\"]"
+          ],
+          "box": {
+            "x": 105,
+            "y": 223,
+            "width": 146,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 154,
+            "y": 185
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"simple-prompt-input\"]",
+          "box": {
+            "x": 57,
+            "y": 118,
+            "width": 855,
+            "height": 104
+          },
+          "badgeCenter": {
+            "x": 664,
+            "y": 82
+          }
+        },
+        {
+          "badge": "3",
+          "selector": [
+            "[data-testid=\"composer-preset-btn\"]",
+            "[data-testid=\"composer-duration-btn\"]",
+            "[data-testid=\"composer-bpm-btn\"]",
+            "[data-testid=\"composer-key-btn\"]"
+          ],
+          "box": {
+            "x": 250,
+            "y": 223,
+            "width": 477,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 608,
+            "y": 187
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"btn-quick-more\"]",
+          "box": {
+            "x": 862,
+            "y": 223,
+            "width": 36,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 931,
+            "y": 241
+          }
+        },
+        {
+          "badge": "5",
+          "selector": "[data-testid=\"composer-generate-row\"]",
+          "box": {
+            "x": 57,
+            "y": 259,
+            "width": 855,
+            "height": 61
+          },
+          "badgeCenter": {
+            "x": 624,
+            "y": 355
+          }
+        },
+        {
+          "badge": "6",
+          "selector": [
+            "[data-testid=\"status-bar\"]",
+            "[data-testid=\"player-dock\"]"
+          ],
+          "box": {
+            "x": 2,
+            "y": 795,
+            "width": 1396,
+            "height": 83
+          },
+          "badgeCenter": {
+            "x": 340,
+            "y": 759
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "02-quick-vocal.webp",
+      "file": "en/02-quick-vocal.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 151900,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"composer-mode-btn\"]",
+          "box": {
+            "x": 105,
+            "y": 380,
+            "width": 88,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 29,
+            "y": 398
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"simple-language\"]",
+          "box": {
+            "x": 667,
+            "y": 225,
+            "width": 86,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 734,
+            "y": 191
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"simple-lyrics-input\"]",
+          "box": {
+            "x": 73,
+            "y": 259,
+            "width": 823,
+            "height": 104
+          },
+          "badgeCenter": {
+            "x": 931,
+            "y": 311
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"composer-generate-row\"]",
+          "box": {
+            "x": 57,
+            "y": 416,
+            "width": 855,
+            "height": 61
+          },
+          "badgeCenter": {
+            "x": 624,
+            "y": 511
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "03-quick-sfx.webp",
+      "file": "en/03-quick-sfx.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 134062,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"composer-mode-btn\"]",
+          "box": {
+            "x": 105,
+            "y": 223,
+            "width": 127,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 29,
+            "y": 241
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"simple-prompt-input\"]",
+          "box": {
+            "x": 57,
+            "y": 118,
+            "width": 855,
+            "height": 104
+          },
+          "badgeCenter": {
+            "x": 664,
+            "y": 82
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"composer-duration-btn\"]",
+          "box": {
+            "x": 443,
+            "y": 223,
+            "width": 74,
+            "height": 36
+          },
+          "badgeCenter": {
+            "x": 480,
+            "y": 294
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"btn-simple-generate\"]",
+          "box": {
+            "x": 668,
+            "y": 268,
+            "width": 229,
+            "height": 44
+          },
+          "badgeCenter": {
+            "x": 933,
+            "y": 290
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "04-musician-8bit-kage.webp",
+      "file": "en/04-musician-8bit-kage.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 310048,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"module-dock\"]",
+          "box": {
+            "x": 2,
+            "y": 61,
+            "width": 256,
+            "height": 741
+          },
+          "badgeCenter": {
+            "x": 242,
+            "y": 79
+          }
+        },
+        {
+          "badge": "2",
+          "selector": [
+            "[data-testid=\"composer-box\"]",
+            "[data-testid=\"global-drop-zone\"]"
+          ],
+          "box": {
+            "x": 269,
+            "y": 105,
+            "width": 759,
+            "height": 476
+          },
+          "badgeCenter": {
+            "x": 649,
+            "y": 79
+          }
+        },
+        {
+          "badge": "3",
+          "selector": [
+            "[data-testid=\"stage-row\"]",
+            "[data-testid=\"active-stage-panel\"]"
+          ],
+          "box": {
+            "x": 269,
+            "y": 732,
+            "width": 759,
+            "height": 70
+          },
+          "badgeCenter": {
+            "x": 1014,
+            "y": 748
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"inspector\"]",
+          "box": {
+            "x": 1046,
+            "y": 61,
+            "width": 352,
+            "height": 741
+          },
+          "badgeCenter": {
+            "x": 1064,
+            "y": 79
+          }
+        },
+        {
+          "badge": "5",
+          "selector": "[data-testid=\"status-bar\"]",
+          "box": {
+            "x": 2,
+            "y": 797,
+            "width": 1396,
+            "height": 32
+          },
+          "badgeCenter": {
+            "x": 160,
+            "y": 765
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "05-musician-migration.webp",
+      "file": "en/05-musician-migration.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 101336,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"duration-form-dialog\"] > div.space-y-2\\.5",
+          "box": {
+            "x": 461,
+            "y": 316,
+            "width": 478,
+            "height": 150
+          },
+          "badgeCenter": {
+            "x": 423,
+            "y": 391
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"form-migration-notice\"]",
+          "box": {
+            "x": 461,
+            "y": 474,
+            "width": 478,
+            "height": 128
+          },
+          "badgeCenter": {
+            "x": 977,
+            "y": 538
+          }
+        },
+        {
+          "badge": "3",
+          "selector": [
+            "[data-testid=\"btn-duration-keep-form\"]",
+            "[data-testid=\"btn-duration-apply-form\"]"
+          ],
+          "box": {
+            "x": 747,
+            "y": 614,
+            "width": 192,
+            "height": 40
+          },
+          "badgeCenter": {
+            "x": 843,
+            "y": 690
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "06-musician-inspector.webp",
+      "file": "en/06-musician-inspector.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 326466,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"quality-tier-selector\"]",
+          "box": {
+            "x": 1061,
+            "y": 126,
+            "width": 320,
+            "height": 76
+          },
+          "badgeCenter": {
+            "x": 1025,
+            "y": 164
+          }
+        },
+        {
+          "badge": "2",
+          "selector": [
+            "[data-testid=\"modified-mark-format\"]",
+            "[data-testid=\"reset-format\"]"
+          ],
+          "box": {
+            "x": 1120,
+            "y": 210,
+            "width": 239,
+            "height": 24
+          },
+          "badgeCenter": {
+            "x": 1355,
+            "y": 192
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"setting-abc\"]",
+          "box": {
+            "x": 1072,
+            "y": 395,
+            "width": 298,
+            "height": 44
+          },
+          "badgeCenter": {
+            "x": 1036,
+            "y": 417
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"select-advanced-format\"]",
+          "box": {
+            "x": 1061,
+            "y": 230,
+            "width": 320,
+            "height": 40
+          },
+          "badgeCenter": {
+            "x": 1025,
+            "y": 250
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "07-reverse-audio.webp",
+      "file": "en/07-reverse-audio.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 178090,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": "[data-testid=\"reverse-step-1\"]",
+          "box": {
+            "x": 56,
+            "y": 75,
+            "width": 796,
+            "height": 110
+          },
+          "badgeCenter": {
+            "x": 18,
+            "y": 130
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"reverse-findings\"]",
+          "box": {
+            "x": 73,
+            "y": 234,
+            "width": 762,
+            "height": 162
+          },
+          "badgeCenter": {
+            "x": 35,
+            "y": 314
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"reverse-variation-selector\"]",
+          "box": {
+            "x": 73,
+            "y": 545,
+            "width": 762,
+            "height": 84
+          },
+          "badgeCenter": {
+            "x": 35,
+            "y": 587
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"reverse-actions\"]",
+          "box": {
+            "x": 2,
+            "y": 738,
+            "width": 1396,
+            "height": 66
+          },
+          "badgeCenter": {
+            "x": 960,
+            "y": 702
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "08-template-library.webp",
+      "file": "en/08-template-library.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 269828,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": [
+            "[data-testid=\"template-tab-builtin\"]",
+            "[data-testid=\"template-tab-online\"]"
+          ],
+          "box": {
+            "x": 21,
+            "y": 135,
+            "width": 363,
+            "height": 38
+          },
+          "badgeCenter": {
+            "x": 415,
+            "y": 154
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"template-category-rail\"]",
+          "box": {
+            "x": 2,
+            "y": 256,
+            "width": 210,
+            "height": 548
+          },
+          "badgeCenter": {
+            "x": 232,
+            "y": 286
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[data-testid=\"mood-color-filter\"]",
+          "box": {
+            "x": 2,
+            "y": 216,
+            "width": 1396,
+            "height": 48
+          },
+          "badgeCenter": {
+            "x": 1378,
+            "y": 240
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"musician-preset-55-guofeng-battle-epic\"]",
+          "box": {
+            "x": 995,
+            "y": 272,
+            "width": 386,
+            "height": 271
+          },
+          "badgeCenter": {
+            "x": 1188,
+            "y": 562
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "en",
+      "scene": "09-works-qa-post.webp",
+      "file": "en/09-works-qa-post.webp",
+      "width": 2800,
+      "height": 1760,
+      "bytes": 192418,
+      "viewport": {
+        "vw": 1400,
+        "vh": 880,
+        "dpr": 2
+      },
+      "callouts": [
+        {
+          "badge": "1",
+          "selector": [
+            "[data-testid=\"works-list\"] > div:nth-child(2) > div:first-child",
+            "[data-testid=\"track-card-1\"] > div:first-child"
+          ],
+          "box": {
+            "x": 178,
+            "y": 181,
+            "width": 1030,
+            "height": 95
+          },
+          "badgeCenter": {
+            "x": 140,
+            "y": 228
+          }
+        },
+        {
+          "badge": "2",
+          "selector": "[data-testid=\"track-card-1\"] [data-testid=\"track-qa-card\"]",
+          "box": {
+            "x": 213,
+            "y": 578,
+            "width": 960,
+            "height": 225
+          },
+          "badgeCenter": {
+            "x": 175,
+            "y": 691
+          }
+        },
+        {
+          "badge": "3",
+          "selector": "[role=\"menu\"]",
+          "box": {
+            "x": 900,
+            "y": 267,
+            "width": 296,
+            "height": 486
+          },
+          "badgeCenter": {
+            "x": 1234,
+            "y": 510
+          }
+        },
+        {
+          "badge": "4",
+          "selector": "[data-testid=\"player-dock\"]",
+          "box": {
+            "x": 2,
+            "y": 823,
+            "width": 1395,
+            "height": 55
+          },
+          "badgeCenter": {
+            "x": 1240,
+            "y": 789
+          }
+        }
+      ],
+      "missing": []
+    },
+    {
+      "locale": "shared",
+      "scene": "10-themes-compare.webp",
+      "file": "shared/10-themes-compare.webp",
+      "width": 2460,
+      "height": 606,
+      "bytes": 182076,
+      "callouts": [],
+      "missing": []
+    }
+  ]
+}

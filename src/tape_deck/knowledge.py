@@ -1,4 +1,4 @@
-"""Structured bilingual Knowledge Hub data for Tape Deck V5.
+"""Structured bilingual Knowledge Hub data for Tape Deck V9.1.
 
 Provides authoritative engine specifications for ACE-Music-V1-Flash, music theory &
 arrangement matrices, Beginner-vs-Pro progressive disclosure UX user stories,
@@ -12,7 +12,7 @@ from typing import Any
 
 from .qa_standards import QA_REFERENCE_BENCHMARKS
 
-KNOWLEDGE_VERSION = "8.7"
+KNOWLEDGE_VERSION = "9.1"
 
 KNOWLEDGE_DOCS: tuple[dict[str, Any], ...] = (
     {
@@ -51,8 +51,8 @@ KNOWLEDGE_DOCS: tuple[dict[str, Any], ...] = (
             "en": "Beginner Simple vs Pro DAW UX & 7 Core User Stories",
         },
         "summary": {
-            "zh-CN": "基于 Suno 双模式与 NN/g 两级渐进式披露法则，梳理覆盖一句话出歌、案例混搭、人声、SFX、模块化 DAW、求解器精调与音频驱动创作（US-1 ~ US-7）全流程。",
-            "en": "Applies Suno dual-mode and NN/g 2-level progressive disclosure across US-1 to US-7, including audio-driven style reverse, Retake, and SheetSage2 Cover.",
+            "zh-CN": "基于 Suno 双模式与 NN/g 两级渐进式披露法则，详述 V9.1 共享双行 ComposerBox、音乐家宽屏双侧栏与 Master-Detail 段落编排、孪生模板库及 7 大核心用户故事（US-1 ~ US-7）。",
+            "en": "Applies Suno dual-mode and NN/g 2-level progressive disclosure across V9.1's shared two-row ComposerBox, Musician wide-screen sidebars & Master-Detail sections, Twin-Tab Library, and US-1 to US-7.",
         },
         "audience": "beginner",
         "badge": {"zh-CN": "交互与故事", "en": "UX & Stories"},
@@ -108,24 +108,24 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
         {
             "step": 1,
             "title": {
-                "zh-CN": "一句话起稿（快速创作）",
-                "en": "One-Sentence Creation (Quick create)",
+                "zh-CN": "一句话起稿（快速创作 · 双行 ComposerBox）",
+                "en": "One-Sentence Creation (Quick Create · Two-Row ComposerBox)",
             },
             "summary": {
-                "zh-CN": "用自然语言写清「场景 + 风格 + 情绪」（如：深夜东京雨窗温暖 Lofi，纯音乐），无需接触 BPM 或求解器参数，直接生成 2 首 A/B 候选。",
-                "en": "Describe scene + genre + mood in plain language (e.g., rainy Tokyo midnight lo-fi, instrumental). No BPM or solver knobs needed—generate 2 A/B takes right away.",
+                "zh-CN": "快速创作与音乐家共用同一聚焦双行 ComposerBox：第 1 行提供创作模式下拉（附 `?` 说明）、预设胶囊、时长、BPM、调性/拍号与最右侧齿轮（高级设置）；第 2 行左侧选候选数量/差异策略，右侧点生成。直接写清「场景 + 风格 + 情绪」即可生成 2 首 A/B 候选，底部紧贴播放器的状态栏实时显示合并的引擎+显存胶囊与渲染进度。",
+                "en": "Quick Create and Musician share the same focused two-row ComposerBox: Row 1 holds the mode dropdown (+ `?` help), preset pill, duration, BPM, key/meter, and far-right gear icon for Advanced Settings; Row 2 puts take count/strategy dropdowns on the left and Generate on the right. Describe scene + genre + mood to generate 2 A/B takes while the StatusBar flush above PlayerDock shows the merged Engine+VRAM pill and live status.",
             },
             "audience": "beginner",
         },
         {
             "step": 2,
             "title": {
-                "zh-CN": "案例库试听与一键载入混搭",
-                "en": "Audition Showcase & One-Click Remix",
+                "zh-CN": "孪生模板与案例库试听 + 一键载入混搭",
+                "en": "Twin-Tab Template & Showcase Audition + One-Click Remix",
             },
             "summary": {
-                "zh-CN": "先在模板与案例库试听 67 套顶层原型 + 14 个内联子变体（81 套实测成品，含 75 音乐 + 6 影视 SFX），一键载入或拖进画布，仅微调情绪词或速度即可产出专属变体。",
-                "en": "Listen to 67 top-level archetype presets + 14 inline sub-variants (81 verified recipes: 75 music + 6 film SFX) in the Showcase, drop one into the canvas, and tweak mood or tempo for instant remixes.",
+                "zh-CN": "模板与案例库采用「内置预设 / 在线预设」孪生一级标签页，覆盖 8 大曲风分类（含游戏 BGM）与 8 种情绪色彩、67 套主原型 + 14 个子变体（81 套配方：75 音乐 + 6 影视 SFX），采用在线优先 SHA-256 缓存试听音频；一键载入或混搭进画布，微调情绪词或速度即得专属变体。",
+                "en": "Template & Showcase Library features Twin First-Class tabs (Built-in Presets vs Online Presets) across 8 genre categories (including Game BGM), 8 moods, and 67 archetypes + 14 sub-variants (81 recipes: 75 music + 6 film SFX) with online-first SHA-256 cached audition audio. Load or remix onto the canvas and tweak mood or tempo in seconds.",
             },
             "audience": "beginner",
         },
@@ -136,20 +136,20 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "A/B Take Comparison & Structured Lyrics",
             },
             "summary": {
-                "zh-CN": "利用 Twin-Seeds 瞬切对比两首候选；写人声歌时每行保持 4–8 音节（中文 7–14 字），用 [Intro]/[Verse 1]/[Chorus] 标注并完整写出重复副歌。",
-                "en": "Compare Twin-Seeds takes with instant A/B switching. For vocals, keep lines to 4–8 syllables, tag [Intro]/[Verse 1]/[Chorus], and write out repeated choruses in full.",
+                "zh-CN": "利用 Twin-Seeds 在「最近作品」与底部 PlayerDock 瞬切对比两首候选；写人声歌时在 ComposerBox 第 1 行切换「人声」模式，每行保持 4–8 音节（中文 7–14 字），用 [Intro]/[Verse 1]/[Chorus] 标注并完整写出重复副歌。",
+                "en": "Compare Twin-Seeds takes with instant A/B switching in Recent Works and PlayerDock. For vocals, switch to Vocal in ComposerBox Row 1, keep lines to 4–8 syllables (7–14 Chinese chars), tag [Intro]/[Verse 1]/[Chorus], and write out every repeated chorus in full.",
             },
             "audience": "beginner",
         },
         {
             "step": 4,
             "title": {
-                "zh-CN": "用时间轴编排乐器与段落",
-                "en": "Arrange Instruments & Sections on the Timeline",
+                "zh-CN": "音乐家时间轴：宽屏双侧栏与 Master-Detail 段落编排",
+                "en": "Musician Timeline: Wide-Screen Sidebars & Master-Detail Sections",
             },
             "summary": {
-                "zh-CN": "切换到「音乐家」，把乐器、调式、动机和混音模块放到整曲或某一段。在纯音乐模式下，各段积木与自定义提示会自动汇入提示词动态演进及 DiT 音色参考（括号标签本身不控制 LM 宏观段数，切勿在其下填写 `...` 占位符）；只有人声歌词或显式 ABC 总谱才会硬绑定段落结构。",
-                "en": "Switch to Musician and place instruments, modes, motifs and mixing modules on the whole song or one section. In instrumental mode, stage blocks and custom cues flow into the caption progression and DiT timbre hints (bracket-only tags fold to [Instrumental] in the LM—never add `...` filler); only vocal lyrics or an explicit ABC score hard-bind macro sections.",
+                "zh-CN": "切换到「音乐家」：宽屏（>=900px）默认展开左侧积木零件库（声音 / 色彩 / 曲式）与右侧检查器（默认「最近作品」/ 选中对象 / 输出与渲染）；整曲积木下方默认以 Master-Detail（段落行 `stage-row` + 当前段落面板 `active-stage-panel`）展开段落编排。调整时长或曲式段数时弹出 `DurationFormDialog` 确认自动积木迁移或提示可能丢失；改动过的参数就地显示红色 `*` 标记。纯音乐下段落积木汇入提示词动态演进，只有人声歌词或显式 ABC 总谱才会硬绑定宏观段数。",
+                "en": "Switch to Musician: on wide screens (>=900px), the left ModuleLibrary (Sounds / Colors / Form) and right Inspector (Recent Works default / Selection / Output & Render) stay open, with section arrangement shown by default below Global Blocks in a Master-Detail view (`stage-row` + `active-stage-panel`). Changing duration or blueprint stage count opens `DurationFormDialog` to confirm automatic block migration or warn of loss, and modified parameters display in-place red `*` markers. In instrumental mode stage blocks steer caption progression, while vocal lyrics or an explicit ABC score hard-bind macro sections.",
             },
             "audience": "pro",
         },
@@ -160,8 +160,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Bar-to-Second Timing & Rapid Film SFX",
             },
             "summary": {
-                "zh-CN": "按 T = (4 × Bars × 60) / BPM 对齐人声歌词/ABC 总谱小节数与目标时长（30s 单窗最快零接缝）；纯音乐宏观推进依靠提示词动态弧线 + plan_caption 或显式 ABC 乐谱；做短音效时设 abc=False + 锁定 plan_caption，4 秒出片并自动 -45 dBFS 裁切与 -1 dBFS 归一化。",
-                "en": "Align vocal lyrics or ABC score bars with duration via T = (4 × Bars × 60) / BPM (30s fits 1 DiT window with zero seams); steer instrumental form via caption dynamic arc + plan_caption or explicit ABC score. For short SFX, set abc=False + lock plan_caption for ~4s renders with auto DSP.",
+                "zh-CN": "按 T = (4 × Bars × 60) / BPM 对齐人声歌词/ABC 总谱小节数与目标时长（30s 单窗最快零接缝）；纯音乐宏观推进依靠提示词动态弧线 + plan_caption 或显式 ABC 乐谱；做短音效时切至 SFX 模式（强制 abc=False + 锁定 plan_caption），约 4 秒出片并自动 -45 dBFS 裁切与 -1 dBFS 归一化。",
+                "en": "Align vocal lyrics or ABC score bars with duration via T = (4 × Bars × 60) / BPM (30s fits 1 DiT window with zero seams); steer instrumental form via caption dynamic arc + plan_caption or explicit ABC score. For short SFX, switch to SFX mode (enforces abc=False + lock plan_caption) for ~4s renders with auto DSP.",
             },
             "audience": "pro",
         },
@@ -172,8 +172,8 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Solver, Seed & ABC Precision Control",
             },
             "summary": {
-                "zh-CN": "草稿探索用 ab3（16 NFE，约 2× 提速），定稿切回 midpoint（32 NFE）或 euler50（50 NFE），保持 Flash 蒸馏 cfg_scale=1.0，锁 seed 与 abc=True 精准移调微调。",
-                "en": "Draft with ab3 (16 NFE, ~2x faster), finalize with midpoint (32 NFE) or euler50 (50 NFE), keep cfg_scale=1.0 for Flash weights, and lock seed + abc=True for score edits.",
+                "zh-CN": "点 ComposerBox 第 1 行最右侧齿轮或检查器「输出与渲染」进入高级设置：草稿探索用 ab3（16 NFE，约 2× 提速），定稿用默认 midpoint（32 NFE）或高档 euler50（50 NFE），保持 Flash 蒸馏 cfg_scale=1.0。V8.8+ 默认关闭 abc 以保持丰满编曲并防机械复读；需改音符、按小节重录或移调时手动开启 abc=True（方式 ② 曲式迁移或导入 .abc 自动启用）。",
+                "en": "Click the far-right gear icon in ComposerBox Row 1 or Inspector -> Output & Render for Advanced Settings: draft with ab3 (16 NFE, ~2x faster), finalize with default midpoint (32 NFE) or high euler50 (50 NFE) at cfg_scale=1.0. V8.8+ leaves abc=False by default for richer arrangement and anti-repetition; toggle abc=True manually for note editing, bar-level retake, or transposition (auto-enabled for Method 2 or imported .abc).",
             },
             "audience": "pro",
         },
@@ -192,16 +192,16 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "打开默认的快速创作：编辑区是空白的，不出现求解器与底层参数。",
-                    "输入一句场景与氛围描述（如：深夜雨窗温暖 Lofi 学习节拍），类型保持纯音乐。",
-                    "点击「生成 2 首」；想要更稳定的配器，再选一个风格。",
-                    "在「我的作品」用 A/B 对比试听，收藏并导出 48 kHz 成品；要接着改就点「继续编辑」。",
+                    "打开默认的快速创作：聚焦在简洁的双行 ComposerBox（第 1 行：创作模式下拉 + `?`、预设胶囊、时长、BPM、调性/拍号、最右侧高级设置齿轮；第 2 行：左侧候选数量/差异策略、右侧生成按钮），默认不展开底层参数。",
+                    "输入一句场景与氛围描述（如：深夜雨窗温暖 Lofi 学习节拍），保持「纯音乐」模式；确认底部紧贴 PlayerDock 的状态栏引擎+显存胶囊就绪。",
+                    "点击第 2 行右侧「生成 2 首」；想要更稳定的配器，可点预设胶囊选一个风格再生成。",
+                    "在「最近作品」与 PlayerDock 用 A/B 对比试听，收藏并导出 48 kHz 成品；要接着细调就点「继续编辑」。",
                 ],
                 "en": [
-                    "Start in Quick create: the editor is blank and solver controls stay out of sight.",
-                    "Type a plain scene/mood prompt (e.g., warm rainy midnight lo-fi study beat) with Instrumental on.",
-                    "Click Generate 2; pick a style first when you want a steadier arrangement.",
-                    "Compare A/B in My tracks, export the 48 kHz winner, or choose Edit again to keep working on it.",
+                    "Start in Quick Create with the focused two-row ComposerBox (Row 1: mode dropdown + `?`, preset pill, duration, BPM, key/meter, far-right gear icon for Advanced Settings; Row 2: takes count/strategy dropdowns left, Generate button right).",
+                    "Type a plain scene/mood prompt (e.g., warm rainy midnight lo-fi study beat) with Instrumental selected, checking the merged Engine+VRAM pill in the StatusBar flush above PlayerDock.",
+                    "Click Generate 2 on the right of Row 2; pick a style from the preset pill whenever you want a steadier arrangement.",
+                    "Compare A/B takes in Recent Works and PlayerDock, export the 48 kHz winner, or choose Edit again to keep refining.",
                 ],
             },
             "recommended_mode": "simple",
@@ -215,20 +215,20 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
                 "en": "Indie Game Developer (Audition-First)",
             },
             "goal": {
-                "zh-CN": "先试听成品案例，再拖入画布进行低门槛二次魔改 Remix。",
-                "en": "Audition verified showcase tracks first, load one into the canvas via drag-and-drop, and remix it effortlessly.",
+                "zh-CN": "先试听成品案例，再一键载入画布进行低门槛二次魔改 Remix。",
+                "en": "Audition verified showcase tracks first, load one into the canvas, and remix it effortlessly.",
             },
             "steps": {
                 "zh-CN": [
-                    "进入「模板与案例库」，直接播放 8-bit 冒险、交响或国风实测成品。",
-                    "选中 01-8bit-virtuoso 点击载入工坊（或拖入画布作为底盘）。",
-                    "追加一句情绪/氛围改写或叠加一块「复古磁带饱和」积木，不破坏原有配器平衡。",
+                    "打开「模板与案例库」，在「内置预设 / 在线预设」孪生一级标签页下按 8 大曲风分类（含游戏 BGM）与 8 种情绪筛选，直接用在线优先 SHA-256 缓存音频试听实测成品。",
+                    "选中 01-8bit-virtuoso 点击载入工坊（或混搭叠加到当前画布），所有参数与积木自动填入。",
+                    "在 ComposerBox 追加一句情绪/氛围改写或叠加一块「复古磁带饱和」积木，改动的参数会自动亮起就地红色 `*` 标记。",
                     "生成 A/B 两版并与原案例对比，满意后存为「我的自定义预设」。",
                 ],
                 "en": [
-                    "Browse Templates & Showcase and audition offline-verified 8-bit, orchestral, or guofeng tracks.",
-                    "Load or drag 01-8bit-virtuoso onto the studio canvas as a proven foundation.",
-                    "Add a short mood tweak or drop a vintage tape saturation block without breaking instrumentation.",
+                    "Open Template & Showcase Library and browse Twin First-Class tabs (Built-in Presets vs Online Presets) across 8 genre categories (including Game BGM) and 8 moods using online-first SHA-256 cached audition audio.",
+                    "Load 01-8bit-virtuoso into the studio (or remix/layer it onto the current canvas) as a proven foundation.",
+                    "Add a short mood tweak in ComposerBox or drop a vintage tape saturation block—modified parameters show in-place red `*` markers.",
                     "Generate A/B remixes, compare against the reference, and save as a custom preset.",
                 ],
             },
@@ -248,16 +248,16 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "切换至人声模式并选定语种（如 zh 中文），载入 21-guofeng-vocal-zh 完整 10 段骨架。",
+                    "在 ComposerBox 第 1 行模式下拉切至「人声」并选定语种（如 zh 中文），从预设胶囊载入 21-guofeng-vocal-zh 完整 10 段骨架。",
                     "按完整 10 段标签 [Intro]/[Verse 1]/[Pre-Chorus]/[Chorus 1]/[Verse 2]/[Pre-Chorus]/[Chorus 2]/[Bridge]/[Final Chorus]/[Outro] 填写歌词，每行 7–14 字（英文 4–8 音节）。",
                     "完整写出每一次重复副歌与桥段（严禁使用 [Chorus x2] 简写），时长设为 135s。",
-                    "生成双首对比主歌气声与副歌情绪张力，导出立体声人声成品。",
+                    "生成双首对比主歌气声与副歌情绪张力，导出 48 kHz 立体声人声成品。",
                 ],
                 "en": [
-                    "Switch to Vocal mode, choose target language (e.g., zh or en), and load the full 10-section 21-guofeng-vocal-zh preset.",
+                    "Switch to Vocal in ComposerBox Row 1, choose target language (e.g., zh or en), and load the full 10-section 21-guofeng-vocal-zh preset from the preset pill.",
                     "Fill lyrics under all 10 tags [Intro]/[Verse 1]/[Pre-Chorus]/[Chorus 1]/[Verse 2]/[Pre-Chorus]/[Chorus 2]/[Bridge]/[Final Chorus]/[Outro], keeping lines to 4–8 syllables (7–14 Chinese chars).",
                     "Write every repeated Chorus and Bridge explicitly (never use [Chorus x2]) and set duration to 135s.",
-                    "Audition A/B vocal takes for phrasing and dynamic chorus lift, then export.",
+                    "Audition A/B vocal takes for phrasing and dynamic chorus lift, then export 48 kHz stereo audio.",
                 ],
             },
             "recommended_mode": "simple",
@@ -276,13 +276,13 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "选择影视 SFX 分类中的 37-sfx-cinema-boom-braam（或运行 ./tape-deck sfx）。",
-                    "确认开启极速 SFX 管线：duration=3.5–4.5s、abc=False（10× 提速）、plan_caption_prompt=True（防改写为音乐）。",
+                    "在 ComposerBox 模式下拉切至「音效」或从影视 SFX 分类载入 37-sfx-cinema-boom-braam（或运行 ./tape-deck sfx）。",
+                    "系统自动启用极速 SFX 管线：duration=3.5–4.5s、abc=False（10× 提速）、plan_caption_prompt=True（防改写为音乐）。",
                     "按 Attack（瞬态起音）→ Body（主体能量）→ Tail（尾音衰减）三段式包络微调描述。",
                     "约 4 秒渲染完成后，自动通过 -45 dBFS 智能裁切、5ms/35ms 边缘微淡化与 -1 dBFS 峰值归一化直接入轨。",
                 ],
                 "en": [
-                    "Pick 37-sfx-cinema-boom-braam from the Film SFX category (or run ./tape-deck sfx).",
+                    "Switch the ComposerBox mode dropdown to SFX or pick 37-sfx-cinema-boom-braam from Film SFX (or run ./tape-deck sfx).",
                     "Keep fast SFX mode active: duration 3.5–4.5s, abc=False (~10x faster), plan_caption_prompt=True (locks non-musical SFX).",
                     "Refine the Attack -> Body -> Tail acoustic envelope description as needed.",
                     "Render in ~4s and receive auto-processed audio (-45 dBFS trim, 5ms/35ms edge fades, -1 dBFS peak normalize).",
@@ -304,16 +304,16 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "打开音乐家，载入 13-orchestra-epic-symphony；点底栏读数即可修改 86 BPM / A minor / 4/4 / 120s。",
-                    "在整曲轨放乐团和 Aeolian/Phrygian 调式色彩，这些作用于整首歌。",
-                    "选中段落后点击模块，或直接拖过去：「毛毡钢琴 + 稀疏三音动机」放进 [Atmospheric Intro]，「史诗圆号 + 定音鼓 + 音乐厅混响」放进 [Grand Climax]；停用单个模块来对比。",
-                    "底栏有「提醒」时点开处理，再生成两首对比；满意后在「更多」里存为预设。",
+                    "打开「音乐家」：顶部共享双行 ComposerBox，宽屏（>=900px）左右默认展开积木库 `ModuleLibrary`（声音 / 色彩 / 曲式）与检查器 `Inspector`（默认「最近作品」/ 选中对象 / 输出与渲染）；从预设胶囊载入 13-orchestra-epic-symphony 并在第 1 行调整 86 BPM / A minor / 4/4 / 120s（改动的参数就地亮起红色 `*` 标记）。",
+                    "在整曲积木区放乐团和 Aeolian/Phrygian 调式色彩，作用于整首歌。",
+                    "整曲积木下方默认以 Master-Detail（段落行 `stage-row` + 当前段落面板 `active-stage-panel`）展开段落编排：点选段落后从左侧拖拽或点击放入模块（如「毛毡钢琴 + 稀疏三音动机」进 [Atmospheric Intro]，「史诗圆号 + 定音鼓 + 音乐厅混响」进 [Grand Climax]），并可在检查器「选中对象」停用单个模块对比。",
+                    "若调整时长或切换曲式段数，在弹出的 `DurationFormDialog` 中确认自动积木迁移或检查潜在丢失；点击第 2 行右侧生成两首，在右侧「最近作品」与底部 PlayerDock（紧贴状态栏的引擎+显存胶囊）即时对比并存为预设。",
                 ],
                 "en": [
-                    "Open Musician and load 13-orchestra-epic-symphony; click a readout in the bottom bar to change 86 BPM / A minor / 4/4 / 120s.",
-                    "Put the ensemble and Aeolian/Phrygian modes on the whole-song lane; they affect the entire track.",
-                    "Select a section and click modules, or drag them there: felt piano + sparse motif into [Atmospheric Intro], epic brass + timpani + concert hall reverb into [Grand Climax]. Turn single modules off to compare.",
-                    "Open the warnings in the bottom bar if there are any, generate two takes, then save it as a preset from the More menu.",
+                    "Open Musician: the shared two-row ComposerBox sits at top while wide screens (>=900px) keep left ModuleLibrary (Sounds / Colors / Form) and right Inspector (Recent Works default / Selection / Output & Render) open. Load 13-orchestra-epic-symphony via the preset pill and adjust 86 BPM / A minor / 4/4 / 120s in Row 1 (modified parameters show in-place red `*` markers).",
+                    "Place the ensemble and Aeolian/Phrygian modal colors in Global Blocks so they shape the whole track.",
+                    "Arrange sections directly below Global Blocks in the default Master-Detail view (`stage-row` + `active-stage-panel`): select a section and click or drag modules into it (e.g., felt piano + sparse motif into [Atmospheric Intro], epic brass + timpani + concert hall reverb into [Grand Climax]), toggling single modules in Inspector -> Selection to compare.",
+                    "When changing duration or blueprint stage count, confirm automatic block migration or review potential loss in `DurationFormDialog`; click Generate in Row 2, audition both takes in Inspector -> Recent Works & PlayerDock (with StatusBar Engine+VRAM pill flush above), then save as a preset.",
                 ],
             },
             "recommended_mode": "pro",
@@ -332,16 +332,16 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "在音乐家里载入 34-cyberpunk-synthwave，在检查器底部展开「高级设置」。",
-                    "草稿迭代阶段切换 sampler=ab3（15 步 = 16 NFE，约 2× 提速），配合 A 稳健 (temp=0.95) / B 灵感 (temp=1.10) 温度策略筛选最佳旋律种子。",
-                    "两步 ABC 移调流程：① 先锁 seed 并开启 abc=True 与 plan_caption_prompt=True 生成并导出 .abc 乐谱；② 再传入 score（或 --score-file）与 score_semitones 进行精准移调或修订后重渲染。",
-                    "最终定稿切换 midpoint（32 NFE）或 euler50（50 NFE）保持 cfg_scale=1.0 渲染无损 FLAC，并运行 QA 验收体检。",
+                    "在音乐家里载入 34-cyberpunk-synthwave，点击 ComposerBox 第 1 行最右侧齿轮图标打开「高级设置」（或在右侧检查器切至「输出与渲染」），任何偏离默认值的参数都会在就地显示红色 `*` 标记。",
+                    "草稿迭代阶段切换 sampler=ab3（15 步 = 16 NFE，约 2× 提速），配合第 2 行 A 稳健 (temp=0.95) / B 灵感 (temp=1.10) 策略筛选最佳旋律种子。",
+                    "V8.8+ 默认关闭 abc=False 以保持丰满编曲与防机械复读；需要改音符、按小节局部重录或移调时走两步法：① 锁 seed 并手动开启 abc=True 与 plan_caption_prompt=True 生成并导出 .abc 总谱（导入 .abc 或方式 ② 曲式迁移会自动开启）；② 传入 score（或 --score-file）与 score_semitones 精准修订移调后重渲染。",
+                    "最终定稿切回默认 midpoint（32 NFE）或高档 euler50（50 NFE），保持 cfg_scale=1.0 渲染无损 FLAC，并运行 QA 验收体检。",
                 ],
                 "en": [
-                    "Load 34-cyberpunk-synthwave in Musician and open Advanced settings at the bottom of the inspector.",
-                    "Iterate fast with sampler=ab3 (15 steps = 16 NFE, ~2x speedup) using Safe (temp=0.95) vs Creative (temp=1.10) takes to find the best melody seed.",
-                    "Use the 2-step ABC transpose workflow: (1) lock seed and enable abc=True + plan_caption_prompt=True to generate and export the .abc score, then (2) supply score (or --score-file) + score_semitones to transpose or edit and re-render.",
-                    "Finalize with midpoint (32 NFE) or euler50 (50 NFE) at cfg_scale=1.0 in lossless FLAC and verify with QA.",
+                    "Load 34-cyberpunk-synthwave in Musician and click the far-right gear icon in ComposerBox Row 1 (or open Inspector -> Output & Render) for Advanced Settings—every modified parameter shows an in-place red `*` marker.",
+                    "Iterate fast with sampler=ab3 (15 steps = 16 NFE, ~2x speedup) using Row 2's Safe (temp=0.95) vs Creative (temp=1.10) strategy to pick the winning melody seed.",
+                    "V8.8+ defaults to abc=False to preserve rich polyphony and avoid mechanical repetition; when editing notes, retaking by bar, or transposing, use the 2-step workflow: (1) lock seed and enable abc=True + plan_caption_prompt=True to generate/export the .abc score (auto-enabled for Method 2 or imported .abc), then (2) supply score (or --score-file) + score_semitones to edit/transpose and re-render.",
+                    "Finalize with default midpoint (32 NFE) or high euler50 (50 NFE) at cfg_scale=1.0 in lossless FLAC and verify with QA.",
                 ],
             },
             "recommended_mode": "pro",
@@ -360,16 +360,16 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             },
             "steps": {
                 "zh-CN": [
-                    "打开「歌曲逆向」，拖入音频，或从作品和案例里选一首。默认用本机 CPU 分析（不占显存）；要用本机 AI CLI 或多模态 API，在「更多分析」里重新分析，或在设置里调整引擎顺序。",
+                    "打开「歌曲逆向」，拖入音频，或从「最近作品」及「内置预设 / 在线预设」案例库里选一首。默认用本机 CPU（local-tagger）分析、0 显存占用；要用本机 AI CLI 或多模态 API，在「更多分析」里重分析或在设置里拖拽排布引擎顺序。",
                     "看「听出了什么」：速度、调、段落、配器各有一个「沿用」开关，关掉的内容不会进入配方和提示词。",
                     "选「想怎么改」：忠实复刻（只改旋律）、同风变奏（中段加独奏，可换情绪）、跨界混搭（换整套乐器）。",
-                    "直接生成 2 首，或送到音乐家细调，或扒谱翻唱（需要 SheetSage2）。前半段满意、后半段不满意时，用作品「更多」里的「从某处重做」。",
+                    "直接生成 2 首，或送到音乐家通过 Master-Detail 段落面板细调，或用 SheetSage2 扒谱翻唱（导入乐谱自动开启 abc=True）。前半段满意、后半段跑偏时，用作品菜单里的「从某处重做（Retake）」。",
                 ],
                 "en": [
-                    "Open Song reverse and drop a file, or pick one of your tracks or a showcase example. It is analysed on the CPU by default (no VRAM); use a local AI CLI or a multimodal API from More analysis, or change the engine order in Settings.",
-                    "Check what was found: tempo, key, sections and instruments each have a Keep switch, and what is switched off stays out of the recipe and the prompt.",
-                    "Choose what to change: Stay close (only the melody), Fresh twist (a solo in the middle, another mood) or Mashup (all the instruments).",
-                    "Generate 2 takes, open the recipe in Musician, or cover the melody (needs SheetSage2). When only the ending is wrong, redo a track from that point.",
+                    "Open Song Reverse and drop an audio file, or pick one from Recent Works or the Built-in / Online Presets library. Analysis runs on CPU (`local-tagger`, 0 VRAM) by default; switch to a local AI CLI or multimodal API from More analysis or reorder engines in Settings.",
+                    "Inspect what was detected: tempo, key, sections, and instruments each have a Keep switch—switched-off traits stay out of the recipe and prompt.",
+                    "Choose the rewrite mode: Stay close (new melody), Fresh twist (middle solo or new mood), or Mashup (swap the full instrumentation).",
+                    "Generate 2 takes directly, send to Musician for Master-Detail section editing, or cover the melody with SheetSage2 (auto-enables abc=True). When only the ending drifts, use Retake from that cut point.",
                 ],
             },
             "recommended_mode": "reverse",
@@ -537,18 +537,18 @@ _KNOWLEDGE_PAYLOAD: dict[str, Any] = {
             "key": "abc",
             "label": {"zh-CN": "ABC 总谱规划 (ABC Notation)", "en": "ABC Notation Stage"},
             "default_val": {
-                "zh-CN": "False（上游默认，画质与防复读优先）/ True（按需开启、乐谱翻唱或人声曲式迁移自动启用）",
-                "en": "False (upstream default for richer polyphony & anti-repetition) / True (opt-in, score cover, or Vocal-to-Ins)",
+                "zh-CN": "False（V8.8+ 默认关闭，丰满编曲与防机械复读优先）/ True（方式 ② 曲式迁移或导入 .abc 自动开启，或按需手动开启）",
+                "en": "False (V8.8+ default off for rich arrangement & anti-repetition) / True (auto-enabled for Method 2 or imported .abc, or manually toggled)",
             },
             "range": "True / False",
             "beginner_visible": False,
             "effect": {
-                "zh-CN": "遵循上游 ACE-Music 默认关闭：由 music 阶段（temp=1.0, penalty=1.25）直接端到端作曲，避免单声部 ABC 在低惩罚（1.005）下的复读瓶颈。需要可编辑 .abc 总谱、五线谱/钢琴卷帘改音符或移调时，勾选开关或 CLI `--abc` 即可启用。",
-                "en": "Off by default (matching upstream ACE-Music): lets the music stage (temp=1.0, penalty=1.25) compose end-to-end without single-staff ABC low-penalty (1.005) repetition loops. Enable via the toggle or CLI `--abc` when you want an editable .abc score or transposition.",
+                "zh-CN": "V8.8+ 遵循上游 ACE-Music 默认关闭：由 music 阶段（temp=1.0, penalty=1.25）直接端到端作曲，保留更丰满的多声部编曲并避免单声部 ABC 在低惩罚（1.005）下的机械复读瓶颈。需要可编辑 .abc 总谱、五线谱/钢琴卷帘改音符、按小节局部重录或精准移调时，手动开启开关或 CLI `--abc` 即可启用。",
+                "en": "Off by default since V8.8 (matching upstream ACE-Music): lets the music stage (temp=1.0, penalty=1.25) compose end-to-end to preserve rich polyphonic arrangement and avoid single-staff ABC mechanical repetition loops. Toggle on manually (or pass CLI `--abc`) whenever you want an editable .abc score, note editing in Sheet/Piano Roll, bar-level retake, or transposition.",
             },
             "tip": {
-                "zh-CN": "影视 SFX 始终强制 abc=False；导入 .abc 乐谱、使用 Vocal-to-Ins 曲式迁移或需要导出五线谱精修时会自动启用 abc=True。",
-                "en": "Film SFX always enforces abc=False; importing an .abc score, using Vocal-to-Ins transfer, or editing notes in Sheet/Piano Roll automatically enables abc=True.",
+                "zh-CN": "影视 SFX 始终强制 abc=False；使用方式 ②（人声曲式迁移 Vocal-to-Ins）或导入 .abc 乐谱时会自动启用 abc=True，平时创作保持默认关闭即可获得最自然丰满的编曲。",
+                "en": "Film SFX always enforces abc=False; using Method 2 (Vocal-to-Ins form transfer) or importing an .abc score automatically turns on abc=True—otherwise keep it off for the richest, least repetitive arrangement.",
             },
         },
         {
@@ -1258,12 +1258,14 @@ def get_knowledge_payload() -> dict[str, Any]:
         if step.get("step") == 2:
             step["summary"] = {
                 "zh-CN": (
-                    f"先在模板与案例库试听 {n_presets} 套主原型 + {n_variants} 套子变体（共 {n_recipes} 套配方，含 {n_music} 音乐原型 + {n_sfx} 影视 SFX），"
-                    "一键载入或拖进画布，仅微调情绪词或速度即可产出专属变体。"
+                    f"模板与案例库采用「内置预设 / 在线预设」孪生一级标签页，覆盖 8 大曲风分类（含游戏 BGM）与 8 种情绪色彩、"
+                    f"{n_presets} 套主原型 + {n_variants} 套子变体（共 {n_recipes} 套配方，含 {n_music} 音乐原型 + {n_sfx} 影视 SFX），"
+                    "采用在线优先 SHA-256 缓存试听音频；一键载入或混搭进画布，微调情绪词或速度即得专属变体。"
                 ),
                 "en": (
-                    f"Listen to {n_presets} archetypes + {n_variants} sub-variants ({n_recipes} total recipes: {n_music} music archetypes + {n_sfx} film SFX) "
-                    "in the Showcase, drop one into the canvas, and tweak mood or tempo for instant remixes."
+                    f"Template & Showcase Library features Twin First-Class tabs (Built-in Presets vs Online Presets) across 8 genre categories (including Game BGM), "
+                    f"8 moods, and {n_presets} archetypes + {n_variants} sub-variants ({n_recipes} total recipes: {n_music} music archetypes + {n_sfx} film SFX) "
+                    "with online-first SHA-256 cached audition audio. Load or remix onto the canvas and tweak mood or tempo in seconds."
                 ),
             }
 

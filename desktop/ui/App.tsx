@@ -17,7 +17,6 @@ import { AboutNameplateModal, TapeDeckLoading, TapeDeckLockup } from './componen
 import { Button, Menu, SegmentedTabs } from './components/ui';
 import { ExportVideoDialog, ReferenceTapePill, RetakeDialog, StatusBar, StemsDialog } from './components/daw';
 import type { ReplaceSectionPayload, RerenderPayload } from './components/daw/RetakeDialog';
-import { KnowledgeView } from './KnowledgeView';
 import { LibraryView } from './LibraryView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
@@ -26,7 +25,6 @@ import { WorksView, type EncodeUploadInput } from './WorksView';
 import { createTranslator, pickLocalized } from './i18n';
 import {
   applyStarterCombo,
-  findPresetAndVariant,
   libraryEntryToModular,
   presetAudioKey,
   trackToModular,
@@ -49,6 +47,7 @@ import { buildGenerateRequest } from './studio/generate';
 import { presetMeta } from './studio/presetCatalog';
 import { changedSettings, countModifiedBasics, settingsBaseline } from './studio/settingsMeta';
 import { useCompositionHistory } from './studio/useCompositionHistory';
+import { onlineManualUrlForContext } from './manualLinks';
 import type {
   ActiveReferenceTape,
   AppState,
@@ -70,7 +69,7 @@ import type {
   TrackRecord,
 } from './types';
 
-type TabKey = 'studio' | 'works' | 'library' | 'knowledge' | 'settings';
+type TabKey = 'studio' | 'works' | 'library' | 'settings';
 
 const THEMES: Array<{ value: Preferences['theme']; labelKey: string }> = [
   { value: 'dark', labelKey: 'settings.themeDark' },
@@ -1583,14 +1582,9 @@ export function App() {
             type="button"
             data-testid="nav-knowledge"
             aria-label={t('nav.knowledge')}
-            aria-current={navValue === 'knowledge' ? 'page' : undefined}
             title={t('nav.knowledge')}
-            onClick={() => setTab('knowledge')}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              navValue === 'knowledge'
-                ? 'border-selected-border bg-selected text-selected-foreground'
-                : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
-            }`}
+            onClick={() => void window.aceStudio.openExternal(onlineManualUrlForContext(prefs.locale, tab, studioMode))}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -1895,22 +1889,6 @@ export function App() {
             onUseAsStyleRef={handleUseLibraryAsStyleRef}
             onRefreshLibrary={handleRefreshLibrary}
             onCopyNotice={showNotice}
-          />
-        )}
-
-        {tab === 'knowledge' && (
-          <KnowledgeView
-            knowledge={state.knowledge}
-            locale={prefs.locale}
-            t={t}
-            onSelectStoryMode={(mode, presetId) => {
-              if (presetId && mode !== 'reverse') {
-                const match = findPresetAndVariant(state.musician, presetId);
-                if (match) handleLoadPreset(match.resolved, mode === 'pro');
-              }
-              openStudio(mode);
-            }}
-            onOpenExternal={url => window.aceStudio.openExternal(url)}
           />
         )}
 

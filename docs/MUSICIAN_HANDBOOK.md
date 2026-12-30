@@ -1,5 +1,7 @@
 # ACE Music V1 Flash 专业音乐家使用与提示词教学手册
 
+> **找桌面端界面操作、完整图文导览与实例试听？** 请先阅读官方 **[Tape Deck V9.1 图文使用手册](USER_MANUAL.md)**（在线交互试听版：[中文](https://slassgear.com/tools/tape-deck/manual/) · [EN](https://slassgear.com/en/tools/tape-deck/manual/)）。本文聚焦引擎源码级原理与进阶提示词编曲技法。
+>
 > 本手册基于 `ACE-Music/ACE-Music-V1-Flash` 源码级逆向分析（`lm/contract.py`、`lm/conditions.py`、`lm/stages.py`、`options.py`、`solver.py`、`data/examples.json` 200 条官方基准）与本机 RTX 4070 SUPER 实测质检总结而成，适用于 **Tape Deck 桌面端（音乐家模式）**、**CLI** 与 **AI Skill**。
 
 ---

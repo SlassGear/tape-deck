@@ -26,91 +26,6 @@ export interface LocalizedText {
   en: string;
 }
 
-export interface LocalizedList {
-  'zh-CN': string[];
-  en: string[];
-}
-
-export interface KnowledgeQuickStartItem {
-  step: number;
-  title: LocalizedText;
-  summary: LocalizedText;
-  audience?: string;
-}
-
-export interface KnowledgeUserStory {
-  id: string;
-  tier?: string;
-  persona: LocalizedText;
-  goal: LocalizedText;
-  steps: LocalizedList;
-  recommended_mode: StudioMode;
-  preset_id?: string | null;
-}
-
-export interface KnowledgeAceParam {
-  key: string;
-  label: LocalizedText;
-  default_val: string | LocalizedText;
-  range: string | LocalizedText;
-  beginner_visible: boolean;
-  effect: LocalizedText;
-  tip: LocalizedText;
-}
-
-export interface KnowledgeModeGuide {
-  key: string;
-  name: LocalizedText;
-  formula: string;
-  mood: LocalizedText;
-  genres: LocalizedText;
-  prompt_tip: string;
-}
-
-export interface KnowledgeStructureGuide {
-  id: string;
-  name: LocalizedText;
-  duration: string;
-  sections: string;
-  flow: string;
-  best_for: LocalizedText;
-}
-
-export interface KnowledgeQaRule {
-  id: string;
-  title: LocalizedText;
-  threshold: string;
-  command: string;
-  detail: LocalizedText;
-}
-
-export interface KnowledgeSource {
-  id: string;
-  category?: string;
-  title: string;
-  url: string;
-  takeaway: LocalizedText;
-}
-
-export interface KnowledgeQaBenchmarks {
-  version?: string;
-  chiptune_hardware_baselines?: Array<Record<string, unknown>>;
-  abc_corpus_reference?: Record<string, unknown>;
-  domain_threshold_specs?: Record<string, Record<string, unknown> | Array<Record<string, unknown>>>;
-}
-
-export interface KnowledgePayload {
-  version: string;
-  quick_start: KnowledgeQuickStartItem[];
-  user_stories: KnowledgeUserStory[];
-  ace_params: KnowledgeAceParam[];
-  modes_guide: KnowledgeModeGuide[];
-  structure_guide: KnowledgeStructureGuide[];
-  qa_rules: KnowledgeQaRule[];
-  sources: KnowledgeSource[];
-  qa_benchmarks?: KnowledgeQaBenchmarks;
-}
-
 export type NesDrumMode = 'full_5ch_dpcm' | 'lfsr_only' | 'none';
 export type QaAnalyzerDomain = 'standard_music' | 'chiptune_hardware' | 'film_sfx';
 
@@ -1188,7 +1103,6 @@ export interface AppState {
   musician?: MusicianCatalog;
   /** Empty where it cannot be read. */
   gpu_memory?: Array<{ name: string; used_mib: number; total_mib: number }>;
-  knowledge?: KnowledgePayload;
   update?: {
     version: string;
     notes: string;

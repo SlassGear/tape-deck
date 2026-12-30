@@ -60,7 +60,6 @@ from . import data_folder, kit_store
 from .gpu import read_gpu_memory
 from .home_move import HomeMoveError, finish_move
 from .kit_service import KitService
-from .knowledge import get_knowledge_payload
 from .musician import (
     PRESET_AUDIO_MANIFEST,
     PRESET_ID_ALIASES,
@@ -1326,7 +1325,6 @@ class StudioWorker:
             "library": self.library.snapshot(),
             "musician": musician_cat,
             "gpu_memory": self._gpu_memory_now(),
-            "knowledge": get_knowledge_payload(),
             "update": upd,
         }
 
