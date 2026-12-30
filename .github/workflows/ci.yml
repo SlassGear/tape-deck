@@ -38,6 +38,7 @@ jobs:
           set -euo pipefail
           ONNX_VENV=/tmp/tape-deck-onnx-venv
           CI_MODELS="$HOME/.cache/tape-deck-ci-models"
+          mkdir -p "$CI_MODELS"  # Tape Deck never makes a folder that the user names.
           uv venv --clear --python python3 "$ONNX_VENV"
           uv pip install --python "$ONNX_VENV/bin/python" "onnxruntime>=1.19,<2" "numpy>=1.26,<3"
           PYTHONPATH=src "$ONNX_VENV/bin/python" -c '
@@ -131,6 +132,7 @@ jobs:
           set -euo pipefail
           ONNX_VENV="${RUNNER_TEMP:-/tmp}/tape-deck-onnx-venv"
           CI_MODELS="$HOME/.cache/tape-deck-ci-models"
+          mkdir -p "$CI_MODELS"  # Tape Deck never makes a folder that the user names.
           uv venv --clear --python python "$ONNX_VENV"
           ONNX_PY="$ONNX_VENV/Scripts/python.exe"
           uv pip install --python "$ONNX_PY" "onnxruntime>=1.19,<2" "numpy>=1.26,<3"
