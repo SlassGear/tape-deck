@@ -23,15 +23,18 @@ import {
   normalizeComposition,
   quickStyle,
   setLyrics,
+  withTakeSeed,
 } from '../ui/studio/compositionOps.ts';
 import { applyReverseStyle, trimReversePrompt } from '../ui/studio/reverseOps.ts';
 import {
   QUALITY_TIERS,
   SAMPLER_DEFAULT_STEPS,
   changedSettings,
+  isChiptuneComposition,
   qualityTierOf,
   resetSettings,
   resolveEffectiveHissyfilter,
+  settingIgnoredReason,
   settingValueLabel,
   settingsBaseline,
 } from '../ui/studio/settingsMeta.ts';
@@ -1390,5 +1393,99 @@ test.describe('V8.5 Preset Variants unit tests', () => {
     expect(appliedHd.bpm).toBe(156);
     expect(appliedHd.lockPlanCaption).toBe(false);
     expect(appliedHd.freePrompt).toBe('Custom ninja boss cue');
+  });
+});
+
+test.describe('V8.8 repetition regression unit tests (withTakeSeed & chiptune hissyfilter)', () => {
+  test('withTakeSeed sets 0.95/1.10 temperatures, preserves lockPlanCaption on safe take, and unlocks creative take', () => {
+    const baseTrack = {
+      id: 'trk-take',
+      title: 'Take',
+      prompt: '8-bit boss battle',
+      lyrics: '',
+      instrumental: true,
+      genre_key: 'game-retro',
+      audio_path: '/tmp/t.mp3',
+      filename: 't.mp3',
+      format: 'mp3',
+      duration: 60,
+      seed: 4242,
+      created_at: new Date().toISOString(),
+    };
+
+    // Unlocked preset: safe take keeps lockPlanCaption=false and temperature=0.95
+    const unlockedComp = { ...createEmptyComposition(), takeCount: 2, takeStrategy: 'safe-vs-creative', lockPlanCaption: false };
+    const safeUnlocked = withTakeSeed(unlockedComp, { ...baseTrack, take_variant: 'safe' });
+    expect(safeUnlocked.seed).toBe('4242');
+    expect(safeUnlocked.takeStrategy).toBe('twin-seeds');
+    expect(safeUnlocked.musicTemperature).toBe(0.95);
+    expect(safeUnlocked.lockPlanCaption).toBe(false);
+
+    // Explicitly locked preset: safe take preserves lockPlanCaption=true; creative take unlocks it at 1.10
+    const lockedComp = { ...createEmptyComposition(), takeCount: 2, takeStrategy: 'safe-vs-creative', lockPlanCaption: true };
+    const safeLocked = withTakeSeed(lockedComp, { ...baseTrack, take_variant: 'safe' });
+    expect(safeLocked.musicTemperature).toBe(0.95);
+    expect(safeLocked.lockPlanCaption).toBe(true);
+
+    const creativeFromLocked = withTakeSeed(lockedComp, { ...baseTrack, take_variant: 'creative' });
+    expect(creativeFromLocked.musicTemperature).toBe(1.1);
+    expect(creativeFromLocked.lockPlanCaption).toBe(false);
+    expect(creativeFromLocked.takeStrategy).toBe('twin-seeds');
+
+    // Non-safe/creative variant only copies seed
+    const twinTake = withTakeSeed(unlockedComp, { ...baseTrack, take_variant: 'twin' });
+    expect(twinTake.seed).toBe('4242');
+    expect(twinTake.takeStrategy).toBe('safe-vs-creative');
+
+    // lockPlanCaption is active (not ignored) in safe-vs-creative mode
+    expect(settingIgnoredReason(unlockedComp, 'lockPlanCaption')).toBeNull();
+    expect(settingIgnoredReason(unlockedComp, 'musicTemperature')).toBe('effect.temperatureFixed');
+  });
+
+  test('isChiptuneComposition and resolveEffectiveHissyfilter skip auto-hissyfilter for 8-bit but keep 0.25 for 16-bit SNES and regular music', () => {
+    const nesPreset = { ...createEmptyComposition(), basePresetId: '01-8bit-virtuoso' };
+    const kagePreset = { ...createEmptyComposition(), basePresetId: '70-kage-cyber-ninja-8bit' };
+    const gbVariant = { ...createEmptyComposition(), baseVariantId: 'gameboy-locked' };
+    const nesEnsembleBlock = {
+      ...createEmptyComposition(),
+      globalBlocks: [{ uid: 'b1', kind: 'ensemble', value: 'nes-2a03-chip', label: 'NES 2A03', enabled: true, accent: '#fff' }],
+    };
+    const disabledNesBlock = {
+      ...createEmptyComposition(),
+      globalBlocks: [{ uid: 'b1', kind: 'ensemble', value: 'nes-2a03-chip', label: 'NES 2A03', enabled: false, accent: '#fff' }],
+    };
+    const snes16Bit = {
+      ...createEmptyComposition(),
+      basePresetId: '04-16bit-snes-fantasy',
+      styleEn: '16-bit SNES JRPG fantasy orchestral overture',
+    };
+    const orchestra = {
+      ...createEmptyComposition(),
+      basePresetId: '13-orchestra-epic-symphony',
+      freePrompt: 'Epic orchestral strings and brass',
+    };
+
+    expect(isChiptuneComposition(nesPreset)).toBe(true);
+    expect(isChiptuneComposition(kagePreset)).toBe(true);
+    expect(isChiptuneComposition(gbVariant)).toBe(true);
+    expect(isChiptuneComposition(nesEnsembleBlock)).toBe(true);
+    expect(isChiptuneComposition(disabledNesBlock)).toBe(false);
+    expect(isChiptuneComposition(snes16Bit)).toBe(false);
+    expect(isChiptuneComposition(orchestra)).toBe(false);
+
+    // Smart auto-hissyfilter when addon is ready
+    expect(resolveEffectiveHissyfilter(nesPreset, true)).toBe(0);
+    expect(resolveEffectiveHissyfilter(kagePreset, true)).toBe(0);
+    expect(resolveEffectiveHissyfilter(nesEnsembleBlock, true)).toBe(0);
+    expect(resolveEffectiveHissyfilter(snes16Bit, true)).toBe(0.25);
+    expect(resolveEffectiveHissyfilter(orchestra, true)).toBe(0.25);
+
+    // Explicit user override still wins on both 8-bit and regular tracks
+    expect(resolveEffectiveHissyfilter({ ...nesPreset, hissyfilter: 0.35 }, true)).toBe(0.35);
+    expect(resolveEffectiveHissyfilter({ ...snes16Bit, hissyfilter: 0 }, true)).toBe(0);
+
+    // Uninstalled addon or SFX always resolves to 0
+    expect(resolveEffectiveHissyfilter(snes16Bit, false)).toBe(0);
+    expect(resolveEffectiveHissyfilter(emptyComposition('sfx'), true)).toBe(0);
   });
 });

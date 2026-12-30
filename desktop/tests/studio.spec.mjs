@@ -2447,11 +2447,11 @@ test('V8.0 Calm-UI Information Hierarchy: InfoPopover Esc/outside, QA 1-line sum
     // 1. Topbar: nav-knowledge is quiet right-side icon button; idle PlayerDock stays visible (Decisions A1 & A2)
     await expect(page.getByTestId('nav-knowledge')).toBeVisible();
     await expect(page.getByTestId('player-dock')).toBeVisible();
-    // V8.1: TakeControls + help popover sit beside btn-simple-generate; ABC defaults ON inside Engine Params
+    // V8.1/V8.8: TakeControls + help popover sit beside btn-simple-generate; ABC defaults OFF inside Engine Params
     await expect(page.getByTestId('studio-takes-2')).toBeVisible();
     await expect(page.getByTestId('info-take-controls')).toBeVisible();
     const restoreV80Abc = await openQuickEngineParams(page);
-    await expect(page.getByTestId('advanced-toggle-abc')).toBeChecked();
+    await expect(page.getByTestId('advanced-toggle-abc')).not.toBeChecked();
     await restoreV80Abc();
 
     // 2. Unified LibraryView: 8-category left rail + 8-mood filter bar + view toggles (Compare / All / V7.2)

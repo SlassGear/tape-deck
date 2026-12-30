@@ -1717,8 +1717,8 @@ class StudioWorker:
             language = str(params.get("language") or "").strip() or None
             is_sfx = creation_mode == "sfx"
             raw_abc = params.get("abc")
-            plan_caption = str(params.get("plan_caption") or "").strip() or (prompt if is_sfx else None)
             plan_caption_prompt = True if is_sfx else bool(params.get("plan_caption_prompt", False))
+            plan_caption = str(params.get("plan_caption") or "").strip() or (prompt if (is_sfx or plan_caption_prompt) else None)
             raw_quality = str(params.get("quality") or "").strip().lower() or None
             if raw_quality is not None and raw_quality not in QUALITY_PRESETS:
                 raise AceMusicError(

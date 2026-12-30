@@ -186,6 +186,60 @@ class TestV88RepetitionRegression(unittest.TestCase):
                 self.assertIsNone(take_a["hissyfilter"])
                 self.assertIsNone(take_b["hissyfilter"])
 
+    def test_worker_safe_vs_creative_preserves_explicit_lock_on_take_a_and_unlocks_take_b(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            worker = StudioWorker(home_dir=Path(td), fixture_mode=False)
+            captured: list[dict[str, Any]] = []
+
+            def _fake_generate(**kwargs: Any) -> GenerationResult:
+                captured.append(kwargs)
+                out = Path(kwargs["output_path"])
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(b"RIFF\x00\x00\x00\x00WAVE")
+                return GenerationResult(
+                    session_id=f"sess-lock-{len(captured)}",
+                    output_path=out,
+                    audio_format="mp3",
+                    elapsed_seconds=0.1,
+                    duration_seconds=60.0,
+                    seed=kwargs.get("seed") or 1,
+                    caption=kwargs["caption"],
+                    plan={"bpm": 150, "keyscale": "E minor", "duration": 60, "caption": kwargs["caption"]},
+                )
+
+            with (
+                patch.object(worker.manager, "generate", side_effect=_fake_generate),
+                patch.object(worker, "_is_hissyfilter_ready", return_value=True),
+                patch.object(worker, "_compute_track_qa", return_value={"score": 95.0, "grade": "S"}),
+            ):
+                resp = worker.handle(
+                    "track.generate",
+                    {
+                        "title": "Locked Safe vs Creative",
+                        "prompt": "Pure NES 2A03 8-bit chiptune pulse lead and triangle bass.",
+                        "creation_mode": "instrumental",
+                        "genre_key": "game-retro",
+                        "duration": 60,
+                        "bpm": 150,
+                        "keyscale": "E minor",
+                        "take_count": 2,
+                        "take_strategy": "safe-vs-creative",
+                        "plan_caption_prompt": True,
+                    },
+                )
+                job = _wait_job(worker, resp["jobs"][0]["id"])
+                self.assertEqual(job["status"], "complete")
+                self.assertEqual(len(captured), 2)
+
+                take_a, take_b = captured[0], captured[1]
+                # Explicit lock is preserved on Take A, while Take B unlocks CoT expansion
+                self.assertTrue(take_a["plan_caption_prompt"])
+                self.assertEqual(take_a["plan_caption"], take_a["caption"])
+                self.assertFalse(take_b["plan_caption_prompt"])
+                self.assertIsNone(take_b["plan_caption"])
+                self.assertAlmostEqual(take_a["sampling"]["music"]["temperature"], 0.95)
+                self.assertAlmostEqual(take_b["sampling"]["music"]["temperature"], 1.10)
+
     def test_worker_keeps_hissyfilter_for_non_chiptune_and_preserves_explicit_12_penalty(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             worker = StudioWorker(home_dir=Path(td), fixture_mode=False)
