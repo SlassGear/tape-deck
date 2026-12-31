@@ -1139,6 +1139,19 @@ export interface PlayableItem {
   defaultLoop?: boolean;
 }
 
+export interface ReverseProgressEvent {
+  stage: 'decode' | 'onnx' | 'features' | 'cli' | 'multimodal' | 'fuse';
+  engine?: string;
+}
+
+export interface ReverseUpdatedMeta {
+  seq: number;
+  engine: string;
+  elapsedSec: number;
+  refined: boolean;
+  hadFallback: boolean;
+}
+
 declare global {
   interface Window {
     aceStudio: {
@@ -1160,6 +1173,7 @@ declare global {
       preferences: (change?: Partial<Preferences>) => Promise<Preferences>;
       /** A preference changed outside the page (zoom keys). Returns how to stop listening. */
       onPreferences: (listener: (next: Preferences) => void) => () => void;
+      onReverseProgress?: (listener: (step: ReverseProgressEvent) => void) => () => void;
       assetUrl: (filePath: string) => string;
       getDroppedFilePath?: (file: File) => string;
     };

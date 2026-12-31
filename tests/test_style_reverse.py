@@ -1930,6 +1930,45 @@ class V63ZeroConfigCliAndTaggerTests(unittest.TestCase):
             self.assertEqual(res["pipeline_order"], ["openai-compatible", "local-cli", "local-tagger"])
             self.assertIn("rate limited", res["multimodal_error"] or "")
 
+    def test_analyze_reference_audio_emits_ordered_progress_events(self) -> None:
+        """analyze_reference_audio emits ordered progress stages including local CLI refinement."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            wav_path = _make_c_major_120bpm_groove(Path(tmpdir) / "progress_ref.wav")
+            fake_clis = {
+                "available": [{"id": "agy", "name": "Antigravity CLI", "binary": "/usr/bin/agy"}],
+                "preferred": "agy",
+                "checked": ["agy", "claude", "codex"],
+            }
+            pipe_cfg = {
+                "priority": ["local-cli", "local-tagger"],
+                "enabled": {"local-cli": True, "local-tagger": True, "openai-compatible": False},
+                "cli_id": "agy",
+            }
+            events: list[dict[str, str]] = []
+            with (
+                mock.patch("tape_deck.style_reverse.detect_local_ai_clis", return_value=fake_clis),
+                mock.patch(
+                    "tape_deck.style_reverse._call_local_ai_cli",
+                    return_value={
+                        "prompt_en": "Refined by agy",
+                        "prompt_zh": "由 agy 精析",
+                        "caption": "Refined",
+                        "instruments": ["electric piano"],
+                        "instrument_roles": [{"name": "electric piano", "role": "lead"}],
+                        "sections": [],
+                    },
+                ),
+            ):
+                res = analyze_reference_audio(
+                    wav_path,
+                    pipeline_config=pipe_cfg,
+                    progress_cb=events.append,
+                )
+            self.assertEqual(res["cli_used"], "agy")
+            stages = [e.get("stage") for e in events]
+            self.assertEqual(stages, ["decode", "onnx", "features", "cli", "fuse"])
+            self.assertEqual(events[3].get("engine"), "agy")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -58,6 +58,8 @@ import type {
   MusicianPreset,
   NesDrumMode,
   PlayableItem,
+  ReverseProgressEvent,
+  ReverseUpdatedMeta,
   Preferences,
   ReverseVariationMode,
   ScoreToInstrumentalResult,
@@ -155,6 +157,10 @@ export function App() {
   /** Not a preference: after a restart the page would be empty. */
   const [reverseOpen, setReverseOpen] = useState(false);
   const [reversingAudio, setReversingAudio] = useState(false);
+  const [reverseProgress, setReverseProgress] = useState<ReverseProgressEvent | null>(null);
+  const [reverseStartedAt, setReverseStartedAt] = useState<number | null>(null);
+  const [reverseTargetEngine, setReverseTargetEngine] = useState<string | null>(null);
+  const [reverseUpdatedMeta, setReverseUpdatedMeta] = useState<ReverseUpdatedMeta | null>(null);
   const [transcribingCover, setTranscribingCover] = useState(false);
   /** The musician view should open on the melody score, once. */
   const [showScore, setShowScore] = useState(false);
@@ -1108,6 +1114,15 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    const offProgress = window.aceStudio.onReverseProgress?.(step => {
+      if (step && step.stage) setReverseProgress(step);
+    });
+    return () => {
+      offProgress?.();
+    };
+  }, []);
+
   async function handleAnalyzeReferenceAudio(
     audioPath: string,
     options: StyleReverseAnalyzeOptions = {},
@@ -1115,12 +1130,26 @@ export function App() {
   ) {
     if (!audioPath || !audioPath.trim()) return;
     const seq = ++reverseSeqRef.current;
+    const startedAt = Date.now();
+    const isRefine = Boolean(options.providerOverride || options.useMultimodal || options.cliOverride);
+    const targetEngine =
+      options.cliOverride && options.cliOverride !== 'auto'
+        ? options.cliOverride
+        : options.providerOverride === 'cli'
+          ? 'cli'
+          : options.providerOverride === 'openai-compatible' || options.useMultimodal
+            ? 'multimodal'
+            : null;
     openStudio('reverse');
     if (audioPath !== reverseResult?.source_path) {
       setReverseResult(null);
       setReverseChoices(null);
+      setReverseUpdatedMeta(null);
     }
     setReversingAudio(true);
+    setReverseStartedAt(startedAt);
+    setReverseTargetEngine(targetEngine);
+    setReverseProgress({ stage: 'decode' });
     setError(null);
     try {
       const params: Record<string, unknown> = {
@@ -1137,12 +1166,33 @@ export function App() {
       }
       const res = await window.aceStudio.call<StyleReverseResult>('style.reverse', params);
       if (seq !== reverseSeqRef.current) return;
+      const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      const hadFallback = Boolean(res.multimodal_error);
+      const usedEngineLabel = res.cli_used
+        ? t('reverse.badgeCliGeneric', { cli: res.cli_used })
+        : /multimodal|openai/i.test(String(res.analyzer || ''))
+          ? t('reverse.badgeMultimodal')
+          : t('reverse.badgeOnnxTagger');
       setReverseResult(res);
+      setReverseUpdatedMeta({
+        seq,
+        engine: usedEngineLabel,
+        elapsedSec,
+        refined: isRefine,
+        hadFallback,
+      });
       // Analysing the same audio again keeps the direction; what was found may differ.
       setReverseChoices(prev => {
         const next = initialChoices(res, mode || prev?.mode);
         return prev ? { ...next, keep: prev.keep, ensembleId: prev.ensembleId } : next;
       });
+      if (isRefine && !hadFallback) {
+        const timeStr =
+          elapsedSec >= 60
+            ? `${Math.floor(elapsedSec / 60)}m ${String(elapsedSec % 60).padStart(2, '0')}s`
+            : `${elapsedSec}s`;
+        showNotice(t('reverse.refineSuccessToast', { engine: usedEngineLabel, time: timeStr }), true);
+      }
     } catch (err) {
       if (seq !== reverseSeqRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
@@ -1150,6 +1200,9 @@ export function App() {
     } finally {
       if (seq === reverseSeqRef.current) {
         setReversingAudio(false);
+        setReverseProgress(null);
+        setReverseStartedAt(null);
+        setReverseTargetEngine(null);
       }
     }
   }
@@ -1700,6 +1753,10 @@ export function App() {
                 choices={reverseChoices}
                 onChoices={setReverseChoices}
                 analyzing={reversingAudio}
+                analyzeProgress={reverseProgress}
+                analyzeStartedAt={reverseStartedAt}
+                analyzeTargetEngine={reverseTargetEngine}
+                updatedMeta={reverseUpdatedMeta}
                 transcribing={transcribingCover}
                 job={audioJob}
                 blocked={blocked}

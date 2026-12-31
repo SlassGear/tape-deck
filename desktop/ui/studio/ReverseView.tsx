@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   AudioLines,
+  Check,
+  CheckCircle2,
   Download,
   FileMusic,
   FolderOpen,
@@ -26,6 +28,8 @@ import type {
   Locale,
   ModularComposition,
   ReverseCapabilities,
+  ReverseProgressEvent,
+  ReverseUpdatedMeta,
   ReverseVariationMode,
   StyleReverseAnalyzeOptions,
   StyleReversePresetMatch,
@@ -86,6 +90,10 @@ export interface ReverseViewProps {
   choices: ReverseChoices | null;
   onChoices: (next: ReverseChoices) => void;
   analyzing: boolean;
+  analyzeProgress?: ReverseProgressEvent | null;
+  analyzeStartedAt?: number | null;
+  analyzeTargetEngine?: string | null;
+  updatedMeta?: ReverseUpdatedMeta | null;
   transcribing: boolean;
   job?: JobRecord;
   blocked: string | null;
@@ -162,21 +170,49 @@ function Chip({
   );
 }
 
-function Step({ n, title, children, muted }: { n: number; title: string; children?: React.ReactNode; muted?: string }) {
+function formatElapsedSec(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}m ${String(rem).padStart(2, '0')}s`;
+}
+
+function Step({
+  n,
+  title,
+  children,
+  muted,
+  className,
+  headerBadge,
+}: {
+  n: number;
+  title: string;
+  children?: React.ReactNode;
+  muted?: string;
+  className?: string;
+  headerBadge?: React.ReactNode;
+}) {
   return (
-    <section data-testid={`reverse-step-${n}`} className="rounded-xl border border-border bg-card p-4">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <span
-          className={cn(
-            'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px]',
-            muted ? 'bg-muted text-muted-foreground' : 'bg-secondary text-secondary-foreground',
-          )}
-        >
-          {n}
-        </span>
-        <span className={muted ? 'text-muted-foreground' : undefined}>{title}</span>
-        {muted && <span className="text-xs font-normal text-muted-foreground">{muted}</span>}
-      </h2>
+    <section
+      data-testid={`reverse-step-${n}`}
+      className={cn('rounded-xl border border-border bg-card p-4 transition-colors', className)}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <span
+            className={cn(
+              'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px]',
+              muted ? 'bg-muted text-muted-foreground' : 'bg-secondary text-secondary-foreground',
+            )}
+          >
+            {n}
+          </span>
+          <span className={muted ? 'text-muted-foreground' : undefined}>{title}</span>
+          {muted && <span className="text-xs font-normal text-muted-foreground">{muted}</span>}
+        </h2>
+        {headerBadge}
+      </div>
       {children && <div className="mt-3 space-y-3">{children}</div>}
     </section>
   );
@@ -190,6 +226,10 @@ export function ReverseView({
   choices,
   onChoices,
   analyzing,
+  analyzeProgress,
+  analyzeStartedAt,
+  analyzeTargetEngine,
+  updatedMeta,
   transcribing,
   job,
   blocked,
@@ -219,6 +259,27 @@ export function ReverseView({
   const [taggerError, setTaggerError] = useState<string | null>(null);
   const [variation, setVariation] = useState<{ key: string; value: StyleReverseVariationResult } | null>(null);
   const [variationError, setVariationError] = useState<{ key: string; message: string } | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [flashSeq, setFlashSeq] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!analyzing) {
+      setElapsedSec(0);
+      return;
+    }
+    const base = analyzeStartedAt || Date.now();
+    const tick = () => setElapsedSec(Math.max(0, Math.floor((Date.now() - base) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [analyzing, analyzeStartedAt]);
+
+  useEffect(() => {
+    if (!updatedMeta || analyzing || updatedMeta.hadFallback) return;
+    setFlashSeq(updatedMeta.seq);
+    const id = window.setTimeout(() => setFlashSeq(cur => (cur === updatedMeta.seq ? null : cur)), 2500);
+    return () => window.clearTimeout(id);
+  }, [updatedMeta, analyzing]);
 
   useEffect(() => {
     if (state.setup.reverse_capabilities) {
@@ -527,6 +588,131 @@ export function ReverseView({
         ? t('reverse.badgeOnnxTagger')
         : t('reverse.badgeLocal');
 
+  const stage = analyzeProgress?.stage || 'decode';
+  const activeAiEngine =
+    analyzeProgress?.engine ||
+    (analyzeTargetEngine && analyzeTargetEngine !== 'cli' && analyzeTargetEngine !== 'multimodal'
+      ? analyzeTargetEngine
+      : analyzeTargetEngine === 'cli'
+        ? cli || 'CLI'
+        : analyzeTargetEngine === 'multimodal'
+          ? state.settings.style_reverse_model?.trim() || 'LLM'
+          : '');
+  const showAiSteps = Boolean(analyzeTargetEngine || stage === 'cli' || stage === 'multimodal' || stage === 'fuse');
+  const stageOrder: Array<{ id: string; label: string; rank: number }> = showAiSteps
+    ? [
+        { id: 'mir', label: t('reverse.progress.stepMir'), rank: 0 },
+        { id: 'onnx', label: t('reverse.progress.stepOnnx'), rank: 1 },
+        {
+          id: 'ai',
+          label: t('reverse.progress.stepAi', { engine: activeAiEngine || cli || 'AI' }),
+          rank: 2,
+        },
+        { id: 'fuse', label: t('reverse.progress.stepFuse'), rank: 3 },
+      ]
+    : [
+        { id: 'mir', label: t('reverse.progress.stepMir'), rank: 0 },
+        { id: 'onnx', label: t('reverse.progress.stepOnnx'), rank: 1 },
+        { id: 'features', label: t('reverse.progress.stepFuse'), rank: 2 },
+      ];
+  const currentRank =
+    stage === 'decode'
+      ? 0
+      : stage === 'onnx'
+        ? 1
+        : stage === 'features'
+          ? showAiSteps
+            ? 1
+            : 2
+          : stage === 'cli' || stage === 'multimodal'
+            ? 2
+            : 3;
+  const stageMessage =
+    stage === 'cli'
+      ? t('reverse.progress.cli', { engine: activeAiEngine || cli || 'CLI' })
+      : stage === 'multimodal'
+        ? t('reverse.progress.multimodal', { engine: activeAiEngine || 'LLM' })
+        : stage === 'onnx'
+          ? t('reverse.progress.onnx')
+          : stage === 'features'
+            ? t('reverse.progress.features')
+            : stage === 'fuse'
+              ? t('reverse.progress.fuse')
+              : t('reverse.progress.decode');
+  const elapsedLabel = formatElapsedSec(elapsedSec);
+  const isRefiningCli = Boolean(
+    analyzing && (analyzeTargetEngine === 'cli' || (cli && analyzeTargetEngine === cli) || stage === 'cli'),
+  );
+  const isRefiningMultimodal = Boolean(
+    analyzing && (analyzeTargetEngine === 'multimodal' || stage === 'multimodal'),
+  );
+  const progressBanner = analyzing ? (
+    <div
+      data-testid="reverse-refine-progress"
+      role="status"
+      aria-live="polite"
+      className="rounded-lg border border-selected-border/70 bg-selected/35 px-3 py-2.5 text-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+          <span className="truncate">{stageMessage}</span>
+        </span>
+        <span
+          data-testid="reverse-elapsed-time"
+          className="shrink-0 rounded-full border border-border bg-background/80 px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground"
+        >
+          {t('reverse.progress.elapsed', { time: elapsedLabel })}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+        {stageOrder.map((stepItem, idx) => {
+          const done = stepItem.rank < currentRank;
+          const active = stepItem.rank === currentRank;
+          return (
+            <React.Fragment key={stepItem.id}>
+              {idx > 0 && <span className="text-muted-foreground/60">→</span>}
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 transition-colors',
+                  done
+                    ? 'border-action/40 bg-action/10 text-action-text'
+                    : active
+                      ? 'border-selected-border bg-background font-medium text-foreground'
+                      : 'border-border/70 bg-muted/40 text-muted-foreground',
+                )}
+              >
+                {done ? (
+                  <Check className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                ) : active ? (
+                  <Loader2 className="h-2.5 w-2.5 shrink-0 animate-spin" aria-hidden="true" />
+                ) : null}
+                <span>{stepItem.label}</span>
+              </span>
+            </React.Fragment>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+
+  const isHighlighted = Boolean(flashSeq !== null && updatedMeta && flashSeq === updatedMeta.seq);
+  const step2DoneBadge =
+    !analyzing && updatedMeta?.refined && !updatedMeta.hadFallback ? (
+      <span
+        data-testid="reverse-refine-done-badge"
+        className="inline-flex items-center gap-1 rounded-full border border-action/40 bg-action/10 px-2 py-0.5 text-[11px] font-medium text-action-text"
+      >
+        <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span>
+          {t('reverse.refineSuccessBadge', {
+            engine: updatedMeta.engine,
+            time: formatElapsedSec(updatedMeta.elapsedSec),
+          })}
+        </span>
+      </span>
+    ) : undefined;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="reverse-view">
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -614,11 +800,10 @@ export function ReverseView({
                     )}
                   </div>
                 )}
-                {analyzing && (
-                  <p data-testid="style-reverse-loading" className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    {t('reverse.analyzing')}
-                  </p>
+                {analyzing && !result && (
+                  <div data-testid="style-reverse-loading" className="space-y-2">
+                    {progressBanner}
+                  </div>
                 )}
                 {result ? (
                   <div className="flex items-center gap-3">
@@ -698,7 +883,15 @@ export function ReverseView({
                 </div>
               ) : (
                 <>
-                  <Step n={2} title={t('reverse.step2')}>
+                  <Step
+                    n={2}
+                    title={t('reverse.step2')}
+                    className={cn(isHighlighted && 'reverse-updated-flash')}
+                    headerBadge={step2DoneBadge}
+                  >
+                    {analyzing && result && (
+                      <div data-testid="style-reverse-loading">{progressBanner}</div>
+                    )}
                     {result.multimodal_error && (
                       <p className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-[11px] text-warning-foreground">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -956,21 +1149,40 @@ export function ReverseView({
                                 })
                               }
                             >
-                              <Sparkles className="h-3 w-3" />
-                              {t('reverse.useLocalCliBtn', { cli })}
+                              {isRefiningCli ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  <span>{t('reverse.refiningCliBtn', { cli, time: elapsedLabel })}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="h-3 w-3" />
+                                  <span>{t('reverse.useLocalCliBtn', { cli })}</span>
+                                </>
+                              )}
                             </Button>
                           )}
                           {!isSfx && llmReady && !usedLlm && (
                             <Button
                               variant="outline"
                               size="xs"
+                              data-testid="btn-reverse-refine-multimodal"
                               disabled={analyzing}
                               onClick={() =>
                                 onAnalyze(result.source_path, { useMultimodal: true, providerOverride: 'openai-compatible' })
                               }
                             >
-                              <Sparkles className="h-3 w-3" />
-                              {t('reverse.refineMultimodalBtn')}
+                              {isRefiningMultimodal ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  <span>{t('reverse.refiningMultimodalBtn', { time: elapsedLabel })}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="h-3 w-3" />
+                                  <span>{t('reverse.refineMultimodalBtn')}</span>
+                                </>
+                              )}
                             </Button>
                           )}
                           <Button variant="ghost" size="xs" data-testid="btn-reverse-open-settings" onClick={onOpenEngineSettings}>
@@ -981,7 +1193,11 @@ export function ReverseView({
                     </CollapsibleSection>
                   </Step>
 
-                  <Step n={3} title={t('reverse.step3')}>
+                  <Step
+                    n={3}
+                    title={t('reverse.step3')}
+                    className={cn(isHighlighted && 'reverse-updated-flash')}
+                  >
                     {!isSfx && (
                       <div data-testid="reverse-variation-selector" className="grid grid-cols-3 gap-2">
                         {MODES.map(({ id, icon: Icon, shortKey }) => {

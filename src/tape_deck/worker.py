@@ -1328,14 +1328,20 @@ class StudioWorker:
             "update": upd,
         }
 
-    def handle(self, method: str, params: dict[str, Any]) -> Any:
+    def handle(
+        self,
+        method: str,
+        params: dict[str, Any],
+        *,
+        on_progress: Callable[[dict[str, Any]], None] | None = None,
+    ) -> Any:
         if method in ("state", "job.cancel", "data.move"):
-            return self._handle(method, params)
+            return self._handle(method, params, on_progress=on_progress)
         with self._lock:
             self._refuse_while_moving()
             self._calls += 1
         try:
-            return self._handle(method, params)
+            return self._handle(method, params, on_progress=on_progress)
         finally:
             with self._lock:
                 self._calls -= 1
@@ -1346,7 +1352,13 @@ class StudioWorker:
                 self.kit_service.begin(ident)
             return not self._moving
 
-    def _handle(self, method: str, params: dict[str, Any]) -> Any:
+    def _handle(
+        self,
+        method: str,
+        params: dict[str, Any],
+        *,
+        on_progress: Callable[[dict[str, Any]], None] | None = None,
+    ) -> Any:
         if method == "state":
             return self.state()
 
@@ -2614,6 +2626,7 @@ class StudioWorker:
                     require_onnx=strict_onnx,
                     allow_fallback=allow_fallback,
                     auto_install_onnx=strict_onnx,
+                    progress_cb=on_progress,
                 )
             except OnnxTaggerRequiredError as exc:
                 raise RuntimeError(f"[ONNX_TAGGER_REQUIRED] {exc}") from exc
@@ -4846,7 +4859,12 @@ def main(argv: list[str] | None = None) -> int:
                         _params: dict[str, Any] = params,
                     ) -> None:
                         try:
-                            res = worker.handle(_method, _params)
+                            progress_fn = (
+                                (lambda step: emit({"id": _rid, "progress": step}))
+                                if _method == "style.reverse"
+                                else None
+                            )
+                            res = worker.handle(_method, _params, on_progress=progress_fn)
                             emit({"id": _rid, "result": res})
                         except Exception as exc:
                             emit(failure(_rid, exc))

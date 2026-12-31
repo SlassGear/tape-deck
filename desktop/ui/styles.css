@@ -403,3 +403,35 @@
 :root[data-theme="slassgear"] .modified-star {
   color: #fca5a5;
 }
+
+/* Song Reverse AI refinement completion highlight pulse */
+@keyframes reverse-card-flash {
+  0% {
+    border-color: var(--action);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 42%, transparent);
+  }
+  28% {
+    border-color: color-mix(in srgb, var(--action) 45%, var(--border));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--action) 16%, transparent);
+  }
+  56% {
+    border-color: var(--action);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 38%, transparent);
+  }
+  100% {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+}
+
+.reverse-updated-flash {
+  animation: reverse-card-flash 2.4s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reverse-updated-flash {
+    animation: none;
+    border-color: var(--action);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--action) 30%, transparent);
+  }
+}

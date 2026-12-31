@@ -96,7 +96,10 @@ async function setComposerBpm(page, value) {
 async function setComposerDuration(page, presetOrValue, dialogAction = null) {
   const popover = page.getByTestId('composer-duration-popover');
   if (!(await popover.isVisible())) {
-    await page.getByTestId('composer-duration-btn').click();
+    const durBtn = page.getByTestId('composer-duration-btn');
+    await durBtn.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await durBtn.click();
     await expect(popover).toBeVisible();
   }
   if (
@@ -4884,4 +4887,151 @@ test('V9.1 UX Polish: First-Visit Guide Modal, Default Sections, Master-Detail S
     {},
     { showMusicianGuide: true },
   );
+});
+
+test('V9.3 Song Reverse: external original audio playback (200/206) + local AI refine progress, elapsed timer & completion highlight', async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const os = await import('node:os');
+  const externalDir = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-external-ref-'));
+  const externalWav = path.join(externalDir, 'external-kage-ost.wav');
+  // Generate a valid 12-second 11025 Hz mono PCM WAV (music duration, not SFX) strictly outside TAPE_DECK_HOME & showcaseDir
+  const sampleRate = 11025;
+  const numSamples = sampleRate * 12;
+  const dataBytes = numSamples * 2;
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < numSamples; i++) {
+    const freq = i % sampleRate < sampleRate / 2 ? 440 : 523.25;
+    const s = Math.round(Math.sin((2 * Math.PI * freq * i) / sampleRate) * 8000);
+    buf.writeInt16LE(s, 44 + i * 2);
+  }
+  writeFileSync(externalWav, buf);
+
+  try {
+    await withApp('v93-reverse-play-and-refine', async ({ app, page }) => {
+      // 1. Mock native file dialog to return the external WAV outside TAPE_DECK_HOME + expose mocked agy CLI & progress stream
+      await app().evaluate(({ ipcMain }, wavPath) => {
+        const origChoose = ipcMain._invokeHandlers.get('ace:choose');
+        ipcMain.removeHandler('ace:choose');
+        ipcMain.handle('ace:choose', async (event, kind, opts) => {
+          if (kind === 'audioFile') return wavPath;
+          return origChoose(event, kind, opts);
+        });
+
+        const origCall = ipcMain._invokeHandlers.get('ace:call');
+        const mockedCaps = {
+          cli: { available: [{ id: 'agy', name: 'Antigravity CLI', binary: '/usr/bin/agy' }], preferred: 'agy', checked: ['agy', 'claude', 'codex'] },
+          tagger: { onnx_ready: true, runtime_ready: true, model_size_mb: 20, engine: 'onnx-panns' },
+        };
+        ipcMain.removeHandler('ace:call');
+        ipcMain.handle('ace:call', async (event, method, params) => {
+          if (method === 'style.capabilities') {
+            return { ok: true, data: mockedCaps };
+          }
+          if (method === 'style.reverse' && (params?.provider_override === 'cli' || params?.cli_override === 'agy')) {
+            const base = await origCall(event, method, { audio_path: params.audio_path });
+            if (!event.sender.isDestroyed()) event.sender.send('ace:reverseProgress', { stage: 'onnx' });
+            await new Promise(r => setTimeout(r, 250));
+            if (!event.sender.isDestroyed()) event.sender.send('ace:reverseProgress', { stage: 'cli', engine: 'agy' });
+            await new Promise(r => setTimeout(r, 1150));
+            if (!event.sender.isDestroyed()) event.sender.send('ace:reverseProgress', { stage: 'fuse', engine: 'agy' });
+            await new Promise(r => setTimeout(r, 150));
+            return {
+              ok: true,
+              data: {
+                ...base.data,
+                analyzer: 'cli:agy+mir',
+                cli_used: 'agy',
+                multimodal_error: null,
+                prompt_zh: '由 agy 深度精析后的 8-bit 忍者动作 BGM 描述',
+                prompt_en: 'Refined by agy: high-energy 8-bit ninja action BGM',
+              },
+            };
+          }
+          const res = await origCall(event, method, params);
+          if (method === 'state' && res?.ok && res.data?.setup) {
+            res.data.setup.reverse_capabilities = mockedCaps;
+          }
+          return res;
+        });
+      }, externalWav);
+
+      // Switch to Song Reverse and pick the external audio file
+      await page.getByTestId('mode-switch-reverse').click();
+      await expect(page.getByTestId('reverse-view')).toBeVisible();
+      await page.getByTestId('btn-reverse-choose-file').click();
+      await expect(page.getByTestId('btn-reverse-play-ref')).toBeVisible({ timeout: 20_000 });
+
+      // Verify music-asset:// serves external reference audio with HTTP 200 AND 206 Range + CORS
+      const assetChecks = await page.evaluate(async wavPath => {
+        const url = window.aceStudio.assetUrl(wavPath);
+        const full = await fetch(url);
+        const ranged = await fetch(url, { headers: { Range: 'bytes=0-63' } });
+        return {
+          fullStatus: full.status,
+          fullCors: full.headers.get('access-control-allow-origin'),
+          fullBytes: (await full.arrayBuffer()).byteLength,
+          rangedStatus: ranged.status,
+          rangedCors: ranged.headers.get('access-control-allow-origin'),
+          rangedBytes: (await ranged.arrayBuffer()).byteLength,
+        };
+      }, externalWav);
+      expect(assetChecks.fullStatus).toBe(200);
+      expect(assetChecks.fullCors).toBe('*');
+      expect(assetChecks.fullBytes).toBe(buf.byteLength);
+      expect(assetChecks.rangedStatus).toBe(206);
+      expect(assetChecks.rangedCors).toBe('*');
+      expect(assetChecks.rangedBytes).toBe(64);
+
+      // Clicking Play loads real metadata on the <audio> element with zero error
+      await page.getByTestId('btn-reverse-play-ref').click();
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const el = document.querySelector('audio');
+              return el
+                ? { ready: el.readyState >= 1 && el.duration > 10, error: el.error?.code ?? null }
+                : null;
+            }),
+          { timeout: 10_000 },
+        )
+        .toEqual({ ready: true, error: null });
+
+      // 2. Local AI refine (agy): verify live progress banner, spinning loader, elapsed time & completion flash border
+      await page.getByTestId('btn-reverse-more').click();
+      const cliBtn = page.getByTestId('btn-reverse-use-local-cli');
+      await expect(cliBtn).toBeVisible({ timeout: 10_000 });
+      await cliBtn.click();
+
+      // Immediately shows live progress banner with stage, elapsed timer & active button label
+      const progressBanner = page.getByTestId('reverse-refine-progress');
+      await expect(progressBanner).toBeVisible({ timeout: 5_000 });
+      await expect(progressBanner).toContainText(/agy/);
+      await expect(page.getByTestId('reverse-elapsed-time')).toContainText(/已用 \d+s|Elapsed \d+s/);
+      await expect(cliBtn).toContainText(/精析|Refining/);
+
+      // Upon completion: Step 2 & Step 3 receive highlight flash border + done badge + updated engine badge
+      await expect(progressBanner).toBeHidden({ timeout: 10_000 });
+      await expect(page.getByTestId('reverse-step-2')).toHaveClass(/reverse-updated-flash/);
+      await expect(page.getByTestId('reverse-step-3')).toHaveClass(/reverse-updated-flash/);
+      await expect(page.getByTestId('reverse-refine-done-badge')).toBeVisible();
+      await expect(page.getByTestId('reverse-refine-done-badge')).toContainText(/agy/);
+      await expect(page.getByTestId('reverse-engine-badge')).toContainText(/agy/);
+    });
+  } finally {
+    safeCleanup(externalDir);
+  }
 });

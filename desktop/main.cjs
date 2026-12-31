@@ -84,6 +84,19 @@ const KIT_OPS = new Set([
 ]);
 
 const ALLOWED_AUDIO_EXTS = new Set(['.wav', '.mp3', '.mpga', '.flac', '.ogg', '.m4a', '.aac']);
+const allowedExternalAudio = new Set();
+
+function allowExternalAudioPath(candidate) {
+  if (!candidate || typeof candidate !== 'string') return;
+  const ext = path.extname(candidate).toLowerCase();
+  if (!ALLOWED_AUDIO_EXTS.has(ext)) return;
+  try {
+    const real = realpathSync(candidate);
+    if (statSync(real).isFile()) allowedExternalAudio.add(real);
+  } catch {
+    // Ignore missing or unreadable paths
+  }
+}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -435,6 +448,7 @@ function resolveAllowedAudioPath(candidate) {
   } catch {
     return null;
   }
+  if (allowedExternalAudio.has(realCandidate)) return realCandidate;
   const roots = [homeDir, showcaseDir, showcaseDir ? path.resolve(showcaseDir, '..') : null]
     .filter(Boolean)
     .map(r => {
@@ -452,7 +466,7 @@ function resolveAllowedAudioPath(candidate) {
 function mimeFor(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === '.wav') return 'audio/wav';
-  if (ext === '.mp3') return 'audio/mpeg';
+  if (ext === '.mp3' || ext === '.mpga') return 'audio/mpeg';
   if (ext === '.ogg') return 'audio/ogg';
   if (ext === '.flac') return 'audio/flac';
   if (ext === '.m4a') return 'audio/mp4';
@@ -505,6 +519,7 @@ function registerAssetProtocol() {
             'Accept-Ranges': 'bytes',
             'Content-Length': String(range.end - range.start + 1),
             'Content-Range': `bytes ${range.start}-${range.end}/${size}`,
+            'Access-Control-Allow-Origin': '*',
           };
           if (isHead) return new Response(null, { status: 206, headers });
           const stream = createReadStream(safePath, { start: range.start, end: range.end });
@@ -662,12 +677,31 @@ app.whenReady().then(async () => {
     return;
   }
 
-  ipcMain.handle('ace:call', async (_event, method, params = {}) => {
+  ipcMain.handle('ace:call', async (event, method, params = {}) => {
     if (!ALLOWED_OPS.has(method)) {
       return { ok: false, key: 'error.denied', error: `Operation not allowed: ${method}` };
     }
     try {
-      const data = method === 'data.move' ? await moveData(params) : await callWorker(method, params);
+      if (method === 'style.reverse' || method === 'track.encodeUpload') {
+        allowExternalAudioPath(params?.audio_path);
+      }
+      const progress =
+        method === 'style.reverse'
+          ? step => {
+              if (!event.sender.isDestroyed()) event.sender.send('ace:reverseProgress', step);
+            }
+          : undefined;
+      const data =
+        method === 'data.move'
+          ? await moveData(params)
+          : await callWorker(method, params, 0, progress);
+      if (method === 'style.reverse') {
+        allowExternalAudioPath(data?.source_path);
+      } else if (method === 'state' && Array.isArray(data?.tracks)) {
+        for (const tr of data.tracks) {
+          if (tr?.reference_audio_path) allowExternalAudioPath(tr.reference_audio_path);
+        }
+      }
       return { ok: true, data };
     } catch (err) {
       return {
@@ -718,7 +752,9 @@ app.whenReady().then(async () => {
         properties: ['openFile'],
         filters: [{ name: 'Audio Files', extensions: ['mp3', 'mpga', 'wav', 'flac', 'ogg', 'm4a', 'aac'] }],
       });
-      return res.canceled ? null : res.filePaths[0] || null;
+      const picked = res.canceled ? null : res.filePaths[0] || null;
+      if (picked) allowExternalAudioPath(picked);
+      return picked;
     }
     if (kind === 'exportDir') {
       const res = await dialog.showOpenDialog(win, {

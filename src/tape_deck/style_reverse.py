@@ -38,7 +38,7 @@ import urllib.parse
 import urllib.request
 import wave
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from .audio_tagger import tag_audio_instruments
 from .catalog_v4 import BLUEPRINT_BY_ID
@@ -3424,9 +3424,22 @@ def analyze_reference_audio(
     require_onnx: bool = False,
     allow_fallback: bool = False,
     auto_install_onnx: bool = False,
+    progress_cb: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Analyze a reference audio file via Drag-and-Drop Prioritized Fallback Pipeline or legacy configs."""
+    def _emit_progress(stage: str, engine: str = "") -> None:
+        if progress_cb is None:
+            return
+        try:
+            payload: dict[str, Any] = {"stage": stage}
+            if engine:
+                payload["engine"] = engine
+            progress_cb(payload)
+        except Exception:
+            pass
+
     src_path = Path(audio_path).expanduser().resolve()
+    _emit_progress("decode")
     sr, stereo, full_duration = _decode_audio_stereo_f32(src_path, max_seconds=MAX_ANALYSIS_SECONDS)
     mir = _compute_mir_features(sr, stereo, full_duration)
 
@@ -3446,6 +3459,7 @@ def analyze_reference_audio(
             "model_path": "",
         }
     else:
+        _emit_progress("onnx")
         tagger_res = tag_audio_instruments(
             src_path,
             mir=mir,
@@ -3457,6 +3471,8 @@ def analyze_reference_audio(
             strict_onnx or tagger_res.get("tags") or tagger_res.get("genres")
         ):
             baseline_analyzer = "onnx-tagger+mir"
+
+    _emit_progress("features")
 
     modal_profile = analyze_modal_scale_profile(
         mir["chroma"],
@@ -3574,6 +3590,7 @@ def analyze_reference_audio(
                         raw_cli_timeout = pipeline_config.get("timeout")
                     cli_timeout = 55.0 if raw_cli_timeout in (None, "") else float(raw_cli_timeout)
                     try:
+                        _emit_progress("cli", chosen_id)
                         cli_res = _call_local_ai_cli(
                             src_path,
                             mir,
@@ -3582,6 +3599,7 @@ def analyze_reference_audio(
                             chosen_bin,
                             timeout=cli_timeout,
                         )
+                        _emit_progress("fuse", chosen_id)
                         analyzer = f"cli:{chosen_id}+mir"
                         cli_used = chosen_id
                         multimodal_model = f"local-cli:{chosen_id}"
@@ -3603,7 +3621,9 @@ def analyze_reference_audio(
                         )
                         continue
                     try:
+                        _emit_progress("multimodal", model_val)
                         mm_res = _call_multimodal_llm(src_path, mir, top_presets, mm_cfg, tagger_result=tagger_res)
+                        _emit_progress("fuse", model_val)
                         analyzer = "multimodal+mir"
                         multimodal_model = model_val or None
                         _fuse_structured_result(mm_res, zh_prefix="多模态补充")

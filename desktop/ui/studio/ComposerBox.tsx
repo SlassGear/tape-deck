@@ -160,6 +160,7 @@ function InlineControlPopover({
   useEffect(() => {
     if (!open) return;
     window.dispatchEvent(new CustomEvent('tape-deck:info-popover-open', { detail: panelId }));
+    const initialAnchorTop = rootRef.current?.getBoundingClientRect().top ?? null;
 
     function onPointerDown(e: MouseEvent) {
       const target = e.target as Node;
@@ -187,6 +188,11 @@ function InlineControlPopover({
     function onScroll(e: Event) {
       const target = e.target as Node | null;
       if (target && panelRef.current?.contains(target)) return;
+      // Ignore unrelated panel scrolls or tiny Chromium scroll-anchoring ticks while typing in the popover
+      const curTop = rootRef.current?.getBoundingClientRect().top ?? null;
+      if (initialAnchorTop !== null && curTop !== null && Math.abs(curTop - initialAnchorTop) <= 6) {
+        return;
+      }
       onOpenChangeRef.current(false);
     }
     function onResize() {

@@ -29,6 +29,11 @@ contextBridge.exposeInMainWorld('aceStudio', Object.freeze({
     ipcRenderer.on('ace:preferencesChanged', handler);
     return () => ipcRenderer.removeListener('ace:preferencesChanged', handler);
   },
+  onReverseProgress: listener => {
+    const handler = (_event, step) => listener(step);
+    ipcRenderer.on('ace:reverseProgress', handler);
+    return () => ipcRenderer.removeListener('ace:reverseProgress', handler);
+  },
   assetUrl: filePath => `music-asset://local/?path=${encodeURIComponent(filePath)}`,
   getDroppedFilePath: file => {
     try {
