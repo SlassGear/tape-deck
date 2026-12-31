@@ -285,6 +285,7 @@ class MusicianModeTests(unittest.TestCase):
         self.assertEqual(len(MUSICIAN_CATEGORIES), 8)
         cat_keys = [c["key"] for c in MUSICIAN_CATEGORIES]
         self.assertEqual(cat_keys[:4], ["world-electronic-ambient", "pop-rock-vocal", "orchestral-cinema", "game-retro"])
+        self.assertEqual(cat_keys[-1], "game-bgm")
         self.assertEqual(len(MUSICIAN_PRESETS), 67)
         self.assertEqual(len(PRESET_BY_ID), 67)
 

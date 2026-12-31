@@ -77,15 +77,6 @@ MUSICIAN_CATEGORIES: list[dict[str, Any]] = [
         "accent": "#22c55e",
     },
     {
-        "key": "game-bgm",
-        "icon": "swords",
-        "daw_badge": "GAME-BGM",
-        "default_ensemble": "guofeng-folk-ensemble",
-        "name": {"zh-CN": "游戏 BGM 与 JRPG", "en": "Game BGM & JRPG"},
-        "subtitle": {"zh-CN": "关卡洗脑循环 · JRPG 大地图 · Boss 战 · 像素农场", "en": "Catchy Loops · JRPG Overworld · Boss Battles · Cozy Sim"},
-        "accent": "#10b981",
-    },
-    {
         "key": "lofi-chill",
         "icon": "headphones",
         "daw_badge": "TAPE-DECK",
@@ -102,6 +93,15 @@ MUSICIAN_CATEGORIES: list[dict[str, Any]] = [
         "name": {"zh-CN": "爵士、民谣与原声", "en": "Jazz, Folk & Acoustic"},
         "subtitle": {"zh-CN": "爵士三重奏 · 波萨诺瓦 · 指弹民谣 · 毛毡钢琴", "en": "Jazz Trio · Bossa Nova · Fingerstyle · Felt Piano"},
         "accent": "#14b8a6",
+    },
+    {
+        "key": "game-bgm",
+        "icon": "swords",
+        "daw_badge": "GAME-BGM",
+        "default_ensemble": "guofeng-folk-ensemble",
+        "name": {"zh-CN": "游戏 BGM 与 JRPG", "en": "Game BGM & JRPG"},
+        "subtitle": {"zh-CN": "关卡洗脑循环 · JRPG 大地图 · Boss 战 · 像素农场", "en": "Catchy Loops · JRPG Overworld · Boss Battles · Cozy Sim"},
+        "accent": "#10b981",
     },
 ]
 
@@ -1351,6 +1351,19 @@ apply_v4_catalog_upgrades(
     PRESET_BY_ID,
     ENSEMBLE_BY_ID,
 )
+# Keep game-bgm (loop-oriented game BGM) at the very end, after sfx-cinema-film
+_CATEGORY_ORDER = (
+    "world-electronic-ambient",
+    "pop-rock-vocal",
+    "orchestral-cinema",
+    "game-retro",
+    "lofi-chill",
+    "jazz-folk-acoustic",
+    "sfx-cinema-film",
+    "game-bgm",
+)
+_CATEGORY_RANK = {k: i for i, k in enumerate(_CATEGORY_ORDER)}
+MUSICIAN_CATEGORIES.sort(key=lambda c: _CATEGORY_RANK.get(c["key"], 99))
 _MODE_BY_ID.update({m["id"]: m for m in MUSICIAN_PALETTES["mode_flavors"]})
 _MOTIF_ZH_BY_EN.update({m["en"].lower(): m["zh-CN"] for m in MUSICIAN_PALETTES["motifs"]})
 

@@ -253,8 +253,8 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "ensemble_id": "guofeng-folk-ensemble",
         "mode_flavor": "chinese-shang",
         "motif": {
-            "en": "lyrical pentatonic call-and-response phrasing",
-            "zh-CN": "五声音阶武侠问答式快板乐句",
+            "en": "sweeping heroic pentatonic melody with evolving counter-phrases",
+            "zh-CN": "层层递进的豪迈五声武侠主旋律与对位变奏",
         },
         "name": {"zh-CN": "武侠江湖 · 琵琶竹笛商调式", "en": "Chinese Wuxia Martial Arts · Shang Mode"},
         "summary": {
@@ -302,7 +302,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "seed": 7701,
         "sections": [
             {"tag": "Intro", "cue": "sharp solo Chinese pipa tremolo and dramatic bronze gong strike with airy dizi pickup", "lyrics": ""},
-            {"tag": "Theme A", "cue": "soaring bamboo dizi flute melody over rapid pipa ostinato and thunderous tanggu war drums", "lyrics": ""},
+            {"tag": "Theme A", "cue": "soaring bamboo dizi flute melody with sweeping Chinese pipa tremolo phrasing and thunderous tanggu war drums", "lyrics": ""},
             {"tag": "Theme B", "cue": "passionate erhu counter-melody locking with flowing guzheng arpeggios and low ruan bass", "lyrics": ""},
             {"tag": "Bridge", "cue": "drums drop out into tense sparse guzheng plucks and breathy flute standoff before drum roll swell", "lyrics": ""},
             {"tag": "Climax Reprise", "cue": "full-force heroic martial finale with dizi, erhu, pipa tremolo, and booming tanggu drums", "lyrics": ""},
