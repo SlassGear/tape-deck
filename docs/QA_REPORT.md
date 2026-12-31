@@ -3,11 +3,11 @@
 - **评测模型**：`ACE-Music/ACE-Music-V1-Flash`（`acemusic v0.4.1`，本地 RTX 4070 SUPER GPU 实测）+ 强制 CPU ONNX 听音与 12-TET 抛物线调式逆向引擎 `PANNs MobileNetV2 ONNX (~20 MB)`（含 V8.3 13 类声乐画像 + V8.4 闭环 ABC/频段/ONNX 单曲 QA）+ `audio.cpp` `HTDemucs-6s`
 - **验收方法规范**：详见 [`docs/QA_METHODOLOGY.md`](QA_METHODOLOGY.md) 与 [`docs/QA_SPEC.md`](QA_SPEC.md)（含 Rule 1–10）
 - **结构化基准快照**：[`docs/qa_benchmark_summary.json`](qa_benchmark_summary.json)（同步展示于根目录 [`README.md#benchmarks`](../README.md#benchmarks)）
-- **生成时间**：`2026-12-30 01:30:00`
-- **项目综合验收得分**：**97.57 / 100**（门槛 ≥ 90 分：**通过 PASS**）
+- **生成时间**：`2026-12-31 19:05:00`
+- **项目综合验收得分**：**97.59 / 100**（门槛 ≥ 90 分：**通过 PASS**）
 - **Tier 1 · 乐器/乐团/调式/选项库静态质检**：**100.0 / 100**（**8 大统一分类**含独立 `game-bgm` 游戏 BGM 与 `game-retro` 复古芯片 · **8 维情感色彩** · **163** 乐器与音效积木 · 10 乐团机架 · **20** 动机 · **19** 种标准/非标民族与游戏调式 · **30** 混音后期 · **41** 氛围场景 · 9 曲式蓝图含 `game-earworm-loop` · 4 套 6 段 `DRAFT_LYRICS_TEMPLATES` · **V8.5 Preset Variants 变体家族：`67` 顶层原型预设（`61` 音乐 + `6` 影视 SFX）+ `14` 内联子变体（覆盖 `9` 大原型家族）= `81` 套实测可用配方（`75` 音乐 + `6` 影视 SFX）+ `12` 条向后兼容 `PRESET_ID_ALIASES`** · **Scheme A 100% 试听覆盖：`81/81` 配方音频覆盖（`93` 条清单键含 `12` 条历史兼容键）+ `52/52` 案例音频校验（桌面包 `0 MB` 音频，在线库共 `103` 个唯一 SHA-256 MP3 对象，按需拉取并永久缓存）** · Rule 9 段落与转谱契约 **`75/75`（`100.0`）** · V7.4 `midpoint/16` 默认 + 三档质量 + 音乐/SFX 隔离 + V8.3 反电影化游戏 OST 与 0 显存 CPU 声乐风格逆向 + **V8.4 提示词陷阱静态拦截（`81/81` 均 `100.0 / 0 warnings`）与 Windows/Linux 双平台强制 ONNX 门禁** · 0 冲突）
 - **Tier 2 · 18 维控制力专项打分（含 V6.1–V6.6、V7.0 `acemusic v0.4.1` 编辑/分轨/MP4、V7.1 自然编排走向、V7.2 Score-Only 极速写谱转纯器乐 / 实时 QA / 多轨时间轴、V8.3 反电影化游戏 OST & 声乐逆向与 V8.4 强制 CPU ONNX 12-TET 调式逆向 / 闭环 QA /《赤影战士》真调式重制）**：**96.43 / 100**（基础 6 维 **99.68** + 轴 7 **92.6** + 轴 8 **92.0** + 轴 9 **90.2** + 轴 10 **95.1** + 轴 11 **93.8** + 轴 12 **94.8** + 轴 13 **96.0** + 轴 14 **97.5** + 轴 15 **96.5** + 轴 16 **97.6** + 轴 17 **95.2** + **轴 18 96.4**，通过率 **18/18**）
-- **Tier 3 · 81 配方实测音频均分（67 顶层预设 + 14 内联子变体 = 75 音乐 + 6 影视 SFX）**：**96.27 / 100**（总分 `7797.6 / 81 = 96.2667 → 96.27`，最低分 `92.2 A`，通过率 **`81/81`**；含 V7.3 3 套锁词 8-bit 芯片子变体 `61`–`63` 全员 **100.0 S**、V8.3/V8.4 16 套游戏 OST `64`–`79` 均分 **94.42**、0 issues，以及 **V8.5 `#70`《赤影战士 / KAGE》全部 3 个变体 K1 `95.6 S` / K2 `95.6 S` / K3 `95.0 S` 同步上线并配备 Scheme A SHA-256 试听音频**）
+- **Tier 3 · 81 配方实测音频均分（67 顶层预设 + 14 内联子变体 = 75 音乐 + 6 影视 SFX）**：**96.35 / 100**（总分 `7804.1 / 81 = 96.3469 → 96.35`，最低分 `92.2 A`，通过率 **`81/81`**；含 V7.3 3 套锁词 8-bit 芯片子变体 `61`–`63` 全员 **100.0 S**、V8.3/V8.4 16 套游戏 OST `64`–`79` 均分 **94.42**、0 issues，以及 **V8.5 `#70`《赤影战士 / KAGE》全部 3 个变体 K1 `95.6 S` / K2 `95.6 S` / K3 `95.0 S` 同步上线并配备 Scheme A SHA-256 试听音频**）
 
 ## 一、Tier 1：乐器、乐团关联与音乐选项静态质检
 
@@ -77,34 +77,34 @@
 | 01 | `01-8bit-virtuoso` | 8-bit 演奏家 · 红白机冒险 | `nes-2a03-chip` | 132 / C major | 74.66s | **99.3** | S | 30.0 | 25.0 | 24.3 | 20.0 | -18.04 dBFS / 2646.4 Hz / W=0.0166 / 5.91 Hz |
 | 02 | `02-8bit-twilight-town` | 8-bit 像素 RPG · 黄昏小镇 | `nes-2a03-chip` | 108 / G major | 60.0s | **96.7** | S | 30.0 | 25.0 | 21.7 | 20.0 | -17.93 dBFS / 2171.4 Hz / W=0.1419 / 1.8 Hz |
 | 03 | `03-8bit-boss-battle` | 8-bit 高燃 Boss 战 | `nes-2a03-chip` | 154 / E minor | 75.0s | **98.7** | S | 30.0 | 25.0 | 23.7 | 20.0 | -18.89 dBFS / 2984.9 Hz / W=0.0357 / 3.55 Hz |
-| 04 | `04-16bit-snes-fantasy` | 16-bit 超任奇幻世界地图 | `snes-16bit-rpg` | 120 / D major | 75.0s | **95.4** | S | 30.0 | 25.0 | 20.4 | 20.0 | -18.4 dBFS / 2437.3 Hz / W=0.1914 / 3.81 Hz |
+| 04 | `04-16bit-snes-fantasy` | 16-bit 超任奇幻世界地图 | `snes-16bit-rpg` | 120 / D major | 74.95s | **95.5** | S | 30.0 | 25.0 | 20.5 | 20.0 | -19.02 dBFS / 2631.5 Hz / W=0.1541 / 4.31 Hz · 320k `hissy=0.30` |
 | 05 | `05-cyber-stealth-bgm` | 赛博潜行任务 · 脉冲电子 | `analog-synth-rig` | 112 / C minor | 60.0s | **95.4** | S | 30.0 | 25.0 | 20.4 | 20.0 | -17.84 dBFS / 632.7 Hz / W=0.125 / 2.37 Hz |
-| 06 | `06-cozy-pixel-farm` | 治愈系独立像素农场 | `snes-16bit-rpg` | 110 / G major | 60.02s | **96.8** | S | 30.0 | 25.0 | 21.8 | 20.0 | -17.66 dBFS / 1754.6 Hz / W=0.0539 / 2.82 Hz |
+| 06 | `06-cozy-pixel-farm` | 治愈系独立像素农场 | `snes-16bit-rpg` | 110 / G major | 59.78s | **96.8** | S | 30.0 | 25.0 | 21.8 | 20.0 | -18.26 dBFS / 1444.1 Hz / W=0.0612 / 2.89 Hz · 320k `hissy=0.35` |
 | 07 | `07-lofi-study-classic` | 经典 Lofi 学习节拍 | `lofi-tape-rig` | 78 / F major | 89.3s | **98.2** | S | 30.0 | 25.0 | 23.2 | 20.0 | -17.37 dBFS / 1064.6 Hz / W=0.079 / 2.12 Hz |
 | 08 | `08-lofi-tokyo-rain` | 深夜东京雨窗 · 氛围 Lofi | `lofi-tape-rig` | 66 / D minor | 89.88s | **97.3** | S | 30.0 | 25.0 | 22.3 | 20.0 | -17.71 dBFS / 416.0 Hz / W=0.1045 / 2.35 Hz |
 | 09 | `09-jazzhop-vinyl-groove` | Jazzhop 复古采样爵士说唱 | `lofi-tape-rig` | 88 / B♭ major | 90.02s | **94.7** | A | 30.0 | 25.0 | 19.7 | 20.0 | -17.57 dBFS / 1779.8 Hz / W=0.1221 / 3.72 Hz |
 | 10 | `10-vaporwave-mallsoft` | Vaporwave 复古蒸汽波 | `analog-synth-rig` | 74 / A major | 89.42s | **96.6** | S | 30.0 | 25.0 | 21.6 | 20.0 | -18.37 dBFS / 583.3 Hz / W=0.1626 / 1.71 Hz |
 | 11 | `11-chillstep-night-glow` | Chillstep 温柔碎拍电子 | `analog-synth-rig` | 136 / E minor | 89.95s | **96.6** | S | 30.0 | 25.0 | 21.6 | 20.0 | -17.05 dBFS / 527.3 Hz / W=0.0782 / 3.38 Hz |
 | 12 | `12-lofi-guitar-cafe` | 咖啡馆指弹吉他 Lofi | `lofi-tape-rig` | 82 / C major | 89.4s | **96.0** | S | 30.0 | 25.0 | 22.5 | 18.5 | -17.71 dBFS / 475.2 Hz / W=0.0297 / 2.77 Hz |
-| 13 | `13-orchestra-epic-symphony` | 史诗电影管弦乐团 | `symphony-orchestra` | 86 / A minor | 119.59s | **94.9** | A | 30.0 | 25.0 | 19.9 | 20.0 | -14.92 dBFS / 1016.0 Hz / W=0.5998 / 3.33 Hz |
+| 13 | `13-orchestra-epic-symphony` | 史诗电影管弦乐团 | `symphony-orchestra` | 86 / A minor | 119.83s | **94.9** | A | 30.0 | 25.0 | 19.9 | 20.0 | -18.73 dBFS / 1972.0 Hz / W=0.4887 / 2.77 Hz · 320k `hissy=0.30` |
 | 14 | `14-orchestra-nordic-mist` | 北欧迷雾 · 空灵管弦氛围 | `symphony-orchestra` | 68 / D minor | 104.18s | **97.9** | S | 30.0 | 25.0 | 22.9 | 20.0 | -18.64 dBFS / 770.4 Hz / W=0.412 / 2.19 Hz |
 | 15 | `15-orchestra-fantasy-overture` | 奇幻冒险交响序曲 | `symphony-orchestra` | 116 / D major | 119.95s | **94.9** | A | 30.0 | 25.0 | 19.9 | 20.0 | -18.85 dBFS / 2033.4 Hz / W=0.5558 / 3.67 Hz |
 | 16 | `16-cinema-thriller-pulse` | 悬疑惊悚 · 脉冲弦乐配乐 | `symphony-orchestra` | 124 / C minor | 104.78s | **92.2** | A | 30.0 | 25.0 | 21.7 | 15.5 | -14.28 dBFS / 1109.0 Hz / W=0.0655 / 3.04 Hz |
 | 17 | `17-chamber-string-quartet` | 温情室内弦乐四重奏 | `symphony-orchestra` | 76 / G major | 104.64s | **98.8** | S | 30.0 | 25.0 | 23.8 | 20.0 | -18.67 dBFS / 1480.5 Hz / W=0.2894 / 3.5 Hz |
 | 18 | `18-scifi-interstellar-organ` | 科幻星际 · 管风琴与铜管 | `symphony-orchestra` | 78 / A minor | 119.47s | **94.7** | A | 30.0 | 25.0 | 21.2 | 18.5 | -16.99 dBFS / 658.7 Hz / W=0.1827 / 3.64 Hz |
 | 19 | `19-modern-pop-groove` | 现代流行音乐 · 明快律动 | `pop-rock-band` | 118 / A major | 120.02s | **97.0** | S | 30.0 | 25.0 | 22.0 | 20.0 | -18.36 dBFS / 2489.5 Hz / W=0.2005 / 2.89 Hz |
-| 20 | `20-synthpop-vocal-en` | 霓虹合成器流行 · 英文女声 | `pop-rock-band` | 118 / A major | 120.02s | **94.5** | A | 26.0 | 25.0 | 23.5 | 20.0 | -18.4 dBFS / 2549.2 Hz / W=0.083 / 2.67 Hz |
-| 21 | `21-guofeng-vocal-zh` | 中文国风抒情 · 温柔女声 | `guofeng-folk-ensemble` | 76 / G major | 120.02s | **94.2** | A | 26.0 | 25.0 | 23.2 | 20.0 | -18.76 dBFS / 1811.1 Hz / W=0.1536 / 2.47 Hz |
+| 20 | `20-synthpop-vocal-en` | 霓虹合成器流行 · 英文女声 | `pop-rock-band` | 118 / A major | 135.02s | **98.6** | S | 30.0 | 25.0 | 23.6 | 20.0 | -18.40 dBFS / 2856.3 Hz / W=0.1146 / 2.91 Hz · 320k `hissy=0.30` |
+| 21 | `21-guofeng-vocal-zh` | 中文国风抒情 · 温柔女声 | `guofeng-folk-ensemble` | 76 / G major | 134.11s | **99.4** | S | 30.0 | 25.0 | 24.4 | 20.0 | -19.12 dBFS / 2732.9 Hz / W=0.0990 / 2.06 Hz · 320k `hissy=0.35` |
 | 22 | `22-indie-rock-drive` | 复古独立摇滚 · 公路驾驶 | `pop-rock-band` | 128 / E major | 104.04s | **98.1** | S | 30.0 | 25.0 | 23.1 | 20.0 | -18.19 dBFS / 2564.7 Hz / W=0.0445 / 3.3 Hz |
 | 23 | `23-anime-pop-punk` | 热血动漫 OP · 流行朋克 | `pop-rock-band` | 166 / D major | 105.02s | **96.3** | S | 30.0 | 25.0 | 21.3 | 20.0 | -18.71 dBFS / 2718.8 Hz / W=0.0983 / 3.29 Hz |
 | 24 | `24-smooth-rnb-night` | 丝滑 R&B · 都市微醺夜曲 | `pop-rock-band` | 84 / F# minor | 119.9s | **98.0** | S | 30.0 | 25.0 | 23.0 | 20.0 | -17.26 dBFS / 1386.1 Hz / W=0.0755 / 3.39 Hz |
-| 25 | `25-cafe-jazz-trio` | 爵士咖啡馆 · 经典三重奏 | `jazz-acoustic-salon` | 94 / B♭ major | 89.76s | **98.2** | S | 30.0 | 25.0 | 23.2 | 20.0 | -17.85 dBFS / 1658.4 Hz / W=0.2517 / 2.95 Hz |
+| 25 | `25-cafe-jazz-trio` | 爵士咖啡馆 · 经典三重奏 | `jazz-acoustic-salon` | 94 / B♭ major | 89.88s | **98.2** | S | 30.0 | 25.0 | 23.2 | 20.0 | -17.89 dBFS / 1798.5 Hz / W=0.3081 / 3.04 Hz · 320k `hissy=0.30` |
 | 26 | `26-midnight-cool-jazz` | 午夜雨夜 · 酷爵士氛围 | `jazz-acoustic-salon` | 72 / D minor | 89.23s | **96.7** | S | 30.0 | 25.0 | 21.7 | 20.0 | -17.89 dBFS / 614.8 Hz / W=0.0631 / 1.88 Hz |
-| 27 | `27-bossa-nova-sunset` | 海风午后 · 波萨诺瓦 | `jazz-acoustic-salon` | 112 / F major | 90.02s | **96.7** | S | 30.0 | 25.0 | 23.7 | 18.0 | -17.41 dBFS / 1027.3 Hz / W=0.0587 / 4.21 Hz |
+| 27 | `27-bossa-nova-sunset` | 海风午后 · 波萨诺瓦 | `jazz-acoustic-salon` | 112 / F major | 89.42s | **92.6** | A | 30.0 | 25.0 | 22.1 | 15.5 | -17.12 dBFS / 1296.9 Hz / W=0.0477 / 3.09 Hz · 320k `hissy=0.30` |
 | 28 | `28-acoustic-folk-fingerstyle` | 原声民谣 · 钢弦指弹吉他 | `jazz-acoustic-salon` | 98 / G major | 89.11s | **95.2** | S | 30.0 | 25.0 | 21.7 | 18.5 | -17.67 dBFS / 692.3 Hz / W=0.0323 / 2.84 Hz |
 | 29 | `29-forest-cabin-ambient-folk` | 森林木屋 · 氛围原声民谣 | `jazz-acoustic-salon` | 80 / D major | 90.0s | **98.6** | S | 30.0 | 25.0 | 23.6 | 20.0 | -18.11 dBFS / 434.3 Hz / W=0.6397 / 2.62 Hz |
 | 30 | `30-minimalist-felt-piano` | 极简近场 · 毛毡钢琴独奏 | `jazz-acoustic-salon` | 72 / D major | 89.52s | **97.6** | S | 30.0 | 25.0 | 22.6 | 20.0 | -18.99 dBFS / 478.2 Hz / W=0.2227 / 2.46 Hz |
-| 31 | `31-guofeng-classic-ensemble` | 经典国风 · 古筝竹笛合奏 | `guofeng-folk-ensemble` | 80 / D major | 89.76s | **97.6** | S | 30.0 | 25.0 | 24.1 | 18.5 | -18.64 dBFS / 1577.3 Hz / W=0.0244 / 3.31 Hz |
+| 31 | `31-guofeng-classic-ensemble` | 经典国风 · 古筝竹笛合奏 | `guofeng-folk-ensemble` | 80 / D major | 89.30s | **97.5** | S | 30.0 | 25.0 | 24.0 | 18.5 | -18.37 dBFS / 1380.0 Hz / W=0.0281 / 3.54 Hz · 320k `hissy=0.35` |
 | 32 | `32-guofeng-zen-courtyard` | 烟雨江南 · 禅意箫筝氛围 | `guofeng-folk-ensemble` | 62 / D major | 89.16s | **95.5** | S | 30.0 | 25.0 | 20.5 | 20.0 | -18.7 dBFS / 680.4 Hz / W=0.3206 / 2.36 Hz |
 | 33 | `33-japanese-zen-shakuhachi` | 日式和风 · 尺八与三味线 | `guofeng-folk-ensemble` | 74 / A minor | 89.18s | **98.7** | S | 30.0 | 25.0 | 23.7 | 20.0 | -18.15 dBFS / 2322.0 Hz / W=0.3403 / 2.62 Hz |
 | 34 | `34-cyberpunk-synthwave` | 赛博朋克 · 霓虹合成器波 | `analog-synth-rig` | 108 / D minor | 119.23s | **95.0** | S | 30.0 | 25.0 | 20.0 | 20.0 | -17.68 dBFS / 1708.7 Hz / W=0.1493 / 4.71 Hz |

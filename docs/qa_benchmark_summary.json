@@ -1,9 +1,9 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-30T01:30:00+08:00",
+  "updated_at": "2026-12-31T19:05:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + Mandatory CPU PANNs MobileNetV2 ONNX (~20 MB, 13 vocal classes, 12-TET modal reverse & closed-loop QA) + audio.cpp HTDemucs-6s",
-  "overall_score": 97.57,
+  "overall_score": 97.59,
   "overall_passed": true,
   "tiers": {
     "tier1_static_audit": {
@@ -66,8 +66,8 @@
       ]
     },
     "tier3_presets_audio": {
-      "average_score": 96.27,
-      "score_sum": 7797.6,
+      "average_score": 96.35,
+      "score_sum": 7804.1,
       "min_score": 92.2,
       "passed_count": 81,
       "total_recipes": 81,
@@ -362,8 +362,8 @@
     "prompt_lint_min_score": 100.0,
     "rule9_music_recipes_passed": "75/75",
     "showcases_verified": "52/52",
-    "tier3_81_recipe_sum": 7797.6,
-    "tier3_81_recipe_average": 96.27,
+    "tier3_81_recipe_sum": 7804.1,
+    "tier3_81_recipe_average": 96.35,
     "tier3_81_recipe_min": 92.2,
     "kage_70_live_variants": [
       {"audio_key": "70-kage-cyber-ninja-8bit", "variant_id": "default", "label": "K1-Pure2A03", "bpm": 156, "keyscale": "D minor", "mode_flavor": "dorian", "lock_plan_caption": true, "score": 95.6, "grade": "S"},

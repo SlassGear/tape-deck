@@ -21,10 +21,10 @@
     "filename": "03-8bit-boss-battle.mp3"
   },
   "04-16bit-snes-fantasy": {
-    "sha256": "3106e845dda10092800949a48c7a79afbca1d500599eb70936e8b15333dc9b2f",
-    "size": 1200421,
+    "sha256": "1366dc0a98a87c4c9f8339836a1a707df45bd2c00fd177a4a086eeb75bb4e884",
+    "size": 2999040,
     "format": "mp3",
-    "path": "/assets/music/3106e845dda10092800949a48c7a79afbca1d500599eb70936e8b15333dc9b2f.mp3",
+    "path": "/assets/music/1366dc0a98a87c4c9f8339836a1a707df45bd2c00fd177a4a086eeb75bb4e884.mp3",
     "filename": "04-16bit-snes-fantasy.mp3"
   },
   "05-cyber-stealth-bgm": {
@@ -35,10 +35,10 @@
     "filename": "05-cyber-stealth-bgm.mp3"
   },
   "06-cozy-pixel-farm": {
-    "sha256": "ed7b59603a5185d585d26355ff6fc696d4e692e964413cd3ff2ecba2655cd53d",
-    "size": 960931,
+    "sha256": "1a1568c6ddccfbb1f578eff03be8c425fee9907369a77b74fa95465ca52969e0",
+    "size": 2392320,
     "format": "mp3",
-    "path": "/assets/music/ed7b59603a5185d585d26355ff6fc696d4e692e964413cd3ff2ecba2655cd53d.mp3",
+    "path": "/assets/music/1a1568c6ddccfbb1f578eff03be8c425fee9907369a77b74fa95465ca52969e0.mp3",
     "filename": "06-cozy-pixel-farm.mp3"
   },
   "07-lofi-study-classic": {
@@ -84,10 +84,10 @@
     "filename": "12-lofi-guitar-cafe.mp3"
   },
   "13-orchestra-epic-symphony": {
-    "sha256": "b61e8dce5bbfcf7d6d4e9ab35f97d81c94bb56d92628ab0f596e2924ef1e27b3",
-    "size": 1913878,
+    "sha256": "b8bfc49edcef861db37fb5e2b8c6ad2243b23f2159aa98a32fc7e4a4e42a5452",
+    "size": 4794240,
     "format": "mp3",
-    "path": "/assets/music/b61e8dce5bbfcf7d6d4e9ab35f97d81c94bb56d92628ab0f596e2924ef1e27b3.mp3",
+    "path": "/assets/music/b8bfc49edcef861db37fb5e2b8c6ad2243b23f2159aa98a32fc7e4a4e42a5452.mp3",
     "filename": "13-orchestra-epic-symphony.mp3"
   },
   "14-orchestra-nordic-mist": {
@@ -133,17 +133,17 @@
     "filename": "19-modern-pop-groove.mp3"
   },
   "20-synthpop-vocal-en": {
-    "sha256": "7862c104bf9a6f53a3f9cb1f334f0008b1c8cfe4da4c2acb4b67e84167200783",
-    "size": 1920983,
+    "sha256": "7c1fed880dc23bcaf031a02946e390f0518472de2ee40a3a143e82f800948fd7",
+    "size": 5401920,
     "format": "mp3",
-    "path": "/assets/music/7862c104bf9a6f53a3f9cb1f334f0008b1c8cfe4da4c2acb4b67e84167200783.mp3",
+    "path": "/assets/music/7c1fed880dc23bcaf031a02946e390f0518472de2ee40a3a143e82f800948fd7.mp3",
     "filename": "20-synthpop-vocal-en.mp3"
   },
   "21-guofeng-vocal-zh": {
-    "sha256": "33e97eb16c8aaa3584a39aaf865d989c888d9fa62872a4906fb22064180b7d94",
-    "size": 1920983,
+    "sha256": "6ff740553afee5ecb24f3ec6e7edf4bcecf489f7f4805166f210a0f4997f83eb",
+    "size": 5365440,
     "format": "mp3",
-    "path": "/assets/music/33e97eb16c8aaa3584a39aaf865d989c888d9fa62872a4906fb22064180b7d94.mp3",
+    "path": "/assets/music/6ff740553afee5ecb24f3ec6e7edf4bcecf489f7f4805166f210a0f4997f83eb.mp3",
     "filename": "21-guofeng-vocal-zh.mp3"
   },
   "22-indie-rock-drive": {
@@ -168,10 +168,10 @@
     "filename": "24-smooth-rnb-night.mp3"
   },
   "25-cafe-jazz-trio": {
-    "sha256": "197c097ba0d6945cd62bad3687258458600ee1b42ccbfdf694851d9e9c9af185",
-    "size": 1436568,
+    "sha256": "336e7857cf63c507c314fb4c7caef4fd1714a6aa08bb2536e85ec842234ea2cb",
+    "size": 3596160,
     "format": "mp3",
-    "path": "/assets/music/197c097ba0d6945cd62bad3687258458600ee1b42ccbfdf694851d9e9c9af185.mp3",
+    "path": "/assets/music/336e7857cf63c507c314fb4c7caef4fd1714a6aa08bb2536e85ec842234ea2cb.mp3",
     "filename": "25-cafe-jazz-trio.mp3"
   },
   "26-midnight-cool-jazz": {
@@ -182,10 +182,10 @@
     "filename": "26-midnight-cool-jazz.mp3"
   },
   "27-bossa-nova-sunset": {
-    "sha256": "0e801183fa8441ddb2a6756494503047f4383c93b411d0d3868201ff97065de6",
-    "size": 1441166,
+    "sha256": "fab1b6710b2da3b5794089048fdde88f5b630c8b86d845ff118e94d0de8faf96",
+    "size": 3577920,
     "format": "mp3",
-    "path": "/assets/music/0e801183fa8441ddb2a6756494503047f4383c93b411d0d3868201ff97065de6.mp3",
+    "path": "/assets/music/fab1b6710b2da3b5794089048fdde88f5b630c8b86d845ff118e94d0de8faf96.mp3",
     "filename": "27-bossa-nova-sunset.mp3"
   },
   "28-acoustic-folk-fingerstyle": {
@@ -210,10 +210,10 @@
     "filename": "30-minimalist-felt-piano.mp3"
   },
   "31-guofeng-classic-ensemble": {
-    "sha256": "4a1a7f72f7019c301a03a48c86ca4775ab5c2e079771503bf0a145971f769961",
-    "size": 1436568,
+    "sha256": "970a65ec3b009b34041a860ff2c022cd1fcb3c823c6572099c95df9c94e4ee7b",
+    "size": 3573120,
     "format": "mp3",
-    "path": "/assets/music/4a1a7f72f7019c301a03a48c86ca4775ab5c2e079771503bf0a145971f769961.mp3",
+    "path": "/assets/music/970a65ec3b009b34041a860ff2c022cd1fcb3c823c6572099c95df9c94e4ee7b.mp3",
     "filename": "31-guofeng-classic-ensemble.mp3"
   },
   "32-guofeng-zen-courtyard": {
