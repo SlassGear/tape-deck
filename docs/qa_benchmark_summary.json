@@ -81,12 +81,12 @@
       "audio_showcases": 52,
       "structure_blueprints": 9,
       "v65_world_folk_presets": [
-        {"id": "46-guofeng-wuxia-jianghu", "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 118, "score": 95.5, "grade": "S", "in_scale_energy": 0.7172, "scale_lift_pct": 30.1},
+        {"id": "46-guofeng-wuxia-jianghu", "mode_flavor": "chinese-shang", "keyscale": "D minor", "bpm": 118, "score": 98.1, "grade": "S", "in_scale_energy": 0.5702, "scale_lift_pct": 15.4},
         {"id": "47-guofeng-jiangnan-sizhu", "mode_flavor": "chinese-zhi", "keyscale": "G major", "bpm": 86, "score": 95.9, "grade": "S", "in_scale_energy": 0.595, "scale_lift_pct": 17.8},
         {"id": "48-japanese-koto-hirajoshi", "mode_flavor": "japanese-hirajoshi", "keyscale": "D minor", "bpm": 74, "score": 93.1, "grade": "A", "in_scale_energy": 0.7074, "scale_lift_pct": 29.1},
         {"id": "49-japanese-matsuri-shamisen", "mode_flavor": "japanese-miyakobushi", "keyscale": "A minor", "bpm": 132, "score": 95.7, "grade": "S", "in_scale_energy": 0.6173, "scale_lift_pct": 20.1},
         {"id": "50-okinawa-ryukyu-sanshin", "mode_flavor": "japanese-ryukyu", "keyscale": "C major", "bpm": 98, "score": 93.7, "grade": "A", "in_scale_energy": 0.6587, "scale_lift_pct": 24.2},
-        {"id": "51-nordic-viking-ritual", "mode_flavor": "nordic-dorian-drone", "keyscale": "D minor", "bpm": 88, "score": 94.2, "grade": "A", "in_scale_energy": 0.867, "scale_lift_pct": 28.4},
+        {"id": "51-nordic-viking-ritual", "mode_flavor": "nordic-dorian-drone", "keyscale": "D minor", "bpm": 88, "score": 92.9, "grade": "A", "in_scale_energy": 0.8229, "scale_lift_pct": 24.0},
         {"id": "52-nordic-fjord-ballad", "mode_flavor": "nordic-dorian-drone", "keyscale": "A minor", "bpm": 76, "score": 93.5, "grade": "A", "in_scale_energy": 0.5931, "scale_lift_pct": 1.0},
         {"id": "53-celtic-highland-reel", "mode_flavor": "dorian", "keyscale": "D minor", "bpm": 120, "score": 98.6, "grade": "S", "in_scale_energy": 0.6917, "scale_lift_pct": 10.8},
         {"id": "54-silk-road-hijaz-caravan", "mode_flavor": "maqam-hijaz", "keyscale": "D minor", "bpm": 102, "score": 96.2, "grade": "S", "in_scale_energy": 0.5222, "scale_lift_pct": -6.1}

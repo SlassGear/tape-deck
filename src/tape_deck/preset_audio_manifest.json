@@ -315,10 +315,10 @@
     "filename": "45_retro-groove-funk.mp3"
   },
   "46-guofeng-wuxia-jianghu": {
-    "sha256": "6b346b9d24aab96aabf0998682747b288dfcd269c2d5d45811209b4fb44f6bbc",
-    "size": 1350051,
+    "sha256": "262c85924db2ef3b0eeb03ad6d16b52ad185d76567c57bc0b68528cfe6b0ca11",
+    "size": 3600960,
     "format": "mp3",
-    "path": "/assets/music/6b346b9d24aab96aabf0998682747b288dfcd269c2d5d45811209b4fb44f6bbc.mp3",
+    "path": "/assets/music/262c85924db2ef3b0eeb03ad6d16b52ad185d76567c57bc0b68528cfe6b0ca11.mp3",
     "filename": "46-guofeng-wuxia-jianghu.mp3"
   },
   "47-guofeng-jiangnan-sizhu": {
@@ -350,10 +350,10 @@
     "filename": "50-okinawa-ryukyu-sanshin.mp3"
   },
   "51-nordic-viking-ritual": {
-    "sha256": "9d12310b17970772837d6c60c079fb79872fd6585c4a8ecfd3732c6ada65073a",
-    "size": 1425701,
+    "sha256": "67701f334954323240b9a03763d7e0883a8fe0a02f92c4fddd9af341433ee41a",
+    "size": 3600960,
     "format": "mp3",
-    "path": "/assets/music/9d12310b17970772837d6c60c079fb79872fd6585c4a8ecfd3732c6ada65073a.mp3",
+    "path": "/assets/music/67701f334954323240b9a03763d7e0883a8fe0a02f92c4fddd9af341433ee41a.mp3",
     "filename": "51-nordic-viking-ritual.mp3"
   },
   "52-nordic-fjord-ballad": {

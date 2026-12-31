@@ -578,8 +578,8 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "ensemble_id": "nordic-world-folk",
         "mode_flavor": "nordic-dorian-drone",
         "motif": {
-            "en": "cyclical ritual Nordic drone ostinato with raw bowed overtones",
-            "zh-CN": "北欧维京仪式循环弓弦持续音动机",
+            "en": "evolving ancient Nordic bowed melody over resonant open-fifth drone",
+            "zh-CN": "层层递进的北欧维京弓弦主旋律与空五度持续音",
         },
         "name": {"zh-CN": "北欧维京仪式古民谣 · 弓弦与战鼓", "en": "Nordic Viking-Age Ritual Neo-Folk · Tagelharpa"},
         "summary": {
@@ -603,8 +603,8 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
             "en": "primal, solemn, mythic, rugged, ancient Nordic warrior ritual gravity",
         },
         "dynamic_arc": {
-            "zh-CN": "低沉空五度持续音与远方羊角号划破寒夜，萨满框架战鼓层层擂响，马尾弓弦琴嘶鸣推进至宏大北欧仪式高潮后余韵收束",
-            "en": "deep open-fifth drone and distant bukkehorn emerging from silence, hypnotic shamanic frame drums entering beneath raw bowed tagelharpa, quiet Kravik lyre invocation bridge, and thunderous ritual climax",
+            "zh-CN": "低沉空五度持续音与远方羊角号划破寒夜，萨满框架战鼓层层擂响，马尾弓弦琴嘶鸣展开史诗主旋律，中段里拉琴静谧吟唱后推进至宏大北欧仪式高潮",
+            "en": "deep open-fifth drone and distant bukkehorn emerging from silence, shamanic frame drums building beneath an evolving bowed tagelharpa theme, quiet Kravik lyre invocation bridge, and thunderous ritual climax",
         },
         "atmosphere": {
             "zh-CN": "火把摇曳的北欧峡湾长屋与冰雪峭壁",
@@ -627,9 +627,9 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "seed": 7706,
         "sections": [
             {"tag": "Intro", "cue": "deep open-fifth D-A bowed drone and haunting distant bukkehorn call in stone hall", "lyrics": ""},
-            {"tag": "Ritual Pulse", "cue": "heavy Nordic shamanic frame drums establishing hypnotic ancient war-march heartbeat", "lyrics": ""},
-            {"tag": "Tagelharpa Theme", "cue": "raw raspy horsehair tagelharpa bowed melody in D Dorian layered with plucked Kravik lyre", "lyrics": ""},
-            {"tag": "Skaldic Bridge", "cue": "drums subside to intimate Kravik lyre ostinato and deep resonant throat-drone overtones", "lyrics": ""},
+            {"tag": "Ritual Pulse", "cue": "heavy Nordic shamanic frame drums building an ancient warrior march with rising low horn swells", "lyrics": ""},
+            {"tag": "Tagelharpa Theme", "cue": "raw raspy horsehair tagelharpa playing an expressive evolving D Dorian melody layered with plucked Kravik lyre", "lyrics": ""},
+            {"tag": "Skaldic Bridge", "cue": "drums drop out into sparse intimate Kravik lyre arpeggios and deep resonant throat-drone overtones", "lyrics": ""},
             {"tag": "Grand Ritual Climax", "cue": "full Nordic ensemble with thunderous frame drums, soaring nyckelharpa, tagelharpa, and bronze lur blasts", "lyrics": ""},
             {"tag": "Outro", "cue": "drums fade leaving solitary open-fifth drone and echoing mountain horn", "lyrics": ""},
         ],
@@ -643,7 +643,7 @@ WORLD_FOLK_PRESETS: list[dict[str, Any]] = [
         "ensemble_id": "nordic-world-folk",
         "mode_flavor": "nordic-dorian-drone",
         "motif": {
-            "en": "cyclical ritual Nordic drone ostinato with raw bowed overtones",
+            "en": "lyrical Kravik lyre arpeggios and Nordic fjord drone phrasing",
             "zh-CN": "北欧吟游诗人里拉琴分解与峡湾长音动机",
         },
         "name": {"zh-CN": "北欧峡湾吟游 · 里拉琴与提琴", "en": "Nordic Fjord Skaldic Folk · Kravik Lyre"},

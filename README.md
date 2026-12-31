@@ -300,12 +300,12 @@ Every preset, non-standard scale, and control capability in Tape Deck is objecti
 
 | Preset / Scale Family | Mode / Non-Standard Scale | Anchor Key / BPM | Rule 6 Score | Target In-Scale Chroma Energy (Lift vs Random) |
 | --- | --- | --- | ---: | --- |
-| `46-guofeng-wuxia-jianghu` (武侠江湖) | Chinese Shang (`1-2-4-5-b7`) | D minor / 118 | **95.5 (S)** | **71.7%** (**+30.1%** vs 41.7% 5-note random) |
+| `46-guofeng-wuxia-jianghu` (武侠江湖) | Chinese Shang (`1-2-4-5-b7`) | D minor / 118 | **98.1 (S)** | **57.0%** (**+15.4%** vs 41.7% 5-note random) |
 | `47-guofeng-jiangnan-sizhu` (江南丝竹) | Chinese Zhi (`1-2-4-5-6`) | G major / 86 | **95.9 (S)** | **59.5%** (**+17.8%**) |
 | `48-japanese-koto-hirajoshi` (京都日本筝) | Japanese Hirajōshi (`1-2-b3-5-b6`) | D minor / 74 | **93.1 (A)** | **70.7%** (**+29.1%**) |
 | `49-japanese-matsuri-shamisen` (祭典三味线) | Miyako-bushi In (`1-b2-4-5-b6`) | A minor / 132 | **95.7 (S)** | **61.7%** (**+20.1%**) |
 | `50-okinawa-ryukyu-sanshin` (冲绳琉球三线) | Okinawan Ryukyu (`1-3-4-5-7`) | C major / 98 | **93.7 (A)** | **65.9%** (**+24.2%**) |
-| `51-nordic-viking-ritual` (北欧维京仪式古民谣) | Nordic Dorian + 1–5 Drone | D minor / 88 | **94.2 (A)** | **86.7%** (**+28.4%** vs 58.3% 7-note random) |
+| `51-nordic-viking-ritual` (北欧维京仪式古民谣) | Nordic Dorian + 1–5 Drone | D minor / 88 | **92.9 (A)** | **82.3%** (**+24.0%** vs 58.3% 7-note random) |
 | `52-nordic-fjord-ballad` (北欧峡湾吟游) | Nordic Dorian + 1–5 Drone | A minor / 76 | **93.5 (A)** | **59.3%** (+1.0%) |
 | `53-celtic-highland-reel` (凯尔特高地风笛) | Celtic Dorian | D minor / 120 | **98.6 (S)** | **69.2%** (**+10.8%**) |
 | `54-silk-road-hijaz-caravan` (丝路希贾兹乌德琴) | Maqam Hijaz (`1-b2-3-4-5-b6-b7`) | D minor / 102 | **96.2 (S)** | **52.2%** (see [`07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md`](docs/knowledge/07_WORLD_FOLK_AND_NONSTANDARD_SCALES.md) for `G minor` relative-anchor tip) |
