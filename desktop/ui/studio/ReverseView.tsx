@@ -38,6 +38,7 @@ import type {
   TrackRecord,
 } from '../types';
 import { buildInstrumentBlock } from './compositionOps';
+import { classifyEngineStatus, EngineStatusBanner } from './EngineStatusBanner';
 import { pickDiverseShowcases } from './quickContent';
 import { blockLabel, compositionSummary, formatClock, keyLabel } from './recipeInfo';
 import { applyReverseStyle, KEEP_ALL, trimReversePrompt, type ReverseKeep } from './reverseOps';
@@ -108,6 +109,8 @@ export interface ReverseViewProps {
   onCover: (composition: ModularComposition, mode: ReverseVariationMode) => void;
   onOpenEngineSettings: () => void;
   onOpenSettings: () => void;
+  startingEngine?: boolean;
+  onStartEngine?: () => void | Promise<void>;
   onNotice: (message: string) => void;
 }
 
@@ -244,8 +247,11 @@ export function ReverseView({
   onCover,
   onOpenEngineSettings,
   onOpenSettings,
+  startingEngine = false,
+  onStartEngine,
   onNotice,
 }: ReverseViewProps): React.ReactElement {
+  const engineLifecycle = classifyEngineStatus(state, startingEngine);
   const [dropping, setDropping] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
@@ -740,6 +746,15 @@ export function ReverseView({
             }}
           >
             <div className="space-y-4">
+              {engineLifecycle.kind !== 'ready' && (
+                <EngineStatusBanner
+                  state={state}
+                  t={t}
+                  startingEngine={startingEngine}
+                  onStartEngine={onStartEngine}
+                  onOpenSettings={onOpenSettings}
+                />
+              )}
               <Step n={1} title={t('reverse.step1')}>
                 {onnxNeedsAttention && tagger && (
                   <div
@@ -1474,7 +1489,9 @@ export function ReverseView({
             <SlidersHorizontal className="h-3.5 w-3.5" />
             {t('reverse.toMusician')}
           </Button>
-          {state.setup.ready_to_generate ? (
+          {engineLifecycle.kind === 'ready' ||
+          engineLifecycle.kind === 'stopped' ||
+          engineLifecycle.kind === 'failed' ? (
             <Button
               variant="action"
               size="sm"
@@ -1483,13 +1500,25 @@ export function ReverseView({
               title={blocked || undefined}
               onClick={() => onGenerate(draft, chosen.mode)}
             >
-              {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
               {job && `${t('quick.enqueue')} · `}
               {t(isSfx ? 'quick.generateSfx' : 'quick.generate', { count: draft.takeCount })}
             </Button>
+          ) : engineLifecycle.kind === 'starting' ? (
+            <Button variant="outline" size="sm" disabled data-testid="btn-reverse-generate">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              {t('statusBar.startingEngine')}
+            </Button>
+          ) : engineLifecycle.kind === 'deploying' ? (
+            <Button variant="outline" size="sm" onClick={onOpenSettings}>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              {t('engineStatus.viewProgressBtn')}
+            </Button>
           ) : (
             <Button size="sm" onClick={onOpenSettings}>
-              {t('simple.openSettings')}
+              {engineLifecycle.kind === 'partial'
+                ? t('engineStatus.setupBtn')
+                : t('engineStatus.deployBtn')}
             </Button>
           )}
         </footer>

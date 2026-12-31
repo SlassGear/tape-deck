@@ -53,6 +53,7 @@ import {
 } from './compositionOps';
 import { ComposerBox } from './ComposerBox';
 import { DurationFormDialog, type FormChangeRequest } from './DurationFormDialog';
+import { classifyEngineStatus, EngineStatusBanner } from './EngineStatusBanner';
 import { compileComposition } from './generate';
 import { Inspector, type DrawerTab, type InspectorField } from './Inspector';
 import { ModuleLibrary, type LibraryTab } from './ModuleLibrary';
@@ -117,6 +118,8 @@ export interface MusicianViewProps {
   onSavePreset: (data: CustomPresetData) => Promise<void>;
   onDeletePreset: (id: string) => Promise<void>;
   onOpenSettings: () => void;
+  startingEngine?: boolean;
+  onStartEngine?: () => void | Promise<void>;
   onOpenExternal?: (url: string) => void;
   onReferenceAudio: (audioPath: string) => void;
   onOpenScore: () => void;
@@ -199,6 +202,8 @@ export function MusicianView({
   onSavePreset,
   onDeletePreset,
   onOpenSettings,
+  startingEngine,
+  onStartEngine,
   onOpenExternal,
   onReferenceAudio,
   onOpenScore,
@@ -524,17 +529,15 @@ export function MusicianView({
   }
 
   const composerTopNotice =
-    !state.setup.ready_to_generate || referenceSlot ? (
+    classifyEngineStatus(state, startingEngine).kind !== 'ready' || Boolean(referenceSlot) ? (
       <div className="space-y-2">
-        {!state.setup.ready_to_generate && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
-            <span>{t('quick.engineOff')}</span>
-            <Button variant="outline" size="xs" onClick={onOpenSettings}>
-              <Settings className="h-3 w-3" />
-              <span>{t('simple.openSettings')}</span>
-            </Button>
-          </div>
-        )}
+        <EngineStatusBanner
+          state={state}
+          t={t}
+          startingEngine={startingEngine}
+          onStartEngine={onStartEngine}
+          onOpenSettings={onOpenSettings}
+        />
         {referenceSlot}
       </div>
     ) : undefined;

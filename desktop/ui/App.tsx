@@ -30,6 +30,7 @@ import {
   trackToModular,
 } from './modularUtils';
 import { MusicianView } from './studio/MusicianView';
+import { classifyEngineStatus, engineBlockedReason } from './studio/EngineStatusBanner';
 import { ScoreDialog } from './studio/score/ScoreDialog';
 import { QuickView } from './studio/QuickView';
 import { formatElapsedSec, initialChoices, ReverseView, type ReverseChoices } from './studio/ReverseView';
@@ -1485,13 +1486,8 @@ export function App() {
   const audioJobs = active
     .filter(j => j.kind === 'generate' || j.kind === 'retake' || j.kind === 'replace_section' || j.kind === 'rerender')
     .reverse();
-  const blocked = active.some(
-    j => j.kind === 'deploy' || j.kind === 'service' || j.kind === 'upgrade',
-  )
-    ? t('quick.engineBusy')
-    : state && !state.setup.ready_to_generate && !state.setup.can_start // the worker starts an engine that is there
-      ? t('quick.engineOff')
-      : null;
+  const engineLifecycle = classifyEngineStatus(state, startingEngine);
+  const blocked = engineBlockedReason(engineLifecycle, t);
 
   if (!state) {
     return (
@@ -1801,6 +1797,8 @@ export function App() {
                 onCover={(next, mode) => void handleTranscribeCover(next, mode)}
                 onOpenEngineSettings={handleOpenReverseSettings}
                 onOpenSettings={() => openSettings('engine')}
+                startingEngine={startingEngine}
+                onStartEngine={handleStartService}
                 onNotice={showNotice}
               />
             ) : studioMode === 'simple' ? (
@@ -1844,6 +1842,8 @@ export function App() {
                 onChooseReference={() => void handleChooseReference()}
                 onOpenMusician={() => openStudio('pro')}
                 onOpenSettings={() => openSettings('engine')}
+                startingEngine={startingEngine}
+                onStartEngine={handleStartService}
                 onReplaced={text => showNotice(text, true)}
                 onNotice={showNotice}
                 moreOpen={quickMoreOpen}
@@ -1890,6 +1890,8 @@ export function App() {
                 onSavePreset={handleSaveCustomPreset}
                 onDeletePreset={handleDeleteCustomPreset}
                 onOpenSettings={() => openSettings('engine')}
+                startingEngine={startingEngine}
+                onStartEngine={handleStartService}
                 onOpenExternal={url => window.aceStudio.openExternal(url)}
                 onReferenceAudio={path => void handleAnalyzeReferenceAudio(path)}
                 onReplaced={text => showNotice(text, true)}

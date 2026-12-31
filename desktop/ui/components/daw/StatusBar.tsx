@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { jobText, pickLocalized } from '../../i18n';
 import { creationModeOf } from '../../studio/compositionOps';
+import { classifyEngineStatus, formatMissingEngineParts } from '../../studio/EngineStatusBanner';
 import { durationLabel, keyLabel } from '../../studio/recipeInfo';
 import type { AppState, JobRecord, Locale, ModularComposition } from '../../types';
 import { cn } from '../ui/cn';
@@ -272,26 +273,41 @@ export function StatusBar({
   onOpenModifiedSettings,
 }: StatusBarProps): React.ReactElement {
   // --- Left Zone Data ---
-  const engineReady = Boolean(state.setup.ready_to_generate);
-  const engineFailed = !engineReady && state.setup.service_readiness === 'failed';
-  const engineWarming = !engineReady && state.setup.service_readiness === 'warming';
-  const serviceJobRunning = Boolean(
-    state.jobs?.some(j => j.kind === 'service' && (j.status === 'running' || j.status === 'queued')),
+  const engineLifecycle = classifyEngineStatus(state, startingEngine);
+  const engineReady = engineLifecycle.kind === 'ready';
+  const engineFailed = engineLifecycle.kind === 'failed';
+  const engineStarting = engineLifecycle.kind === 'starting';
+  const engineDeploying = engineLifecycle.kind === 'deploying';
+  const canStartEngine = Boolean(
+    (engineLifecycle.kind === 'stopped' || engineLifecycle.kind === 'failed' || engineLifecycle.kind === 'starting') &&
+      state.setup.can_start &&
+      onStartEngine,
   );
-  const engineStarting = Boolean(!engineReady && (startingEngine || engineWarming || serviceJobRunning));
-  const canStartEngine = Boolean(!engineReady && !state.setup.fixture_mode && state.setup.can_start && onStartEngine);
-  const needsEngineSetup = Boolean(!engineReady && !state.setup.fixture_mode && !state.setup.can_start);
+  const needsEngineSetup =
+    engineLifecycle.kind === 'partial' ||
+    engineLifecycle.kind === 'not-deployed' ||
+    engineDeploying;
+  const setupHintText =
+    engineLifecycle.kind === 'partial'
+      ? t('statusBar.setupPartialHint', {
+          missing: formatMissingEngineParts(engineLifecycle.missing, t),
+        })
+      : engineDeploying
+        ? t('engineStatus.deploying')
+        : t('statusBar.setupNeededHint');
   const engineStatusLabel = state.setup.fixture_mode
     ? t('status.fixture')
     : engineReady
       ? t('status.ready')
-      : engineStarting
-        ? t('status.warming')
-        : engineFailed
-          ? t('status.failed')
-          : state.setup.can_start
-            ? t('status.stopped')
-            : t('status.notConfigured');
+      : engineDeploying
+        ? t('status.deploying')
+        : engineStarting
+          ? t('status.warming')
+          : engineFailed
+            ? t('status.failed')
+            : engineLifecycle.kind === 'stopped'
+              ? t('status.stopped')
+              : t('status.notConfigured');
 
   const engineEndpoint =
     state.setup.service_host || `http://127.0.0.1:${state.settings.port || 8001}`;
@@ -307,7 +323,7 @@ export function StatusBar({
       : 'bg-emerald-500';
 
   function renderEngineIcon(inPopover = false): React.ReactNode {
-    if (engineStarting) {
+    if (engineStarting || engineDeploying) {
       return (
         <>
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-500 animate-pulse" />
@@ -581,34 +597,50 @@ export function StatusBar({
               )}
 
               {canStartEngine ? (
-                <button
-                  type="button"
-                  data-testid="status-engine-start-btn"
-                  disabled={engineStarting}
-                  onClick={() => {
-                    void onStartEngine?.();
-                  }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-md bg-action px-2.5 py-1.5 text-[11px] font-medium text-action-foreground transition-colors hover:bg-action/90 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  {engineStarting ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>{t('statusBar.startingEngine')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3.5 w-3.5" />
-                      <span>{t('statusBar.startEngine')}</span>
-                    </>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    data-testid="status-engine-start-btn"
+                    disabled={engineStarting}
+                    onClick={() => {
+                      void onStartEngine?.();
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-md bg-action px-2.5 py-1.5 text-[11px] font-medium text-action-foreground transition-colors hover:bg-action/90 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {engineStarting ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <span>{t('statusBar.startingEngine')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{engineFailed ? t('engineStatus.retryStartBtn') : t('statusBar.startEngine')}</span>
+                      </>
+                    )}
+                  </button>
+                  {engineFailed && (
+                    <button
+                      type="button"
+                      data-testid="status-engine-open-settings"
+                      onClick={() => {
+                        close();
+                        onOpenEngineSettings();
+                      }}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
+                    >
+                      <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('engineStatus.checkLogsBtn')}</span>
+                    </button>
                   )}
-                </button>
+                </div>
               ) : needsEngineSetup ? (
                 <div className="space-y-2">
                   <p
                     data-testid="status-engine-setup-hint"
                     className="rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-[11px] leading-snug text-warning-foreground"
                   >
-                    {t('statusBar.setupNeededHint')}
+                    {setupHintText}
                   </p>
                   <button
                     type="button"

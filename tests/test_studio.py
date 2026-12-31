@@ -284,8 +284,7 @@ class MusicianModeTests(unittest.TestCase):
     def test_36_presets_structure_and_bilingual_compilation(self) -> None:
         self.assertEqual(len(MUSICIAN_CATEGORIES), 8)
         cat_keys = [c["key"] for c in MUSICIAN_CATEGORIES]
-        self.assertEqual(cat_keys[0], "game-bgm")
-        self.assertEqual(cat_keys[1], "game-retro")
+        self.assertEqual(cat_keys[:4], ["world-electronic-ambient", "pop-rock-vocal", "orchestral-cinema", "game-retro"])
         self.assertEqual(len(MUSICIAN_PRESETS), 67)
         self.assertEqual(len(PRESET_BY_ID), 67)
 
@@ -311,7 +310,10 @@ class MusicianModeTests(unittest.TestCase):
         self.assertEqual(len(cat["mood_colors"]), 8)
         self.assertEqual({m["id"] for m in cat["mood_colors"]}, MOOD_COLOR_IDS)
         self.assertEqual(len(cat["categories"]), 8)
-        self.assertEqual(cat["categories"][0]["key"], "game-bgm")
+        self.assertEqual(
+            [c["key"] for c in cat["categories"][:4]],
+            ["world-electronic-ambient", "pop-rock-vocal", "orchestral-cinema", "game-retro"],
+        )
         self.assertEqual(len(PRESET_AUDIO_MANIFEST), 93)
         for p in cat["presets"]:
             sa = p.get("sample_audio")

@@ -35,6 +35,7 @@ import {
 } from './compositionOps';
 import { ComposerBox } from './ComposerBox';
 import { DurationFormDialog } from './DurationFormDialog';
+import { classifyEngineStatus, EngineStatusBanner } from './EngineStatusBanner';
 import { AdvancedSettings, FormatSelect, ModifiedStar, QualityTierControl } from './Inspector';
 import { SURPRISE_PROMPTS } from './quickContent';
 import {
@@ -88,6 +89,8 @@ export interface QuickViewProps {
   onChooseReference: () => void;
   onOpenMusician: () => void;
   onOpenSettings: () => void;
+  startingEngine?: boolean;
+  onStartEngine?: () => void | Promise<void>;
   onOpenScore: () => void;
   /** Tell what a replacing action did, with an undo button. */
   onReplaced: (message: string) => void;
@@ -146,6 +149,8 @@ export function QuickView({
   onChooseReference,
   onOpenMusician,
   onOpenSettings,
+  startingEngine,
+  onStartEngine,
   onOpenScore,
   onReplaced,
   onNotice,
@@ -310,20 +315,16 @@ export function QuickView({
   const engineParamsModified = carried.some(k => !QUICK_ENGINE_HIDDEN.includes(k));
 
   const topNoticeSlot =
-    !state.setup.ready_to_generate || referenceSlot ? (
+    classifyEngineStatus(state, startingEngine).kind !== 'ready' || Boolean(referenceSlot) ? (
       <>
-        {!state.setup.ready_to_generate && (
-          <div
-            ref={engineRef}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground"
-          >
-            <span>{t('quick.engineOff')}</span>
-            <Button variant="outline" size="xs" onClick={onOpenSettings}>
-              <Settings className="h-3 w-3" />
-              <span>{t('simple.openSettings')}</span>
-            </Button>
-          </div>
-        )}
+        <EngineStatusBanner
+          state={state}
+          t={t}
+          startingEngine={startingEngine}
+          onStartEngine={onStartEngine}
+          onOpenSettings={onOpenSettings}
+          innerRef={engineRef}
+        />
         {referenceSlot}
       </>
     ) : undefined;

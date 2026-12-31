@@ -3075,14 +3075,16 @@ test('V8.2 Unified Template & Showcase Library, 8 Categories (Game BGM), Mood Fi
     await expect(presetPopover.locator('[data-testid^="musician-vibe-"]')).toHaveCount(6);
     await expect(presetPopover.locator('[data-testid^="btn-play-style-"]')).toHaveCount(6);
 
-    // 4. Unified Template Browser Modal: 8 categories (Game BGM #1, Retro Chiptune #2) + 8 Mood Colors cross-filtering + 100% audition & download
+    // 4. Unified Template Browser Modal: 8 categories (Guofeng/World #1, Pop/Funk/CityPop #2, Symphony #3, Retro/8-bit #4) + 8 Mood Colors cross-filtering + 100% audition & download
     await page.getByTestId('btn-open-template-browser').click();
     await expect(page.getByTestId('template-browser-modal')).toBeVisible();
     const catButtons = page.getByTestId('template-category-rail').locator('[data-testid^="template-cat-"]');
     // 1 "all" + 8 categories = 9 buttons
     await expect(catButtons).toHaveCount(9);
-    await expect(catButtons.nth(1)).toHaveAttribute('data-testid', 'template-cat-game-bgm');
-    await expect(catButtons.nth(2)).toHaveAttribute('data-testid', 'template-cat-game-retro');
+    await expect(catButtons.nth(1)).toHaveAttribute('data-testid', 'template-cat-world-electronic-ambient');
+    await expect(catButtons.nth(2)).toHaveAttribute('data-testid', 'template-cat-pop-rock-vocal');
+    await expect(catButtons.nth(3)).toHaveAttribute('data-testid', 'template-cat-orchestral-cinema');
+    await expect(catButtons.nth(4)).toHaveAttribute('data-testid', 'template-cat-game-retro');
 
     await page.getByTestId('template-cat-game-bgm').click();
     await expect(page.getByTestId('musician-preset-57-guofeng-changan-loop')).toBeVisible();
@@ -3453,7 +3455,7 @@ test('V8.5 Preset Variants: Inline Card Switcher, Smart Alias Search, Active Wor
     await page.getByTestId('active-variant-pill-default').click();
     await expect(page.getByTestId('active-variant-pill-default')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('active-variant-pill-hd-stereo')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('quick-style-summary')).toContainText(/赤影|KAGE|Cyber Ninja/i);
+    await expect(page.getByTestId('quick-style-summary')).toContainText(/暗夜忍者|Night Shinobi/i);
 
     // 5. Automated WCAG AA (>= 4.5:1) contrast audit on active & inactive active-variant-pill-* across light, dark, slassgear
     const measureContrast = async locator =>
@@ -5116,5 +5118,158 @@ test('V9.4 StatusBar Engine popover: direct Start Engine when configured, setup 
     await setupBtn.click();
     await expect(page.getByTestId('settings-view')).toBeVisible();
     await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
+  });
+});
+
+test('V9.5 Faithful EngineStatusBanner across stopped, partial, failed & not-deployed states', async () => {
+  await withApp('v95-faithful-engine-banner', async ({ app, page }) => {
+    await app().evaluate(({ ipcMain }) => {
+      const origCall = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.v95Mode = 'stopped';
+      globalThis.v95Starts = 0;
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', async (event, method, params) => {
+        if (method === 'setup.serviceStart') {
+          globalThis.v95Starts += 1;
+          globalThis.v95Mode = 'ready';
+          const res = await origCall(event, 'state', {});
+          if (res?.ok && res.data?.setup) {
+            res.data.setup.fixture_mode = false;
+            res.data.setup.ready_to_generate = true;
+            res.data.setup.can_start = true;
+            res.data.setup.binary_ready = true;
+            res.data.setup.runtime_ready = true;
+            res.data.setup.models_ready = true;
+            res.data.setup.service_running = true;
+            res.data.setup.service_readiness = 'ready';
+          }
+          return res;
+        }
+        const res = await origCall(event, method, params);
+        if (method === 'state' && res?.ok && res.data?.setup) {
+          res.data.setup.fixture_mode = false;
+          const m = globalThis.v95Mode;
+          if (m === 'stopped') {
+            Object.assign(res.data.setup, {
+              ready_to_generate: false,
+              can_start: true,
+              binary_ready: true,
+              runtime_ready: true,
+              models_ready: true,
+              service_running: false,
+              service_readiness: 'stopped',
+            });
+          } else if (m === 'partial') {
+            Object.assign(res.data.setup, {
+              ready_to_generate: false,
+              can_start: false,
+              binary_ready: true,
+              runtime_ready: false,
+              models_ready: true,
+              service_running: false,
+              service_readiness: 'stopped',
+            });
+          } else if (m === 'failed') {
+            Object.assign(res.data.setup, {
+              ready_to_generate: false,
+              can_start: true,
+              binary_ready: true,
+              runtime_ready: true,
+              models_ready: true,
+              service_running: false,
+              service_readiness: 'failed',
+            });
+          } else if (m === 'deploying') {
+            Object.assign(res.data.setup, {
+              ready_to_generate: true,
+              can_start: true,
+              binary_ready: true,
+              runtime_ready: true,
+              models_ready: true,
+              service_running: true,
+              service_readiness: 'ready',
+            });
+            res.data.jobs = [
+              { id: 'job-v95-deploy', kind: 'deploy', status: 'running', title: 'Deploy', progress: 0.5 },
+            ];
+          } else if (m === 'not-deployed') {
+            Object.assign(res.data.setup, {
+              ready_to_generate: false,
+              can_start: false,
+              binary_ready: false,
+              runtime_ready: false,
+              models_ready: false,
+              service_running: false,
+              service_readiness: 'stopped',
+            });
+          } else {
+            Object.assign(res.data.setup, {
+              ready_to_generate: true,
+              can_start: true,
+              binary_ready: true,
+              runtime_ready: true,
+              models_ready: true,
+              service_running: true,
+              service_readiness: 'ready',
+            });
+          }
+        }
+        return res;
+      });
+    });
+
+    // 1. Deployed but stopped -> faithfully states deployed & not started (NEVER "还没部署"), offers direct Start Engine
+    const banner = page.getByTestId('engine-status-banner');
+    await expect(banner).toBeVisible({ timeout: 10_000 });
+    await expect(banner).toHaveAttribute('data-engine-status', 'stopped');
+    await expect(banner).toContainText(/已部署就绪|deployed and ready/);
+    await expect(banner).not.toContainText('还没部署');
+    await expect(page.getByTestId('btn-banner-start-engine')).toBeVisible();
+    await expect(page.getByTestId('btn-banner-open-settings')).toHaveCount(0);
+
+    // 2. Partial (binary + models ready, only runtime missing) -> names exact missing component
+    await app().evaluate(() => {
+      globalThis.v95Mode = 'partial';
+    });
+    await expect(banner).toHaveAttribute('data-engine-status', 'partial', { timeout: 10_000 });
+    await expect(banner).toContainText(/Python \/ GPU 运行时|Python \/ GPU runtime/);
+    await expect(page.getByTestId('btn-banner-open-settings')).toBeVisible();
+
+    // 3. Failed startup (already deployed) -> shows retry start + logs/settings in BOTH banner (role=alert) and StatusBar popover
+    await app().evaluate(() => {
+      globalThis.v95Mode = 'failed';
+    });
+    await expect(banner).toHaveAttribute('data-engine-status', 'failed', { timeout: 10_000 });
+    await expect(banner).toHaveAttribute('role', 'alert');
+    await expect(banner).toContainText(/上次启动失败|last startup failed/);
+    await expect(page.getByTestId('btn-banner-start-engine')).toBeVisible();
+    await expect(page.getByTestId('btn-banner-open-settings')).toBeVisible();
+    await page.getByTestId('status-engine-btn').click();
+    await expect(page.getByTestId('status-engine-start-btn')).toBeVisible();
+    await expect(page.getByTestId('status-engine-open-settings')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // 3b. Active deploy/upgrade job takes precedence over ready_to_generate
+    await app().evaluate(() => {
+      globalThis.v95Mode = 'deploying';
+    });
+    await expect(banner).toHaveAttribute('data-engine-status', 'deploying', { timeout: 10_000 });
+    await expect(page.getByTestId('status-engine-btn')).toHaveAttribute('aria-label', /正在部署|Deploying/);
+
+    // 4. Not deployed at all -> clearly states not deployed & offers Deploy Engine
+    await app().evaluate(() => {
+      globalThis.v95Mode = 'not-deployed';
+    });
+    await expect(banner).toHaveAttribute('data-engine-status', 'not-deployed', { timeout: 10_000 });
+    await expect(banner).toContainText(/尚未部署|not deployed yet/);
+
+    // 5. Switch back to stopped and click direct Start Engine -> starts engine & dismisses banner
+    await app().evaluate(() => {
+      globalThis.v95Mode = 'stopped';
+    });
+    await expect(banner).toHaveAttribute('data-engine-status', 'stopped', { timeout: 10_000 });
+    await page.getByTestId('btn-banner-start-engine').click();
+    await expect(banner).toBeHidden({ timeout: 10_000 });
+    expect(await app().evaluate(() => globalThis.v95Starts)).toBe(1);
   });
 });

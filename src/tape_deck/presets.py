@@ -22,8 +22,8 @@ class StylePreset:
 STYLE_PRESETS: tuple[StylePreset, ...] = (
     StylePreset(
         key="8bit-bgm",
-        name_zh="8-bit 游戏 BGM",
-        name_en="8-bit Chiptune Game BGM",
+        name_zh="8-bit HD 游戏 BGM",
+        name_en="8-bit HD Chiptune Game BGM",
         accent="#22c55e",
         default_bpm=128,
         default_key="C major",
@@ -33,9 +33,9 @@ STYLE_PRESETS: tuple[StylePreset, ...] = (
             "retro noise percussion, playful adventure energy, instrumental."
         ),
         ambient_prompt=(
-            "Nostalgic twilight 8-bit pixel RPG town theme, gentle shimmering pulse-wave "
-            "arpeggios drifting over a warm triangle wave bass and soft filtered chiptune pads, "
-            "delicate bell-like high chip plucks evoking lantern-lit cobblestone streets at dusk, "
+            "Nostalgic twilight pixel RPG town theme, gentle shimmering pulse-wave "
+            "arpeggios drifting over a warm triangle wave bass and soft filtered synth pads, "
+            "delicate bell-like high plucks evoking lantern-lit cobblestone streets at dusk, "
             "spacious subtle retro reverb, calm wistful atmospheric game ambience, instrumental."
         ),
         tags=("Chiptune", "NES", "Retro Game", "Pixel RPG"),

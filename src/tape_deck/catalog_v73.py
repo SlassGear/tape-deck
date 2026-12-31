@@ -119,7 +119,7 @@ V73_ATMOSPHERES: list[dict[str, Any]] = [
     },
     {
         "en": "candle-lit 8-bit gothic pixel castle clocktower boss chamber",
-        "zh-CN": "烛火摇曳的 8-bit 像素恶魔城钟楼 Boss 决战厅",
+        "zh-CN": "烛火摇曳的 8-bit 暗黑哥特钟楼 Boss 决战厅",
     },
     {
         "en": "dot-matrix green monochrome Game Boy handheld dreamscape stage",
@@ -214,16 +214,16 @@ V73_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "高速十六分音符巴洛克跳音琶音动机",
         },
         "name": {
-            "zh-CN": "8-bit 恶魔城 Boss 战 · 锁词芯片",
-            "en": "8-Bit Dungeon Boss · Locked Chip",
+            "zh-CN": "8-bit 暗黑巴洛克 Boss 战 · 锁词芯片",
+            "en": "8-Bit Gothic Baroque Boss · Locked Chip",
         },
         "summary": {
-            "zh-CN": "156 BPM 暗黑巴洛克恶魔城风 8-bit 锁词 Boss 战循环，12.5% 窄脉冲波尖锐主奏、双声部方波巴洛克对位、极速三角波低音与高频 LFSR 噪声脉冲。",
-            "en": "156 BPM locked aggressive dark baroque 8-bit dungeon boss battle loop (lock_plan_caption=True) with 12.5% narrow pulse lead, dual square baroque counterpoint arpeggios, rapid triangle bass, and rapid 15-bit LFSR noise-channel ticks.",
+            "zh-CN": "156 BPM 暗黑巴洛克 8-bit 锁词 Boss 战循环（恶魔城风格逆向），12.5% 窄脉冲波尖锐主奏、双声部方波巴洛克对位、极速三角波低音与高频 LFSR 噪声脉冲。",
+            "en": "156 BPM locked aggressive dark baroque 8-bit dungeon boss battle loop (Castlevania style reverse, lock_plan_caption=True) with 12.5% narrow pulse lead, dual square baroque counterpoint arpeggios, rapid triangle bass, and rapid 15-bit LFSR noise-channel ticks.",
         },
         "accent": "#dc2626",
         "style": {
-            "zh-CN": "暗黑巴洛克风格纯硬件 8-bit 恶魔城 Boss 战锁词芯片循环配乐（纯单声道干声直出，零原声乐器）",
+            "zh-CN": "暗黑巴洛克风格纯硬件 8-bit Boss 战锁词芯片循环配乐（纯单声道干声直出，零原声乐器）",
             "en": "Aggressive dark baroque locked-hardware 8-bit NES gothic dungeon boss battle chiptune loop, strictly monophonic raw dry console chip output with zero acoustic instruments",
         },
         "instruments": {
@@ -242,7 +242,7 @@ V73_PRESETS: list[dict[str, Any]] = [
             "en": "blistering 12.5% narrow pulse baroque opening over galloping triangle bass, dual square-wave counterpoint duel, frantic 15-bit LFSR noise-burst turnaround, and relentless full-speed monophonic dry loop return",
         },
         "atmosphere": {
-            "zh-CN": "烛火摇曳的 8-bit 像素恶魔城钟楼 Boss 决战厅",
+            "zh-CN": "烛火摇曳的 8-bit 暗黑哥特钟楼 Boss 决战厅",
             "en": "candle-lit 8-bit gothic pixel castle clocktower boss chamber",
         },
         "mixing_post": [

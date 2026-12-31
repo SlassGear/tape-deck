@@ -69,12 +69,12 @@ _KAGE_EXTRA_VARIANTS: tuple[dict[str, Any], ...] = (
         "tag": {"zh-CN": "暗夜 Boss", "en": "Boss E Phrygian"},
         "overrides": {
             "name": {
-                "zh-CN": "赤影战士 · 暗夜忍术 Boss 战 (E 弗里吉亚 + 平调子)",
-                "en": "KAGE Shadow Shinobi · Boss E Phrygian (NES 2A03)",
+                "zh-CN": "暗夜忍术 Boss 战 · E 弗里吉亚 (8-bit 锁词)",
+                "en": "Dark Shinobi Boss · E Phrygian (Locked NES 2A03)",
             },
             "summary": {
-                "zh-CN": "150 BPM《赤影战士 / KAGE》暗夜 Boss 战纯干 NES 2A03 锁词 8-bit 芯片循环：E 弗里吉亚和声进行 (Em-F-G-F-Em / Em-C-D-B7) + 日本平调子 ♭6 半音锐刺、高穿透双声部方波对决、疾走三角波与 15-bit LFSR 噪声脉冲。",
-                "en": "150 BPM authentic dry 1990 Famicom NES 2A03 dark shinobi boss loop (lock_plan_caption=True) in E Phrygian (Em-F-G-F-Em and Em-C-D-B7) + Japanese Hirajoshi semitone tension, dual square-wave counterpoint duel, galloping triangle bass, and 15-bit LFSR noise-channel ticks.",
+                "zh-CN": "150 BPM 纯干 NES 2A03 锁词 8-bit 暗夜忍术 Boss 芯片循环（赤影战士风格逆向）：E 弗里吉亚和声进行 (Em-F-G-F-Em / Em-C-D-B7) + 日本平调子 ♭6 半音锐刺、高穿透双声部方波对决、疾走三角波与 15-bit LFSR 噪声脉冲。",
+                "en": "150 BPM authentic dry 1990 Famicom NES 2A03 dark shinobi boss loop (Shadow of the Ninja / KAGE style reverse, lock_plan_caption=True) in E Phrygian (Em-F-G-F-Em and Em-C-D-B7) + Japanese Hirajoshi semitone tension, dual square-wave counterpoint duel, galloping triangle bass, and 15-bit LFSR noise-channel ticks.",
             },
             "accent": "#ef4444",
             "purity_profile": "nes-2a03-pure",
@@ -150,12 +150,12 @@ _KAGE_EXTRA_VARIANTS: tuple[dict[str, Any], ...] = (
         "tag": {"zh-CN": "HD 轻立体声", "en": "HD Light-Stereo"},
         "overrides": {
             "name": {
-                "zh-CN": "赤影战士 · HD 合集轻立体声版 (自然写谱 8-bit)",
-                "en": "KAGE Shadow Ninja · HD OST Light-Stereo Edition",
+                "zh-CN": "暗夜忍者关卡 · 8-bit HD 轻立体声",
+                "en": "Night Shinobi Stage · 8-bit HD Light-Stereo",
             },
             "summary": {
-                "zh-CN": "156 BPM《赤影战士 / KAGE》HD 原声合集轻立体声微混响版（lock_plan_caption=False）：D 小调多利亚 + C♯ 导音、双声部八度与三度歌唱性方波主奏、疾走三角波摇滚低音与轻复古立体声房润。",
-                "en": "156 BPM 1990 Famicom NES action-rock stage loop with subtle retro studio stereo room bloom (lock_plan_caption=False) in D Dorian with C# leading-tone turnarounds, dual-square octave/third harmonies, galloping triangle bass, and punchy retro DPCM drums.",
+                "zh-CN": "156 BPM 8-bit HD 轻立体声忍者动作关卡循环（赤影战士风格逆向，lock_plan_caption=False）：D 小调多利亚 + C♯ 导音、双声部八度与三度歌唱性方波主奏、疾走三角波摇滚低音与轻复古立体声房润。",
+                "en": "156 BPM 8-bit HD light-stereo action-rock stage loop (Shadow of the Ninja / KAGE style reverse, lock_plan_caption=False) in D Dorian with C# leading-tone turnarounds, dual-square octave/third harmonies, galloping triangle bass, and punchy retro DPCM drums.",
             },
             "accent": "#10b981",
             "purity_profile": "retro-chip-hybrid",
@@ -230,35 +230,35 @@ _KAGE_EXTRA_VARIANTS: tuple[dict[str, Any], ...] = (
 VARIANT_FAMILY_SPECS: tuple[dict[str, Any], ...] = (
     {
         "parent_id": "70-kage-cyber-ninja-8bit",
-        "default_tag": {"zh-CN": "原版 Stage 1", "en": "Stage 1 Pure 2A03"},
+        "default_tag": {"zh-CN": "纯干 8-bit", "en": "Pure 2A03 8-bit"},
         "folded": (),
         "extra": _KAGE_EXTRA_VARIANTS,
     },
     {
         "parent_id": "01-8bit-virtuoso",
-        "default_tag": {"zh-CN": "经典冒险", "en": "Classic Adventure"},
+        "default_tag": {"zh-CN": "8-bit HD 冒险", "en": "8-bit HD Adventure"},
         "folded": (
             {
                 "id": "nes-pure-locked",
                 "legacy_preset_id": "61-8bit-nes-pure-chip",
-                "tag": {"zh-CN": "NES 2A03 锁词", "en": "Locked NES 2A03"},
+                "tag": {"zh-CN": "NES 2A03 8-bit 锁词", "en": "Locked NES 2A03"},
             },
             {
                 "id": "gameboy-locked",
                 "legacy_preset_id": "63-8bit-gameboy-chiptune-locked",
-                "tag": {"zh-CN": "Game Boy 锁词", "en": "Locked Game Boy"},
+                "tag": {"zh-CN": "Game Boy 8-bit 锁词", "en": "Locked Game Boy"},
             },
         ),
         "extra": (),
     },
     {
         "parent_id": "03-8bit-boss-battle",
-        "default_tag": {"zh-CN": "经典 Boss 战", "en": "Classic Boss"},
+        "default_tag": {"zh-CN": "8-bit HD Boss 战", "en": "8-bit HD Boss"},
         "folded": (
             {
                 "id": "dungeon-locked",
                 "legacy_preset_id": "62-8bit-dungeon-boss-locked",
-                "tag": {"zh-CN": "恶魔城锁词", "en": "Locked Baroque Boss"},
+                "tag": {"zh-CN": "地牢 8-bit 锁词", "en": "Locked 8-bit Boss"},
             },
         ),
         "extra": (),

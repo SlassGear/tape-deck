@@ -328,8 +328,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "en": "Royal Road Overworld · JRPG Field Loop",
         },
         "summary": {
-            "zh-CN": "112 BPM 经典 FF / 时空之轮 / 八方旅人风 JRPG 王道进行 (IV-V-iii-vi) 大地图循环：主旋律优先、活跃八分音符电贝斯、透明室内乐清澈声场（零好莱坞低频轰鸣）。",
-            "en": "112 BPM melody-first classic JRPG overworld loop (FF / Chrono / Octopath feel) built on IV-V-iii-vi Royal Road progression with solo violin, flute/brass lead, active 8th-note bass, and transparent chamber clarity.",
+            "zh-CN": "112 BPM JRPG 王道进行 (IV-V-iii-vi) 大地图循环（经典 FF / 时空之轮 / 八方旅人风格逆向）：主旋律优先、活跃八分音符电贝斯、透明室内乐清澈声场（零好莱坞低频轰鸣）。",
+            "en": "112 BPM melody-first classic JRPG overworld loop (FF / Chrono / Octopath style reverse) built on IV-V-iii-vi Royal Road progression with solo violin, flute/brass lead, active 8th-note bass, and transparent chamber clarity.",
         },
         "accent": "#10b981",
         "style": {
@@ -395,16 +395,16 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "高速小提琴与电吉他齐奏 JRPG 战斗主钩",
         },
         "name": {
-            "zh-CN": "疾走剑影 · Falcom 风小提琴摇滚战",
-            "en": "Falcom Violin-Rock · High-Speed JRPG Battle",
+            "zh-CN": "疾走剑影 · 日式小提琴摇滚战",
+            "en": "Blazing Blade · High-Speed JRPG Violin-Rock Battle",
         },
         "summary": {
-            "zh-CN": "156 BPM Falcom jdk（伊苏/轨迹）式高燃 JRPG 战斗循环：独奏小提琴×过载电吉他疾速齐奏、活跃八分音符旋律贝斯与王道进行热血推进。",
-            "en": "156 BPM exhilarating Falcom jdk-inspired JRPG battle loop fusing solo violin and overdriven electric guitar unison over active 8th-note melodic bass and Royal Road momentum.",
+            "zh-CN": "156 BPM 高燃 JRPG 小提琴摇滚战斗循环（Falcom 伊苏 / 轨迹风格逆向）：独奏小提琴×过载电吉他疾速齐奏、活跃八分音符旋律贝斯与王道进行热血推进。",
+            "en": "156 BPM exhilarating JRPG battle loop (Falcom jdk style reverse) fusing solo violin and overdriven electric guitar unison over active 8th-note melodic bass and Royal Road momentum.",
         },
         "accent": "#ef4444",
         "style": {
-            "zh-CN": "高燃疾走的 Falcom jdk 风格日系 JRPG 小提琴摇滚战斗循环配乐",
+            "zh-CN": "高燃疾走的日系 JRPG 小提琴摇滚战斗循环配乐",
             "en": "Exhilarating high-speed Japanese RPG violin-rock battle loop instrumental with melodic guitar and violin twin-lead",
         },
         "instruments": {
@@ -464,11 +464,11 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         },
         "name": {
             "zh-CN": "宿命华彩 · 巴洛克钢琴小提琴决斗",
-            "en": "Baroque Piano Duel · Shimomura JRPG Boss",
+            "en": "Fateful Virtuoso · Baroque Piano JRPG Boss Duel",
         },
         "summary": {
-            "zh-CN": "142 BPM 下村阳子 / 王国之心风悲壮巴洛克钢琴决斗大曲式（90s）：音乐会三角钢琴十六分音符狂飙、凄美独奏小提琴与疾速短弓室内弦乐。",
-            "en": "142 BPM dramatic Yoko Shimomura-style JRPG baroque duel (90s) featuring virtuoso 16th-note concert grand piano runs, tragic solo violin, and fierce spiccato strings in D harmonic minor.",
+            "zh-CN": "142 BPM 悲壮巴洛克钢琴决斗大曲式（下村阳子 / 王国之心风格逆向，90s）：音乐会三角钢琴十六分音符狂飙、凄美独奏小提琴与疾速短弓室内弦乐。",
+            "en": "142 BPM dramatic JRPG baroque duel (Yoko Shimomura / Kingdom Hearts style reverse, 90s) featuring virtuoso 16th-note concert grand piano runs, tragic solo violin, and fierce spiccato strings in D harmonic minor.",
         },
         "accent": "#6366f1",
         "style": {
@@ -541,8 +541,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "en": "Hollow Ruins · Metroidvania 3/4 Chamber Loop",
         },
         "summary": {
-            "zh-CN": "88 BPM 3/4 拍《空洞骑士 / 奥日》风忧郁无鼓室内乐探索循环：近场毛毡钢琴、凄美独奏大提琴、清透室内弦乐与钢片琴星点。",
-            "en": "88 BPM 3/4 drumless melancholy Metroidvania chamber exploration loop (Hollow Knight / Ori feel) with intimate felt piano, mournful solo cello, chamber strings, and delicate celesta droplets.",
+            "zh-CN": "88 BPM 3/4 拍忧郁无鼓室内乐探索循环（空洞骑士 / 奥日风格逆向）：近场毛毡钢琴、凄美独奏大提琴、清透室内弦乐与钢片琴星点。",
+            "en": "88 BPM 3/4 drumless melancholy Metroidvania chamber exploration loop (Hollow Knight / Ori style reverse) with intimate felt piano, mournful solo cello, chamber strings, and delicate celesta droplets.",
         },
         "accent": "#8b5cf6",
         "style": {
@@ -605,12 +605,12 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "抓耳切分主旋律钩子乐句",
         },
         "name": {
-            "zh-CN": "彩虹漂移 · 任天堂大乐队爵士竞速",
-            "en": "Big-Band Fusion Race · Mario Kart Groove",
+            "zh-CN": "彩虹漂移 · 大乐队爵士融合竞速",
+            "en": "Rainbow Drift · Big-Band Jazz-Fusion Race",
         },
         "summary": {
-            "zh-CN": "136 BPM《马力欧卡丁车》风欢快大乐队爵士融合竞速循环：凌厉铜管号组、高亢中音萨克斯、弹跳 Slap 贝斯、Rhodes 爵士和弦与干脆放克鼓。",
-            "en": "136 BPM exuberant Nintendo-style big-band jazz-fusion racing loop with punchy horn section, soaring alto saxophone, bouncy slap bass, Rhodes chords, and crisp studio pocket drums.",
+            "zh-CN": "136 BPM 欢快大乐队爵士融合竞速循环（马力欧卡丁车风格逆向）：凌厉铜管号组、高亢中音萨克斯、弹跳 Slap 贝斯、Rhodes 爵士和弦与干脆放克鼓。",
+            "en": "136 BPM exuberant big-band jazz-fusion racing loop (Nintendo racing / Mario Kart style reverse) with punchy horn section, soaring alto saxophone, bouncy slap bass, Rhodes chords, and crisp studio pocket drums.",
         },
         "accent": "#f59e0b",
         "style": {
@@ -679,12 +679,12 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "炫技巴洛克十六分音符钢琴与羽管键琴对位动机",
         },
         "name": {
-            "zh-CN": "血月古堡 · 巴洛克羽管键琴恶魔城",
-            "en": "Gothic Castle · Bloodstained Baroque Loop",
+            "zh-CN": "血月古堡 · 巴洛克羽管键琴哥特",
+            "en": "Blood Moon Castle · Gothic Baroque Loop",
         },
         "summary": {
-            "zh-CN": "132 BPM《血污 / 恶魔城》风哥特巴洛克古堡循环：羽管键琴急促对位、哥特管风琴、独奏小提琴与新古典失真吉他交锋。",
-            "en": "132 BPM Bloodstained / Castlevania gothic castle loop combining baroque harpsichord counterpoint, dramatic pipe organ, solo violin, and neoclassical electric guitar in D harmonic minor.",
+            "zh-CN": "132 BPM 哥特巴洛克古堡循环（血污 / 恶魔城风格逆向）：羽管键琴急促对位、哥特管风琴、独奏小提琴与新古典失真吉他交锋。",
+            "en": "132 BPM gothic castle loop (Bloodstained / Castlevania style reverse) combining baroque harpsichord counterpoint, dramatic pipe organ, solo violin, and neoclassical electric guitar in D harmonic minor.",
         },
         "accent": "#dc2626",
         "style": {
@@ -756,12 +756,12 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "高燃疾走 1990 红白机 8-bit 忍者方波歌唱主旋律",
         },
         "name": {
-            "zh-CN": "赤影战士 · 1990 红白机 D 多利亚忍者芯片 (锁词)",
-            "en": "KAGE Shadow Ninja · Locked 1990 NES 2A03 Stage 1",
+            "zh-CN": "暗夜忍者关卡 · 8-bit 硬件芯片 (锁词)",
+            "en": "Night Shinobi Stage · Locked 1990 NES 2A03 8-bit",
         },
         "summary": {
-            "zh-CN": "156 BPM《赤影战士 / KAGE》Stage 1 原味纯干 NES 2A03 锁词 8-bit 芯片循环：D 小调多利亚 + C♯ 导音、50% 歌唱性方波主旋律、25% 和声对位琶音、跳跃三角波与 15-bit LFSR 噪声脉冲。",
-            "en": "156 BPM authentic locked dry 1990 Famicom NES 2A03 ninja stage loop (Shadow of the Ninja / KAGE feel, lock_plan_caption=True) in D Dorian with C# leading-tone cadence, soaring 50% pulse lead, 25% square counterpoint, quantized triangle bass, and 15-bit LFSR noise-channel ticks.",
+            "zh-CN": "156 BPM 红白机 NES 2A03 纯干锁词 8-bit 忍者动作关卡循环（赤影战士风格逆向）：D 小调多利亚 + C♯ 导音、50% 歌唱性方波主旋律、25% 和声对位琶音、跳跃三角波与 15-bit LFSR 噪声脉冲。",
+            "en": "156 BPM authentic locked dry 1990 Famicom NES 2A03 ninja stage loop (Shadow of the Ninja / KAGE style reverse, lock_plan_caption=True) in D Dorian with C# leading-tone cadence, soaring 50% pulse lead, 25% square counterpoint, quantized triangle bass, and 15-bit LFSR noise-channel ticks.",
         },
         "accent": "#22c55e",
         "style": {
@@ -831,11 +831,11 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
         },
         "name": {
             "zh-CN": "幽闭战术 · 机甲战棋大提琴脉冲",
-            "en": "Tactical Mech · Into the Breach Cello Pulse",
+            "en": "Tactical Mech · Claustrophobic Cello Pulse",
         },
         "summary": {
-            "zh-CN": "98 BPM《陷阵之志 / Into the Breach》风极干近麦战术战棋循环：幽闭处理独奏大提琴、窄频合成脉冲、冷峻工业打击与 C 弗里吉亚紧绷绝望感。",
-            "en": "98 BPM dry claustrophobic indie tactical mech loop (Into the Breach feel) with close-mic processed cello, tense narrow-band synth pulse, and sparse industrial percussion in C Phrygian.",
+            "zh-CN": "98 BPM 极干近麦战术机甲战棋循环（陷阵之志 / Into the Breach 风格逆向）：幽闭处理独奏大提琴、窄频合成脉冲、冷峻工业打击与 C 弗里吉亚紧绷绝望感。",
+            "en": "98 BPM dry claustrophobic indie tactical mech loop (Into the Breach style reverse) with close-mic processed cello, tense narrow-band synth pulse, and sparse industrial percussion in C Phrygian.",
         },
         "accent": "#64748b",
         "style": {
@@ -898,12 +898,12 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "四小节循环固定音型动机",
         },
         "name": {
-            "zh-CN": "武士零 · 重侧链暗黑合成波循环",
+            "zh-CN": "霓虹武士 · 重侧链暗黑合成波循环",
             "en": "Katana Noir · Heavy Sidechain Dark-Synth",
         },
         "summary": {
-            "zh-CN": "122 BPM《武士零 / Katana ZERO》风新黑色电影暗黑合成波循环：粗砺模拟锯齿波主奏、强侧链泵感抽吸、脉冲 Moog 低音与 80s 门控重鼓。",
-            "en": "122 BPM hypnotic neo-noir dark-synth action loop (Katana ZERO feel) with gritty analog sawtooth lead, heavy pumping sidechain drive, pulsing Moog bass, and gated-reverb 80s drums.",
+            "zh-CN": "122 BPM 新黑色电影暗黑合成波动作循环（武士零 / Katana ZERO 风格逆向）：粗砺模拟锯齿波主奏、强侧链泵感抽吸、脉冲 Moog 低音与 80s 门控重鼓。",
+            "en": "122 BPM hypnotic neo-noir dark-synth action loop (Katana ZERO style reverse) with gritty analog sawtooth lead, heavy pumping sidechain drive, pulsing Moog bass, and gated-reverb 80s drums.",
         },
         "accent": "#a855f7",
         "style": {
@@ -971,8 +971,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "en": "Slavic White-Voice Battle · Pure Acoustic Folk",
         },
         "summary": {
-            "zh-CN": "128 BPM《巫师 3》风纯原生态斯拉夫白嗓战斗循环（人声）：乌克兰多利亚调式、开喉无颤音穿透女声喊唱、手摇风琴持续音、凯曼切古提琴、萨兹琴与框架战鼓。",
-            "en": "128 BPM pure organic acoustic Slavic pagan folk battle vocal loop (The Witcher 3 feel) in E Ukrainian Dorian with open-throat white-voice female chant, hurdy-gurdy drone, kemenche fiddle, saz lute, and wooden frame drums.",
+            "zh-CN": "128 BPM 纯原生态斯拉夫白嗓战斗循环（巫师 3 风格逆向，人声）：乌克兰多利亚调式、开喉无颤音穿透女声喊唱、手摇风琴持续音、凯曼切古提琴、萨兹琴与框架战鼓。",
+            "en": "128 BPM pure organic acoustic Slavic pagan folk battle vocal loop (The Witcher 3 style reverse) in E Ukrainian Dorian with open-throat white-voice female chant, hurdy-gurdy drone, kemenche fiddle, saz lute, and wooden frame drums.",
         },
         "accent": "#b45309",
         "style": {
@@ -1078,12 +1078,12 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "宽音程宏大电影歌唱性长旋律",
         },
         "name": {
-            "zh-CN": "废土混沌语 · 尼尔风空灵造语人声",
-            "en": "Wasteland Conlang · NieR Ethereal Vocalise",
+            "zh-CN": "废土混沌语 · 空灵造语女高音",
+            "en": "Wasteland Conlang · Ethereal Soprano Vocalise",
         },
         "summary": {
-            "zh-CN": "96 BPM《尼尔》风空灵造语女高音叙事配乐（90s 人声）：诗意混沌语元音歌词、空灵女高音吟唱、尼龙古典吉他、清透室内弦乐与废墟大教堂空旷混响。",
-            "en": "96 BPM NieR-inspired ethereal wasteland vocalise (90s vocal) with poetic invented phonetic conlang lyrics, floating soprano lead, nylon classical guitar, chamber cello, and cathedral hall reverb.",
+            "zh-CN": "96 BPM 空灵造语女高音叙事配乐（尼尔风格逆向，90s 人声）：诗意混沌语元音歌词、空灵女高音吟唱、尼龙古典吉他、清透室内弦乐与废墟大教堂空旷混响。",
+            "en": "96 BPM ethereal wasteland vocalise (NieR style reverse, 90s vocal) with poetic invented phonetic conlang lyrics, floating soprano lead, nylon classical guitar, chamber cello, and cathedral hall reverb.",
         },
         "accent": "#38bdf8",
         "style": {
@@ -1190,12 +1190,12 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "摇摆半音阶爵士即兴乐句",
         },
         "name": {
-            "zh-CN": "怪盗天鹅绒 · P5 风贴脸酸爵士女声",
-            "en": "Velvet Heist · Persona Acid-Jazz Vocal",
+            "zh-CN": "怪盗天鹅绒 · 贴脸酸爵士女声",
+            "en": "Velvet Heist · Upfront Acid-Jazz Vocal",
         },
         "summary": {
-            "zh-CN": "118 BPM《女神异闻录 5》风都会时尚酸爵士人声配乐（95s 英文人声）：极近距贴脸干声灵魂女声、Rhodes 大七和弦、弹跳 Slap 贝斯与凌厉铜管号组。",
-            "en": "118 BPM stylish Tokyo acid-jazz phantom-thief vocal track (Persona 5 feel, 95s EN vocal) with upfront dry soulful female lead, Rhodes maj7 chords, bouncy slap bass, and punchy brass horns.",
+            "zh-CN": "118 BPM 都会时尚酸爵士人声配乐（女神异闻录 5 风格逆向，95s 英文人声）：极近距贴脸干声灵魂女声、Rhodes 大七和弦、弹跳 Slap 贝斯与凌厉铜管号组。",
+            "en": "118 BPM stylish Tokyo acid-jazz vocal track (Persona 5 style reverse, 95s EN vocal) with upfront dry soulful female lead, Rhodes maj7 chords, bouncy slap bass, and punchy brass horns.",
         },
         "accent": "#f43f5e",
         "style": {
@@ -1304,12 +1304,12 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "悲壮 3/4 拍拉丁圣咏安魂曲合唱动机",
         },
         "name": {
-            "zh-CN": "终焉安魂曲 · 魂系 3/4 拉丁合唱 Boss",
-            "en": "Soulsborne Requiem · 3/4 Latin Choir Boss",
+            "zh-CN": "终焉安魂曲 · 3/4 拉丁合唱 Boss",
+            "en": "Final Requiem · 3/4 Latin Choir Boss",
         },
         "summary": {
-            "zh-CN": "126 BPM 3/4 拍《血源 / 黑魂 3 / 艾尔登法环》风拉丁圣咏 Boss 战（95s 拉丁语合唱）：混声 SATB 史诗圣咏、哥特管风琴、悲泣独奏小提琴与宏大教堂混响。",
-            "en": "126 BPM 3/4 tragic Soulsborne boss requiem (95s Latin vocal) featuring liturgical mixed SATB choir, gothic pipe organ, weeping solo violin, fierce spiccato strings, and cavernous cathedral reverb.",
+            "zh-CN": "126 BPM 3/4 拍拉丁圣咏 Boss 战（魂系 Boss 风格逆向，95s 拉丁语合唱）：混声 SATB 史诗圣咏、哥特管风琴、悲泣独奏小提琴与宏大教堂混响。",
+            "en": "126 BPM 3/4 tragic boss requiem (Soulsborne style reverse, 95s Latin vocal) featuring liturgical mixed SATB choir, gothic pipe organ, weeping solo violin, fierce spiccato strings, and cavernous cathedral reverb.",
         },
         "accent": "#7c3aed",
         "style": {
@@ -1420,12 +1420,12 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "zh-CN": "温柔流水般分解和弦织体",
         },
         "name": {
-            "zh-CN": "冥河低语 · 哈迪斯风近麦民谣哀歌",
-            "en": "Underworld Lament · Hades Close-Mic Folk",
+            "zh-CN": "冥河低语 · 近麦神话民谣哀歌",
+            "en": "Underworld Lament · Close-Mic Mythic Folk",
         },
         "summary": {
-            "zh-CN": "84 BPM《哈迪斯 / 晶体管》风私密近麦神话民谣哀歌（90s 英文人声）：近场气声民谣女声与自和声、尼龙古典吉他、布祖基琴与温暖电子管磁带染色。",
-            "en": "84 BPM intimate mythological close-mic folk vocal lament (Hades / Transistor feel, 90s EN vocal) with breathy alto female lead, nylon guitar, bouzouki arpeggios, and warm analog tape saturation.",
+            "zh-CN": "84 BPM 私密近麦神话民谣哀歌（哈迪斯 / 晶体管风格逆向，90s 英文人声）：近场气声民谣女声与自和声、尼龙古典吉他、布祖基琴与温暖电子管磁带染色。",
+            "en": "84 BPM intimate mythological close-mic folk vocal lament (Hades / Transistor style reverse, 90s EN vocal) with breathy alto female lead, nylon guitar, bouzouki arpeggios, and warm analog tape saturation.",
         },
         "accent": "#14b8a6",
         "style": {
@@ -1539,8 +1539,8 @@ V83_OST_PRESETS: list[dict[str, Any]] = [
             "en": "Overdrive Horizon · ACG Rock-EDM Anthem",
         },
         "summary": {
-            "zh-CN": "144 BPM《明日方舟 / 绝区零 / 异度神剑》风现代二次元高燃摇滚电音人声燃曲（95s 英文人声）：高燃摇滚电音爆发主唱、失真吉他、合成器主奏与紧致侧链重鼓。",
-            "en": "144 BPM high-octane modern ACG action-RPG rock-EDM vocal anthem (Arknights / ZZZ / Xenoblade feel, 95s EN vocal) with soaring anime rock-electronic vocal, distorted guitar, synth lead, and punchy drums.",
+            "zh-CN": "144 BPM 现代二次元高燃摇滚电音人声燃曲（明日方舟 / 绝区零 / 异度神剑风格逆向，95s 英文人声）：高燃摇滚电音爆发主唱、失真吉他、合成器主奏与紧致侧链重鼓。",
+            "en": "144 BPM high-octane modern ACG action-RPG rock-EDM vocal anthem (Arknights / ZZZ / Xenoblade style reverse, 95s EN vocal) with soaring anime rock-electronic vocal, distorted guitar, synth lead, and punchy drums.",
         },
         "accent": "#ec4899",
         "style": {
