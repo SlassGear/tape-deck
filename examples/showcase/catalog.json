@@ -1573,7 +1573,7 @@
     },
     {
       "id": "tpl-bossa-nova-sunset",
-      "revision": 1,
+      "revision": 2,
       "kind": "template",
       "genre_index": 11,
       "genre_key": "bossa-nova",
@@ -1608,18 +1608,32 @@
       "author": "SG-03 Tape Deck",
       "license": "FSL-1.1-MIT",
       "audio": {
-        "sha256": "0e801183fa8441ddb2a6756494503047f4383c93b411d0d3868201ff97065de6",
-        "size": 1441166,
+        "sha256": "fab1b6710b2da3b5794089048fdde88f5b630c8b86d845ff118e94d0de8faf96",
+        "size": 3577920,
         "format": "mp3",
-        "path": "/assets/music/0e801183fa8441ddb2a6756494503047f4383c93b411d0d3868201ff97065de6.mp3",
+        "path": "/assets/music/fab1b6710b2da3b5794089048fdde88f5b630c8b86d845ff118e94d0de8faf96.mp3",
         "filename": "presets/27-bossa-nova-sunset.mp3"
       },
-      "duration_seconds": 90.04,
+      "duration_seconds": 89.42,
       "category_key": "jazz-folk-acoustic",
       "mood_tags": [
         "warm-cozy",
         "bright-playful"
-      ]
+      ],
+      "qa": {
+        "total_score": 92.6,
+        "grade": "A",
+        "passed": true,
+        "breakdown": {
+          "plan_adherence": 30.0,
+          "audio_fidelity": 25.0,
+          "semantic_alignment": 22.1,
+          "acoustic_profile": 15.5
+        },
+        "issues": [],
+        "warnings": [],
+        "fatal_issues": []
+      }
     },
     {
       "id": "tpl-felt-piano-minimal",
