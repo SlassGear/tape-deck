@@ -179,7 +179,7 @@ def prune_python(py_dest: Path) -> None:
 def copy_licenses(target: Path) -> list[Path]:
     """Tape Deck's own terms plus the ACE Music license and NOTICE, which must travel with the weights."""
     target.mkdir(parents=True, exist_ok=True)
-    for name in ("LICENSE", "THIRD_PARTY.md"):
+    for name in ("LICENSE", "LICENSE-VI.md", "THIRD_PARTY.md"):
         shutil.copyfile(REPO / name, target / name)
     shutil.copytree(REPO / "licenses" / "ace-music", target / "ace-music")
     return sorted(p for p in target.rglob("*") if p.is_file())
@@ -447,7 +447,7 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         else:
             raise RuntimeError(f"Unsupported component kind {kind!r} for {cid}")
 
-    # 3. Licenses (LICENSE, THIRD_PARTY.md, ace-music/*)
+    # 3. Licenses (LICENSE, LICENSE-VI.md, THIRD_PARTY.md, ace-music/*)
     for path in copy_licenses(inner / "licenses"):
         sums[path.relative_to(inner).as_posix()] = sha256(path)
 
