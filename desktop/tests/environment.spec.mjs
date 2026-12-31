@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ensureZhLocale, launchApp, makeTempDir, safeCleanup } from './helpers.mjs';
 
@@ -167,18 +167,37 @@ test('a disk that goes away right after a move is explained, and the app works w
   await openTab();
   await answerDialogs(disk);
   await page.getByTestId('btn-data-move').click();
-  const note = path.join(home, 'data-folder.json');
-  const pull = () => {
-    if (!existsSync(note) || !existsSync(disk)) return;
-    try {
-      renameSync(disk, `${disk} unplugged`);
-      watcher.close();
-    } catch {
-      setTimeout(pull, 1); // Windows: a file in it is open just now.
-    }
-  };
-  const watcher = watch(home, pull);
+  // Unplug deterministically after data.move & stopWorker() finish and before relaunchWorker()
+  // locks `disk` (cwd + worker.log), eliminating Windows fs.watch / 15.6ms timer EPERM races.
+  await app.evaluate((_, target) => {
+    const { renameSync } = process.getBuiltinModule('node:fs');
+    let resolveUnplug;
+    let rejectUnplug;
+    globalThis.__tapeDeckUnplugPromise = new Promise((resolve, reject) => {
+      resolveUnplug = resolve;
+      rejectUnplug = reject;
+    });
+    globalThis.__tapeDeckUnplugPromise.catch(() => {});
+    globalThis.__tapeDeckBeforeMoveRelaunch = async () => {
+      delete globalThis.__tapeDeckBeforeMoveRelaunch;
+      const deadline = Date.now() + 10_000;
+      while (true) {
+        try {
+          renameSync(target, `${target} unplugged`);
+          resolveUnplug();
+          return;
+        } catch (err) {
+          if (Date.now() >= deadline) {
+            rejectUnplug(err);
+            throw err;
+          }
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+      }
+    };
+  }, disk);
   await page.getByTestId('btn-data-confirm').click();
+  await app.evaluate(() => globalThis.__tapeDeckUnplugPromise);
   await expect(page.getByTestId('boot-loading-screen')).toContainText(/现在找不到|cannot be found/, { timeout: 30_000 });
   expect(existsSync(path.join(home, 'studio_settings.json'))).toBe(false);
 

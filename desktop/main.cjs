@@ -423,6 +423,9 @@ async function moveData(params) {
   }
   await stopWorker();
   if (exitFlow) return result; // The window may have been closed just as the move ended.
+  if (process.env.TAPE_DECK_TEST_MODE === 'fixture') {
+    await globalThis.__tapeDeckBeforeMoveRelaunch?.();
+  }
   try {
     relaunchWorker();
     await callWorker('state');
