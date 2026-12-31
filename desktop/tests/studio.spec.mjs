@@ -5035,3 +5035,86 @@ test('V9.3 Song Reverse: external original audio playback (200/206) + local AI r
     safeCleanup(externalDir);
   }
 });
+
+test('V9.4 StatusBar Engine popover: direct Start Engine when configured, setup guidance only when env missing', async () => {
+  await withApp('v94-statusbar-start-engine', async ({ app, page }) => {
+    // 1. Environment ready (can_start: true) but engine stopped -> shows "启动引擎" button and starts directly without leaving Studio
+    await app().evaluate(({ ipcMain }) => {
+      const origCall = ipcMain._invokeHandlers.get('ace:call');
+      globalThis.v94Phase = 'stopped-ready-env';
+      globalThis.v94StartCalls = 0;
+      ipcMain.removeHandler('ace:call');
+      ipcMain.handle('ace:call', async (event, method, params) => {
+        if (method === 'setup.serviceStart') {
+          globalThis.v94StartCalls += 1;
+          await new Promise(r => setTimeout(r, 350));
+          globalThis.v94Phase = 'running';
+          const res = await origCall(event, 'state', {});
+          if (res?.ok && res.data?.setup) {
+            res.data.setup.fixture_mode = false;
+            res.data.setup.ready_to_generate = true;
+            res.data.setup.can_start = true;
+            res.data.setup.service_running = true;
+            res.data.setup.service_readiness = 'ready';
+          }
+          return res;
+        }
+        const res = await origCall(event, method, params);
+        if (method === 'state' && res?.ok && res.data?.setup) {
+          res.data.setup.fixture_mode = false;
+          if (globalThis.v94Phase === 'stopped-ready-env') {
+            res.data.setup.ready_to_generate = false;
+            res.data.setup.can_start = true;
+            res.data.setup.service_running = false;
+            res.data.setup.service_readiness = 'stopped';
+          } else if (globalThis.v94Phase === 'needs-setup') {
+            res.data.setup.ready_to_generate = false;
+            res.data.setup.can_start = false;
+            res.data.setup.service_running = false;
+            res.data.setup.service_readiness = 'stopped';
+          } else {
+            res.data.setup.ready_to_generate = true;
+            res.data.setup.can_start = true;
+            res.data.setup.service_running = true;
+            res.data.setup.service_readiness = 'ready';
+          }
+        }
+        return res;
+      });
+    });
+
+    // Wait for next state poll to reflect stopped-ready-env
+    await expect(page.getByTestId('status-engine-alert-icon')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('status-engine-btn').click();
+    const pop = page.getByTestId('status-engine-btn-popover');
+    await expect(pop).toBeVisible();
+    const startBtn = page.getByTestId('status-engine-start-btn');
+    await expect(startBtn).toBeVisible();
+    await expect(startBtn).toContainText(/启动引擎|Start Engine/);
+    await expect(page.getByTestId('status-engine-setup-hint')).toHaveCount(0);
+    await expect(page.getByTestId('status-engine-open-settings')).toHaveCount(0);
+
+    // Click Start Engine -> shows live starting state, stays on Studio, transitions to Ready
+    await startBtn.click();
+    await expect(startBtn).toContainText(/正在启动引擎|Starting Engine/);
+    await expect(startBtn).toHaveCount(0, { timeout: 10_000 });
+    expect(await app().evaluate(() => globalThis.v94StartCalls)).toBe(1);
+    await expect(page.getByTestId('settings-view')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // 2. Environment missing (can_start: false) -> hides Start Engine, shows setup hint & guides to Engine settings
+    await app().evaluate(() => {
+      globalThis.v94Phase = 'needs-setup';
+    });
+    await expect(page.getByTestId('status-engine-alert-icon')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('status-engine-btn').click();
+    await expect(pop).toBeVisible();
+    await expect(page.getByTestId('status-engine-start-btn')).toHaveCount(0);
+    await expect(page.getByTestId('status-engine-setup-hint')).toBeVisible();
+    const setupBtn = page.getByTestId('status-engine-open-settings');
+    await expect(setupBtn).toContainText(/前往配置环境与引擎|Set Up Environment/);
+    await setupBtn.click();
+    await expect(page.getByTestId('settings-view')).toBeVisible();
+    await expect(page.getByTestId('settings-panel-engine')).toBeVisible();
+  });
+});

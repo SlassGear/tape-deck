@@ -170,7 +170,7 @@ function Chip({
   );
 }
 
-function formatElapsedSec(seconds: number): string {
+export function formatElapsedSec(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);

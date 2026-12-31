@@ -1142,6 +1142,7 @@ export interface PlayableItem {
 export interface ReverseProgressEvent {
   stage: 'decode' | 'onnx' | 'features' | 'cli' | 'multimodal' | 'fuse';
   engine?: string;
+  requestId?: number;
 }
 
 export interface ReverseUpdatedMeta {

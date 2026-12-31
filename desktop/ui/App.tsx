@@ -32,7 +32,7 @@ import {
 import { MusicianView } from './studio/MusicianView';
 import { ScoreDialog } from './studio/score/ScoreDialog';
 import { QuickView } from './studio/QuickView';
-import { initialChoices, ReverseView, type ReverseChoices } from './studio/ReverseView';
+import { formatElapsedSec, initialChoices, ReverseView, type ReverseChoices } from './studio/ReverseView';
 import { TakesPanel, type TrackActions } from './studio/TakesPanel';
 import {
   applyPresetStyle,
@@ -157,6 +157,8 @@ export function App() {
   /** Not a preference: after a restart the page would be empty. */
   const [reverseOpen, setReverseOpen] = useState(false);
   const [reversingAudio, setReversingAudio] = useState(false);
+  const [startingEngine, setStartingEngine] = useState(false);
+  const startingEngineRef = useRef(false);
   const [reverseProgress, setReverseProgress] = useState<ReverseProgressEvent | null>(null);
   const [reverseStartedAt, setReverseStartedAt] = useState<number | null>(null);
   const [reverseTargetEngine, setReverseTargetEngine] = useState<string | null>(null);
@@ -1116,7 +1118,9 @@ export function App() {
 
   useEffect(() => {
     const offProgress = window.aceStudio.onReverseProgress?.(step => {
-      if (step && step.stage) setReverseProgress(step);
+      if (!step || !step.stage) return;
+      if (step.requestId !== undefined && step.requestId !== reverseSeqRef.current) return;
+      setReverseProgress(step);
     });
     return () => {
       offProgress?.();
@@ -1141,19 +1145,20 @@ export function App() {
             ? 'multimodal'
             : null;
     openStudio('reverse');
+    setReverseUpdatedMeta(null);
     if (audioPath !== reverseResult?.source_path) {
       setReverseResult(null);
       setReverseChoices(null);
-      setReverseUpdatedMeta(null);
     }
     setReversingAudio(true);
     setReverseStartedAt(startedAt);
     setReverseTargetEngine(targetEngine);
-    setReverseProgress({ stage: 'decode' });
+    setReverseProgress({ stage: 'decode', requestId: seq });
     setError(null);
     try {
       const params: Record<string, unknown> = {
         audio_path: audioPath,
+        request_id: seq,
       };
       if (options.useMultimodal !== undefined) {
         params.use_multimodal = options.useMultimodal;
@@ -1168,6 +1173,8 @@ export function App() {
       if (seq !== reverseSeqRef.current) return;
       const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
       const hadFallback = Boolean(res.multimodal_error);
+      const aiActuallyRan = Boolean(res.cli_used) || /multimodal|openai/i.test(String(res.analyzer || ''));
+      const refineSucceeded = Boolean(isRefine && !hadFallback && aiActuallyRan);
       const usedEngineLabel = res.cli_used
         ? t('reverse.badgeCliGeneric', { cli: res.cli_used })
         : /multimodal|openai/i.test(String(res.analyzer || ''))
@@ -1178,20 +1185,19 @@ export function App() {
         seq,
         engine: usedEngineLabel,
         elapsedSec,
-        refined: isRefine,
-        hadFallback,
+        refined: refineSucceeded,
+        hadFallback: hadFallback || (isRefine && !aiActuallyRan),
       });
       // Analysing the same audio again keeps the direction; what was found may differ.
       setReverseChoices(prev => {
         const next = initialChoices(res, mode || prev?.mode);
         return prev ? { ...next, keep: prev.keep, ensembleId: prev.ensembleId } : next;
       });
-      if (isRefine && !hadFallback) {
-        const timeStr =
-          elapsedSec >= 60
-            ? `${Math.floor(elapsedSec / 60)}m ${String(elapsedSec % 60).padStart(2, '0')}s`
-            : `${elapsedSec}s`;
-        showNotice(t('reverse.refineSuccessToast', { engine: usedEngineLabel, time: timeStr }), true);
+      if (refineSucceeded) {
+        showNotice(
+          t('reverse.refineSuccessToast', { engine: usedEngineLabel, time: formatElapsedSec(elapsedSec) }),
+          true,
+        );
       }
     } catch (err) {
       if (seq !== reverseSeqRef.current) return;
@@ -1204,6 +1210,23 @@ export function App() {
         setReverseStartedAt(null);
         setReverseTargetEngine(null);
       }
+    }
+  }
+
+  async function handleStartService() {
+    if (startingEngineRef.current) return;
+    startingEngineRef.current = true;
+    setStartingEngine(true);
+    setError(null);
+    try {
+      const next = await window.aceStudio.call<AppState>('setup.serviceStart');
+      applyState(next);
+      showNotice(t('statusBar.engineStartedToast'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      startingEngineRef.current = false;
+      setStartingEngine(false);
     }
   }
 
@@ -1980,10 +2003,7 @@ export function App() {
               applyState(next);
               showNotice(t('settings.configSaved'));
             }}
-            onStartService={async () => {
-              const next = await window.aceStudio.call<AppState>('setup.serviceStart');
-              applyState(next);
-            }}
+            onStartService={handleStartService}
             onStopService={async () => {
               const next = await window.aceStudio.call<AppState>('setup.serviceStop');
               applyState(next);
@@ -2007,6 +2027,8 @@ export function App() {
         waitingJobs={waitingJobs}
         warningsCount={tab === 'studio' && studioMode === 'pro' ? studioStatusMeta.warningsCount : 0}
         modifiedCount={tab === 'studio' && studioMode !== 'reverse' ? modifiedCount : 0}
+        startingEngine={startingEngine}
+        onStartEngine={handleStartService}
         onOpenEngineSettings={() => openSettings('engine')}
         onCancelJob={jobId => {
           window.aceStudio.call('job.cancel', { job_id: jobId }).catch(() => {});

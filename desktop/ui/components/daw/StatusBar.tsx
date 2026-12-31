@@ -8,6 +8,7 @@ import {
   Loader2,
   Mic2,
   Music,
+  Play,
   RefreshCw,
   Repeat,
   Settings2,
@@ -33,6 +34,8 @@ export interface StatusBarProps {
   waitingJobs: number;
   warningsCount?: number;
   modifiedCount?: number;
+  startingEngine?: boolean;
+  onStartEngine?: () => void | Promise<void>;
   onOpenEngineSettings: () => void;
   onCancelJob?: (jobId: string) => void;
   onRefreshLibrary?: () => void;
@@ -260,6 +263,8 @@ export function StatusBar({
   waitingJobs,
   warningsCount = 0,
   modifiedCount = 0,
+  startingEngine = false,
+  onStartEngine,
   onOpenEngineSettings,
   onCancelJob,
   onRefreshLibrary,
@@ -270,14 +275,20 @@ export function StatusBar({
   const engineReady = Boolean(state.setup.ready_to_generate);
   const engineFailed = !engineReady && state.setup.service_readiness === 'failed';
   const engineWarming = !engineReady && state.setup.service_readiness === 'warming';
+  const serviceJobRunning = Boolean(
+    state.jobs?.some(j => j.kind === 'service' && (j.status === 'running' || j.status === 'queued')),
+  );
+  const engineStarting = Boolean(!engineReady && (startingEngine || engineWarming || serviceJobRunning));
+  const canStartEngine = Boolean(!engineReady && !state.setup.fixture_mode && state.setup.can_start && onStartEngine);
+  const needsEngineSetup = Boolean(!engineReady && !state.setup.fixture_mode && !state.setup.can_start);
   const engineStatusLabel = state.setup.fixture_mode
     ? t('status.fixture')
     : engineReady
       ? t('status.ready')
-      : engineFailed
-        ? t('status.failed')
-        : engineWarming
-          ? t('status.warming')
+      : engineStarting
+        ? t('status.warming')
+        : engineFailed
+          ? t('status.failed')
           : state.setup.can_start
             ? t('status.stopped')
             : t('status.notConfigured');
@@ -296,16 +307,7 @@ export function StatusBar({
       : 'bg-emerald-500';
 
   function renderEngineIcon(inPopover = false): React.ReactNode {
-    if (engineFailed) {
-      return (
-        <TriangleAlert
-          data-testid={inPopover ? undefined : 'status-engine-error-icon'}
-          className="h-3.5 w-3.5 shrink-0 text-destructive"
-          aria-hidden="true"
-        />
-      );
-    }
-    if (engineWarming) {
+    if (engineStarting) {
       return (
         <>
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-500 animate-pulse" />
@@ -313,6 +315,15 @@ export function StatusBar({
             <Loader2 className="h-3 w-3 shrink-0 animate-spin text-warning-foreground" aria-hidden="true" />
           )}
         </>
+      );
+    }
+    if (engineFailed) {
+      return (
+        <TriangleAlert
+          data-testid={inPopover ? undefined : 'status-engine-error-icon'}
+          className="h-3.5 w-3.5 shrink-0 text-destructive"
+          aria-hidden="true"
+        />
       );
     }
     if (!engineReady) {
@@ -569,17 +580,63 @@ export function StatusBar({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  onOpenEngineSettings();
-                }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-                <span>{t('statusBar.openEngine')}</span>
-              </button>
+              {canStartEngine ? (
+                <button
+                  type="button"
+                  data-testid="status-engine-start-btn"
+                  disabled={engineStarting}
+                  onClick={() => {
+                    void onStartEngine?.();
+                  }}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-md bg-action px-2.5 py-1.5 text-[11px] font-medium text-action-foreground transition-colors hover:bg-action/90 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {engineStarting ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>{t('statusBar.startingEngine')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5" />
+                      <span>{t('statusBar.startEngine')}</span>
+                    </>
+                  )}
+                </button>
+              ) : needsEngineSetup ? (
+                <div className="space-y-2">
+                  <p
+                    data-testid="status-engine-setup-hint"
+                    className="rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-[11px] leading-snug text-warning-foreground"
+                  >
+                    {t('statusBar.setupNeededHint')}
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="status-engine-open-settings"
+                    onClick={() => {
+                      close();
+                      onOpenEngineSettings();
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    <span>{t('statusBar.setupEngine')}</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="status-engine-open-settings"
+                  onClick={() => {
+                    close();
+                    onOpenEngineSettings();
+                  }}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                  <span>{t('statusBar.openEngine')}</span>
+                </button>
+              )}
             </div>
           )}
         </StatusPopover>

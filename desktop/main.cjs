@@ -88,10 +88,10 @@ const allowedExternalAudio = new Set();
 
 function allowExternalAudioPath(candidate) {
   if (!candidate || typeof candidate !== 'string') return;
-  const ext = path.extname(candidate).toLowerCase();
-  if (!ALLOWED_AUDIO_EXTS.has(ext)) return;
   try {
     const real = realpathSync(candidate);
+    const ext = path.extname(real).toLowerCase();
+    if (!ALLOWED_AUDIO_EXTS.has(ext)) return;
     if (statSync(real).isFile()) allowedExternalAudio.add(real);
   } catch {
     // Ignore missing or unreadable paths
@@ -439,11 +439,11 @@ async function moveData(params) {
 
 function resolveAllowedAudioPath(candidate) {
   if (!candidate || typeof candidate !== 'string') return null;
-  const ext = path.extname(candidate).toLowerCase();
-  if (!ALLOWED_AUDIO_EXTS.has(ext)) return null;
   let realCandidate;
   try {
     realCandidate = realpathSync(candidate);
+    const ext = path.extname(realCandidate).toLowerCase();
+    if (!ALLOWED_AUDIO_EXTS.has(ext)) return null;
     if (!statSync(realCandidate).isFile()) return null;
   } catch {
     return null;
@@ -682,13 +682,13 @@ app.whenReady().then(async () => {
       return { ok: false, key: 'error.denied', error: `Operation not allowed: ${method}` };
     }
     try {
-      if (method === 'style.reverse' || method === 'track.encodeUpload') {
-        allowExternalAudioPath(params?.audio_path);
-      }
+      const requestId = method === 'style.reverse' ? params?.request_id : undefined;
       const progress =
         method === 'style.reverse'
           ? step => {
-              if (!event.sender.isDestroyed()) event.sender.send('ace:reverseProgress', step);
+              if (!event.sender.isDestroyed()) {
+                event.sender.send('ace:reverseProgress', { ...step, requestId });
+              }
             }
           : undefined;
       const data =
@@ -697,10 +697,10 @@ app.whenReady().then(async () => {
           : await callWorker(method, params, 0, progress);
       if (method === 'style.reverse') {
         allowExternalAudioPath(data?.source_path);
-      } else if (method === 'state' && Array.isArray(data?.tracks)) {
-        for (const tr of data.tracks) {
-          if (tr?.reference_audio_path) allowExternalAudioPath(tr.reference_audio_path);
-        }
+      } else if (method === 'track.recipe') {
+        const ref = data?.recipe?.reference;
+        if (ref?.sourcePath) allowExternalAudioPath(ref.sourcePath);
+        if (ref?.result?.source_path) allowExternalAudioPath(ref.result.source_path);
       }
       return { ok: true, data };
     } catch (err) {
