@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import type { Locale } from '../../types';
-import { UNIT, UNITS, UnitLogo, UnitPlate } from '../../slassgear-vi';
+import { UNIT, UNITS, UnitLogo, UnitPlate } from 'slassgear-vi/sg-03';
 
 interface AboutNameplateModalProps {
   open: boolean;

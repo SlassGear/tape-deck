@@ -24,7 +24,8 @@
     "abcjs": "6.7.3",
     "lucide-react": "1.84.0",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "slassgear-vi": "github:SlassGear/slassgear-vi#v1.0.1"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

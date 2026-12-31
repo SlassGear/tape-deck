@@ -1,5 +1,5 @@
 import React from 'react';
-import { UnitLoading, UnitLockup } from '../../slassgear-vi';
+import { UnitLoading, UnitLockup } from 'slassgear-vi/sg-03';
 import { Pixels, PixelSvg } from './pixel';
 
 // Top bar: animated cartridge, pixel wordmark and the badge that opens the nameplate.

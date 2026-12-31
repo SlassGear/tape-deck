@@ -198,7 +198,7 @@ test('US-1 & US-2: Browse 8-genre A/B showcase offline, play + A/B swap, apply t
     }
 
     await page.getByTestId('btn-dock-swap-ab').click();
-    await expect(page.getByTestId('player-title')).toContainText('8-bit');
+    await expect(page.getByTestId('player-title')).toContainText('像素 RPG 小镇');
 
     // Apply 8-bit ambient template into Studio, switch to Pro Studio to enable ABC score & verify full flow
     await page.getByTestId('btn-use-template-01-8bit-bgm-ambient').click();

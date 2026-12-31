@@ -755,7 +755,7 @@ test('An engine that is only stopped does not stand in the way of generating', a
   await withApp('engine', async ({ page, app }) => {
     await app().evaluate(({ ipcMain }) => {
       const original = ipcMain._invokeHandlers.get('ace:call');
-      globalThis.engine = { ready_to_generate: false, can_start: false };
+      globalThis.engine = { fixture_mode: false, ready_to_generate: false, can_start: false };
       globalThis.sent = 0;
       ipcMain.removeHandler('ace:call');
       ipcMain.handle('ace:call', async (event, method, params) => {
@@ -4892,9 +4892,10 @@ test('V9.1 UX Polish: First-Visit Guide Modal, Default Sections, Master-Detail S
 });
 
 test('V9.3 Song Reverse: external original audio playback (200/206) + local AI refine progress, elapsed timer & completion highlight', async () => {
-  const { mkdtempSync } = await import('node:fs');
+  const { mkdtempSync, realpathSync } = await import('node:fs');
   const os = await import('node:os');
-  const externalDir = mkdtempSync(path.join(os.tmpdir(), 'tape-deck-external-ref-'));
+  // The worker answers with the long path; the temporary folder of a Windows runner is a short one (RUNNER~1).
+  const externalDir = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'tape-deck-external-ref-')));
   const externalWav = path.join(externalDir, 'external-kage-ost.wav');
   // Generate a valid 12-second 11025 Hz mono PCM WAV (music duration, not SFX) strictly outside TAPE_DECK_HOME & showcaseDir
   const sampleRate = 11025;
