@@ -4,6 +4,7 @@ import { cn } from './cn';
 export interface SegmentedTabItem<T extends string> {
   value: T;
   label: React.ReactNode;
+  title?: string;
   testId?: string;
   badge?: React.ReactNode;
 }
@@ -40,6 +41,7 @@ export function SegmentedTabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
+            title={item.title}
             data-testid={item.testId}
             onClick={() => onValueChange(item.value)}
             className={cn(

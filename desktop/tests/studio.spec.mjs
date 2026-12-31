@@ -50,6 +50,17 @@ async function expectUnifiedSectionsCard(page) {
   await expect(card).toBeVisible();
   await expect(card.getByTestId('stage-row')).toBeVisible();
   await expect(card.getByTestId('active-stage-panel')).toBeVisible();
+  await expect(page.getByTestId('strategy-tab-organic')).toHaveAttribute('title', /.+/);
+  await expect(page.getByTestId('strategy-tab-transfer')).toHaveAttribute('title', /.+/);
+  const strategyInfoBtn = page.getByTestId('info-instrumental-strategy');
+  await expect(strategyInfoBtn).toBeVisible();
+  await strategyInfoBtn.click();
+  const strategyPopover = page.getByTestId('info-instrumental-strategy-content');
+  await expect(strategyPopover).toBeVisible();
+  await expect(strategyPopover).toContainText(/方式 ①|Method 1/);
+  await expect(strategyPopover).toContainText(/方式 ②|Method 2/);
+  await page.keyboard.press('Escape');
+  await expect(strategyPopover).toBeHidden();
   await expect(page.getByTestId('stage-drag-handle-0')).toBeVisible();
   await expect(page.getByTestId('stage-block-count-0')).toHaveText('0');
   await expect(page.getByTestId('stage-block-count-0')).toHaveAttribute('aria-label', /\b0\b|0\s*积木/);

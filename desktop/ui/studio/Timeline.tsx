@@ -996,43 +996,58 @@ export function Timeline({
               className="space-y-2.5 border-b border-border/60 bg-muted/35 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <SegmentedTabs<'organic-arc' | 'vocal-score-transfer'>
-                  testId="instrumental-strategy-tabs"
-                  value={strategy}
-                  onValueChange={next =>
-                    setComposition(prev => {
-                      if (next === 'vocal-score-transfer') {
-                        const restoredPenalty =
-                          prev.loopMode && prev.loopPenalty === 1.18
-                            ? (preLoopPenaltyRef.current ?? 1.25)
-                            : prev.loopPenalty;
-                        if (prev.loopMode) preLoopPenaltyRef.current = null;
+                <span className="inline-flex flex-wrap items-center gap-1.5">
+                  <SegmentedTabs<'organic-arc' | 'vocal-score-transfer'>
+                    testId="instrumental-strategy-tabs"
+                    value={strategy}
+                    onValueChange={next =>
+                      setComposition(prev => {
+                        if (next === 'vocal-score-transfer') {
+                          const restoredPenalty =
+                            prev.loopMode && prev.loopPenalty === 1.18
+                              ? (preLoopPenaltyRef.current ?? 1.25)
+                              : prev.loopPenalty;
+                          if (prev.loopMode) preLoopPenaltyRef.current = null;
+                          return {
+                            ...prev,
+                            instrumentalStrategy: next,
+                            loopMode: false,
+                            loopPenalty: restoredPenalty,
+                          };
+                        }
                         return {
                           ...prev,
                           instrumentalStrategy: next,
-                          loopMode: false,
-                          loopPenalty: restoredPenalty,
                         };
-                      }
-                      return {
-                        ...prev,
-                        instrumentalStrategy: next,
-                      };
-                    })
-                  }
-                  items={[
-                    {
-                      value: 'organic-arc',
-                      label: t('timeline.strategyOrganic'),
-                      testId: 'strategy-tab-organic',
-                    },
-                    {
-                      value: 'vocal-score-transfer',
-                      label: t('timeline.strategyTransfer'),
-                      testId: 'strategy-tab-transfer',
-                    },
-                  ]}
-                />
+                      })
+                    }
+                    items={[
+                      {
+                        value: 'organic-arc',
+                        label: t('timeline.strategyOrganic'),
+                        title: t('help.strategyOrganic'),
+                        testId: 'strategy-tab-organic',
+                      },
+                      {
+                        value: 'vocal-score-transfer',
+                        label: t('timeline.strategyTransfer'),
+                        title: t('help.strategyTransfer'),
+                        testId: 'strategy-tab-transfer',
+                      },
+                    ]}
+                  />
+                  <InfoPopover
+                    label={t('help.strategyTitle')}
+                    testId="info-instrumental-strategy"
+                    align="left"
+                  >
+                    <p className="font-semibold text-popover-foreground">{t('help.strategyTitle')}</p>
+                    <ul className="mt-1.5 space-y-1 text-popover-foreground/90">
+                      <li>• {t('help.strategyOrganic')}</li>
+                      <li>• {t('help.strategyTransfer')}</li>
+                    </ul>
+                  </InfoPopover>
+                </span>
 
                 {strategy === 'organic-arc' && (
                   <span className="inline-flex items-center gap-1">
