@@ -627,7 +627,7 @@ test('Musician: every drag has a result, a keyboard way and an undo', async () =
     await expect(page.getByTestId('stage-block-count-2')).toHaveText('1');
     await expect(page.getByTestId('stage-block-count-0')).toHaveText('1');
     await undo();
-    await expect(page.getByTestId('stage-block-count-2')).toBeHidden();
+    await expect(page.getByTestId('stage-block-count-2')).toHaveText('0');
     await page.getByTestId('stage-header-0').click();
     await expect.poll(() => names(activePanel)).toEqual([n1]);
 

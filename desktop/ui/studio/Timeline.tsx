@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   FileMusic,
+  GripVertical,
   Plus,
   Repeat,
   Sparkles,
@@ -475,8 +476,10 @@ export function Timeline({
         .join(', ')
     : '';
 
+  const inStageDisclosure = isHintOnly && strategy === 'vocal-score-transfer';
+
   const stageRowNode = (
-    <div className="space-y-2">
+    <div>
       {/* Top Strip: Compact horizontal stage selector + DnD reorder + drop-on-stage */}
       <div
         data-testid="stage-row"
@@ -492,14 +495,17 @@ export function Timeline({
         }}
         onDrop={dropOnGap}
         className={cn(
-          'flex flex-wrap items-center gap-1.5 rounded-xl p-1',
-          movesStage && 'outline-1 outline-dashed outline-ring',
+          'flex flex-wrap items-center gap-1.5 transition-colors',
+          activeStage && 'border-b border-border/60',
+          inStageDisclosure ? 'bg-transparent px-3 py-2' : 'bg-muted/20 px-4 py-2.5',
+          movesStage && 'outline-1 -outline-offset-2 outline-dashed outline-ring',
         )}
       >
         {composition.stages.map((stage, i) => {
           const lane: LaneId = { stageId: stage.id };
           const isActive = activeStage?.id === stage.id;
           const secs = showStageTiming ? seconds(stage) : null;
+          const count = stage.blocks.length;
           return (
             <section
               key={stage.id}
@@ -509,10 +515,10 @@ export function Timeline({
               {...laneHandlers(lane, 'wrap', { appendOnly: true, selectStageOnDrop: true })}
               onClick={() => onSelect({ type: 'stage', id: stage.id })}
               className={cn(
-                'relative flex min-w-24 flex-1 items-center rounded-lg border transition-colors cursor-pointer',
+                'group relative flex min-w-20 max-w-full flex-auto items-center rounded-lg border transition-colors cursor-pointer',
                 isActive
-                  ? 'border-selected-border bg-selected text-selected-foreground font-semibold'
-                  : 'border-border bg-card text-foreground hover:bg-accent/60',
+                  ? 'border-selected-border bg-selected text-selected-foreground font-semibold shadow-2xs'
+                  : 'border-border bg-background/80 text-foreground hover:bg-accent/70',
                 !stage.enabled && 'opacity-55',
                 item?.kind === 'stage' && item.id === stage.id && 'opacity-40',
                 laneClass(lane, 'strip'),
@@ -536,31 +542,47 @@ export function Timeline({
                 title={`${stage.tag}\n${t('pro.stageKeys')}`}
                 onDragStart={e => drag.start(e, { kind: 'stage', id: stage.id })}
                 onKeyDown={e => onStageKey(e, i)}
-                className="flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-left cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-left cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span
-                  className={cn(
-                    'truncate text-xs',
-                    isActive ? 'font-semibold' : 'font-medium',
-                    !stage.enabled && 'line-through text-muted-foreground',
-                  )}
-                >
-                  {sectionLabel(stage.tag, locale)}
+                <span className="flex min-w-0 items-center gap-1">
+                  <GripVertical
+                    data-testid={`stage-drag-handle-${i}`}
+                    aria-hidden="true"
+                    className={cn(
+                      'h-3.5 w-3.5 shrink-0 transition-colors',
+                      isActive
+                        ? 'text-selected-foreground/70 group-hover:text-selected-foreground'
+                        : 'text-muted-foreground/60 group-hover:text-foreground',
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      'truncate text-xs',
+                      isActive ? 'font-semibold' : 'font-medium',
+                      !stage.enabled && 'line-through text-muted-foreground',
+                    )}
+                  >
+                    {sectionLabel(stage.tag, locale)}
+                  </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
-                  {stage.blocks.length > 0 && (
-                    <span
-                      data-testid={`stage-block-count-${i}`}
-                      className={cn(
-                        'inline-flex h-4 min-w-4 items-center justify-center rounded-full border px-1 font-mono text-[10px] leading-none',
-                        isActive
-                          ? 'border-selected-border/60 bg-background/60 text-selected-foreground'
-                          : 'border-border bg-muted text-muted-foreground',
-                      )}
-                    >
-                      {stage.blocks.length}
-                    </span>
-                  )}
+                  <span
+                    data-testid={`stage-block-count-${i}`}
+                    aria-label={t('statusBar.blocksCount', { count })}
+                    title={t('statusBar.blocksCount', { count })}
+                    className={cn(
+                      'inline-flex h-4 min-w-4 items-center justify-center rounded-full border px-1.5 font-mono text-[10px] leading-none tabular-nums',
+                      count > 0
+                        ? isActive
+                          ? 'border-selected-border/80 bg-background/85 font-semibold text-selected-foreground'
+                          : 'border-selected-border/70 bg-selected font-semibold text-selected-foreground'
+                        : isActive
+                          ? 'border-selected-border/50 bg-background/50 text-selected-foreground/75'
+                          : 'border-border/80 bg-muted/70 text-muted-foreground',
+                    )}
+                  >
+                    {count}
+                  </span>
                   {secs !== null && (
                     <span className="font-mono text-[10px] opacity-75">≈{secs}s</span>
                   )}
@@ -571,7 +593,7 @@ export function Timeline({
         })}
       </div>
 
-      {/* Active Stage Detail Card (mirrors Global Building Blocks visual & interactive pattern) */}
+      {/* Active Stage Detail Panel (integrated directly inside the same unified Sections Card) */}
       {activeStage && activeStageLane && (
         <div
           data-testid="active-stage-panel"
@@ -584,7 +606,8 @@ export function Timeline({
             }
           }}
           className={cn(
-            'rounded-xl border border-border bg-card p-3 transition-colors',
+            'border border-transparent transition-colors',
+            inStageDisclosure ? 'rounded-b-lg bg-card px-3 py-2.5' : 'rounded-b-2xl px-4 py-3',
             !activeStage.enabled && 'opacity-70',
             laneClass(activeStageLane, 'panel'),
           )}
@@ -910,12 +933,15 @@ export function Timeline({
 
       {afterSongSlot}
 
-      {/* Sections */}
+      {/* Sections — Unified single-card container for strong Gestalt affinity */}
       {(showSections || movesStage) && (
-        <div>
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div
+          data-testid="sections-card"
+          className="composer-card-surface rounded-2xl"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="text-xs font-semibold">{t('pro.sections')}</h3>
+              <h3 className="text-xs font-semibold text-foreground">{t('pro.sections')}</h3>
               {isHintOnly && strategy === 'organic-arc' && (
                 <InfoPopover
                   label={t('info.helpLabel')}
@@ -967,7 +993,7 @@ export function Timeline({
             <div
               data-testid="timeline-mode-banner"
               data-mode={strategy === 'vocal-score-transfer' ? 'vocal-score-transfer' : 'instrumental-hints'}
-              className="mb-2 space-y-2.5 rounded-lg border border-border bg-muted/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
+              className="space-y-2.5 border-b border-border/60 bg-muted/35 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <SegmentedTabs<'organic-arc' | 'vocal-score-transfer'>
@@ -1184,7 +1210,7 @@ export function Timeline({
           {hasLockedScore && (
             <div
               data-testid="timeline-locked-sections"
-              className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-selected-border/70 bg-selected/45 px-3 py-2 text-xs text-foreground"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-selected/35 px-4 py-2 text-xs text-foreground"
             >
               <div className="min-w-0 flex-1">
                 {lockedSections.length > 0 ? (
@@ -1229,22 +1255,24 @@ export function Timeline({
               </div>
             </div>
           )}
-          {isHintOnly && strategy === 'vocal-score-transfer' ? (
-            <QuietDisclosure
-              compact
-              testId="toggle-transfer-stage-tuning"
-              title={t('timeline.transferStageTuning')}
-              note={
-                customizedStages > 0
-                  ? t('timeline.transferStageNoteCustom', { count: customizedStages })
-                  : t('timeline.transferStageNoteEmpty')
-              }
-              defaultOpen={false}
-              force={Boolean(block || movesStage || selection.type === 'stage')}
-              bodyClassName="p-1.5"
-            >
-              {stageRowNode}
-            </QuietDisclosure>
+          {inStageDisclosure ? (
+            <div className="p-3">
+              <QuietDisclosure
+                compact
+                testId="toggle-transfer-stage-tuning"
+                title={t('timeline.transferStageTuning')}
+                note={
+                  customizedStages > 0
+                    ? t('timeline.transferStageNoteCustom', { count: customizedStages })
+                    : t('timeline.transferStageNoteEmpty')
+                }
+                defaultOpen={false}
+                force={Boolean(block || movesStage || selection.type === 'stage')}
+                bodyClassName="p-0! overflow-hidden rounded-b-lg"
+              >
+                {stageRowNode}
+              </QuietDisclosure>
+            </div>
           ) : (
             stageRowNode
           )}

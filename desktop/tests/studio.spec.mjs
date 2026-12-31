@@ -44,6 +44,18 @@ async function openOutputDrawer(page) {
   }
 }
 
+/** Asserts Musician Mode's unified Sections Card with drag handles and permanent count pills. */
+async function expectUnifiedSectionsCard(page) {
+  const card = page.getByTestId('sections-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('stage-row')).toBeVisible();
+  await expect(card.getByTestId('active-stage-panel')).toBeVisible();
+  await expect(page.getByTestId('stage-drag-handle-0')).toBeVisible();
+  await expect(page.getByTestId('stage-block-count-0')).toHaveText('0');
+  await expect(page.getByTestId('stage-block-count-0')).toHaveAttribute('aria-label', /\b0\b|0\s*积木/);
+  await expect(page.getByTestId('stage-block-count-1')).toHaveText('0');
+}
+
 /** Opens the unified TemplateBrowserModal via ComposerBox's preset popover. */
 async function openTemplateBrowser(page, mode = 'musician') {
   const browseId = mode === 'quick' ? 'btn-quick-browse-templates' : 'btn-open-template-browser';
@@ -4523,8 +4535,7 @@ test('V9.0 UX Refactor: Focal ComposerBox, Mode Help, Musician Dual Docks & Ghos
       await expect(globalBlocks).toHaveCount(3);
 
       // Stage master-detail panel empty CTA is visible without hovering
-      await expect(page.getByTestId('stage-row')).toBeVisible();
-      await expect(page.getByTestId('active-stage-panel')).toBeVisible();
+      await expectUnifiedSectionsCard(page);
       await expect(page.getByTestId('active-stage-empty-cta')).toBeVisible();
 
       // 6. DurationFormDialog (Keep + Apply) + input-duration typing '180' without mid-typing hijack
@@ -4661,8 +4672,7 @@ test('V9.1 UX Polish: First-Visit Guide Modal, Default Sections, Master-Detail S
       await expect(page.getByTestId('musician-guide-modal')).toBeHidden();
 
       // 2. Musician default sections visible immediately + no reverse entry on canvas
-      await expect(page.getByTestId('stage-row')).toBeVisible();
-      await expect(page.getByTestId('active-stage-panel')).toBeVisible();
+      await expectUnifiedSectionsCard(page);
       await expect(page.getByTestId('btn-reveal-stages')).toHaveCount(0);
       await expect(page.getByTestId('btn-pro-reverse-audio')).toHaveCount(0);
       await expect(page.getByTestId('start-audio')).toHaveCount(0);
