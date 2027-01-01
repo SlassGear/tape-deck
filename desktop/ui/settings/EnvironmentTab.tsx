@@ -1,5 +1,5 @@
 import { Environment, EnvironmentPage, bytes, type Bridge, type Text } from '@slassgear/libkakunouko-react';
-import { FolderInput } from 'lucide-react';
+import { Cpu, FolderInput } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui';
 import { createTranslator, jobText } from '../i18n';
@@ -150,8 +150,65 @@ export function EnvironmentTab({
   return (
     <div ref={containerRef} className="space-y-5" data-testid="environment-page">
       <DataFolder state={state} busy={busy} onApplyState={onApplyState} t={t} />
+      <GpuEnvironment state={state} busy={busy} onApplyState={onApplyState} t={t} />
       <EnvironmentPage env={environment} locale={locale} names={NAMES} apps={APPS} logs={[state.setup.service_log]} />
     </div>
+  );
+}
+
+/** Kakunouko does not know this one: the engine keeps it in Tape Deck's data folder. */
+function GpuEnvironment({ state, busy, onApplyState, t }: Pick<EnvironmentTabProps, 'state' | 'busy' | 'onApplyState' | 't'>) {
+  const [problem, setProblem] = useState('');
+  const job = state.jobs.find(j => j.kind === 'runtime');
+  const running = job?.status === 'running';
+  const ready = state.setup.runtime_ready;
+  const failed = problem || (job?.status === 'failed' ? jobText(t, job, 'error') : '');
+
+  async function install() {
+    setProblem('');
+    try {
+      onApplyState?.(await window.aceStudio.call<AppState>('setup.runtime'));
+    } catch (err) {
+      setProblem((err as Error).message);
+    }
+  }
+
+  return (
+    <Card data-testid="gpu-environment">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2">
+          <Cpu className="h-4 w-4 text-muted-foreground" />
+          <span>{t('gpu.title')}</span>
+        </CardTitle>
+        <CardDescription>{t('gpu.about')}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 break-all" data-testid="gpu-environment-state">
+            {ready ? t('gpu.ready') : t('gpu.missing')}
+          </p>
+          {running ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => void window.aceStudio.call('job.cancel', { job_id: job.id })}>
+              {t('data.cancel')}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant={ready ? 'outline' : 'default'}
+              size="sm"
+              disabled={busy || state.setup.service_readiness === 'ready'}
+              data-testid="btn-gpu-environment"
+              onClick={() => void install()}
+            >
+              {t(ready ? 'gpu.repair' : 'gpu.install')}
+            </Button>
+          )}
+        </div>
+        {running && <p role="status" className="break-words tabular-nums text-muted-foreground">{jobText(t, job, 'message') || t('gpu.working')}</p>}
+        {!running && state.setup.service_readiness === 'ready' && <p className="text-muted-foreground">{t('gpu.stopFirst')}</p>}
+        {!running && failed && <p role="alert" className="break-words text-destructive">{failed}</p>}
+      </CardContent>
+    </Card>
   );
 }
 

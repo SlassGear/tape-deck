@@ -14,8 +14,8 @@ from .home_move import FAILED, HOME_NAME, HomeMoveError, finish_move, move_old_h
 APP_NAME = "Tape Deck"
 APP_CODE = "SG-03"
 ENGINE_NAME = "ACE-Music-V1-Flash"
-APP_VERSION = "0.4.2"
-DEFAULT_MODEL_REPO = "ACE-Music/ACE-Music-V1-Flash"
+APP_VERSION = "0.4.3"
+HF_MIRROR = "https://hf-mirror.com"
 DEFAULT_PORT = 23765
 
 # V8.8 Quality Defaults & 3-Tier Quality Presets (Music vs SFX)
@@ -155,19 +155,10 @@ LIBRARY_INDEX_PATH = "/music/library/index.json"
 LIBRARY_SCHEMA = "acemusic.template-library"
 LIBRARY_SCHEMA_VERSION = 1
 
-# Release update check endpoint and download page. slassgear.com publishes Tape Deck under the
-# id it had as ACE Music Studio (0.1.0 reads this file too); move both once the site renames them.
-UPDATE_URL = f"{LIBRARY_ORIGIN}/downloads/ace-music-studio/latest.json"
+# slassgear.com still has Tape Deck under the id it had as ACE Music Studio.
 DOWNLOAD_PAGE_PATH = "/downloads/#ace-music-studio"
-UPDATE_SCHEMA = "acemusic.release"
 
 # Default mirror presets for PyPI / Model Hub
-PYPI_MIRRORS = {
-    "default": "",
-    "tsinghua": "https://pypi.tuna.tsinghua.edu.cn/simple",
-    "aliyun": "https://mirrors.aliyun.com/pypi/simple",
-}
-
 _NOTICE_SHOWN = False
 
 

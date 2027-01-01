@@ -315,8 +315,10 @@ def _source_url(source: dict, file_spec: dict) -> str:
         revision = source.get("revision") or "main"
         rel = source.get("file") or file_spec["name"]
         return f"{endpoint}/{source['repo']}/resolve/{revision}/{urllib.parse.quote(rel, safe='/')}"
-    if source.get("url"):
-        return str(source["url"])
+    if stype == "modelscope":
+        return f"https://modelscope.cn/models/{source['repo']}/resolve/{source.get('revision') or 'master'}/{urllib.parse.quote(source['file'], safe='/')}"
+    if stype == "url":
+        return source["base"] + urllib.parse.quote(file_spec["name"])
     raise RuntimeError(f"Unsupported component source: {source!r}")
 
 

@@ -42,7 +42,11 @@ class PinTests(unittest.TestCase):
         rows = doc["components"]
         for row in rows:
             for source in row["sources"]:
-                self.assertRegex(source.get("tag") or source["revision"], r"^(v\d+\.\d+\.\d+|[0-9a-f]{40})$")
+                if source["type"] in ("github", "huggingface"):
+                    self.assertRegex(source.get("tag") or source["revision"], r"^(v?\d+\.\d+\.\d+|[0-9a-f]{40})$")
+            # Many users cannot reach GitHub or Hugging Face.
+            first = row["sources"][0]
+            self.assertTrue(first["type"] == "modelscope" or first["base"].startswith("https://modelscope.cn/"), row["id"])
         servers = {row["files"][0]["name"] for row in rows if row["id"] == "audiocpp-server"}
         # The project names each file after the SHA-256 of the program inside.
         self.assertEqual({re.search(r"[0-9a-f]{64}", name)[0] for name in servers}, set(stems.AUDIOCPP_SERVER_SHA256.values()))
@@ -555,7 +559,8 @@ class BundleTests(KitWorld):
             copy_mode="copy",
             include_addons=True,
         )
-        with mock.patch.object(packager, "COMPONENTS", self.lock):
+        fetched = lambda row, spec, target: self.put(target, self.files[spec["name"]])  # noqa: E731
+        with mock.patch.object(packager, "COMPONENTS", self.lock), mock.patch.object(packager, "_fetch_component", fetched):
             packager.make_offline_bundle(pkg_args)
 
         inner = bundle_out / "tape-deck-offline"
@@ -578,7 +583,7 @@ class BundleTests(KitWorld):
             self.assertTrue(report["ready"])
             self.assertEqual(Path(report["folder"]).resolve(), inner.resolve())
             included = [item for item in report["items"] if item["included"]]
-            self.assertEqual(len(included), 22)
+            self.assertEqual(len(included), 23)
 
             res = call("bundle.import", path=str(bundle_out), reference=True, model_folder="")
             self.assertNotIn("problem", res)

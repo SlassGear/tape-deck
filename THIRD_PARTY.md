@@ -7,12 +7,13 @@ Tape Deck's own code is licensed under [`FSL-1.1-MIT`](LICENSE). It orchestrates
 | ACE Music V1 Flash (code & CLI/service) | https://github.com/ACE-Music/ACE-Music-V1-Flash | Apache License 2.0 |
 | ACE Music V1 Flash (model weights) | https://huggingface.co/ACE-Music/ACE-Music-V1-Flash | ACE Music v1 Flash Community License |
 | Qwen3.5-2B-Base (upstream LM base) | https://huggingface.co/Qwen/Qwen3.5-2B-Base | Apache License 2.0 |
-| [kakunouko](https://github.com/SlassGear/kakunouko), the program, its Python and its React client | https://github.com/SlassGear/kakunouko | FSL-1.1-MIT; notices of its parts ship as `kakunouko-THIRD_PARTY.txt` |
+| [kakunouko](https://github.com/SlassGear/kakunouko), the program, its Python, Electron and React clients | https://github.com/SlassGear/kakunouko | FSL-1.1-MIT; notices of its parts, among them electron-updater (MIT), ship as `kakunouko-THIRD_PARTY.txt` and `kakunouko-electron-THIRD_PARTY.txt` |
 | Electron | https://www.electronjs.org/ | MIT |
 | React & React DOM | https://react.dev/ | MIT |
 | Tailwind CSS | https://tailwindcss.com/ | MIT |
 | Lucide Icons | https://lucide.dev/ | ISC |
 | abcjs (sheet music) | https://www.abcjs.net/ | MIT |
+| uv (installs the GPU environment; also in offline bundles) | https://github.com/astral-sh/uv | MIT or Apache License 2.0 |
 | CPython (standalone relocatable seed) | https://www.python.org/ | PSF-2.0 |
 
 ## ACE Music v1 Flash

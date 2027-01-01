@@ -17,7 +17,7 @@ from .stems import STEM_MODELS, finish_stem_model, server_in_place
 METHODS = frozenset({
     "status", "install", "repair", "model.choose", "mirrors.get", "mirrors.set", "locations.get", "locations.check",
     "locations.set", "locations.move", "bundle.inspect", "bundle.import", "bundle.create", "usage", "clean", "checkup",
-    "diagnostics",
+    "diagnostics", "release.check",
 })
 # These take files away or replace them, so nothing may be using them.
 NEED_QUIET = frozenset({"repair", "locations.move", "clean"})
@@ -254,6 +254,8 @@ def deploy_with_kakunouko(
         }
         if with_drafter:
             setup_kwargs["with_drafter"] = True
+        if cancelled is not None:
+            setup_kwargs["cancelled"] = cancelled
         manager.setup_runtime(**setup_kwargs)
 
 

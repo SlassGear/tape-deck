@@ -1,0 +1,50 @@
+name: GPU environment
+
+# Downloads several GB, so only when something that decides about these downloads has changed.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/gpu-environment.yml
+      - scripts/check_gpu_environment.py
+      - src/tape_deck/gpu_env.py
+      - src/tape_deck/data/components.json
+
+jobs:
+  windows-without-foreign-hosts:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch kakunouko
+        run: python desktop/package.py kit
+      - name: Stand in for a graphics card, which the engine wants to see before it installs anything
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'nvidia')
+          $source = Join-Path $folder 'nvidia-smi.cs'
+          Set-Content $source 'class P { static void Main() { System.Console.WriteLine("0, NVIDIA GeForce RTX 4090, 24564, 24000, 591.44, GPU-00000000-0000-4000-8000-000000000001"); } }'
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$folder\nvidia-smi.exe" $source
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content $env:GITHUB_PATH $folder
+      - name: Make the hosts that are slow or closed in mainland China unreachable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hosts = 'github.com', 'api.github.com', 'codeload.github.com', 'raw.githubusercontent.com', 'objects.githubusercontent.com',
+            'release-assets.githubusercontent.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'hf-mirror.com', 'astral.sh',
+            'releases.astral.sh', 'pypi.org', 'files.pythonhosted.org', 'download.pytorch.org', 'download-r2.pytorch.org',
+            'gh-proxy.com', 'ghfast.top'
+          Add-Content "$env:WINDIR\System32\drivers\etc\hosts" ($hosts | ForEach-Object { "`n127.0.0.1 $_" })
+          ipconfig /flushdns | Out-Null
+          foreach ($name in 'github.com', 'pypi.org', 'download.pytorch.org') {
+            curl.exe -s -o NUL --max-time 10 "https://$name/"
+            if ($LASTEXITCODE -eq 0) { throw "$name still answers" }
+          }
+          exit 0
+      - name: Install the engine and its environment
+        run: python -X utf8 scripts/check_gpu_environment.py "$env:RUNNER_TEMP\environment"

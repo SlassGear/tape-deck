@@ -25,7 +25,7 @@ After adding or updating **any** music style, non-standard scale/mode, preset, g
 
 ## Components
 
-acemusic, `audiocpp_server`, the stem models and the PANNs model are pinned in `src/tape_deck/data/components.json` and fetched by kakunouko. When you change a pin, take size and SHA-256 from the downloaded file itself. A checkout needs `python3 desktop/package.py kit` once (`make bootstrap` runs it); A component that a feature shares with another also needs an `-only` feature, so that one already installed is not fetched again. Whatever reads or writes the data folder holds `data_folder.InUse` first; `main()` of the CLI and of the worker do. Tests with kakunouko set `HOME` and `SLASSGEAR_HOME` to a folder of their own.
+acemusic, `audiocpp_server`, the stem models and the PANNs model are pinned in `src/tape_deck/data/components.json` and fetched by kakunouko. When you change a pin, take size and SHA-256 from the downloaded file itself. The first source must be one that works in mainland China: put the file on ModelScope (and on slassgear.com when it is small) before the release, then run `python3 desktop/verify_sources.py`. The GPU environment does not come from kakunouko: `src/tape_deck/gpu_env.py` names its mirrors, Python and vLLM files, which follow the pinned acemusic. A checkout needs `python3 desktop/package.py kit` once (`make bootstrap` runs it); A component that a feature shares with another also needs an `-only` feature, so that one already installed is not fetched again. Whatever reads or writes the data folder holds `data_folder.InUse` first; `main()` of the CLI and of the worker do. Tests with kakunouko set `HOME` and `SLASSGEAR_HOME` to a folder of their own.
 
 ## Verification Commands
 

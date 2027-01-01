@@ -1,6 +1,6 @@
 {
   "name": "tape-deck-desktop",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "description": "SG-03 Tape Deck — Local-first AI music workshop powered by ACE-Music-V1-Flash",
   "desktopName": "io.github.slassgear.tape-deck.desktop",
@@ -54,6 +54,8 @@
       "preferences.cjs",
       "home-move.cjs",
       "data-folder.cjs",
+      "updates.cjs",
+      "update.json",
       "locales/*.json",
       "branding/icons/256x256.png",
       "package.json",
@@ -63,6 +65,10 @@
       {
         "from": "resources",
         "to": "studio"
+      },
+      {
+        "from": "node_modules/@slassgear/libkakunouko-electron/THIRD_PARTY.txt",
+        "to": "studio/licenses/kakunouko-electron-THIRD_PARTY.txt"
       }
     ],
     "win": {

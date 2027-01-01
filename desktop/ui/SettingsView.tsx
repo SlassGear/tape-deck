@@ -113,6 +113,7 @@ export function SettingsView({
   const activeOps = state.jobs.find(
     j =>
       (j.kind === 'deploy' ||
+        j.kind === 'runtime' ||
         j.kind === 'service' ||
         j.kind === 'upgrade' ||
         j.kind === 'addon' ||
@@ -320,7 +321,7 @@ export function SettingsView({
         aria-labelledby="settings-tab-general"
         hidden={activeTab !== 'general'}
       >
-        <GeneralTab prefs={prefs} onUpdatePrefs={onUpdatePrefs} t={t} />
+        <GeneralTab prefs={prefs} version={state.app_version} onUpdatePrefs={onUpdatePrefs} t={t} />
       </div>
 
       <div

@@ -22,6 +22,14 @@
       ],
       "sources": [
         {
+          "type": "url",
+          "base": "https://modelscope.cn/models/winkidney/slassgear-components/resolve/master/acemusic/0.4.1/"
+        },
+        {
+          "type": "url",
+          "base": "https://slassgear.com/files/sg-acemusic/0.4.1/"
+        },
+        {
           "type": "github",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "tag": "v0.4.1"
@@ -47,6 +55,14 @@
       ],
       "sources": [
         {
+          "type": "url",
+          "base": "https://modelscope.cn/models/winkidney/slassgear-components/resolve/master/acemusic/0.4.1/"
+        },
+        {
+          "type": "url",
+          "base": "https://slassgear.com/files/sg-acemusic/0.4.1/"
+        },
+        {
           "type": "github",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "tag": "v0.4.1"
@@ -68,6 +84,14 @@
         }
       ],
       "sources": [
+        {
+          "type": "url",
+          "base": "https://modelscope.cn/models/winkidney/slassgear-components/resolve/master/audiocpp-server/b677fc9b7517/"
+        },
+        {
+          "type": "url",
+          "base": "https://slassgear.com/files/sg-audiocpp-server/b677fc9b7517/"
+        },
         {
           "type": "github",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -91,6 +115,14 @@
       ],
       "sources": [
         {
+          "type": "url",
+          "base": "https://modelscope.cn/models/winkidney/slassgear-components/resolve/master/audiocpp-server/b677fc9b7517/"
+        },
+        {
+          "type": "url",
+          "base": "https://slassgear.com/files/sg-audiocpp-server/b677fc9b7517/"
+        },
+        {
           "type": "github",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "tag": "v0.4.1"
@@ -112,6 +144,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "audio-cpp/audio.cpp-gguf",
+          "revision": "master",
+          "file": "HTDemucs-GGUF/htdemucs-q8_0.gguf"
+        },
         {
           "type": "huggingface",
           "repo": "audio-cpp/audio.cpp-gguf",
@@ -136,6 +174,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "audio-cpp/audio.cpp-gguf",
+          "revision": "master",
+          "file": "HTDemucs-6stems-GGUF/htdemucs-6stems-q8_0.gguf"
+        },
+        {
           "type": "huggingface",
           "repo": "audio-cpp/audio.cpp-gguf",
           "revision": "6cfb9fb92f11caa4c99665eff95f9ed44daad818",
@@ -158,6 +202,14 @@
         }
       ],
       "sources": [
+        {
+          "type": "url",
+          "base": "https://modelscope.cn/models/winkidney/slassgear-components/resolve/master/panns-mnv2/1/"
+        },
+        {
+          "type": "url",
+          "base": "https://slassgear.com/files/sg-panns-mnv2/1/"
+        },
         {
           "type": "huggingface",
           "repo": "minhducjp/webdonhac-models",
@@ -182,6 +234,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "decoder/config.json"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
@@ -204,6 +262,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "decoder/weights.safetensors"
+        },
         {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -228,6 +292,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "dit/config.json"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
@@ -250,6 +320,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "dit/weights.safetensors"
+        },
         {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -274,6 +350,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "dit/tokenizer/merges.txt"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
@@ -296,6 +378,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "dit/tokenizer/tokenizer.json"
+        },
         {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -320,6 +408,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "dit/tokenizer/tokenizer_config.json"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
@@ -342,6 +436,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "dit/tokenizer/vocab.json"
+        },
         {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -366,6 +466,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/chat_template.jinja"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
@@ -388,6 +494,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/config.json"
+        },
         {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -412,6 +524,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/model.safetensors"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
@@ -434,6 +552,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/preprocessor_config.json"
+        },
         {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -458,6 +582,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/processor_config.json"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
@@ -480,6 +610,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/tokenizer.json"
+        },
         {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -504,6 +640,12 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/tokenizer_config.json"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
@@ -526,6 +668,12 @@
         }
       ],
       "sources": [
+        {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/loop/config.json"
+        },
         {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
@@ -550,10 +698,82 @@
       ],
       "sources": [
         {
+          "type": "modelscope",
+          "repo": "ACEMusic/ACE-Music-V1-Flash",
+          "revision": "master",
+          "file": "lm-int8/loop/weights.safetensors"
+        },
+        {
           "type": "huggingface",
           "repo": "ACE-Music/ACE-Music-V1-Flash",
           "revision": "24af681c6be59f85cca8213a898de2e0b854ea04",
           "file": "lm-int8/loop/weights.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "uv",
+      "version": "0.13.12",
+      "platform": "windows-x64",
+      "kind": "pack",
+      "license": "Apache-2.0 OR MIT",
+      "format": "zip",
+      "checks": [
+        "uv.exe"
+      ],
+      "files": [
+        {
+          "name": "uv-x86_64-pc-windows-msvc.zip",
+          "size": 15723714,
+          "sha256": "12c4aa5774d2924cbc8b9b7a6b351951f9dfc5d7f11995742ed558434114bd1d"
+        }
+      ],
+      "sources": [
+        {
+          "type": "url",
+          "base": "https://modelscope.cn/models/winkidney/slassgear-components/resolve/master/uv/0.13.12/"
+        },
+        {
+          "type": "url",
+          "base": "https://slassgear.com/files/sg-uv/0.13.12/"
+        },
+        {
+          "type": "github",
+          "repo": "astral-sh/uv",
+          "tag": "0.13.12"
+        }
+      ]
+    },
+    {
+      "id": "uv",
+      "version": "0.13.12",
+      "platform": "linux-x64",
+      "kind": "pack",
+      "license": "Apache-2.0 OR MIT",
+      "format": "tar.gz",
+      "checks": [
+        "uv-x86_64-unknown-linux-gnu/uv"
+      ],
+      "files": [
+        {
+          "name": "uv-x86_64-unknown-linux-gnu.tar.gz",
+          "size": 17324785,
+          "sha256": "0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee"
+        }
+      ],
+      "sources": [
+        {
+          "type": "url",
+          "base": "https://modelscope.cn/models/winkidney/slassgear-components/resolve/master/uv/0.13.12/"
+        },
+        {
+          "type": "url",
+          "base": "https://slassgear.com/files/sg-uv/0.13.12/"
+        },
+        {
+          "type": "github",
+          "repo": "astral-sh/uv",
+          "tag": "0.13.12"
         }
       ]
     }
@@ -725,6 +945,12 @@
       "id": "ace-lm-int8-loop-weights-only",
       "components": [
         "ace-lm-int8-loop-weights"
+      ]
+    },
+    {
+      "id": "uv-only",
+      "components": [
+        "uv"
       ]
     }
   ]

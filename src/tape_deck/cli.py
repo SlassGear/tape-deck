@@ -2290,7 +2290,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # deploy
     p_dep = sub.add_parser("deploy", help="Install binary, setup Python/GPU runtime, and download weights")
-    p_dep.add_argument("--source", choices=("huggingface", "modelscope", "auto"), default="huggingface")
+    p_dep.add_argument("--source", choices=("huggingface", "modelscope", "auto"), default="auto")
     p_dep.add_argument("--precision", choices=("bf16", "int8", "int4", "fp8", "mxfp8"), default=None)
     p_dep.add_argument("--with-drafter", action="store_true", help="Prepare optional DSpark drafter on NVIDIA")
     p_dep.add_argument("--force-binary", action="store_true", help="Re-download acemusic binary")

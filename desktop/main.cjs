@@ -8,6 +8,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { Readable } = require('node:stream');
 const { preferences, stepZoom } = require('./preferences.cjs');
+const { appUpdates } = require('./updates.cjs');
 
 const ALLOWED_OPS = new Set([
   'state',
@@ -15,6 +16,7 @@ const ALLOWED_OPS = new Set([
   'setup.auto',
   'setup.set',
   'setup.deploy',
+  'setup.runtime',
   'setup.importOfflineBundle',
   'setup.serviceStart',
   'setup.serviceStop',
@@ -63,7 +65,7 @@ const ALLOWED_OPS = new Set([
   'data.move',
 ]);
 
-/** What the environment page may ask of kakunouko; src/tape_deck/kit_service.py has the same list. */
+/** What the environment page may ask of kakunouko; src/tape_deck/kit_service.py has the same list and release.check. */
 const KIT_OPS = new Set([
   'status',
   'install',
@@ -106,6 +108,9 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
+// A terminal or launcher that is an AppImage itself leaves its own name here, and an update would replace that file.
+if (process.env.APPIMAGE && app.isPackaged && !(process.env.APPDIR && existsSync(process.env.APPDIR) &&
+  process.execPath.startsWith(realpathSync(process.env.APPDIR) + path.sep))) delete process.env.APPIMAGE;
 app.setName('Tape Deck');
 
 // Tape Deck 0.1.0 shipped as "ACE Music Studio". Its Electron profile and its data folder
@@ -145,10 +150,15 @@ let fatal = null; // Why the worker did not start.
 let prefs = null;
 let exitFlow = null;
 let readyToQuit = false;
+let quitting = false;
 // The home folder, and where the songs and settings are: the same unless the user moved them.
 let baseDir = null;
 let homeDir = null;
 let movingData = false;
+let changingWorker = false; // From the start of a data move until the next worker runs.
+let updates = null;
+let checkedAtStart = false;
+let installing = false;
 let showcaseDir = null;
 let nextId = 0;
 const pending = new Map();
@@ -396,17 +406,23 @@ function callWorker(method, params = {}, controlTimeout = 0, progress = undefine
 /** Call of the environment page -> request of the worker that carries it. */
 const kitCalls = new Map();
 
+/** One call to kakunouko; what it answers as a problem is thrown. */
+async function kitResult(method, params = {}, progress = undefined, started = undefined) {
+  const { result, problem } = await callWorker('kit.call', { method, params }, 0, progress, started);
+  if (!problem) return result;
+  // The page has no texts for the problems of Tape Deck itself, and shows the detail.
+  const detail = translated(problem.key, problem.values) ?? problem.detail;
+  throw Object.assign(new Error(detail || problem.key), { key: problem.key, values: problem.values, problem: { ...problem, detail } });
+}
+
 /** Answers { result } or { problem }: an Error would lose its fields on the way to the page. */
 async function kitCall(sender, call, method, params) {
   if (!KIT_OPS.has(method)) return { problem: { key: 'app.failed', detail: `Not allowed: ${method}` } };
   const progress = step => sender.isDestroyed() || sender.send('ace:kitProgress', call, step);
   try {
-    const answer = await callWorker('kit.call', { method, params }, 0, progress, id => kitCalls.set(call, id));
-    const { problem } = answer; // The page has no texts for the problems of Tape Deck itself, and shows the detail.
-    if (problem) problem.detail = translated(problem.key, problem.values) ?? problem.detail;
-    return answer;
+    return { result: await kitResult(method, params, progress, id => kitCalls.set(call, id)) };
   } catch (error) {
-    return { problem: { key: 'app.failed', detail: error.message } };
+    return { problem: error.problem ?? { key: 'app.failed', detail: error.message } };
   } finally {
     kitCalls.delete(call);
   }
@@ -414,6 +430,15 @@ async function kitCall(sender, call, method, params) {
 
 /** Moves songs, settings, runtime and weights, then starts the worker again where they are now. */
 async function moveData(params) {
+  changingWorker = true;
+  try {
+    return await moveAndRelaunch(params);
+  } finally {
+    changingWorker = false;
+  }
+}
+
+async function moveAndRelaunch(params) {
   movingData = true;
   let result;
   let problem = null;
@@ -596,6 +621,73 @@ async function shutdownWorker() {
   return exitFlow;
 }
 
+/** Why the update has to wait. Once it need not, the worker takes no new task until update.resume. */
+async function busyWork() {
+  if (exitFlow || changingWorker) return 'task';
+  if (!alive()) return null; // Nothing runs that could be lost.
+  const { busy } = await callWorker('update.prepare', {}, 30_000);
+  return busy ? 'task' : null;
+}
+
+/** Ends the worker and the engine it started: the installer cannot replace a program that runs. */
+async function stopForUpdate() {
+  if (exitFlow) throw new Error('Tape Deck is closing'); // The user closed the window meanwhile, which installs nothing.
+  exitFlow = (async () => {
+    try {
+      await stopWorker();
+      await waitWorkerExit(4000);
+    } finally {
+      readyToQuit = true; // before-quit would stop the restart into the new version otherwise.
+    }
+  })();
+  await exitFlow;
+  if (alive()) throw new Error('The worker did not stop');
+}
+
+/** Restarts into the update once no task runs. Whatever keeps it from that, the app works on as before. */
+async function installUpdate() {
+  if (installing) return;
+  installing = true;
+  let problem = null;
+  try {
+    await updates.installAndRestart();
+    if (exitFlow && updates.state === 'installing') {
+      // The app quits by itself as soon as the installer has started.
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      if (!quitting) problem = new Error('The installer did not start');
+    }
+  } catch (error) {
+    problem = error;
+  }
+  installing = false;
+  if (quitting) return;
+  exitFlow = null;
+  readyToQuit = false;
+  if (alive()) {
+    await callWorker('update.resume').catch(() => {});
+  } else {
+    try {
+      relaunchWorker();
+    } catch (error) {
+      console.error('[tape-deck] Worker not started again:', error);
+    }
+  }
+  if (problem) updates.failed(problem);
+  else updateChanged(); // What kakunouko was asked meanwhile was refused.
+}
+
+function updateChanged() {
+  if (win && !win.isDestroyed()) win.webContents.send('ace:updateChanged');
+}
+
+/** Once, when the page has its first state: the worker has read the settings by then. */
+function checkForUpdate({ settings, setup }) {
+  if (!updates || checkedAtStart) return;
+  checkedAtStart = true;
+  if (settings.check_updates === false || (setup.fixture_mode && !updates.test)) return;
+  void updates.check(6 * 3600);
+}
+
 function createWindow() {
   const iconPath = path.join(__dirname, 'branding', 'icons', '256x256.png');
   win = new BrowserWindow({
@@ -702,6 +794,7 @@ app.whenReady().then(async () => {
         method === 'data.move'
           ? await moveData(params)
           : await callWorker(method, params, 0, progress);
+      if (method === 'state') checkForUpdate(data);
       if (method === 'style.reverse') {
         allowExternalAudioPath(data?.source_path);
       } else if (method === 'track.recipe') {
@@ -724,6 +817,19 @@ app.whenReady().then(async () => {
     if (kitCalls.has(call) && alive()) {
       worker.stdin.write(JSON.stringify({ method: 'kit.cancel', params: { id: kitCalls.get(call) } }) + '\n');
     }
+  });
+
+  updates = appUpdates({
+    kitCall: kitResult,
+    busy: busyWork,
+    shutdown: stopForUpdate,
+    changed: updateChanged,
+  });
+  ipcMain.handle('ace:update', async (_event, action) => {
+    if (!updates) return null;
+    if (action === 'get') return updates.get();
+    if (exitFlow) return undefined;
+    return action === 'installAndRestart' ? installUpdate() : updates.run(action);
   });
 
   ipcMain.handle('ace:preferences', (_event, change) => {
@@ -839,6 +945,7 @@ app.on('quit', () => {
 });
 
 app.on('before-quit', event => {
+  quitting = true;
   if (readyToQuit) return;
   event.preventDefault();
   shutdownWorker().finally(() => app.quit());

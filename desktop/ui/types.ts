@@ -1139,11 +1139,6 @@ export interface AppState {
   musician?: MusicianCatalog;
   /** Empty where it cannot be read. */
   gpu_memory?: Array<{ name: string; used_mib: number; total_mib: number }>;
-  update?: {
-    version: string;
-    notes: string;
-    url: string;
-  } | null;
   /** Damaged files of the user, under the names they have now. */
   set_aside?: string[];
 }
@@ -1207,6 +1202,9 @@ declare global {
         onProgress: (step: Progress) => void,
       ) => Promise<{ result?: unknown; problem?: Problem }>;
       kitCancel: (call: number) => void;
+      /** `get` answers null while this copy cannot look for updates. */
+      update: (action: 'get' | 'check' | 'download' | 'cancel' | 'installAndRestart' | 'prepareGoBack') => Promise<unknown>;
+      onUpdateChanged: (listener: () => void) => () => void;
       reveal: (target: string) => Promise<boolean>;
       openExternal: (url: string) => Promise<boolean>;
       preferences: (change?: Partial<Preferences>) => Promise<Preferences>;

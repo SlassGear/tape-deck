@@ -21,11 +21,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import kit_store
+from . import gpu_env, kit_store
 from .constants import (
-    DEFAULT_MODEL_REPO,
     DEFAULT_PORT,
-    PYPI_MIRRORS,
+    HF_MIRROR,
     default_studio_home,
 )
 from .data_folder import data_folder, need_weights
@@ -230,6 +229,20 @@ class AceMusicError(RuntimeError):
     """Raised when an ACE Music deployment or generation operation fails."""
 
 
+class EngineRuns(AceMusicError):
+    key = "error.engineRuns"
+
+    def __init__(self) -> None:
+        super().__init__("Stop the music engine first.")
+
+
+class EngineBusy(AceMusicError):
+    key = "error.engineBusy"
+
+    def __init__(self) -> None:
+        super().__init__("The music engine is being installed or started. Wait until that has ended, then try again.")
+
+
 @dataclass
 class GenerationResult:
     session_id: str
@@ -386,7 +399,8 @@ class AceMusicManager:
         seen: set[Path] = set()
         for pat_idx, pat in enumerate(patterns):
             for cand in self.paths.runtime_dir.glob(pat):
-                if cand.is_file() and cand not in seen:
+                # Without the engine's mark the installation was stopped halfway.
+                if cand.is_file() and cand not in seen and (cand.parents[2] / "ready").is_file():
                     seen.add(cand)
                     candidates.append((pat_idx, cand))
 
@@ -549,22 +563,38 @@ class AceMusicManager:
     ) -> dict[str, Any]:
         """Download and configure the v0.4.1 Audio Encoder & Hissyfilter weights."""
         need_weights(self.paths.models_dir)
-        args = [
-            "setup",
-            "--audio-encoder",
-            "--models",
-            str(self.paths.models_dir),
-            "--source",
-            source,
-        ]
+        args = ["setup", "--audio-encoder", "--models", str(self.paths.models_dir)]
         msg = f"Installing Audio Encoder & Hissyfilter ({source}) into {self.paths.models_dir} ..."
         if progress_cb:
             progress_cb(msg)
         else:
             print(f"[deploy] {msg}", file=sys.stderr, flush=True)
-        self.run_native(args, capture=False, check=True)
+        # The engine has these from Hugging Face only, whatever --source says; the BF16 model is a part of them.
+        self._from_hubs(source, lambda _name, env: self.run_native(args, extra_env=env), progress_cb, modelscope=False)
         self.invalidate_addons_cache()
         return self.detect_addons_status(refresh=True)
+
+    def _from_hubs(
+        self, source: str, fetch: Callable[[str, dict[str, str]], Any], progress_cb: Callable[[str], None] | None = None,
+        *, modelscope: bool = True,
+    ) -> None:
+        """Try ModelScope and Hugging Face, the chosen one first. What is complete already is kept."""
+        hubs: list[tuple[str, dict[str, str]]] = [("modelscope", {}), ("huggingface", {})]
+        if not modelscope:
+            # For these the engine brings the hashes along. For others it believes those of the site it loads from,
+            # which is fine for the two publishers and not for a mirror.
+            hubs = [("huggingface", {} if "HF_ENDPOINT" in os.environ else {"HF_ENDPOINT": HF_MIRROR}), ("huggingface", {})]
+        if source == "huggingface":
+            hubs.reverse()
+        for at, (name, env) in enumerate(hubs, 1):
+            try:
+                fetch(name, env)
+                return
+            except subprocess.CalledProcessError:
+                if at == len(hubs):
+                    raise
+                if progress_cb:
+                    progress_cb(f"{env.get('HF_ENDPOINT', name)} did not work; trying the next source ...")
 
     def detect_models_status(self, models_dir: Path | None = None) -> dict[str, Any]:
         target = (models_dir or self.paths.models_dir).expanduser().resolve()
@@ -605,9 +635,6 @@ class AceMusicManager:
         env["TORCHINDUCTOR_CACHE_DIR"] = str(inductor_cache)
         env["VLLM_CACHE_ROOT"] = str(vllm_cache)
         env["ACEMUSIC_RUNTIME_DIR"] = str(self.paths.runtime_dir)
-        env["ACEMUSIC_MODEL_REPOSITORY"] = env.get(
-            "ACEMUSIC_MODEL_REPOSITORY", DEFAULT_MODEL_REPO
-        )
         if not is_windows() and not shutil.which("nvcc") and "VLLM_USE_FLASHINFER_SAMPLER" not in env:
             env["VLLM_USE_FLASHINFER_SAMPLER"] = "0"
         if include_detected_python and "ACEMUSIC_PYTHON" not in env:
@@ -719,7 +746,19 @@ class AceMusicManager:
         self,
         with_drafter: bool = False,
         pypi_mirror: str = "default",
+        repair: bool = False,
         progress_cb: Callable[[str], None] | None = None,
+        cancelled: Callable[[], bool] | None = None,
+    ) -> None:
+        if not gpu_env.working.acquire(blocking=False):
+            raise EngineBusy()
+        try:
+            self._setup_runtime(with_drafter, pypi_mirror, repair, progress_cb, cancelled)
+        finally:
+            gpu_env.working.release()
+
+    def _setup_runtime(
+        self, with_drafter: bool, pypi_mirror: str, repair: bool, progress_cb: Callable[[str], None] | None, cancelled: Callable[[], bool] | None,
     ) -> None:
         broken_flag = self.paths.runtime_dir / RUNTIME_BROKEN_FLAG
         if broken_flag.exists():
@@ -727,64 +766,17 @@ class AceMusicManager:
             # instead of letting setup accept it as already installed.
             for venv in broken_venvs(self.paths.runtime_dir):
                 shutil.rmtree(venv)
-        args = ["setup"]
-        if with_drafter:
-            args.append("--with-drafter")
-        extra_env: dict[str, str] = {"UV_HTTP_TIMEOUT": "300"}
-        mirror_url = PYPI_MIRRORS.get(pypi_mirror, pypi_mirror if pypi_mirror.startswith("http") else "")
-        if mirror_url:
-            extra_env["UV_DEFAULT_INDEX"] = mirror_url
-        msg = "Preparing Python + GPU runtime via `acemusic setup` ..."
-        if progress_cb:
-            progress_cb(msg)
-        else:
-            print(f"[deploy] {msg}", file=sys.stderr, flush=True)
-
-        # If mirror is set and project already unpacked, uv pip install can directly leverage mirror
-        try:
+        say = progress_cb or (lambda message: print(f"[deploy] {message}", file=sys.stderr, flush=True))
+        say("Preparing Python + GPU runtime ...")
+        found = gpu_env.prepare(self, mirror=pypi_mirror, repair=repair, say=say, cancelled=cancelled)
+        if found or with_drafter:  # Otherwise the engine has just accepted what is there.
             self.run_native(
-                args,
-                capture=False,
-                check=True,
-                extra_env=extra_env,
+                ["setup", *(["--with-drafter"] if with_drafter else [])],
+                extra_env=found,
                 include_detected_python=False,
             )
-        except subprocess.CalledProcessError:
-            if not mirror_url:
-                raise
-            # Fallback: install project extras directly from selected PyPI mirror
-            uv_bin = self.paths.runtime_dir / "tools" / ("uv.exe" if is_windows() else "uv")
-            proj_dirs = sorted(
-                self.paths.runtime_dir.glob("*/project"),
-                key=lambda p: p.stat().st_mtime,
-                reverse=True,
-            )
-            py_exe = self.detect_runtime_python()
-            if uv_bin.is_file() and proj_dirs and py_exe:
-                extras = "[vllm]" if is_windows() else "[pytorch,vllm]"
-                if progress_cb:
-                    progress_cb(f"Retrying dependency install via mirror {mirror_url} ...")
-                uv_kwargs: dict[str, Any] = windows_no_window_kwargs(force=False)
-                if _is_gui_worker_env():
-                    uv_kwargs["stdin"] = subprocess.DEVNULL
-                subprocess.run(
-                    [
-                        str(uv_bin),
-                        "pip",
-                        "install",
-                        "--python",
-                        str(py_exe),
-                        "--index-url",
-                        mirror_url,
-                        f"{proj_dirs[0]}{extras}",
-                    ],
-                    env=self.build_env(extra_env, include_detected_python=False),
-                    check=True,
-                    **uv_kwargs,
-                )
-            else:
-                raise
         broken_flag.unlink(missing_ok=True)
+        (self.paths.runtime_dir / gpu_env.REINSTALL).unlink(missing_ok=True)
         self.invalidate_addons_cache()
 
     def download_models(
@@ -799,19 +791,17 @@ class AceMusicManager:
             "download",
             "--models",
             str(self.paths.models_dir),
-            "--source",
-            source,
         ]
         if precision:
             args.extend(["--precision", precision])
         if dry_run:
             args.append("--dry-run")
-        msg = f"Downloading {DEFAULT_MODEL_REPO} ({source}) into {self.paths.models_dir} ..."
+        msg = f"Downloading ACE-Music-V1-Flash ({source}) into {self.paths.models_dir} ..."
         if progress_cb:
             progress_cb(msg)
         else:
             print(f"[deploy] {msg}", file=sys.stderr, flush=True)
-        self.run_native(args, capture=False, check=True)
+        self._from_hubs(source, lambda name, env: self.run_native([*args, "--source", name], extra_env=env), progress_cb)
 
     def hardware_info(self) -> dict[str, Any]:
         if not self.detect_binary():
@@ -957,6 +947,8 @@ class AceMusicManager:
         extra_env: dict[str, str] | None = None,
         managed: bool = True,
     ) -> dict[str, Any]:
+        if gpu_env.working.locked():
+            raise EngineBusy()
         # Single-flight guard: if another thread in this process is already starting the
         # service (e.g., desktop auto-start while user clicks Generate), wait for it.
         wait_event: threading.Event | None = None

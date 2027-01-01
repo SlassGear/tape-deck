@@ -21,6 +21,7 @@ import { LibraryView } from './LibraryView';
 import { PlayerDock } from './PlayerDock';
 import { SettingsView } from './SettingsView';
 import type { SettingsTab } from './settings/types';
+import { UpdateBanner } from './updates';
 import { WorksView, type EncodeUploadInput } from './WorksView';
 import { createTranslator, pickLocalized } from './i18n';
 import {
@@ -1715,21 +1716,7 @@ export function App() {
       </header>
 
       {/* Update Notice */}
-      {state.update && (
-        <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/60 px-5 py-1.5 text-xs text-foreground">
-          <span>
-            {t('update.available', { version: state.update.version })}
-            {state.update.notes ? ` — ${state.update.notes}` : ''}
-          </span>
-          <button
-            type="button"
-            onClick={() => window.aceStudio.openExternal(state.update!.url)}
-            className="font-semibold underline underline-offset-2 hover:text-muted-foreground cursor-pointer"
-          >
-            {t('update.download')}
-          </button>
-        </div>
-      )}
+      <UpdateBanner locale={prefs.locale} />
 
       {!setAsideSeen && Boolean(state.set_aside?.length) && (
         <div
