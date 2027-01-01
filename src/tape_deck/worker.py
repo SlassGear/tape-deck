@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import contextlib
 import inspect
 import json
 import math
@@ -753,10 +754,13 @@ class StudioWorker:
         self.settings_file = self.home_dir / "studio_settings.json"
         self.tracks_index_file = self.home_dir / "tracks_index.json"
         self.custom_presets_file = self.home_dir / "custom_presets.json"
-        self.set_aside: list[str] = []  # Damaged files of the user under their new names.
+        self.set_aside: list[str] = []  # Damaged files of the user under their new names, until the user has seen them.
         self.settings = self._load_settings()
         self.tracks: list[dict[str, Any]] = self._load_tracks()
         self.custom_presets: list[dict[str, Any]] = self._load_custom_presets()
+        with contextlib.suppress(OSError):  # Those of this start are named in any case.
+            seen = self.settings.get("set_aside_seen")
+            self.set_aside = [str(path) for path in data_folder.damaged_files(self.home_dir) if not isinstance(seen, list) or self._mark(path) not in seen]
 
         self._lock = threading.RLock()
         self._engine_op_lock = threading.Lock()
@@ -894,7 +898,7 @@ class StudioWorker:
         except OSError as exc:
             raise data_folder.DataFolderError("unreadable", f"Could not read {file}: {exc}", file=file) from exc
         try:
-            data = json.loads(content.decode("utf-8"))
+            data = json.loads(content.decode("utf-8-sig"))  # Some editors put a mark at the start.
         except (ValueError, RecursionError):
             data = None
         if isinstance(data, kind):
@@ -912,9 +916,25 @@ class StudioWorker:
         data = self._stored(file, list) or []
         rows = [row for row in data if isinstance(row, dict) and valid(row)]
         if len(rows) != len(data):
-            self._keep_damaged(file)
-            _write_json_atomic(file, rows)
+            # A copy, so that there is a list at any moment: without one the next start would show an empty library.
+            kept = data_folder.aside_name(file)
+            try:
+                try:
+                    shutil.copy2(file, kept)
+                    data_folder._flush([kept])
+                    _write_json_atomic(file, rows)
+                except BaseException:
+                    kept.unlink(missing_ok=True)
+                    raise
+            except OSError as exc:
+                raise data_folder.DataFolderError("unreadable", f"{file} has damaged entries, and it could not be written without them: {exc}", file=file) from exc
+            self.set_aside.append(str(kept))
         return rows
+
+    @staticmethod
+    def _mark(kept: Path) -> str:
+        """Tells a damaged file from a later one under the same name."""
+        return f"{kept.name}@{kept.stat().st_mtime_ns}"
 
     def _load_settings(self) -> dict[str, Any]:
         defaults: dict[str, Any] = {
@@ -983,7 +1003,22 @@ class StudioWorker:
         # A song whose file is not there stays: its disk may be away, and only the user deletes songs.
         tracks = self._stored_rows(self.tracks_index_file, lambda t: bool(t.get("id") and isinstance(t.get("audio_path"), str)))
         self._missing_files = {t["audio_path"] for t in tracks if not os.path.isfile(t["audio_path"])}
+        self._missing_looked_at, self._missing_looking = time.monotonic(), False
         return tracks
+
+    def _missing_files_now(self) -> set[str]:
+        """Songs whose file is not there. Those that were missing at the start are looked for again in the background, at most
+        every 30 s: a share that is away can take seconds for each of them, and `state` must not wait."""
+        with self._lock:
+            if self._missing_files and not self._missing_looking and time.monotonic() - self._missing_looked_at >= 30.0 and not self._shutting_down.is_set():
+                self._missing_looking = True
+                threading.Thread(target=self._look_for_missing, daemon=True).start()
+            return self._missing_files
+
+    def _look_for_missing(self) -> None:
+        missing = {path for path in self._missing_files if not os.path.isfile(path)}
+        with self._lock:
+            self._missing_files, self._missing_looked_at, self._missing_looking = missing, time.monotonic(), False
 
     def _save_tracks(self) -> None:
         _write_json_atomic(self.tracks_index_file, self.tracks)
@@ -1335,13 +1370,12 @@ class StudioWorker:
         engine_caps = self._engine_capabilities()
 
         with self._lock:
-            # Only those that were missing at the start are looked for again: this is asked every second.
-            self._missing_files = {path for path in self._missing_files if not os.path.isfile(path)}
+            missing = self._missing_files_now()
             busy = any(j["status"] in ("running", "queued") for j in self.jobs)
             jobs_copy = [dict(j) for j in self.jobs]
             # state is polled every 0.8-3.5 s: recipes stay out of it and are read with track.recipe.
             tracks_copy = [
-                {**{k: v for k, v in t.items() if k != "recipe"}, "has_recipe": bool(t.get("recipe")), **({"missing": True} if t.get("audio_path") in self._missing_files else {})}
+                {**{k: v for k, v in t.items() if k != "recipe"}, "has_recipe": bool(t.get("recipe")), **({"missing": True} if t.get("audio_path") in missing else {})}
                 for t in self.tracks
             ]
             upd = dict(self.update_info) if self.update_info else None
@@ -4597,7 +4631,8 @@ class StudioWorker:
                 updated_track: dict[str, Any] | None = None
                 for tr in self.tracks:
                     if tr.get("id") == tid:
-                        tr["qa"] = qa_result
+                        if qa_result is not None:  # None when the file is not there, for one: the score it has stays.
+                            tr["qa"] = qa_result
                         updated_track = {k: v for k, v in tr.items() if k != "recipe"}
                         updated_track["has_recipe"] = bool(tr.get("recipe"))
                         break
@@ -4614,6 +4649,16 @@ class StudioWorker:
                 if track is None:
                     raise AceMusicError(f"Track not found: {tid}")
                 return {"id": tid, "recipe": track.get("recipe")}
+
+        if method == "files.setAsideSeen":
+            with self._lock:
+                try:
+                    self.settings["set_aside_seen"] = [self._mark(path) for path in data_folder.damaged_files(self.home_dir)]
+                except OSError as exc:
+                    raise AceMusicError(f"Could not read {self.home_dir}: {exc}") from exc
+                self._save_settings()
+                self.set_aside = []
+            return self.state()
 
         if method == "track.favorite":
             tid = str(params.get("id") or "")

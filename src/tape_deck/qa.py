@@ -16,6 +16,7 @@ from typing import Any
 
 from .catalog_world_folk import MODE_SCALE_INTERVALS
 from .client import AceMusicManager, windows_no_window_kwargs
+from .data_folder import set_aside
 from .musician import (
     ENSEMBLE_BY_ID,
     ENSEMBLE_KITS,
@@ -1989,6 +1990,13 @@ def evaluate_track_record_qa(
         return None
 
 
+def _make_room(audio_path: Path) -> None:
+    """The sample that is there and its details stay under another name; they may be the user's."""
+    for path in (audio_path, audio_path.with_suffix(".abc"), audio_path.with_suffix(".meta.json")):
+        if path.exists():
+            set_aside(path)
+
+
 def run_control_ablations(
     mgr: AceMusicManager,
     out_dir: Path,
@@ -2010,6 +2018,7 @@ def run_control_ablations(
         else:
             if progress_cb:
                 progress_cb(f"[control-axis] Generating {case_id} ({prompt_lang}) ...")
+            _make_room(out_path)
             res = mgr.generate(
                 caption=opts["caption"],
                 output_path=out_path,
@@ -2378,6 +2387,7 @@ def run_musician_qa_suite(
         else:
             if progress_cb:
                 progress_cb(f"[{idx}/{len(targets)}] Generating {pid} ({preset.get('bpm')} BPM, {preset.get('keyscale')}, {preset['duration']}s) ...")
+            _make_room(audio_path)
             res = mgr.generate(
                 caption=opts["caption"],
                 output_path=audio_path,

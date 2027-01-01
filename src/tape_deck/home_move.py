@@ -353,7 +353,7 @@ def _read_json(path: Path, *, strict: bool = False) -> Any:
         # A library of many songs is large, and would come up empty with the old paths.
         if path.stat().st_size > _MAX_JSON_BYTES and path.name not in _JSON_TOP_LEVEL:
             return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         if strict and isinstance(exc, OSError):
             raise

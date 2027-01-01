@@ -15,8 +15,8 @@ from typing import Any, Callable
 
 from . import kit_cli, kit_service, kit_store
 from .client import AceMusicError, AceMusicManager, ProjectPaths
-from .data_folder import InUse
-from .home_move import HomeMoveError
+from .data_folder import InUse, set_aside
+from .home_move import HomeMoveError, _write_json_atomic
 from .constants import (
     APP_VERSION,
     DEFAULT_LOOP_MODE_PENALTY,
@@ -488,10 +488,10 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 audio_format=args.format or "mp3",
             )
             manifest_path = mgr.paths.configs_dir / "showcase_8genres.json"
-            manifest_path.write_text(
-                json.dumps(manifest_data, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+            if manifest_path.exists():
+                print(f"[batch] {manifest_path} is there already and stays as it is; this run uses the default list.", file=sys.stderr)
+            else:
+                _write_json_atomic(manifest_path, manifest_data)
         else:
             raise AceMusicError(f"Manifest not found: {manifest_path}")
     else:
@@ -504,11 +504,19 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     existing_by_id: dict[str, dict[str, Any]] = {}
     if results_file.exists():
         try:
-            prev = json.loads(results_file.read_text(encoding="utf-8"))
-            for t in prev.get("tracks", []):
-                existing_by_id[t["id"]] = t
-        except Exception:
-            pass
+            prev = json.loads(results_file.read_text(encoding="utf-8-sig"))
+            existing_by_id = {t["id"]: t for t in prev["tracks"]}
+        except (ValueError, KeyError, TypeError):
+            print(f"[batch] {results_file} is damaged and was renamed to {set_aside(results_file)}", file=sys.stderr)
+    results = dict(existing_by_id)  # What earlier runs made stays listed.
+
+    def save_results() -> None:
+        _write_json_atomic(results_file, {
+            "title": manifest_data.get("title", "ACE Music V1 Flash Batch Results"),
+            "model": manifest_data.get("model", "ACE-Music/ACE-Music-V1-Flash"),
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "tracks": list(results.values()),
+        })
 
     tracks = manifest_data.get("tracks", [])
     if args.only_genre:
@@ -522,7 +530,6 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
 
     mgr.ensure_ready(auto_start=True)
 
-    completed_tracks: list[dict[str, Any]] = []
     total = len(tracks)
 
     for idx, item in enumerate(tracks, start=1):
@@ -544,7 +551,7 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 except Exception:
                     pass
             merged["output_path"] = str(out_path)
-            completed_tracks.append(merged)
+            results[tid] = merged
             continue
 
         dur = args.duration if args.duration is not None else item.get("duration", 45)
@@ -582,32 +589,11 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         )
         merged = dict(item)
         merged.update(res.to_dict())
-        completed_tracks.append(merged)
+        results[tid] = merged
+        save_results()  # After every track.
 
-        # Save incremental checkpoint after every track
-        payload = {
-            "title": manifest_data.get("title", "ACE Music V1 Flash Batch Results"),
-            "model": manifest_data.get("model", "ACE-Music/ACE-Music-V1-Flash"),
-            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tracks": completed_tracks,
-        }
-        results_file.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-
-    # Final write (even if all skipped)
-    payload = {
-        "title": manifest_data.get("title", "ACE Music V1 Flash Batch Results"),
-        "model": manifest_data.get("model", "ACE-Music/ACE-Music-V1-Flash"),
-        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "tracks": completed_tracks,
-    }
-    results_file.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    print(f"\n[batch] Finished {len(completed_tracks)} tracks. Results saved to {results_file}", file=sys.stderr)
+    save_results()  # Even if all skipped.
+    print(f"\n[batch] Finished {total} tracks. Results saved to {results_file}", file=sys.stderr)
 
     if args.build_review:
         review_html = mgr.paths.review_dir / "index.html"
@@ -1147,6 +1133,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         preset_ids = [s.strip() for s in args.presets.split(",") if s.strip()] if args.presets and args.presets != "all" else None
         report_path = Path(args.report).expanduser().resolve() if args.report else (mgr.paths.root / "docs" / "QA_REPORT.md")
         html_path = Path(args.html).expanduser().resolve() if args.html else (mgr.paths.review_dir / "musician_qa.html")
+        _refuse_existing(args, *(path for named, path in ((args.report, report_path), (args.html, html_path)) if named))
         summary = run_musician_qa_suite(
             mgr,
             out_dir,
@@ -1480,7 +1467,7 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     saved: dict[str, Any] = {}
     if settings_path.is_file():
         try:
-            loaded = json.loads(settings_path.read_text(encoding="utf-8"))
+            loaded = json.loads(settings_path.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 saved = loaded
         except Exception:
@@ -2038,6 +2025,14 @@ def _cmd_stems(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         raise AceMusicError("Provide a session_id (or use --install / --list).")
 
     model = args.model or "htdemucs-6s"
+    fmt = args.format or "wav"
+    usual_names = ["drums", "bass", "other", "vocals", *([] if model == "htdemucs" else ["guitar", "piano"])]
+    out_dir = (
+        Path(args.output).expanduser().resolve()
+        if args.output
+        else (mgr.paths.outputs_dir / "stems" / _slugify(args.session_id, max_len=36)).resolve()
+    )
+    _refuse_existing(args, *(out_dir / f"{name}.{fmt}" for name in usual_names))  # Before minutes of separating.
     mgr.start_stems(args.session_id, model=model, auto_start=not args.no_autostart)
     deadline = time.monotonic() + 600.0
     stem_names: list[str] = []
@@ -2066,23 +2061,13 @@ def _cmd_stems(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         time.sleep(0.6)
 
     if not stem_names:
-        stem_names = (
-            ["drums", "bass", "other", "vocals"]
-            if model == "htdemucs"
-            else ["drums", "bass", "other", "vocals", "guitar", "piano"]
-        )
+        stem_names = usual_names
 
-    out_dir = (
-        Path(args.output).expanduser().resolve()
-        if args.output
-        else (mgr.paths.outputs_dir / "stems" / _slugify(args.session_id, max_len=36)).resolve()
-    )
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise AceMusicError(f"Failed to create stems output directory {out_dir}: {exc}") from exc
 
-    fmt = args.format or "wav"
     saved: list[dict[str, str]] = []
     resolved_out_dir = out_dir.resolve()
     _refuse_existing(args, *(resolved_out_dir / f"{str(name).strip()}.{fmt}" for name in stem_names))
@@ -2518,13 +2503,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_mg.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     p_mq = mus_sub.add_parser("qa", help="Generate samples & run 100-point QA + control ablations")
-    p_mq.add_argument("--out-dir", default=None, help="Output directory (default: outputs/musician_samples)")
+    p_mq.add_argument("--out-dir", default=None, help="Output directory (default: outputs/musician_samples); samples that are there already are renamed, not replaced")
     p_mq.add_argument("--presets", default="all", help="Comma-separated preset IDs or 'all'")
     p_mq.add_argument("--skip-existing", action="store_true", help="Reuse existing generated MP3 + meta")
     p_mq.add_argument("--no-ablations", action="store_true", help="Skip 5 control-ablation pairs")
     p_mq.add_argument("--report", default=None, help="Markdown report path (default: docs/QA_REPORT.md)")
     p_mq.add_argument("--html", default=None, help="Interactive QA review HTML path (default: review/musician_qa.html)")
     p_mq.add_argument("--json", action="store_true")
+    p_mq.add_argument("--force", action="store_true", help="Replace a file named with --report or --html")
 
     # Quick Film & Cinema SFX generator subcommand
     p_sfx = sub.add_parser("sfx", help="Generate short Film & Cinema Sound Effects (1.0s-10.0s) with DSP trim & normalize")

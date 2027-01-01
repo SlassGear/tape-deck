@@ -46,6 +46,7 @@ const ALLOWED_OPS = new Set([
   'track.recipe',
   'track.evaluateQa',
   'track.renderNesHardware',
+  'files.setAsideSeen',
   'track.favorite',
   'track.rename',
   'track.delete',

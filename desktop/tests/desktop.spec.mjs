@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import preferencesModule from '../preferences.cjs';
 import { DESKTOP_DIR, ensureZhLocale, lastGenerate, launchApp, makeTempDir, pickTheme, recordGenerate, safeCleanup } from './helpers.mjs';
 
 const HOME_MOVE = path.join(DESKTOP_DIR, 'home-move.cjs');
@@ -980,12 +981,48 @@ test('A damaged song list and a song whose disk is away are named, and nothing i
     await expect(page.getByTestId('missing-track-0')).toBeVisible();
     await expect(page.getByTestId('btn-play-track-0')).toBeDisabled();
     writeFileSync(song, 'back');
-    await expect(page.getByTestId('missing-track-0')).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByTestId('missing-track-0')).toBeHidden({ timeout: 45_000 }); // Looked for every 30 s.
     await page.getByTestId('btn-more-track-0').click();
     await page.getByTestId('btn-delete-track-0').click();
     await expect(page.getByRole('alertdialog')).toContainText('分离出的音轨');
   } finally {
     await app.close();
+  }
+  // The notice was closed, so the next start does not show it again; another damaged file it does.
+  for (const damaged of [false, true]) {
+    if (damaged) writeFileSync(path.join(home, 'custom_presets.json'), '[{');
+    const next = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
+    try {
+      const page = await next.firstWindow();
+      await expect(page.getByTestId('nav-works')).toBeVisible();
+      if (damaged) await expect(page.getByTestId('set-aside')).toContainText('custom_presets.json.old');
+      await expect(page.getByTestId('set-aside')).toHaveCount(damaged ? 1 : 0);
+      await expect(page.getByTestId('set-aside').getByText('tracks_index')).toHaveCount(0);
+    } finally {
+      await next.close();
+    }
+  }
+  safeCleanup(root);
+});
+
+const { preferences } = preferencesModule;
+
+test('A damaged preferences file is renamed, not replaced', async () => {
+  const { root, dir } = makeTempDir('tape-deck-preferences-');
+  const file = path.join(dir, 'preferences.json');
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    for (const [damaged, kept] of [['{"theme": "light"', 'preferences.json.old'], ['[]', 'preferences.json.old-2']]) {
+      writeFileSync(file, damaged);
+      preferences(file, 'en').set({ zoom: 1.1 });
+      expect(readFileSync(path.join(dir, kept), 'utf8')).toBe(damaged);
+      expect(readJson(file).zoom).toBe(1.1);
+    }
+    writeFileSync(file, '\uFEFF{"theme":"light"}');
+    expect(preferences(file, 'en').get().theme).toBe('light');
+  } finally {
+    console.warn = warn;
     safeCleanup(root);
   }
 });

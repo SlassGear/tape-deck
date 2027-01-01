@@ -1028,6 +1028,15 @@ export function App() {
     await handleDownloadAudioFile(currentPlayable.audioPath, currentPlayable.title);
   }
 
+  async function handleSetAsideSeen() {
+    setSetAsideSeen(true);
+    try {
+      applyState(await window.aceStudio.call<AppState>('files.setAsideSeen'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err)); // It comes back at the next start.
+    }
+  }
+
   async function handleEvaluateQa(track: TrackRecord) {
     if (evaluatingQaRef.current.has(track.id)) return;
     evaluatingQaRef.current.add(track.id);
@@ -1732,7 +1741,7 @@ export function App() {
           <button
             type="button"
             aria-label={t('notice.close')}
-            onClick={() => setSetAsideSeen(true)}
+            onClick={() => void handleSetAsideSeen()}
             className="rounded p-0.5 hover:bg-accent cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />

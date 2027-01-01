@@ -137,6 +137,15 @@ class DataFolderTests(unittest.TestCase):
         move(self.home, self.disk)
         self.assertEqual((self.disk / "outputs/library/new.mp3").read_bytes(), b"a new song")
 
+    def test_damaged_lists_that_were_kept_move_too(self) -> None:
+        kept = {name: self.put(name, f"{name} {{").read_bytes() for name in ("tracks_index.json.old", "studio_settings.json.old-2")}
+        self.put("custom_presets.json", "\ufeff" + json.dumps([{"id": "p", "sample": str(self.home / "outputs/library/song.mp3")}]))
+        move(self.home, self.disk)
+        for name, content in kept.items():
+            self.assertEqual((self.disk / name).read_bytes(), content)
+            self.assertFalse((self.home / name).exists())
+        self.assertEqual(json.loads((self.disk / "custom_presets.json").read_text())[0]["sample"], str(self.disk / "outputs/library/song.mp3"))
+
     def test_the_program_folder_is_refused(self) -> None:
         program = self.tmp / "program"
         module = program / "resources" / "studio" / "source" / "tape_deck" / "data_folder.py"

@@ -19,7 +19,7 @@ KINDS = ("models", "components", "updates")
 
 def saved_models_dir(home: Path) -> Path | None:
     try:
-        chosen = json.loads((home / "studio_settings.json").read_text(encoding="utf-8")).get("models_dir")
+        chosen = json.loads((home / "studio_settings.json").read_text(encoding="utf-8-sig")).get("models_dir")
     except (OSError, ValueError, AttributeError):
         return None
     return Path(chosen).expanduser() if chosen else None
@@ -28,7 +28,7 @@ def saved_models_dir(home: Path) -> Path | None:
 def _save_models_dir(home: Path, folder: Path) -> None:
     file = home / "studio_settings.json"
     try:
-        settings = json.loads(file.read_text(encoding="utf-8"))
+        settings = json.loads(file.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         settings = {}
     settings["models_dir"] = "" if folder == home / "models" else str(folder)

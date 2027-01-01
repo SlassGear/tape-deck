@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import stat
 import time
@@ -68,6 +69,12 @@ def set_aside(path: Path) -> Path:
     free = aside_name(path)
     _rename(path, free)
     return free
+
+
+def damaged_files(folder: Path) -> list[Path]:
+    """Lists and settings that could not be read and got a name from `aside_name`."""
+    known = re.compile(rf"({'|'.join(map(re.escape, home_move._JSON_TOP_LEVEL))})\.old(-\d+)?")
+    return sorted(path for path in folder.iterdir() if known.fullmatch(path.name))
 
 
 def put_in_place(working: Path, target: Path) -> None:
@@ -549,7 +556,7 @@ def _library(old: Path, pairs: list[tuple[str, str]]) -> dict[str, Any]:
     found = {}
     for name in home_move._JSON_TOP_LEVEL:
         try:
-            found[name] = home_move._rewrite_value(json.loads((old / name).read_text(encoding="utf-8")), pairs)
+            found[name] = home_move._rewrite_value(json.loads((old / name).read_text(encoding="utf-8-sig")), pairs)
         except FileNotFoundError:
             continue
         except (OSError, ValueError) as exc:
@@ -614,7 +621,8 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         return old
     refuse_program_folder(target)
 
-    entries = [old / name for name in _DATA if os.path.lexists(old / name)]
+    names = [*_DATA, *(path.name for path in damaged_files(old))]
+    entries = [old / name for name in names if os.path.lexists(old / name)]
     going = [entry for entry in (*entries, old / _CACHE, old / OLD) if os.path.lexists(entry)]
     folders = [folder for entry in going for folder in _walk(entry)[0]]
     inside = DataFolderError("inside", "Choose a folder outside the current one")
@@ -653,7 +661,7 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         _flush([path for path in rewritten if path.is_file()])  # Not everyone has every one of them.
 
         files = _states(staging, entries)
-        for name in dict.fromkeys((*_DATA, _CACHE, *(entry.name for entry in entries if old != home))):
+        for name in dict.fromkeys((*names, _CACHE, *(entry.name for entry in entries if old != home))):
             if os.path.lexists(old / name):
                 _rename(old / name, aside / name)
         _arrived(staging, files, aside)

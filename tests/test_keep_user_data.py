@@ -9,15 +9,17 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from tape_deck import cli, data_folder, kit_store
+from tape_deck import cli, data_folder, kit_cli, kit_store, qa
 from tape_deck import worker as worker_module
 from tape_deck.client import AceMusicError, AceMusicManager, ProjectPaths
 from tape_deck.data_folder import DataFolderError
@@ -62,7 +64,46 @@ class StoredFileTests(HomeTests):
         self.assertEqual([row["id"] for row in json.loads(self.index.read_text())], ["a", "b"])
         self.assertNotIn("missing", self.index.read_text())
         (self.tmp / "away.wav").rename(self.songs[0])
-        self.assertEqual([t.get("missing", False) for t in worker.state()["tracks"]], [False, False])
+        with mock.patch.object(worker_module.os.path, "isfile", side_effect=AssertionError("a share that is away stalls this")):
+            self.assertEqual([t.get("missing", False) for t in worker.state()["tracks"]], [True, False])
+        worker._missing_looked_at -= 30
+        worker.state()
+        deadline = time.monotonic() + 10
+        while any(t.get("missing") for t in worker.state()["tracks"]):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+
+    def test_looking_for_missing_songs_does_not_hold_up_the_state(self) -> None:
+        self.songs[0].unlink()
+        worker, looks, go, real = self.worker(), [], threading.Event(), os.path.isfile
+        worker._missing_looked_at -= 30
+
+        def slow(path) -> bool:
+            if str(path) == str(self.songs[0]):
+                looks.append(path)
+                go.wait(10)
+            return real(path)
+
+        with mock.patch.object(worker_module.os.path, "isfile", side_effect=slow):
+            began = time.monotonic()
+            for _ in range(3):
+                worker.state()
+            self.assertLess(time.monotonic() - began, 8)
+            go.set()
+            while worker._missing_looking:
+                time.sleep(0.01)
+            worker.state()
+        self.assertEqual(len(looks), 1)
+
+    def test_a_song_that_cannot_be_scored_keeps_its_score(self) -> None:
+        self.put("tracks_index.json", json.dumps([{**self.row(self.songs[0]), "qa": {"total_score": 91}}]))
+        self.songs[0].unlink()
+        worker = self.worker()
+        worker.fixture_mode = False  # Which would make up a score.
+        self.addCleanup(setattr, worker, "fixture_mode", True)
+        with mock.patch.object(worker, "state", return_value={}):
+            worker.handle("track.evaluateQa", {"id": "a"})
+        self.assertEqual(json.loads(self.index.read_text())[0]["qa"], {"total_score": 91})
 
     def test_a_damaged_file_is_kept_under_another_name(self) -> None:
         for name, damaged in (
@@ -70,9 +111,10 @@ class StoredFileTests(HomeTests):
             ("studio_settings.json", '{"port": 1'), ("custom_presets.json", "null"),
         ):
             with self.subTest(name, damaged=damaged):
+                before = {str(path) for path in self.home.iterdir()}
                 file = self.put(name, damaged)
                 worker = self.worker()
-                (kept,) = worker.state()["set_aside"]
+                (kept,) = set(worker.state()["set_aside"]) - before
                 self.assertEqual((Path(kept).parent, Path(kept).read_text()), (self.home, damaged))
                 worker._save_settings()
                 worker._save_tracks()
@@ -87,6 +129,42 @@ class StoredFileTests(HomeTests):
         self.assertEqual(self.ids(worker), ["a", "b"])
         self.assertEqual(Path(worker.state()["set_aside"][0]).read_text(), text)
         self.assertEqual([row["id"] for row in json.loads(self.index.read_text())], ["a", "b"])  # Also after a crash.
+
+    def test_a_full_disk_does_not_lose_the_list(self) -> None:
+        for name, rows in (("tracks_index.json", [self.row(self.songs[0]), 5]), ("custom_presets.json", [{"id": "p", "composition": {}}, 5])):
+            with self.subTest(name):
+                file = self.put(name, json.dumps(rows))
+                with mock.patch.object(worker_module, "_write_json_atomic", side_effect=OSError(28, "No space left on device")), self.assertRaises(DataFolderError) as caught:
+                    self.worker()
+                self.assertEqual(caught.exception.key, "data.error.unreadable")
+                self.assertEqual(json.loads(file.read_text()), rows)
+                self.assertEqual(list(self.home.glob(f"{name}.*")), [])
+                worker = self.worker()
+                self.assertEqual(len(worker.tracks if name == "tracks_index.json" else worker.custom_presets), 1)
+                self.assertEqual(json.loads((self.home / f"{name}.old").read_text()), rows)
+
+    def test_damaged_files_are_named_until_the_user_has_seen_them(self) -> None:
+        self.put("tracks_index.json", "[{")
+        kept = str(self.home / "tracks_index.json.old")
+        self.assertEqual(self.worker().state()["set_aside"], [kept])
+        worker = self.worker()
+        self.assertEqual(worker.state()["set_aside"], [kept])
+        self.assertEqual(worker.handle("files.setAsideSeen", {})["set_aside"], [])
+        self.assertEqual(self.worker().state()["set_aside"], [])
+        Path(kept).unlink()
+        self.put("tracks_index.json", "[[")  # Another one under the same name.
+        self.assertEqual(self.worker().state()["set_aside"], [kept])
+        self.assertEqual(self.worker().state()["set_aside"], [kept])
+
+    def test_a_byte_order_mark_is_no_damage(self) -> None:
+        self.put("tracks_index.json", "\ufeff" + self.index.read_text())
+        self.put("studio_settings.json", '\ufeff{"models_dir": "/some/where", "port": 1234}')
+        worker = self.worker()
+        self.assertEqual((self.ids(worker), worker.settings["port"], worker.state()["set_aside"]), (["a", "b"], 1234, []))
+        self.assertEqual(kit_cli.saved_models_dir(self.home), Path("/some/where"))
+        self.put("studio_settings.json", '\ufeff{"port": 1234}')
+        kit_cli._save_models_dir(self.home, self.tmp / "models")
+        self.assertEqual(json.loads((self.home / "studio_settings.json").read_text())["port"], 1234)
 
     @unittest.skipIf(os.name == "nt" or hasattr(os, "geteuid") and os.geteuid() == 0, "needs a file that refuses to be read")
     def test_a_file_that_cannot_be_read_is_not_an_empty_one(self) -> None:
@@ -212,7 +290,7 @@ class NamedOutputTests(HomeTests):
             mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.home)}), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err),
             mock.patch.object(AceMusicManager, "ensure_ready", side_effect=AceMusicError("work started")),
             mock.patch.object(AceMusicManager, "transcribe_audio_to_abc", return_value={"abc": "X:1\nK:C\nC"}),
-            mock.patch.object(AceMusicManager, "start_stems"),
+            mock.patch.object(AceMusicManager, "start_stems") as self.separate,
             mock.patch.object(AceMusicManager, "get_stems", return_value={"status": "complete", "stems": ["drums", "bass"]}),
             mock.patch.object(AceMusicManager, "download_stem", side_effect=AceMusicError("work started")),
             mock.patch("tape_deck.video_export.export_track_mp4", side_effect=AceMusicError("work started")),
@@ -241,18 +319,64 @@ class NamedOutputTests(HomeTests):
             (["export-mp4", song, "-o", "mine.mp4"], "mine.mp4"),
             (["export-mp4", song], str(self.songs[0].with_suffix(".mp4"))),
             (["batch", str(manifest), "--out-dir", "."], "mine.mp3"),
+            (["musician", "qa", "--report", "report.md"], "report.md"),
         ):
             with self.subTest(" ".join(args), there=there), tempfile.TemporaryDirectory(prefix="tape-deck-out-") as folder:
                 file = Path(folder) / there
                 file.write_text("mine")
-                args = [str(Path(folder) / arg) if before in ("-o", "--out-dir") else arg for before, arg in zip(["", *args], args)]
+                args = [str(Path(folder) / arg) if before in ("-o", "--out-dir", "--report") else arg for before, arg in zip(["", *args], args)]
                 code, said = self.run_cli(*args)
                 self.assertEqual(code, 1, said)
                 self.assertRegex(said, "already exists.*--force")
+                self.separate.assert_not_called()
                 self.assertEqual(file.read_text(), "mine")
                 code, said = self.run_cli(*args, "--force")
                 self.assertNotIn("already exists", said)
                 file.unlink(missing_ok=True)
+
+    def rendered(self, text: str = "new"):
+        def generate(_manager, **options):
+            options["output_path"].write_text(text * 1000)
+            return SimpleNamespace(to_dict=lambda: {"session_id": text}, output_path=options["output_path"])
+
+        return mock.patch.multiple(AceMusicManager, ensure_ready=mock.DEFAULT, generate=generate)
+
+    def batch(self, *args: str) -> str:
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.home)}), contextlib.redirect_stderr(err), self.rendered():
+            self.assertEqual(cli.main(["batch", *args]), 0, err.getvalue())
+        return err.getvalue()
+
+    def test_a_batch_keeps_what_earlier_ones_listed(self) -> None:
+        manifest = str(self.put("batch.json", json.dumps({"tracks": [{"id": name, "prompt": "x", "genre_key": name} for name in "ab"]})))
+        out = self.tmp / "out"
+        results = out / "manifest_results.json"
+        listed = lambda: [row["id"] for row in json.loads(results.read_text())["tracks"]]  # noqa: E731
+        for name in "ab":
+            self.batch(manifest, "--only-genre", name, "--out-dir", str(out))
+        self.assertEqual(listed(), ["a", "b"])
+        self.batch(manifest, "--only-genre", "a", "--out-dir", str(out), "--force")
+        self.assertEqual(listed(), ["a", "b"])
+        results.write_text("{")
+        self.assertIn("manifest_results.json.old", self.batch(manifest, "--skip-existing", "--out-dir", str(out)))
+        self.assertEqual(((out / "manifest_results.json.old").read_text(), listed()), ("{", ["a", "b"]))
+
+    def test_an_edited_showcase_list_stays(self) -> None:
+        mine = self.put("configs/showcase_8genres.json", '{"tracks": []}')
+        self.batch("showcase", "--out-dir", str(self.tmp / "out"))
+        self.assertEqual(mine.read_text(), '{"tracks": []}')
+
+    def test_samples_that_make_way_stay_beside_the_new_ones(self) -> None:
+        pid = "01-8bit-virtuoso"
+        for name in (f"{pid}.mp3", f"{pid}.meta.json"):
+            self.put(f"samples/{name}", "mine")
+        for skip in (False, True):  # It makes one again that does not fit, too.
+            with mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.home)}), self.rendered(), mock.patch.object(qa, "evaluate_track", side_effect=InterruptedError):
+                with self.assertRaises(InterruptedError):
+                    qa.run_musician_qa_suite(AceMusicManager(ProjectPaths.discover()), self.home / "samples", preset_ids=[pid], skip_existing=skip)
+        self.assertEqual((self.home / f"samples/{pid}.mp3.old").read_text(), "mine")
+        self.assertEqual((self.home / f"samples/{pid}.meta.json.old").read_text(), "mine")
+        self.assertEqual((self.home / f"samples/{pid}.mp3.old-2").read_text(), "new" * 1000)
 
     def test_two_runs_in_one_second_make_two_files(self) -> None:
         args = cli.build_parser().parse_args(["gen", "x"])
