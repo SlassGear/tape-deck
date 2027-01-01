@@ -139,11 +139,18 @@ class DataFolderTests(unittest.TestCase):
 
     def test_damaged_lists_that_were_kept_move_too(self) -> None:
         kept = {name: self.put(name, f"{name} {{").read_bytes() for name in ("tracks_index.json.old", "studio_settings.json.old-2")}
+        song = str(self.home / "outputs/library/song.mp3")
+        odd = self.put("tracks_index.json.old-2", json.dumps([{"id": "s", "audio_path": song}, 5]))
+        surrogate = self.put("tracks_index.json.old-3", json.dumps([song, "\ud800"]))  # JSON, but not to be written as UTF-8.
+        kept[surrogate.name], written = surrogate.read_bytes(), odd.stat().st_mtime_ns
         self.put("custom_presets.json", "\ufeff" + json.dumps([{"id": "p", "sample": str(self.home / "outputs/library/song.mp3")}]))
         move(self.home, self.disk)
         for name, content in kept.items():
             self.assertEqual((self.disk / name).read_bytes(), content)
             self.assertFalse((self.home / name).exists())
+        moved = self.disk / odd.name
+        self.assertEqual(json.loads(moved.read_text()), [{"id": "s", "audio_path": str(self.disk / "outputs/library/song.mp3")}, 5])
+        self.assertEqual(moved.stat().st_mtime_ns, written)
         self.assertEqual(json.loads((self.disk / "custom_presets.json").read_text())[0]["sample"], str(self.disk / "outputs/library/song.mp3"))
 
     def test_the_program_folder_is_refused(self) -> None:

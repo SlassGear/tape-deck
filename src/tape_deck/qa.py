@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import array
+import contextlib
 import copy
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
 import wave
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from .catalog_world_folk import MODE_SCALE_INTERVALS
 from .client import AceMusicManager, windows_no_window_kwargs
 from .data_folder import set_aside
+from .home_move import _write_json_atomic
 from .musician import (
     ENSEMBLE_BY_ID,
     ENSEMBLE_KITS,
@@ -1990,11 +1993,23 @@ def evaluate_track_record_qa(
         return None
 
 
-def _make_room(audio_path: Path) -> None:
-    """The sample that is there and its details stay under another name; they may be the user's."""
-    for path in (audio_path, audio_path.with_suffix(".abc"), audio_path.with_suffix(".meta.json")):
-        if path.exists():
-            set_aside(path)
+@contextlib.contextmanager
+def _making_room(audio_path: Path) -> Iterator[None]:
+    """The sample that is there and its details stay under another name; they may be the user's. They get their names back
+    when no new one is made, but not beside a new one that is half done: that would pass for a finished sample."""
+    kept: list[tuple[Path, Path]] = []
+    try:
+        for path in (audio_path, audio_path.with_suffix(".abc"), audio_path.with_suffix(".meta.json")):
+            if path.exists():
+                kept.append((set_aside(path), path))
+        yield
+    except BaseException:
+        if not os.path.lexists(audio_path):
+            for aside, path in kept:
+                with contextlib.suppress(OSError):  # What stopped the work is the news.
+                    if not os.path.lexists(path):
+                        os.rename(aside, path)
+        raise
 
 
 def run_control_ablations(
@@ -2018,28 +2033,28 @@ def run_control_ablations(
         else:
             if progress_cb:
                 progress_cb(f"[control-axis] Generating {case_id} ({prompt_lang}) ...")
-            _make_room(out_path)
-            res = mgr.generate(
-                caption=opts["caption"],
-                output_path=out_path,
-                lyrics=opts["lyrics"],
-                duration=opts["duration"],
-                bpm=opts["bpm"],
-                keyscale=opts["keyscale"],
-                timesignature=opts["timesignature"],
-                seed=opts["seed"],
-                language=opts["language"],
-                abc=opts["abc"],
-                plan_caption=opts.get("plan_caption"),
-                plan_caption_prompt=bool(opts.get("plan_caption_prompt", False)),
-                sampler=opts.get("sampler"),
-                steps=opts.get("steps"),
-                sampling=opts.get("sampling"),
-                cfg_scale=opts.get("cfg_scale"),
-                audio_format="mp3",
-                auto_start=True,
-                save_metadata=True,
-            )
+            with _making_room(out_path):
+                res = mgr.generate(
+                    caption=opts["caption"],
+                    output_path=out_path,
+                    lyrics=opts["lyrics"],
+                    duration=opts["duration"],
+                    bpm=opts["bpm"],
+                    keyscale=opts["keyscale"],
+                    timesignature=opts["timesignature"],
+                    seed=opts["seed"],
+                    language=opts["language"],
+                    abc=opts["abc"],
+                    plan_caption=opts.get("plan_caption"),
+                    plan_caption_prompt=bool(opts.get("plan_caption_prompt", False)),
+                    sampler=opts.get("sampler"),
+                    steps=opts.get("steps"),
+                    sampling=opts.get("sampling"),
+                    cfg_scale=opts.get("cfg_scale"),
+                    audio_format="mp3",
+                    auto_start=True,
+                    save_metadata=True,
+                )
             meta = res.to_dict()
         rec_copy = dict(recipe)
         rec_copy["id"] = case_id
@@ -2387,28 +2402,28 @@ def run_musician_qa_suite(
         else:
             if progress_cb:
                 progress_cb(f"[{idx}/{len(targets)}] Generating {pid} ({preset.get('bpm')} BPM, {preset.get('keyscale')}, {preset['duration']}s) ...")
-            _make_room(audio_path)
-            res = mgr.generate(
-                caption=opts["caption"],
-                output_path=audio_path,
-                lyrics=opts["lyrics"],
-                duration=opts["duration"],
-                bpm=opts["bpm"],
-                keyscale=opts["keyscale"],
-                timesignature=opts["timesignature"],
-                seed=opts["seed"],
-                language=opts["language"],
-                abc=opts["abc"],
-                plan_caption=opts.get("plan_caption"),
-                plan_caption_prompt=bool(opts.get("plan_caption_prompt", False)),
-                sampler=opts.get("sampler"),
-                steps=opts.get("steps"),
-                sampling=opts.get("sampling"),
-                cfg_scale=opts.get("cfg_scale"),
-                audio_format=audio_ext,
-                auto_start=True,
-                save_metadata=True,
-            )
+            with _making_room(audio_path):
+                res = mgr.generate(
+                    caption=opts["caption"],
+                    output_path=audio_path,
+                    lyrics=opts["lyrics"],
+                    duration=opts["duration"],
+                    bpm=opts["bpm"],
+                    keyscale=opts["keyscale"],
+                    timesignature=opts["timesignature"],
+                    seed=opts["seed"],
+                    language=opts["language"],
+                    abc=opts["abc"],
+                    plan_caption=opts.get("plan_caption"),
+                    plan_caption_prompt=bool(opts.get("plan_caption_prompt", False)),
+                    sampler=opts.get("sampler"),
+                    steps=opts.get("steps"),
+                    sampling=opts.get("sampling"),
+                    cfg_scale=opts.get("cfg_scale"),
+                    audio_format=audio_ext,
+                    auto_start=True,
+                    save_metadata=True,
+                )
             if is_sfx:
                 process_sfx_audio(res.output_path, trim_silence=True, fade_edges=True, normalize=True)
             meta = res.to_dict()
@@ -2433,21 +2448,55 @@ def run_musician_qa_suite(
     return summary
 
 
+def _earlier_results(results_file: Path) -> dict[str, dict[str, dict[str, Any]]]:
+    """Presets and ablations that the file lists, by id. A file that is not as it was written is renamed, not replaced."""
+    found: dict[str, dict[str, dict[str, Any]]] = {"presets": {}, "ablations": {}}
+    try:
+        stored = json.loads(results_file.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return found
+    except ValueError:
+        stored = None
+    sound = isinstance(stored, dict)
+    for kind, score in (("presets", "total_score"), ("ablations", "score")):
+        rows = stored.get(kind, []) if isinstance(stored, dict) else []
+        for row in rows if isinstance(rows, list) else [None]:
+            if isinstance(row, dict) and isinstance(row.get("id"), str) and isinstance(row.get(score), (int, float)):
+                found[kind][row["id"]] = row
+            else:
+                sound = False
+    if not sound:
+        set_aside(results_file)
+    return found
+
+
 def _write_qa_json(
     results_file: Path,
     catalog_audit: dict[str, Any],
     preset_results: list[dict[str, Any]],
     ablations: list[dict[str, Any]],
 ) -> dict[str, Any]:
+    """The file keeps what this run did not score. What is returned, for the report and the gate, is this run alone."""
+    earlier = _earlier_results(results_file)
+    everything = [list({**earlier[kind], **{row["id"]: row for row in rows}}.values()) for kind, rows in (("presets", preset_results), ("ablations", ablations))]
+    _write_json_atomic(results_file, _qa_summary(catalog_audit, *everything))
+    return _qa_summary(catalog_audit, preset_results, ablations)
+
+
+def _qa_summary(
+    catalog_audit: dict[str, Any],
+    preset_results: list[dict[str, Any]],
+    ablations: list[dict[str, Any]],
+) -> dict[str, Any]:
     avg_preset = round(sum(r["total_score"] for r in preset_results) / max(1, len(preset_results)), 2)
     min_preset = round(min((r["total_score"] for r in preset_results), default=0.0), 2)
-    pass_count = sum(1 for r in preset_results if r["passed"])
+    pass_count = sum(1 for r in preset_results if r.get("passed"))
     ablation_avg = round(sum(a["score"] for a in ablations) / max(1, len(ablations)), 2) if ablations else None
-    ablation_pass = sum(1 for a in ablations if a["passed"])
+    ablation_pass = sum(1 for a in ablations if a.get("passed"))
     ctrl_score = ablation_avg if ablation_avg is not None else avg_preset
     overall = round(0.15 * catalog_audit["score"] + 0.50 * avg_preset + 0.35 * ctrl_score, 2)
 
-    summary = {
+    return {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "model": "ACE-Music/ACE-Music-V1-Flash",
         "catalog_audit": catalog_audit,
@@ -2468,8 +2517,6 @@ def _write_qa_json(
         "presets": preset_results,
         "ablations": ablations,
     }
-    results_file.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return summary
 
 
 def write_qa_markdown_report(summary: dict[str, Any], dest: Path) -> None:

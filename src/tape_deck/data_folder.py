@@ -656,8 +656,11 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         for name, content in library.items():
             home_move._write_json_atomic(staging / name, content)
         home_move._rewrite_json_files(staging, pairs, strict=True)
+        kept_lists = [staging / path.name for path in damaged_files(old) if path.name.startswith("tracks_index.json.")]
+        for kept in kept_lists:
+            _rewrite_kept(kept, pairs)
         moved_runtime = home_move._rewrite_runtime(staging / ".runtime", pairs)
-        rewritten = (*home_move._json_candidates(staging), *staging.glob(".runtime/*/venv/pyvenv.cfg"))
+        rewritten = (*home_move._json_candidates(staging), *kept_lists, *staging.glob(".runtime/*/venv/pyvenv.cfg"))
         _flush([path for path in rewritten if path.is_file()])  # Not everyone has every one of them.
 
         files = _states(staging, entries)
@@ -683,6 +686,20 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
     if moved_runtime:
         home_move._check_runtime(target / ".runtime")
     return target
+
+
+def _rewrite_kept(path: Path, pairs: list[tuple[str, str]]) -> None:
+    """The new paths in a song list that only had damaged entries. One that is no JSON stays as it is, byte for byte."""
+    if path.is_symlink():
+        return
+    info = path.stat()
+    try:
+        data = json.loads(path.read_bytes().decode("utf-8-sig"))
+        if (updated := home_move._rewrite_value(data, pairs)) != data:
+            home_move._write_json_atomic(path, updated)
+            os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))  # By which the app knows that the user has seen it.
+    except (ValueError, RecursionError):
+        pass
 
 
 def _take_back(old: Path, home: Path, target: Path, made: bool, cause: BaseException) -> None:

@@ -378,6 +378,47 @@ class NamedOutputTests(HomeTests):
         self.assertEqual((self.home / f"samples/{pid}.meta.json.old").read_text(), "mine")
         self.assertEqual((self.home / f"samples/{pid}.mp3.old-2").read_text(), "new" * 1000)
 
+    def qa_run(self, *ids: str, generate=None) -> dict:
+        score = lambda preset, _audio, _meta: {"id": preset["id"], "total_score": 91, "passed": True}  # noqa: E731
+        with mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.home)}), self.rendered(), mock.patch.object(qa, "evaluate_track", side_effect=score):
+            with mock.patch.object(AceMusicManager, "generate", generate) if generate else contextlib.nullcontext():
+                return qa.run_musician_qa_suite(
+                    AceMusicManager(ProjectPaths.discover()), self.home / "samples", preset_ids=list(ids), skip_existing=False, include_ablations=False)
+
+    def test_samples_are_back_in_place_when_no_new_one_is_made(self) -> None:
+        pid = "01-8bit-virtuoso"
+        files = {self.put(f"samples/{pid}{ending}", "mine") for ending in (".mp3", ".meta.json")}
+
+        def half(_manager, **options):
+            options["output_path"].write_text("half")
+            raise KeyboardInterrupt
+
+        for stop in (KeyboardInterrupt, AceMusicError("no engine")):
+            with self.assertRaises((KeyboardInterrupt, AceMusicError)):
+                self.qa_run(pid, generate=mock.Mock(side_effect=stop))
+            self.assertEqual(set((self.home / "samples").iterdir()), files)
+            self.assertEqual({file.read_text() for file in files}, {"mine"})
+        with self.assertRaises(KeyboardInterrupt):
+            self.qa_run(pid, generate=half)
+        self.assertEqual(
+            {path.name: path.read_text() for path in (self.home / "samples").iterdir()},
+            {f"{pid}.mp3": "half", f"{pid}.mp3.old": "mine", f"{pid}.meta.json.old": "mine"})  # Details beside the half would make it pass for whole.
+
+    def test_a_qa_run_keeps_the_scores_it_did_not_touch(self) -> None:
+        one, other = "01-8bit-virtuoso", "08-lofi-tokyo-rain"
+        results = self.put("samples/qa_results.json", json.dumps({
+            "presets": [{"id": other, "total_score": 95, "passed": True}, {"id": one, "total_score": 50, "passed": False}],
+            "ablations": [{"id": "axis", "score": 92, "passed": True}]}))
+        self.assertEqual(self.qa_run(one)["preset_count"], 1)
+        stored = json.loads(results.read_text())
+        self.assertEqual([(row["id"], row["total_score"]) for row in stored["presets"]], [(other, 95), (one, 91)])
+        self.assertEqual((stored["preset_count"], stored["ablation_count"]), (2, 1))
+        for damaged in ("{", '{"presets": [5]}', "[]"):
+            results.write_text(damaged)
+            self.qa_run(one)
+            kept = max(results.parent.glob("qa_results.json.old*"), key=lambda path: path.stat().st_mtime_ns)
+            self.assertEqual((kept.read_text(), [row["id"] for row in json.loads(results.read_text())["presets"]]), (damaged, [one]))
+
     def test_two_runs_in_one_second_make_two_files(self) -> None:
         args = cli.build_parser().parse_args(["gen", "x"])
         files = lambda path: cli._song_files(path, "mp3")  # noqa: E731
