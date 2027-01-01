@@ -198,6 +198,14 @@
 > - **受控同种子 GPU 消融定位 4 项根因**：① V7.3 全局 `abc=True` 迫使 LM 先在 `temp=0.7, penalty=1.005` 下写单声部 ABC（且调高 `abc.penalty` 会破坏语法并截断乐谱），导致 4/4 原失败种子全红复现；② `DEFAULT_LOOP_MODE_PENALTY=1.05` 过低且编译器/Worker/CLI 误将显式 `1.2`（如 `#70`）覆写成 `1.05`；③ `safe-vs-creative` 对 Take A 强制锁词并降温至 `0.85` 扼杀了老预设自由 CoT 编曲扩展；④ UI `quickStyle()` 在切出锁词变体时将 `takeStrategy='twin-seeds'` 泄漏给后续普通预设。
 > - **全链路修复与回归测试**：恢复上游 `abc=False` 默认（按需勾选、导入 `score` 或 `vocal-score-transfer` 自动启用），抽取共享 `resolve_music_loop_penalty()`（`DEFAULT_LOOP_MODE_PENALTY=1.18`，永不覆写显式 `1.2`），`safe-vs-creative` 保留非锁词预设 CoT 扩展并调整至 `0.95 / 1.10`，前后端统一 `is_8bit_chiptune_context()` 对 8-bit 芯片跳过自动 `hissyfilter`，修复 `quickStyle()` 状态泄漏；新增 `tests/test_v88_repetition_regression.py` 全过，`qa check-static` **`100.0/100`**，桌面端 `tsc + vite build`、`recipeInfo (25/25)` 与 Playwright E2E 全绿。
 > - **9 首 8-Bit 预设与变体样例重制与 Scheme A 同步**：在 RTX 4070 SUPER 上以 V8.8 新默认参数重制 `01`（`93.0 A`, `hi72=0.17`）、`01@nes-pure-locked`（`hi72=0.07`）、`01@gameboy-locked`（`hi72=0.19`，较旧版 `0.72` 下降 74%）、`02`（`91.5 A`, `hi72=0.08`）、`03`（`93.0 A`, `hi72=0.16`）、`03@dungeon-locked`（`hi72=0.11`）、`70`（`hi72=0.26`）、`70@boss-phrygian`（`93.0 A`, `hi72=0.10`）、`70@hd-stereo`（`90.0 A`, `hi72=0.06`），全量 9/9 高相似对均值仅 **`12.2%`**（`0` 复读塌缩），同步更新 `preset_audio_manifest.json`、`examples/showcase/catalog.json` 与 `slassgear-home` 在线库并通过全量 SHA-256 校验。
+>
+> **纯 CPU 和弦进行逆向检测、4 维校准置信度与 GPU A/B/C 控制力消融验收（`2027-01-01`）**：
+> - **Part A · 逆向检测准确度与置信度校准**：新增零显存纯 stdlib `detect_chord_progression()`（1 拍 12-TET 抛物线全频 + `65–260 Hz` 低音双色度 + `log1p(3x)` 压缩 + 24 三和弦/无和弦 `N` Viterbi HMM + 罗马数字级数 + 经典进行匹配 + 4 维置信度）。合成真值 `tests/test_chord_progression.py` **8/8 正例精确命中**（含第一转位、8-bit 琶音、带鼓伴奏）且 **4/4 负样本正确低置信/不可用**；10 首实录 ABC 案例均值 **Precision 80.2% / Recall 79.2% / F1 75.4% / 主和弦命中 80.0%**（高置信样本 F1 **`1.000`**，中置信样本 F1 **`0.727`**）；Rule 8 ONNX 门禁保持 **`97.86 / 100`** 零回归。
+> - **Part B · RTX 4070 SUPER 同种子 A/B/C 引擎控制力消融（5 组 × 3 条件 = 15 条 30s 曲目，`ACE-Music-V1-Flash`, `midpoint/16`, `abc=False`）**：
+>   - `A 对照组（keep_chords=False）`：目标和弦时长占比 **`61.9%`** · Cycle F1 **`0.523`** · 转移边命中 **`0.450`** · QA **`92.40 (A)`**；
+>   - `B 提示词注入（keep_chords=True）`：目标和弦时长占比 **`58.9%`**（`-3.0%`）· Cycle F1 **`0.328`**（`-0.195`）· 转移边命中 **`0.167`** · QA **`91.40 (A)`**；
+>   - `C 锁词注入（keep_chords=True + --lock-plan）`：目标和弦时长占比 **`47.6%`**（`-14.3%`）· Cycle F1 **`0.491`** · 转移边命中 **`0.350`** · QA **`92.40 (A)`**（仅在 100% 高置信标准四和弦 `C–G–Am–F` 上取得正向拉升：`80.8% → 85.1%`、F1 `0.75 → 0.86`、转移命中 `0.25 → 0.75`；在中置信实录音频上易导致调性漂移）。
+> - **产品决策**：依据实测结论，歌曲逆向中的和弦进行**仅作为纯参考信息展示并标注置信度**（不提供勾选继承、不写入提示词），并在详情弹窗中直接向用户说明本实验结论（文本提示词中的和弦对引擎无稳定控制力）。
 
 ## 四、双语试听与回归命令
 

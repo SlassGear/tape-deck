@@ -576,6 +576,39 @@ export interface StyleReverseGenreTag {
   confidence?: number;
 }
 
+export interface StyleReverseChordSegment {
+  start_s: number;
+  end_s: number;
+  beats: number;
+  chord: string;
+  roman: string;
+  confidence: number;
+  margin: number;
+}
+
+export interface StyleReverseChordProgression {
+  available: boolean;
+  chords: string[];
+  roman: string[];
+  summary: string;
+  roman_summary: string;
+  confidence: number;
+  confidence_pct: number;
+  confidence_level: 'high' | 'medium' | 'low';
+  metrics?: {
+    template_fit: number;
+    template_margin: number;
+    harmonic_ratio: number;
+    loop_consistency: number;
+    unique_chords: number;
+    beat_slots: number;
+  };
+  pattern_id?: string | null;
+  pattern_en?: string | null;
+  pattern_zh?: string | null;
+  segments?: StyleReverseChordSegment[];
+}
+
 export interface StyleReverseResult {
   source_path: string;
   filename: string;
@@ -586,6 +619,7 @@ export interface StyleReverseResult {
   detected_genres?: Array<StyleReverseGenreTag | string>;
   multimodal_error?: string | null;
   vocal_detection?: StyleReverseVocalDetection | null;
+  chord_progression?: StyleReverseChordProgression | null;
   modal_profile?: StyleReverseModalProfile | null;
   spectral_profile?: StyleReverseSpectralProfile | null;
   duration_seconds: number;

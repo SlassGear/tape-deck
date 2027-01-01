@@ -1380,6 +1380,13 @@ def _print_reverse_summary(audio_file: Path, analysis: dict[str, Any]) -> None:
     if analysis.get("bridge_solo"):
         meta_parts.append(f"Bridge Solo: {analysis['bridge_solo']}")
     print("  " + " | ".join(meta_parts))
+    cp = analysis.get("chord_progression")
+    if isinstance(cp, dict) and cp.get("available"):
+        pat = f" · {cp['pattern_en']}" if cp.get("pattern_en") else ""
+        print(
+            f"  Chords (reference): {cp.get('summary', '')} ({cp.get('roman_summary', '')}){pat} "
+            f"[conf {cp.get('confidence_pct', 0)}% · {cp.get('confidence_level', 'low')}]"
+        )
     if prompt_en:
         print(f"\n[English Prompt]\n{prompt_en}")
     if prompt_zh:
