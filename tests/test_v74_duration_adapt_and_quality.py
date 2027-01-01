@@ -307,7 +307,7 @@ class TestV74QualityTiersAndDefaultSolver(unittest.TestCase):
                 for argv, expected in cli_cases:
                     buf = io.StringIO()
                     with redirect_stdout(buf):
-                        rc = cli_main([*argv, "-o", str(out_file), "--no-autostart", "--json"])
+                        rc = cli_main([*argv, "-o", str(out_file), "--force", "--no-autostart", "--json"])
                     self.assertEqual(rc, 0, argv)
                     self.assertEqual((captured[-1]["sampler"], captured[-1]["steps"]), expected, argv)
 

@@ -4,7 +4,8 @@ The home folder keeps only a note that names the other one. ``desktop/data-folde
 
 A move copies everything into INCOMING in the target and compares it, renames the originals into ASIDE, and then writes
 the note, which is the only switch: until then nothing in the target looks like a library. After it the copies get their
-real names, and when those are on the disk and complete, ASIDE becomes OLD, which is deleted. For a move that was killed the next start puts the originals back,
+real names, and when those are on the disk and complete, ASIDE becomes OLD, which is deleted. Originals that changed during
+the copy stop the move before that. For a move that was killed the next start puts the originals back,
 or goes on when the note was written (`_settle`). Nothing outside these three folders is ever deleted.
 """
 
@@ -52,6 +53,49 @@ class DataFolderError(home_move.HomeMoveError):
         super().__init__(text)
         self.ended = False  # Set by a worker that may not go on after it.
         self.key, self.values = f"data.error.{key}", {name: str(value) for name, value in values.items()}
+
+
+def aside_name(path: Path) -> Path:
+    """A free name beside `path`. The ending changes because the engine takes every model file that it finds in a folder."""
+    number = 1
+    while os.path.lexists(free := path.with_name(f"{path.name}.old{f'-{number}' if number > 1 else ''}")):
+        number += 1
+    return free
+
+
+def set_aside(path: Path) -> Path:
+    """Rename what has to make way, and return its new name: it may be the user's only copy."""
+    free = aside_name(path)
+    _rename(path, free)
+    return free
+
+
+def put_in_place(working: Path, target: Path) -> None:
+    """Give a finished file its name. Another one that had it stays beside it."""
+    former = set_aside(target) if os.path.lexists(target) else None
+    try:
+        os.replace(working, target)
+    except BaseException:
+        if former:
+            _rename(former, target)
+        raise
+
+
+def program_folder() -> Path | None:
+    """The folder of the installed app, None in a checkout. An update or uninstall deletes everything in it."""
+    source = Path(__file__).resolve().parents[1]
+    studio = source.parent
+    return studio.parents[1] if (source.name, studio.name, studio.parent.name) == ("source", "studio", "resources") else None
+
+
+def refuse_program_folder(folder: str | Path) -> None:
+    """Called for a folder that the user chooses for data, models or bundles. One that is in use already goes on working."""
+    program = program_folder()
+    if program and _inside(Path(folder).expanduser().absolute(), [program]):
+        raise DataFolderError(
+            "program", f"{folder} is inside the program folder of Tape Deck, which an update or uninstall deletes with everything in it. Choose a folder outside {program}.",
+            path=folder, program=program,
+        )
 
 
 def _note(home: Path) -> dict[str, str]:
@@ -568,6 +612,7 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         target = tidy(target / FOLDER_NAME)
     if target == old:
         return old
+    refuse_program_folder(target)
 
     entries = [old / name for name in _DATA if os.path.lexists(old / name)]
     going = [entry for entry in (*entries, old / _CACHE, old / OLD) if os.path.lexists(entry)]
@@ -587,7 +632,7 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         raise DataFolderError("notEmpty", f"The folder is not empty: {taken}", path=taken)
     # Paths may be stored as the folder was named or as what that name led to.
     pairs = [(form, str(target)) for form in dict.fromkeys((os.path.abspath(stored), os.path.abspath(old), os.path.realpath(old)))]
-    library = _library(old, pairs)
+    library, before = _library(old, pairs), _states(old, entries)
 
     if not target.is_dir() and not target.parent.is_dir():  # Made, it could be below the place of a missing disk.
         raise DataFolderError("missing", f"{target.parent} does not exist. Connect that disk, or make the folder first.", path=target.parent)
@@ -618,6 +663,7 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         _sync_folders([*(folder for entry in entries for folder in _walk(staging / entry.name)[0]), staging, target, aside, old])
         with contextlib.suppress(PermissionError):  # It may be one that can be entered but not listed.
             _sync_folders([target.parent])
+        _unchanged(aside, before)
         _choose(home, target, old)
     except BaseException as exc:
         if _note(home) != {"path": str(target), "from": str(old)}:
@@ -662,6 +708,14 @@ def _arrived(staging: Path, files: dict[Path, tuple[int, int, int]], aside: Path
             raise DataFolderError("damaged", f"The copy at {path} is gone or has changed. Check that disk.", path=path)
         if os.path.lexists(original) and os.path.samestat(os.lstat(path), os.lstat(original)):
             raise DataFolderError("inside", "Choose a folder outside the current one")
+
+
+def _unchanged(aside: Path, before: dict[Path, tuple[int, int, int]]) -> None:
+    """The originals are deleted after the switch, so they may hold nothing that came or changed while they were copied."""
+    entries = [path for path in aside.iterdir() if path.name != _CACHE and not path.name.startswith(_JOURNAL)]
+    for name, state in _states(aside, entries).items():
+        if before.get(name) != state:
+            raise DataFolderError("changed", f"{name} was added or changed during the move, so nothing was moved. Close what writes there, then try again.", path=name)
 
 
 def _copy(old: Path, target: Path, entries: list[Path], progress: Progress, cancelled: Callable[[], bool]) -> None:

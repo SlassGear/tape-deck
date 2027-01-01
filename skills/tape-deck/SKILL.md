@@ -131,6 +131,7 @@ Done when `compiled.prompt_en`, `compiled.prompt_zh`, `compiled.warnings` (zero 
 ./tape-deck reverse reference.mp3 --variation fresh-twist --bridge-solo "expressive soaring alto saxophone solo" --blueprint game-bgm-loop --json
 ./tape-deck reverse reference.mp3 --variation mashup --mashup-ensemble nes-2a03-chip --generate --json
 
+# An output file that exists is refused: name another one. Only add --force when the user wants that very file replaced.
 # Native engine retake / section edit (replace, insert, cut) / rerender / external audio encode (acemusic v0.4.1+)
 ./tape-deck retake <session_id> --at 18.0 --seed 2026 -o outputs/tracks/retake.mp3 --json
 ./tape-deck replace <session_id> --from 20 --until 30 --hissyfilter 0.4 -o outputs/tracks/replaced.mp3 --json

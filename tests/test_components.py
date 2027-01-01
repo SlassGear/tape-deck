@@ -400,6 +400,13 @@ class BundleTests(KitWorld):
         self.assertEqual(worker.settings["models_dir"], str(path.parent / "models"))
         self.assertTrue(call("bundle.inspect", path=str(path))["result"]["items"][-1]["present"])
 
+    def test_copied_weights_do_not_replace_others_under_their_name(self) -> None:
+        path, mine = self.bundle(), self.put(self.home / "models" / "dit" / "x.safetensors", b"my own fine-tune")
+        for _ in range(2):  # The second time nothing is new.
+            offline_bundle.load(path, self.manager, copy=True)
+            self.assertEqual(mine.read_bytes(), b"dit")
+            self.assertEqual({p.name: p.read_bytes() for p in mine.parent.iterdir()}, {mine.name: b"dit", f"{mine.name}.old": b"my own fine-tune"})
+
     def test_a_bundle_that_was_unplugged_does_not_stop_other_installs(self) -> None:
         for number, (reference, version) in enumerate(((False, "0.4.1"), (True, "0.4.1"), (True, "0.4.0"))):
             with self.subTest(reference=reference, version=version):

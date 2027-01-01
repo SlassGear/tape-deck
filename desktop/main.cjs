@@ -400,7 +400,10 @@ async function kitCall(sender, call, method, params) {
   if (!KIT_OPS.has(method)) return { problem: { key: 'app.failed', detail: `Not allowed: ${method}` } };
   const progress = step => sender.isDestroyed() || sender.send('ace:kitProgress', call, step);
   try {
-    return await callWorker('kit.call', { method, params }, 0, progress, id => kitCalls.set(call, id));
+    const answer = await callWorker('kit.call', { method, params }, 0, progress, id => kitCalls.set(call, id));
+    const { problem } = answer; // The page has no texts for the problems of Tape Deck itself, and shows the detail.
+    if (problem) problem.detail = translated(problem.key, problem.values) ?? problem.detail;
+    return answer;
   } catch (error) {
     return { problem: { key: 'app.failed', detail: error.message } };
   } finally {

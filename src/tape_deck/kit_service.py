@@ -11,7 +11,7 @@ from typing import Any, Callable
 from . import kit_store, offline_bundle
 from .audio_tagger import finish_local_audio_tagger
 from .client import AceMusicManager, _parse_semver
-from .data_folder import DataFolderError
+from .data_folder import DataFolderError, refuse_program_folder
 from .stems import STEM_MODELS, finish_stem_model, server_in_place
 
 METHODS = frozenset({
@@ -22,6 +22,7 @@ METHODS = frozenset({
 # These take files away or replace them, so nothing may be using them.
 NEED_QUIET = frozenset({"repair", "locations.move", "clean"})
 _CHANGING = frozenset({"model.choose", "locations.set", "locations.move", "bundle.import"})
+_CHOOSING = frozenset({"model.choose", "locations.set", "locations.move", "bundle.create"})  # A place for files that must stay.
 
 
 def in_place(manager: AceMusicManager) -> dict[str, Path]:
@@ -290,6 +291,9 @@ class KitService:
             raise ValueError(f"Unknown method: {method}")
         if method in NEED_QUIET and self.busy():
             raise DataFolderError("jobs", "Wait until the running jobs are finished.")
+        chosen = params.get("path") or params.get("folder")
+        if chosen and (method in _CHOOSING or method == "bundle.import" and params.get("reference")):
+            refuse_program_folder(chosen)
         manager = self.manager()
         if method == "status" and self._looked != manager.paths.models_dir:
             kit_store.take_over(manager.paths.models_dir)
@@ -319,5 +323,7 @@ class KitService:
 
     def load_bundle(self, path: Path, *, copy: bool = False, **options: Any) -> None:
         """`copy` puts the music model into the data folder; otherwise it is used in the bundle."""
+        if not copy:
+            refuse_program_folder(path)
         self.use_weights(offline_bundle.load(path, self.manager(), copy=copy, **options))
         settle(self.manager(), use_weights=self.use_weights)

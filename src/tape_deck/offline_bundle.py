@@ -18,7 +18,7 @@ from typing import Any, Callable
 from . import kit_store
 from .client import AceMusicError, AceMusicManager, _parse_semver, is_windows, windows_no_window_kwargs
 from .constants import DOWNLOAD_PAGE_PATH, LIBRARY_ORIGIN
-from .data_folder import DataFolderError, copy_file, digest_on_disk
+from .data_folder import DataFolderError, copy_file, digest_on_disk, put_in_place
 
 SCHEMA = "tape-deck-offline-bundle"
 WEIGHTS = "ace-music-weights"  # Shown by the environment page beside the components.
@@ -176,7 +176,7 @@ def load(
             read_now = copy_file(file, working, reading("copy", file)).hex()
             if row.get("sha256") and read_now != str(row["sha256"]).lower():
                 raise AceMusicError(f"Offline bundle file is damaged; copy or download it again: {row['path']}")
-            os.replace(working, target)
+            put_in_place(working, target)
         finally:
             working.unlink(missing_ok=True)
     return own

@@ -122,6 +122,7 @@ export function App() {
   const draftScoreRef = useRef(composition.score);
   draftScoreRef.current = composition.score;
   const [notice, setNotice] = useState<{ text: string; undo: boolean } | null>(null);
+  const [setAsideSeen, setSetAsideSeen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   /** Undo in the score window stops at the score it was opened with. */
   const scoreAtOpen = useRef('');
@@ -411,7 +412,7 @@ export function App() {
   }
 
   function buildTrackQueue(tracks: TrackRecord[]): PlayableItem[] {
-    return tracks.map(tr => {
+    return tracks.filter(tr => !tr.missing).map(tr => {
       const partner =
         (tr.source_vocal_track_id ? tracks.find(other => other.id === tr.source_vocal_track_id) : undefined) ||
         tracks.find(other => other.source_vocal_track_id === tr.id) ||
@@ -1717,6 +1718,24 @@ export function App() {
             className="font-semibold underline underline-offset-2 hover:text-muted-foreground cursor-pointer"
           >
             {t('update.download')}
+          </button>
+        </div>
+      )}
+
+      {!setAsideSeen && Boolean(state.set_aside?.length) && (
+        <div
+          role="alert"
+          data-testid="set-aside"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-warning/10 px-5 py-1.5 text-xs text-warning-foreground"
+        >
+          <span className="min-w-0 break-all">{t('files.setAside', { files: state.set_aside!.join(', ') })}</span>
+          <button
+            type="button"
+            aria-label={t('notice.close')}
+            onClick={() => setSetAsideSeen(true)}
+            className="rounded p-0.5 hover:bg-accent cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}

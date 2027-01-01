@@ -680,7 +680,7 @@ class AceMusicManager:
                 return target
         kit_store.install("engine", say=say)
         # A copy, because the engine may still be running from the old one when the kit cleans up.
-        kit_store.place(kit_store.kit().path("acemusic") / row["checks"][0], target, copy=True)
+        kit_store.place(kit_store.kit().path("acemusic") / row["checks"][0], target, copy=True, keep=False)
         self._binary_version_cache = None
         self.invalidate_addons_cache()
         say(f"Installed {target}")

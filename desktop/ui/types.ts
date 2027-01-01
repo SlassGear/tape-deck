@@ -220,6 +220,8 @@ export interface TrackRecord {
   source_vocal_track_id?: string | null;
   stage_markers?: StageMarker[];
   created_at: string;
+  /** The audio file is not there, such as while its disk is away. */
+  missing?: boolean;
 }
 
 export interface MoodColor {
@@ -1108,6 +1110,8 @@ export interface AppState {
     notes: string;
     url: string;
   } | null;
+  /** Damaged files of the user, under the names they have now. */
+  set_aside?: string[];
 }
 
 export interface ComposerDraft {

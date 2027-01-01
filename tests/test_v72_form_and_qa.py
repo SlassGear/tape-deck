@@ -1129,7 +1129,7 @@ class TestV72ReviewRegressionGuards(unittest.TestCase):
         finally:
             worker.shutdown()
 
-    def test_worker_keep_vocal_ref_multitake_order_and_no_orphan_on_step3_failure(self) -> None:
+    def test_worker_keep_vocal_ref_multitake_order_and_kept_on_step3_failure(self) -> None:
         worker = StudioWorker(home_dir=self.root, fixture_mode=True)
         try:
             # 1. Multi-take (take_count=2) deterministic ordering: [ins_A, ins_B, vocal_A, vocal_B]
@@ -1166,7 +1166,7 @@ class TestV72ReviewRegressionGuards(unittest.TestCase):
         finally:
             worker.shutdown()
 
-        # 2. Failure in Step 3 leaves NO orphan vocal_rec in self.tracks
+        # 2. Failure in Step 3 keeps the finished vocal reference
         root2 = self.root / "orphan_check"
         root2.mkdir(parents=True, exist_ok=True)
         worker2 = StudioWorker(home_dir=root2, fixture_mode=False)
@@ -1194,7 +1194,7 @@ class TestV72ReviewRegressionGuards(unittest.TestCase):
                 worker2.handle(
                     "track.generate",
                     {
-                        "title": "Orphan Guard",
+                        "title": "Kept Reference",
                         "prompt": "City pop",
                         "creation_mode": "instrumental",
                         "instrumental_strategy": "vocal-score-transfer",
@@ -1209,8 +1209,9 @@ class TestV72ReviewRegressionGuards(unittest.TestCase):
                     time.sleep(0.03)
             st2 = worker2.state()
             self.assertEqual(st2["jobs"][0]["status"], "failed")
-            self.assertEqual(st2["tracks"], [])
-            self.assertEqual(st2["jobs"][0].get("results") or [], [])
+            self.assertEqual([t["take_variant"] for t in st2["tracks"]], ["vocal-ref"])
+            self.assertTrue(Path(st2["tracks"][0]["audio_path"]).is_file())
+            self.assertEqual([t["id"] for t in st2["jobs"][0]["results"]], [st2["tracks"][0]["id"]])
         finally:
             worker2.shutdown()
 

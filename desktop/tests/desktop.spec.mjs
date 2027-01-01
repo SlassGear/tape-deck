@@ -961,6 +961,35 @@ test('Tracks appear although every state answer is slower than the polling', asy
   }
 });
 
+test('A damaged song list and a song whose disk is away are named, and nothing is lost', async () => {
+  const { root, dir } = makeTempDir('tape-deck-damaged-');
+  const home = path.join(dir, 'home');
+  mkdirSync(path.join(home, 'outputs', 'tracks'), { recursive: true });
+  const song = path.join(home, 'outputs', 'tracks', 'away.wav');
+  const text = JSON.stringify([5, { id: 'away', title: 'Away', audio_path: song, created_at: '2026-01-01T00:00:00' }]);
+  writeFileSync(path.join(home, 'tracks_index.json'), text);
+  const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
+  try {
+    const page = await app.firstWindow();
+    await ensureZhLocale(page);
+    await expect(page.getByTestId('set-aside')).toContainText('tracks_index.json.old');
+    expect(readFileSync(path.join(home, 'tracks_index.json.old'), 'utf8')).toBe(text);
+    await page.getByTestId('set-aside').getByRole('button').click();
+    await expect(page.getByTestId('set-aside')).toBeHidden();
+    await page.getByTestId('nav-works').click();
+    await expect(page.getByTestId('missing-track-0')).toBeVisible();
+    await expect(page.getByTestId('btn-play-track-0')).toBeDisabled();
+    writeFileSync(song, 'back');
+    await expect(page.getByTestId('missing-track-0')).toBeHidden({ timeout: 15_000 });
+    await page.getByTestId('btn-more-track-0').click();
+    await page.getByTestId('btn-delete-track-0').click();
+    await expect(page.getByRole('alertdialog')).toContainText('分离出的音轨');
+  } finally {
+    await app.close();
+    safeCleanup(root);
+  }
+});
+
 test('Quick create starts empty, and a track brings its whole recipe back', async () => {
   const { root, dir } = makeTempDir('tape-deck-e2e-recipe-');
   const app = await launchApp(dir, { TAPE_DECK_TEST_MODE: 'fixture' });
