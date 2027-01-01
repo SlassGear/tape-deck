@@ -108,6 +108,9 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
+// A terminal or launcher that is an AppImage itself leaves its own name here, and an update would replace that file.
+if (process.env.APPIMAGE && app.isPackaged && !(process.env.APPDIR && existsSync(process.env.APPDIR) &&
+  process.execPath.startsWith(realpathSync(process.env.APPDIR) + path.sep))) delete process.env.APPIMAGE;
 app.setName('Tape Deck');
 
 // Tape Deck 0.1.0 shipped as "ACE Music Studio". Its Electron profile and its data folder

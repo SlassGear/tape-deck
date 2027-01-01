@@ -1,8 +1,8 @@
 // Updates of the app itself, through the release record of slassgear.com. kakunouko reads the record, and only a file
 // with the SHA-512 in it is installed. Nothing is downloaded or installed before the user clicks.
-const { existsSync, readdirSync, readFileSync } = require('node:fs');
+const { constants, copyFileSync, existsSync, linkSync, readdirSync, readFileSync, renameSync, rmSync } = require('node:fs');
 const path = require('node:path');
-const { app } = require('electron');
+const { app, autoUpdater } = require('electron');
 
 const CLIENT = path.join(__dirname, 'dist', 'libkakunouko-electron.cjs');
 const ACTIONS = ['check', 'download', 'cancel', 'prepareGoBack'];
@@ -24,6 +24,39 @@ function updateTarget(installed, program) {
 }
 
 /**
+ * electron-updater deletes the AppImage before it moves the new one there, so a full or lost disk would leave none.
+ * Until it has started the new one, the old one has a second name beside it. Returns what puts it back.
+ */
+function keepProgram(program) {
+  if (!program) return () => {};
+  const second = `${program}.before-update`;
+  try {
+    try {
+      linkSync(program, second);
+    } catch (error) {
+      if (error.code === 'EEXIST') throw error; // Not made by this run, so not ours to replace.
+      copyFileSync(program, second, constants.COPYFILE_EXCL);
+    }
+  } catch {
+    return () => {}; // In a folder that takes no new file, the old one cannot be deleted either.
+  }
+  let kept = true;
+  const end = restore => {
+    if (!kept) return;
+    kept = false;
+    try {
+      if (restore) renameSync(second, program);
+      rmSync(second, { force: true }); // Two names of the same file are both still there after the rename.
+    } catch (error) {
+      console.error('The program before the update is still at', second, error.code);
+    }
+  };
+  autoUpdater.once('before-quit-for-update', () => end(false));
+  app.once('quit', () => end(true));
+  return () => end(true);
+}
+
+/**
  * `kitCall` asks the worker's kakunouko and throws its problems; `busy` and `shutdown` are those of createUpdater.
  * Null in a checkout whose page was not built.
  */
@@ -37,6 +70,7 @@ function appUpdates({ kitCall, busy, shutdown, changed }) {
   let updater;
   let failure = null;
   let cancelled = false;
+  let putBack = () => {};
 
   /** createUpdater does not see a cancel that comes while it asks, and would install. */
   async function wait() {
@@ -46,8 +80,13 @@ function appUpdates({ kitCall, busy, shutdown, changed }) {
     return reason ?? 'task';
   }
 
+  async function end() {
+    await shutdown();
+    putBack = keepProgram(target === 'linux-x64-appimage' && process.env.APPIMAGE);
+  }
+
   function start() {
-    const mine = createUpdater({ kit, channel: 'site', releaseUrls: records, target, busy: wait, shutdown });
+    const mine = createUpdater({ kit, channel: 'site', releaseUrls: records, target, busy: wait, shutdown: end });
     mine.onChange(() => {
       if (mine !== updater) return;
       failure = null;
@@ -76,6 +115,7 @@ function appUpdates({ kitCall, busy, shutdown, changed }) {
     },
     /** After an installer that did not start: createUpdater would stay at "installing" for good. */
     failed(error) {
+      putBack();
       start();
       failure = { state: 'failed', key: 'update.failed', detail: error.message };
       changed();
@@ -83,4 +123,4 @@ function appUpdates({ kitCall, busy, shutdown, changed }) {
   };
 }
 
-module.exports = { appUpdates, updateTarget };
+module.exports = { appUpdates, keepProgram, updateTarget };

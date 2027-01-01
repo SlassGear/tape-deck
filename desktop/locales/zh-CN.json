@@ -948,6 +948,8 @@
   "env.tagger": "风格反推",
   "env.tagger.note": "识别参考音频里的流派、乐器和人声。",
   "env.weights": "离线包里的音乐模型",
+  "error.engineRuns": "请先停止音乐引擎。",
+  "error.engineBusy": "音乐引擎正在安装或启动，请等它结束后再试。",
   "gpu.title": "GPU 运行环境",
   "gpu.about": "在显卡上作曲需要的 Python、PyTorch 和 vLLM，Windows 约下载 2.5 GB，Linux 约 4.5 GB。先走国内镜像，不行再自动换别的来源；镜像可以在“引擎与部署”里选。",
   "gpu.ready": "已安装",

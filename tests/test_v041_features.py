@@ -212,7 +212,10 @@ class TestRuntimeVersionSelection(unittest.TestCase):
         py_path = self.paths.runtime_dir / hash_name / py_rel
         py_path.parent.mkdir(parents=True, exist_ok=True)
         py_path.write_text("#!/bin/sh\n", encoding="utf-8")
-        os.utime(py_path, (mtime, mtime))
+        ready = self.paths.runtime_dir / hash_name / "ready"
+        ready.touch()
+        for path in (py_path, ready):
+            os.utime(path, (mtime, mtime))
         if pyproject_version is not None:
             proj = self.paths.runtime_dir / hash_name / "project" / "pyproject.toml"
             proj.parent.mkdir(parents=True, exist_ok=True)
@@ -1012,6 +1015,7 @@ class TestReviewHardeningFixes(unittest.TestCase):
         py_rel = Path("venv/Scripts/python.exe") if sys.platform == "win32" else Path("venv/bin/python")
         fake_py = paths.runtime_dir / "oldhash" / py_rel
         fake_py.parent.mkdir(parents=True, exist_ok=True)
+        (paths.runtime_dir / "oldhash" / "ready").touch()
         fake_py.write_text("#!/bin/sh\n", encoding="utf-8")
 
         with mock.patch.dict(os.environ, {}, clear=False):

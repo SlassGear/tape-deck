@@ -113,6 +113,7 @@ export function SettingsView({
   const activeOps = state.jobs.find(
     j =>
       (j.kind === 'deploy' ||
+        j.kind === 'runtime' ||
         j.kind === 'service' ||
         j.kind === 'upgrade' ||
         j.kind === 'addon' ||

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from tape_deck import gpu_env, kit_store
-from tape_deck.client import AceMusicManager, ProjectPaths
+from tape_deck.client import AceMusicManager, EngineBusy, ProjectPaths
 
 LOCK = """wheels = [
   { url = "https://files.pythonhosted.org/packages/ab/cd/numpy-2.whl", hash = "sha256:1" },
@@ -34,6 +34,11 @@ echo "Preparing Python 3.13 and the inference dependencies…"
 echo "error: offline" >&2; exit 2
 """
 UV = """#!/bin/sh
+case "$*" in
+  *--no-install-project*) ;;
+  *--offline*--no-build-isolation-package*acemusic*) echo "$*" >> "$LOG.engine"; exit 0;;
+  *) echo "a build could take any setuptools" >> "$LOG";;
+esac
 echo "$* | $UV_DEFAULT_INDEX | $UV_PYTHON_INSTALL_MIRROR" >> "$LOG"
 [ -n "$SLOW" ] && exec sleep 30
 grep -q "$GOOD" uv.lock || { echo "Downloading numpy"; echo "error: Failed to fetch numpy" ; exit 2; }
@@ -108,7 +113,7 @@ class PrepareTest(unittest.TestCase):
         self.setup_runtime()
         self.assertTrue((self.revision / "ready").is_file())
         self.assertEqual(len(self.runs()), 1, self.runs())
-        self.assertIn("sync --python 3.13 --managed-python --no-dev --no-editable --frozen --extra pytorch --extra vllm | https://pypi.tuna", self.runs()[0])
+        self.assertIn("sync --python 3.13 --managed-python --no-dev --no-editable --frozen --extra pytorch --extra vllm --no-install-project | https://pypi.tuna", self.runs()[0])
         self.assertEqual((self.revision / "project" / "uv.lock").read_text(encoding="utf-8"), LOCK)
         self.installed.assert_called_once()
 
@@ -155,6 +160,47 @@ class PrepareTest(unittest.TestCase):
         self.assertIn("--reinstall", self.runs()[1])
         self.assertTrue((self.revision / "ready").is_file())
 
+    def test_a_repair_that_was_stopped_is_taken_up_again(self) -> None:
+        self.setup_runtime()
+        self.broken = self.revision / "ready"
+        os.environ["GOOD"] = "nowhere"
+        with self.assertRaises(RuntimeError):
+            self.setup_runtime(repair=True)
+        os.environ["GOOD"] = "tuna"
+        # The engine accepts its part again, and only the mark tells that PyTorch is still broken.
+        self.setup_runtime()
+        self.assertIn("--reinstall", self.runs()[-1])
+        self.broken = None
+        before = len(self.runs())
+        self.setup_runtime()
+        self.assertEqual(len(self.runs()), before)
+        self.assertFalse((self.manager.paths.runtime_dir / gpu_env.REINSTALL).exists())
+
+    def test_one_at_a_time_and_no_engine_meanwhile(self) -> None:
+        with gpu_env.working:
+            for start in (self.setup_runtime, self.manager.start_service):
+                with self.assertRaises(EngineBusy):
+                    start()
+        self.assertEqual(self.runs(), [])
+
+    def test_half_an_environment_is_not_ready(self) -> None:
+        self.setup_runtime()
+        self.assertIsNotNone(self.manager.detect_runtime_python())
+        (self.revision / "ready").unlink()
+        self.assertIsNone(self.manager.detect_runtime_python())
+
+
+class BrokenTest(unittest.TestCase):
+    def test_the_environment_of_the_user_is_not_touched(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            python = root / "mine" / "venv" / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.write_text("")
+            (root / "mine" / "ready").touch()
+            manager = SimpleNamespace(paths=SimpleNamespace(runtime_dir=root / "runtime"), detect_runtime_python=lambda: python)
+            self.assertIsNone(gpu_env._broken(manager))
+
 
 class HubTest(unittest.TestCase):
     def test_every_hub_is_tried_and_the_engine_names_the_repository(self) -> None:
@@ -165,10 +211,16 @@ class HubTest(unittest.TestCase):
             # It is called ACEMusic on ModelScope; naming Hugging Face's ACE-Music there answered 404.
             self.assertNotIn("ACEMUSIC_MODEL_REPOSITORY", manager.build_env())
             failure = subprocess.CalledProcessError(1, "acemusic")
-            with mock.patch.object(manager, "run_native", side_effect=[failure, failure, None]) as run:
+            with mock.patch.object(manager, "run_native", side_effect=[failure, None]) as run:
                 manager.download_models(source="huggingface", precision="int4", progress_cb=lambda _text: None)
             tried = [(call.args[0][call.args[0].index("--source") + 1], call.kwargs["extra_env"].get("HF_ENDPOINT")) for call in run.call_args_list]
-            self.assertEqual(tried, [("huggingface", None), ("huggingface", "https://hf-mirror.com"), ("modelscope", None)])
+            self.assertEqual(tried, [("huggingface", None), ("modelscope", None)])
+            # The engine knows the hashes of these itself, so a mirror may serve them too.
+            with mock.patch.object(manager, "run_native", side_effect=[failure, None]) as run:
+                manager.paths.models_dir.mkdir(parents=True, exist_ok=True)
+                manager.install_audio_encoder(source="auto", progress_cb=lambda _text: None)
+            tried = [call.kwargs["extra_env"].get("HF_ENDPOINT") for call in run.call_args_list[:2]]
+            self.assertEqual(tried, ["https://hf-mirror.com", None])
 
 
 if __name__ == "__main__":

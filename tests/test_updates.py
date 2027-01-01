@@ -12,7 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tape_deck.data_folder import DataFolderError
+from tape_deck.client import EngineBusy
+from tape_deck.data_folder import DataFolderError, InUse
 from tape_deck.kit_service import METHODS
 from tape_deck.worker import StudioWorker
 
@@ -56,6 +57,24 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(worker.prepare_update(), {"busy": True})
         worker._moving = False
         self.assertEqual(worker.prepare_update(), {"busy": False})
+
+    def test_a_command_in_a_terminal_keeps_the_update_waiting(self) -> None:
+        self.worker.in_use = InUse(self.home)
+        self.addCleanup(self.worker.in_use.close)
+        self.assertEqual(self.worker.prepare_update(), {"busy": False})
+        command = InUse(self.home)
+        self.assertEqual(self.worker.prepare_update(), {"busy": True})
+        command.close()
+        self.assertEqual(self.worker.prepare_update(), {"busy": False})
+
+    def test_the_engine_is_installed_once_at_a_time(self) -> None:
+        worker = self.worker
+        for kind in ("deploy", "runtime", "service"):
+            job, _cancel = worker._create_job(kind, "Running")
+            for method in ("setup.runtime", "setup.deploy"):
+                with self.assertRaises(EngineBusy):
+                    worker.handle(method, {})
+            worker._update_job(job["id"], status="complete")
 
     def test_nothing_new_starts_until_the_update_is_given_up(self) -> None:
         worker = self.worker

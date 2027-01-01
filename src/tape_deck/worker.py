@@ -37,6 +37,8 @@ from .client import (
     SUPPORTED_AUDIO_FORMATS,
     AceMusicError,
     AceMusicManager,
+    EngineBusy,
+    EngineRuns,
     ProjectPaths,
     _parse_semver,
     windows_no_window_kwargs,
@@ -53,7 +55,7 @@ from .constants import (
     resolve_music_loop_penalty,
     resolve_sampler_and_steps,
 )
-from . import data_folder, kit_service, kit_store
+from . import data_folder, gpu_env, kit_service, kit_store
 from .gpu import read_gpu_memory
 from .home_move import HomeMoveError, _write_json_atomic, finish_move
 from .kit_service import KitService
@@ -877,6 +879,7 @@ class StudioWorker:
             for ev in self._cancel_events.values():
                 ev.set()
             self._audio_turn.notify_all()
+        gpu_env.stop()
         self._move_ended.wait()  # It is cancelled now and takes back what it copied.
         if not self.fixture_mode:
             self.manager.cleanup_owned_service()
@@ -933,7 +936,7 @@ class StudioWorker:
     def _load_settings(self) -> dict[str, Any]:
         defaults: dict[str, Any] = {
             "models_dir": "",
-            "model_source": "huggingface",
+            "model_source": "auto",
             "pypi_mirror": "tsinghua",
             "precision": "",
             "staged": False,
@@ -1164,6 +1167,8 @@ class StudioWorker:
         """Whether something runs that an update must not end. When nothing does, nothing new starts until resume."""
         with self._lock:
             busy = bool(self._moving or self._busy() or self._calls or self.kit_service.active)
+            # The installer of Windows ends every program of the app, so also a command in a terminal.
+            busy = busy or self.in_use is not None and self.in_use.others()
             self._updating = not busy
             return {"busy": busy}
 
@@ -1171,6 +1176,14 @@ class StudioWorker:
         with self._lock:
             self._updating = False
         return {"ok": True}
+
+    def _create_engine_job(self, kind: str, label: str, extra: dict[str, Any] | None = None) -> tuple[dict[str, Any], threading.Event]:
+        """For what installs the engine or its environment: one at a time, and not while the engine starts."""
+        with self._lock:
+            kinds = ("deploy", "runtime", "service", "upgrade", "addon")
+            if any(job["kind"] in kinds and job["status"] in ("running", "queued") for job in self.jobs):
+                raise EngineBusy()
+            return self._create_job(kind, label, extra)
 
     def _create_job(self, kind: str, label: str, extra: dict[str, Any] | None = None) -> tuple[dict[str, Any], threading.Event]:
         jid = uuid.uuid4().hex[:12]
@@ -1537,7 +1550,7 @@ class StudioWorker:
 
         if method == "setup.importOfflineBundle":
             manifest_path = Path(str(params.get("manifest_path") or "")).expanduser().resolve()
-            job, cancel = self._create_job("deploy", "Import offline bundle", {"label_key": "job.importBundle"})
+            job, cancel = self._create_engine_job("deploy", "Import offline bundle", {"label_key": "job.importBundle"})
             try:
                 self.kit_service.load_bundle(
                     manifest_path,
@@ -1562,10 +1575,10 @@ class StudioWorker:
 
         if method == "setup.deploy":
             with self._lock:
-                source = str(params.get("source") or self.settings.get("model_source") or "huggingface")
+                source = str(params.get("source") or self.settings.get("model_source") or "auto")
                 pypi_mirror = str(params.get("pypi_mirror") or self.settings.get("pypi_mirror") or "tsinghua")
                 precision = params.get("precision") or self.settings.get("precision") or None
-            job, cancel = self._create_job("deploy", f"Deploy ACE-Music-V1-Flash ({source})")
+            job, cancel = self._create_engine_job("deploy", f"Deploy ACE-Music-V1-Flash ({source})")
 
             def _run_deploy() -> None:
                 try:
@@ -1598,10 +1611,10 @@ class StudioWorker:
         if method == "setup.runtime":
             # The engine would be using what is replaced; while it runs, its environment works anyway.
             if not self.fixture_mode and self.manager.service_status().get("running"):
-                raise AceMusicError("Stop the music engine first.")
+                raise EngineRuns()
             with self._lock:
                 pypi_mirror = str(self.settings.get("pypi_mirror") or "tsinghua")
-            job, cancel = self._create_job("runtime", "GPU environment")
+            job, cancel = self._create_engine_job("runtime", "GPU environment")
 
             def _run_runtime() -> None:
                 try:
@@ -1629,6 +1642,8 @@ class StudioWorker:
             with self._lock:
                 precision = params.get("precision") or self.settings.get("precision") or None
                 staged = bool(params.get("staged", self.settings.get("staged", False)))
+            if gpu_env.working.locked():
+                raise EngineBusy()
             job, _cancel = self._create_job("service", "Starting local ACE Music GPU service")
 
             def _run_start() -> None:

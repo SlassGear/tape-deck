@@ -180,6 +180,14 @@ class InUse:
             os.close(self._file)
             self._file = -1
 
+    def others(self) -> bool:
+        """Whether another command uses the folder now."""
+        if self._file < 0:
+            return False
+        alone = self._claim()
+        self._share()
+        return not alone
+
     @contextlib.contextmanager
     def alone(self) -> Iterator[None]:
         if self._file >= 0 and not self._claim():

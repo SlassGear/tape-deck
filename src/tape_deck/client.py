@@ -229,6 +229,20 @@ class AceMusicError(RuntimeError):
     """Raised when an ACE Music deployment or generation operation fails."""
 
 
+class EngineRuns(AceMusicError):
+    key = "error.engineRuns"
+
+    def __init__(self) -> None:
+        super().__init__("Stop the music engine first.")
+
+
+class EngineBusy(AceMusicError):
+    key = "error.engineBusy"
+
+    def __init__(self) -> None:
+        super().__init__("The music engine is being installed or started. Wait until that has ended, then try again.")
+
+
 @dataclass
 class GenerationResult:
     session_id: str
@@ -385,7 +399,8 @@ class AceMusicManager:
         seen: set[Path] = set()
         for pat_idx, pat in enumerate(patterns):
             for cand in self.paths.runtime_dir.glob(pat):
-                if cand.is_file() and cand not in seen:
+                # Without the engine's mark the installation was stopped halfway.
+                if cand.is_file() and cand not in seen and (cand.parents[2] / "ready").is_file():
                     seen.add(cand)
                     candidates.append((pat_idx, cand))
 
@@ -563,12 +578,14 @@ class AceMusicManager:
         self, source: str, fetch: Callable[[str, dict[str, str]], Any], progress_cb: Callable[[str], None] | None = None,
         *, modelscope: bool = True,
     ) -> None:
-        """Try ModelScope, Hugging Face and its mirror, the chosen one first. What is complete already is kept."""
-        own = {} if "HF_ENDPOINT" in os.environ else {"HF_ENDPOINT": HF_MIRROR}
-        hubs = [("modelscope", {}), ("huggingface", own), ("huggingface", {})]
+        """Try ModelScope and Hugging Face, the chosen one first. What is complete already is kept."""
+        hubs: list[tuple[str, dict[str, str]]] = [("modelscope", {}), ("huggingface", {})]
+        if not modelscope:
+            # For these the engine brings the hashes along. For others it believes those of the site it loads from,
+            # which is fine for the two publishers and not for a mirror.
+            hubs = [("huggingface", {} if "HF_ENDPOINT" in os.environ else {"HF_ENDPOINT": HF_MIRROR}), ("huggingface", {})]
         if source == "huggingface":
-            hubs = [("huggingface", {}), ("huggingface", own), ("modelscope", {})]
-        hubs = [hub for hub in hubs if modelscope or hub[0] != "modelscope"]
+            hubs.reverse()
         for at, (name, env) in enumerate(hubs, 1):
             try:
                 fetch(name, env)
@@ -733,6 +750,16 @@ class AceMusicManager:
         progress_cb: Callable[[str], None] | None = None,
         cancelled: Callable[[], bool] | None = None,
     ) -> None:
+        if not gpu_env.working.acquire(blocking=False):
+            raise EngineBusy()
+        try:
+            self._setup_runtime(with_drafter, pypi_mirror, repair, progress_cb, cancelled)
+        finally:
+            gpu_env.working.release()
+
+    def _setup_runtime(
+        self, with_drafter: bool, pypi_mirror: str, repair: bool, progress_cb: Callable[[str], None] | None, cancelled: Callable[[], bool] | None,
+    ) -> None:
         broken_flag = self.paths.runtime_dir / RUNTIME_BROKEN_FLAG
         if broken_flag.exists():
             # Moving the data folder left this environment unable to start; build it again
@@ -749,6 +776,7 @@ class AceMusicManager:
                 include_detected_python=False,
             )
         broken_flag.unlink(missing_ok=True)
+        (self.paths.runtime_dir / gpu_env.REINSTALL).unlink(missing_ok=True)
         self.invalidate_addons_cache()
 
     def download_models(
@@ -919,6 +947,8 @@ class AceMusicManager:
         extra_env: dict[str, str] | None = None,
         managed: bool = True,
     ) -> dict[str, Any]:
+        if gpu_env.working.locked():
+            raise EngineBusy()
         # Single-flight guard: if another thread in this process is already starting the
         # service (e.g., desktop auto-start while user clicks Generate), wait for it.
         wait_event: threading.Event | None = None

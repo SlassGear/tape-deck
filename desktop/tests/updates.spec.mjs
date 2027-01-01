@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -201,10 +201,25 @@ test.describe('an AppImage', () => {
 
   test('works on after an installation that failed, which can be tried again', async () => {
     const { installed, started } = installedApp();
-    await start({ target: 'linux-x64-appimage' }, { APPIMAGE: installed });
+    // electron-updater has deleted the old program by the time `mv` runs.
+    const full = path.join(root, 'disk is full');
+    const bin = path.join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, 'mv'), `#!/bin/sh\nfor to; do :; done\n[ -e '${full}' ] && { echo half > "$to"; exit 1; }\nPATH=/usr/bin:/bin exec mv "$@"\n`);
+    chmodSync(path.join(bin, 'mv'), 0o755);
+    writeFileSync(full, '');
+    await start({ target: 'linux-x64-appimage' }, { APPIMAGE: installed, PATH: `${bin}:${process.env.PATH}` });
     const banner = page.getByTestId('update-banner');
     await expect(banner).toContainText('Version 99.0.0 is available');
     await download(banner);
+    await banner.getByRole('button', { name: /restart/i }).click();
+    await expect(banner).toContainText('The update did not finish.', { timeout: 30_000 });
+    expect(readFileSync(installed, 'utf8')).toBe('old');
+    expect(readdirSync(path.dirname(installed))).toEqual(['Tape Deck.AppImage']);
+    renameSync(full, `${full} no more`);
+    await banner.getByRole('button', { name: 'Try again', exact: true }).click();
+    await download(banner);
+
     renameSync(installed, `${installed}.away`);
     await banner.getByRole('button', { name: /restart/i }).click();
     await expect(banner).toContainText('The update did not finish.', { timeout: 30_000 });
@@ -217,6 +232,7 @@ test.describe('an AppImage', () => {
     await banner.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(banner).toContainText('Version 99.0.0 is available');
     await download(banner);
+    expect(readdirSync(path.dirname(installed))).toEqual(['Tape Deck.AppImage']);
     expect(asked.filter(url => url === `/${NEW_APP}`).length).toBe(1); // The one from before is still there.
     const closed = app.waitForEvent('close');
     await banner.getByRole('button', { name: /restart/i }).click();
