@@ -95,6 +95,7 @@
 3. **Set Up Local Generation (NVIDIA GPU)**: Click the bottom-left engine status indicator to start the local service or open **Engine & Settings**:
    - **Import Offline Bundle (Recommended)**: Select the downloaded `kakunouko` offline bundle folder directly—no JSON manifest file required (legacy `0.2.0` / `0.3.2` bundles remain supported).
    - **One-Click Online Setup**: Automatically detects your GPU, recommends precision, and downloads missing engine binaries, runtime, and model weights with resumable SHA-256 verification.
+4. **Stay Up to Date**: From `0.4.3` on, Tape Deck looks for a new version at startup, at most every 6 hours, and under **Engine & Settings → Appearance**. The Windows installer version and the AppImage download it, check its SHA-512 and restart into it, each only after your click; they wait until running tasks have ended, and can go back to the version before. The portable zip, the tar.gz and a checkout open the download page instead. Songs, settings and models stay where they are.
 
 ### System Requirements
 

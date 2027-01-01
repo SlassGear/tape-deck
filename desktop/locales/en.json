@@ -14,8 +14,6 @@
   "status.fixture": "Demo Mode",
   "status.running": "Working",
   "status.cancel": "Cancel",
-  "update.available": "Update v{version} available",
-  "update.download": "Download",
 
   "studio.modeSfx": "Film SFX",
   "studio.sfxTrimSilence": "Smart Silence Trim (-45 dB)",
@@ -965,6 +963,7 @@
   "data.left": "Old data in {path} could not be deleted. It is not needed any more: close the programs that use it, and the next start deletes it. You can also delete that folder yourself.",
   "data.needed": "{path} is kept, because the copy of it is not complete. Do not delete it; start Tape Deck again with the disk connected.",
   "data.error.moving": "The data folder is being moved. Try again when that is finished.",
+  "data.error.updating": "Tape Deck is being updated. Try again after the restart.",
   "data.error.busy": "Something else is using the data folder. Close other tape-deck commands, then try again.",
   "data.error.jobs": "Wait until the running tasks are finished.",
   "data.error.choose": "Choose a folder.",

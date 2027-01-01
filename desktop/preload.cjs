@@ -20,6 +20,13 @@ contextBridge.exposeInMainWorld('aceStudio', Object.freeze({
     }
   },
   kitCancel: call => ipcRenderer.send('ace:kitCancel', call),
+  /** `get` answers null while this copy cannot look for updates. */
+  update: action => ipcRenderer.invoke('ace:update', action),
+  onUpdateChanged: listener => {
+    const handler = () => listener();
+    ipcRenderer.on('ace:updateChanged', handler);
+    return () => ipcRenderer.removeListener('ace:updateChanged', handler);
+  },
   choose: (kind, opts = {}) => ipcRenderer.invoke('ace:choose', kind, opts),
   reveal: target => ipcRenderer.invoke('ace:reveal', target),
   openExternal: url => ipcRenderer.invoke('ace:openExternal', url),

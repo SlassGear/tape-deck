@@ -14,8 +14,6 @@
   "status.fixture": "演示模式",
   "status.running": "任务执行中",
   "status.cancel": "取消任务",
-  "update.available": "发现新版本 v{version}",
-  "update.download": "前往下载页",
 
   "studio.modeSfx": "影视音效 SFX",
   "studio.sfxTrimSilence": "自动裁切首尾静音 (-45 dB)",
@@ -965,6 +963,7 @@
   "data.left": "{path} 里的旧数据没能删除，已经不再需要。关闭使用它的程序后，下次启动会自动删除，也可以自己删除这个文件夹。",
   "data.needed": "{path} 被保留，因为它的副本不完整。请不要删除，接好磁盘后重新启动 Tape Deck。",
   "data.error.moving": "正在搬移数据，完成后再试。",
+  "data.error.updating": "正在更新 Tape Deck，请在重启后再试。",
   "data.error.busy": "其他程序正在使用数据文件夹。请等其他 tape-deck 命令结束后再试。",
   "data.error.jobs": "请等正在进行的任务完成。",
   "data.error.choose": "请选择一个文件夹。",

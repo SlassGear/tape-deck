@@ -19,7 +19,6 @@ import tempfile
 import threading
 import time
 import urllib.parse
-import urllib.request
 import uuid
 import wave
 from datetime import datetime
@@ -49,10 +48,7 @@ from .constants import (
     DEFAULT_MUSIC_HISSYFILTER,
     DEFAULT_MUSIC_LOOP_PENALTY,
     DEFAULT_SFX_LOOP_PENALTY,
-    DOWNLOAD_PAGE_PATH,
     QUALITY_PRESETS,
-    UPDATE_SCHEMA,
-    UPDATE_URL,
     is_8bit_chiptune_context,
     resolve_music_loop_penalty,
     resolve_sampler_and_steps,
@@ -775,7 +771,6 @@ class StudioWorker:
         self._gpu_memory: list[dict[str, Any]] = []
         self._gpu_probe_at = 0.0
         self._gpu_probing = False
-        self.update_info: dict[str, Any] | None = None
         self._reverse_caps_cache: tuple[float, dict[str, Any]] | None = None
         self._fixture_engine_version: str = "fixture"
         self._fixture_hissyfilter_ready: bool = True
@@ -785,6 +780,7 @@ class StudioWorker:
         self.base_home = self.home_dir  # Where the note about a moved data folder is; main() may name another one.
         self.in_use: data_folder.InUse | None = None  # What main() holds of it.
         self._moving = False
+        self._updating = False  # The app is about to be replaced by another version.
         self._calls = 0  # Requests under way, because not every one that writes has a job.
         self._move_ended = threading.Event()
         self._move_ended.set()
@@ -798,11 +794,9 @@ class StudioWorker:
             origin=custom_origin or None,
             enabled=bool(online_enabled or bool(os.environ.get("TAPE_DECK_LIBRARY_ORIGIN"))),
         )
-        # Background non-blocking refresh of online library & update notice
+        # Background non-blocking refresh of online library
         if self.library.enabled:
             self.library.refresh_async(force=False)
-        if not fixture_mode and self.settings.get("check_updates", True):
-            threading.Thread(target=self._check_updates, daemon=True).start()
         # Auto-start local GPU service alongside desktop app (unless an external service is
         # already running, local models are not deployed yet, or disabled via env var).
         if not fixture_mode and os.environ.get("TAPE_DECK_NO_AUTOSTART", "").lower() not in ("1", "true", "yes"):
@@ -1166,21 +1160,17 @@ class StudioWorker:
                 refreshing.release()
             self._move_ended.set()
 
-    def _check_updates(self) -> None:
-        try:
-            req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": f"Tape-Deck/{APP_VERSION}"})
-            with urllib.request.urlopen(req, timeout=8.0) as resp:
-                data = json.loads(resp.read(65536).decode("utf-8"))
-            if data.get("schema") == UPDATE_SCHEMA and isinstance(data.get("version"), str):
-                if (_parse_semver(data["version"]) or (0, 0, 0)) > (_parse_semver(APP_VERSION) or (0, 0, 0)):
-                    with self._lock:
-                        self.update_info = {
-                            "version": data["version"],
-                            "notes": str(data.get("notes", "")),
-                            "url": f"{self.library.origin}{DOWNLOAD_PAGE_PATH}",
-                        }
-        except Exception:
-            pass
+    def prepare_update(self) -> dict[str, bool]:
+        """Whether something runs that an update must not end. When nothing does, nothing new starts until resume."""
+        with self._lock:
+            busy = bool(self._moving or self._busy() or self._calls or self.kit_service.active)
+            self._updating = not busy
+            return {"busy": busy}
+
+    def resume_after_update(self) -> dict[str, bool]:
+        with self._lock:
+            self._updating = False
+        return {"ok": True}
 
     def _create_job(self, kind: str, label: str, extra: dict[str, Any] | None = None) -> tuple[dict[str, Any], threading.Event]:
         jid = uuid.uuid4().hex[:12]
@@ -1201,7 +1191,7 @@ class StudioWorker:
             job.update(extra)
         cancel = threading.Event()
         with self._lock:
-            self._refuse_while_moving()
+            self._refuse_new_work()
             self.jobs.insert(0, job)
             # A job that is not finished is never dropped: it could not be shown or cancelled any more.
             self.jobs = [
@@ -1257,9 +1247,11 @@ class StudioWorker:
             self._gpu_probe_at = time.monotonic() if found is not None else float("inf")
             self._gpu_probing = False
 
-    def _refuse_while_moving(self) -> None:
+    def _refuse_new_work(self) -> None:
         if self._moving:  # Anything written to the old folder now would be lost.
             raise data_folder.DataFolderError("moving", "The data folder is being moved. Try again when that is finished.")
+        if self._updating:
+            raise data_folder.DataFolderError("updating", "Tape Deck is being updated. Try again after the restart.")
 
     def _show_step(self, jid: str, step: dict[str, Any]) -> None:
         """Progress as kakunouko reports it, for the app to say in its language."""
@@ -1378,7 +1370,6 @@ class StudioWorker:
                 {**{k: v for k, v in t.items() if k != "recipe"}, "has_recipe": bool(t.get("recipe")), **({"missing": True} if t.get("audio_path") in missing else {})}
                 for t in self.tracks
             ]
-            upd = dict(self.update_info) if self.update_info else None
             settings_copy = dict(self.settings)
             api_key_set = bool(str(settings_copy.get("style_reverse_api_key") or "").strip())
             settings_copy["style_reverse_api_key"] = ""
@@ -1408,7 +1399,6 @@ class StudioWorker:
             "library": self.library.snapshot(),
             "musician": musician_cat,
             "gpu_memory": self._gpu_memory_now(),
-            "update": upd,
             "set_aside": list(self.set_aside),
         }
 
@@ -1422,7 +1412,7 @@ class StudioWorker:
         if method in ("state", "job.cancel", "data.move"):
             return self._handle(method, params, on_progress=on_progress)
         with self._lock:
-            self._refuse_while_moving()
+            self._refuse_new_work()
             self._calls += 1
         try:
             return self._handle(method, params, on_progress=on_progress)
@@ -1432,9 +1422,10 @@ class StudioWorker:
 
     def begin_kit_call(self, ident: Any) -> bool:
         with self._lock:
-            if not self._moving:
+            free = not (self._moving or self._updating)
+            if free:
                 self.kit_service.begin(ident)
-            return not self._moving
+            return free
 
     def _handle(
         self,
@@ -4917,12 +4908,15 @@ def main(argv: list[str] | None = None) -> int:
                     worker.shutdown()
                     emit({"id": req_id, "result": {"ok": True}})
                     break
+                if method in ("update.prepare", "update.resume"):
+                    emit({"id": req_id, "result": worker.prepare_update() if method == "update.prepare" else worker.resume_after_update()})
+                    continue
                 if method == "kit.cancel":
                     worker.kit_service.cancel(params.get("id"))
                     continue
                 if method == "kit.call":
                     if not worker.begin_kit_call(req_id):
-                        emit({"id": req_id, "result": {"problem": {"key": "app.failed", "detail": "The data folder is being moved."}}})
+                        emit({"id": req_id, "result": {"problem": {"key": "app.failed", "detail": "The data folder is being moved, or Tape Deck is being updated."}}})
                         continue
                     threading.Thread(target=_kit_call, args=(req_id, params), name="rpc-kit", daemon=True).start()
                     continue

@@ -320,7 +320,7 @@ export function SettingsView({
         aria-labelledby="settings-tab-general"
         hidden={activeTab !== 'general'}
       >
-        <GeneralTab prefs={prefs} onUpdatePrefs={onUpdatePrefs} t={t} />
+        <GeneralTab prefs={prefs} version={state.app_version} onUpdatePrefs={onUpdatePrefs} t={t} />
       </div>
 
       <div

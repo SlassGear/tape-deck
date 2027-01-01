@@ -435,3 +435,15 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--action) 30%, transparent);
   }
 }
+
+/* The strip is the frame already, so the card that kakunouko draws inside it goes. */
+.update-banner > div,
+.update-banner summary,
+.update-banner button {
+  font-size: 0.75rem;
+}
+.update-banner > div > [role='status'].border {
+  padding: 0;
+  border: 0;
+  background: none;
+}

@@ -17,7 +17,7 @@ from .stems import STEM_MODELS, finish_stem_model, server_in_place
 METHODS = frozenset({
     "status", "install", "repair", "model.choose", "mirrors.get", "mirrors.set", "locations.get", "locations.check",
     "locations.set", "locations.move", "bundle.inspect", "bundle.import", "bundle.create", "usage", "clean", "checkup",
-    "diagnostics",
+    "diagnostics", "release.check",
 })
 # These take files away or replace them, so nothing may be using them.
 NEED_QUIET = frozenset({"repair", "locations.move", "clean"})

@@ -8,17 +8,19 @@ import {
   CardTitle,
 } from '../components/ui';
 import type { Locale, Preferences, ThemeMode } from '../types';
+import { AppUpdates } from '../updates';
 import { SETTINGS_INPUT_CLASS } from './types';
 
 export interface GeneralTabProps {
   prefs: Preferences;
+  version: string;
   onUpdatePrefs: (change: Partial<Preferences>) => void;
   t: (key: string, values?: Record<string, string | number>) => string;
 }
 
 const ZOOM_OPTIONS: readonly number[] = [0.9, 1, 1.1, 1.25, 1.5];
 
-export function GeneralTab({ prefs, onUpdatePrefs, t }: GeneralTabProps) {
+export function GeneralTab({ prefs, version, onUpdatePrefs, t }: GeneralTabProps) {
   return (
     <div className="space-y-5">
       <Card>
@@ -94,6 +96,7 @@ export function GeneralTab({ prefs, onUpdatePrefs, t }: GeneralTabProps) {
           </div>
         </CardContent>
       </Card>
+      <AppUpdates locale={prefs.locale} version={version} />
     </div>
   );
 }
