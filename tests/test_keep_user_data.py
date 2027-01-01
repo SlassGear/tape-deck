@@ -61,8 +61,8 @@ class StoredFileTests(HomeTests):
         worker.handle("track.favorite", {"id": "b"})  # Writes the list.
         self.assertEqual(self.ids(worker), ["a", "b"])
         self.assertEqual([t.get("missing", False) for t in worker.state()["tracks"]], [True, False])
-        self.assertEqual([row["id"] for row in json.loads(self.index.read_text())], ["a", "b"])
-        self.assertNotIn("missing", self.index.read_text())
+        self.assertEqual([row["id"] for row in json.loads(self.index.read_text(encoding="utf-8"))], ["a", "b"])
+        self.assertNotIn("missing", self.index.read_text(encoding="utf-8"))
         (self.tmp / "away.wav").rename(self.songs[0])
         with mock.patch.object(worker_module.os.path, "isfile", side_effect=AssertionError("a share that is away stalls this")):
             self.assertEqual([t.get("missing", False) for t in worker.state()["tracks"]], [True, False])
@@ -103,7 +103,7 @@ class StoredFileTests(HomeTests):
         self.addCleanup(setattr, worker, "fixture_mode", True)
         with mock.patch.object(worker, "state", return_value={}):
             worker.handle("track.evaluateQa", {"id": "a"})
-        self.assertEqual(json.loads(self.index.read_text())[0]["qa"], {"total_score": 91})
+        self.assertEqual(json.loads(self.index.read_text(encoding="utf-8"))[0]["qa"], {"total_score": 91})
 
     def test_a_damaged_file_is_kept_under_another_name(self) -> None:
         for name, damaged in (
@@ -115,11 +115,11 @@ class StoredFileTests(HomeTests):
                 file = self.put(name, damaged)
                 worker = self.worker()
                 (kept,) = set(worker.state()["set_aside"]) - before
-                self.assertEqual((Path(kept).parent, Path(kept).read_text()), (self.home, damaged))
+                self.assertEqual((Path(kept).parent, Path(kept).read_text(encoding="utf-8")), (self.home, damaged))
                 worker._save_settings()
                 worker._save_tracks()
                 worker._save_custom_presets()
-                self.assertEqual(Path(kept).read_text(), damaged)
+                self.assertEqual(Path(kept).read_text(encoding="utf-8"), damaged)
                 self.assertTrue(file.is_file())
 
     def test_a_damaged_row_does_not_take_the_others_along(self) -> None:
@@ -127,8 +127,8 @@ class StoredFileTests(HomeTests):
         self.put("tracks_index.json", text)
         worker = self.worker()
         self.assertEqual(self.ids(worker), ["a", "b"])
-        self.assertEqual(Path(worker.state()["set_aside"][0]).read_text(), text)
-        self.assertEqual([row["id"] for row in json.loads(self.index.read_text())], ["a", "b"])  # Also after a crash.
+        self.assertEqual(Path(worker.state()["set_aside"][0]).read_text(encoding="utf-8"), text)
+        self.assertEqual([row["id"] for row in json.loads(self.index.read_text(encoding="utf-8"))], ["a", "b"])  # Also after a crash.
 
     def test_a_full_disk_does_not_lose_the_list(self) -> None:
         for name, rows in (("tracks_index.json", [self.row(self.songs[0]), 5]), ("custom_presets.json", [{"id": "p", "composition": {}}, 5])):
@@ -137,11 +137,11 @@ class StoredFileTests(HomeTests):
                 with mock.patch.object(worker_module, "_write_json_atomic", side_effect=OSError(28, "No space left on device")), self.assertRaises(DataFolderError) as caught:
                     self.worker()
                 self.assertEqual(caught.exception.key, "data.error.unreadable")
-                self.assertEqual(json.loads(file.read_text()), rows)
+                self.assertEqual(json.loads(file.read_text(encoding="utf-8")), rows)
                 self.assertEqual(list(self.home.glob(f"{name}.*")), [])
                 worker = self.worker()
                 self.assertEqual(len(worker.tracks if name == "tracks_index.json" else worker.custom_presets), 1)
-                self.assertEqual(json.loads((self.home / f"{name}.old").read_text()), rows)
+                self.assertEqual(json.loads((self.home / f"{name}.old").read_text(encoding="utf-8")), rows)
 
     def test_damaged_files_are_named_until_the_user_has_seen_them(self) -> None:
         self.put("tracks_index.json", "[{")
@@ -157,14 +157,14 @@ class StoredFileTests(HomeTests):
         self.assertEqual(self.worker().state()["set_aside"], [kept])
 
     def test_a_byte_order_mark_is_no_damage(self) -> None:
-        self.put("tracks_index.json", "\ufeff" + self.index.read_text())
+        self.put("tracks_index.json", "\ufeff" + self.index.read_text(encoding="utf-8"))
         self.put("studio_settings.json", '\ufeff{"models_dir": "/some/where", "port": 1234}')
         worker = self.worker()
         self.assertEqual((self.ids(worker), worker.settings["port"], worker.state()["set_aside"]), (["a", "b"], 1234, []))
         self.assertEqual(kit_cli.saved_models_dir(self.home), Path("/some/where"))
         self.put("studio_settings.json", '\ufeff{"port": 1234}')
         kit_cli._save_models_dir(self.home, self.tmp / "models")
-        self.assertEqual(json.loads((self.home / "studio_settings.json").read_text())["port"], 1234)
+        self.assertEqual(json.loads((self.home / "studio_settings.json").read_text(encoding="utf-8"))["port"], 1234)
 
     @unittest.skipIf(os.name == "nt" or hasattr(os, "geteuid") and os.geteuid() == 0, "needs a file that refuses to be read")
     def test_a_file_that_cannot_be_read_is_not_an_empty_one(self) -> None:
@@ -201,7 +201,7 @@ class StemTests(HomeTests):
         self.assertFalse((self.stems / "my notes.txt").exists())
         former = self.stems.with_name("a.old")
         self.assertEqual((former / "drums.wav").read_bytes(), b"edited by the user")
-        self.assertEqual((former / "my notes.txt").read_text(), "mine")
+        self.assertEqual((former / "my notes.txt").read_text(encoding="utf-8"), "mine")
 
     def test_a_set_that_is_in_use_stays_whole(self) -> None:
         before = {path.name: path.read_bytes() for path in self.stems.iterdir()}
@@ -265,12 +265,12 @@ class PlaceTests(HomeTests):
     def test_a_model_that_is_replaced_stays_beside_the_new_one(self) -> None:
         mine, new = self.put("models/htdemucs.safetensors", "my own"), self.put("new", "fetched model")
         kit_store.place(new, mine)
-        self.assertEqual(mine.read_text(), "fetched model")
-        self.assertEqual(mine.with_name("htdemucs.safetensors.old").read_text(), "my own")
+        self.assertEqual(mine.read_text(encoding="utf-8"), "fetched model")
+        self.assertEqual(mine.with_name("htdemucs.safetensors.old").read_text(encoding="utf-8"), "my own")
         mine.unlink()  # It is one file with `new`.
         mine.write_text("another of mine")
         kit_store.place(new, mine)
-        self.assertEqual(mine.with_name("htdemucs.safetensors.old-2").read_text(), "another of mine")
+        self.assertEqual(mine.with_name("htdemucs.safetensors.old-2").read_text(encoding="utf-8"), "another of mine")
         self.assertEqual(len(list(mine.parent.glob("*.safetensors"))), 1)  # The engine reads all of those.
 
     def test_it_is_back_in_place_when_the_new_one_cannot_be(self) -> None:
@@ -278,7 +278,7 @@ class PlaceTests(HomeTests):
         with mock.patch.object(data_folder.os, "replace", side_effect=PermissionError("in use")), self.assertRaises(PermissionError):
             kit_store.place(new, mine)
         self.assertEqual([path.name for path in mine.parent.iterdir()], ["x.safetensors"])
-        self.assertEqual(mine.read_text(), "my own")
+        self.assertEqual(mine.read_text(encoding="utf-8"), "my own")
 
 
 class NamedOutputTests(HomeTests):
@@ -329,7 +329,7 @@ class NamedOutputTests(HomeTests):
                 self.assertEqual(code, 1, said)
                 self.assertRegex(said, "already exists.*--force")
                 self.separate.assert_not_called()
-                self.assertEqual(file.read_text(), "mine")
+                self.assertEqual(file.read_text(encoding="utf-8"), "mine")
                 code, said = self.run_cli(*args, "--force")
                 self.assertNotIn("already exists", said)
                 file.unlink(missing_ok=True)
@@ -351,7 +351,7 @@ class NamedOutputTests(HomeTests):
         manifest = str(self.put("batch.json", json.dumps({"tracks": [{"id": name, "prompt": "x", "genre_key": name} for name in "ab"]})))
         out = self.tmp / "out"
         results = out / "manifest_results.json"
-        listed = lambda: [row["id"] for row in json.loads(results.read_text())["tracks"]]  # noqa: E731
+        listed = lambda: [row["id"] for row in json.loads(results.read_text(encoding="utf-8"))["tracks"]]  # noqa: E731
         for name in "ab":
             self.batch(manifest, "--only-genre", name, "--out-dir", str(out))
         self.assertEqual(listed(), ["a", "b"])
@@ -359,12 +359,12 @@ class NamedOutputTests(HomeTests):
         self.assertEqual(listed(), ["a", "b"])
         results.write_text("{")
         self.assertIn("manifest_results.json.old", self.batch(manifest, "--skip-existing", "--out-dir", str(out)))
-        self.assertEqual(((out / "manifest_results.json.old").read_text(), listed()), ("{", ["a", "b"]))
+        self.assertEqual(((out / "manifest_results.json.old").read_text(encoding="utf-8"), listed()), ("{", ["a", "b"]))
 
     def test_an_edited_showcase_list_stays(self) -> None:
         mine = self.put("configs/showcase_8genres.json", '{"tracks": []}')
         self.batch("showcase", "--out-dir", str(self.tmp / "out"))
-        self.assertEqual(mine.read_text(), '{"tracks": []}')
+        self.assertEqual(mine.read_text(encoding="utf-8"), '{"tracks": []}')
 
     def test_samples_that_make_way_stay_beside_the_new_ones(self) -> None:
         pid = "01-8bit-virtuoso"
@@ -374,9 +374,9 @@ class NamedOutputTests(HomeTests):
             with mock.patch.dict(os.environ, {"TAPE_DECK_HOME": str(self.home)}), self.rendered(), mock.patch.object(qa, "evaluate_track", side_effect=InterruptedError):
                 with self.assertRaises(InterruptedError):
                     qa.run_musician_qa_suite(AceMusicManager(ProjectPaths.discover()), self.home / "samples", preset_ids=[pid], skip_existing=skip)
-        self.assertEqual((self.home / f"samples/{pid}.mp3.old").read_text(), "mine")
-        self.assertEqual((self.home / f"samples/{pid}.meta.json.old").read_text(), "mine")
-        self.assertEqual((self.home / f"samples/{pid}.mp3.old-2").read_text(), "new" * 1000)
+        self.assertEqual((self.home / f"samples/{pid}.mp3.old").read_text(encoding="utf-8"), "mine")
+        self.assertEqual((self.home / f"samples/{pid}.meta.json.old").read_text(encoding="utf-8"), "mine")
+        self.assertEqual((self.home / f"samples/{pid}.mp3.old-2").read_text(encoding="utf-8"), "new" * 1000)
 
     def qa_run(self, *ids: str, generate=None) -> dict:
         score = lambda preset, _audio, _meta: {"id": preset["id"], "total_score": 91, "passed": True}  # noqa: E731
@@ -397,11 +397,11 @@ class NamedOutputTests(HomeTests):
             with self.assertRaises((KeyboardInterrupt, AceMusicError)):
                 self.qa_run(pid, generate=mock.Mock(side_effect=stop))
             self.assertEqual(set((self.home / "samples").iterdir()), files)
-            self.assertEqual({file.read_text() for file in files}, {"mine"})
+            self.assertEqual({file.read_text(encoding="utf-8") for file in files}, {"mine"})
         with self.assertRaises(KeyboardInterrupt):
             self.qa_run(pid, generate=half)
         self.assertEqual(
-            {path.name: path.read_text() for path in (self.home / "samples").iterdir()},
+            {path.name: path.read_text(encoding="utf-8") for path in (self.home / "samples").iterdir()},
             {f"{pid}.mp3": "half", f"{pid}.mp3.old": "mine", f"{pid}.meta.json.old": "mine"})  # Details beside the half would make it pass for whole.
 
     def test_a_qa_run_keeps_the_scores_it_did_not_touch(self) -> None:
@@ -410,14 +410,14 @@ class NamedOutputTests(HomeTests):
             "presets": [{"id": other, "total_score": 95, "passed": True}, {"id": one, "total_score": 50, "passed": False}],
             "ablations": [{"id": "axis", "score": 92, "passed": True}]}))
         self.assertEqual(self.qa_run(one)["preset_count"], 1)
-        stored = json.loads(results.read_text())
+        stored = json.loads(results.read_text(encoding="utf-8"))
         self.assertEqual([(row["id"], row["total_score"]) for row in stored["presets"]], [(other, 95), (one, 91)])
         self.assertEqual((stored["preset_count"], stored["ablation_count"]), (2, 1))
         for damaged in ("{", '{"presets": [5]}', "[]"):
             results.write_text(damaged)
             self.qa_run(one)
             kept = max(results.parent.glob("qa_results.json.old*"), key=lambda path: path.stat().st_mtime_ns)
-            self.assertEqual((kept.read_text(), [row["id"] for row in json.loads(results.read_text())["presets"]]), (damaged, [one]))
+            self.assertEqual((kept.read_text(encoding="utf-8"), [row["id"] for row in json.loads(results.read_text(encoding="utf-8"))["presets"]]), (damaged, [one]))
 
     def test_two_runs_in_one_second_make_two_files(self) -> None:
         args = cli.build_parser().parse_args(["gen", "x"])
