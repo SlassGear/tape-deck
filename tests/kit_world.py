@@ -30,13 +30,17 @@ def engine(version: str) -> bytes:
 
 
 def engine_archive(version: str) -> bytes:
-    out, content = io.BytesIO(), engine(version)
-    if WINDOWS:
+    return archive("acemusic.exe" if WINDOWS else "acemusic", engine(version))
+
+
+def archive(name: str, content: bytes) -> bytes:
+    out = io.BytesIO()
+    if name.endswith(".exe"):
         with zipfile.ZipFile(out, "w") as zf:
-            zf.writestr("acemusic.exe", content)
+            zf.writestr(name, content)
     else:
         with tarfile.open(fileobj=out, mode="w:gz") as tf:
-            info = tarfile.TarInfo("acemusic")
+            info = tarfile.TarInfo(name)
             info.size, info.mode = len(content), 0o755
             tf.addfile(info, io.BytesIO(content))
     return out.getvalue()
@@ -54,6 +58,8 @@ class KitWorld(unittest.TestCase):
             key = row["path"] if row["kind"] == "model" else name
             if row["id"] == "acemusic":
                 data = engine_archive("0.4.1") if name == ENGINE_ARCHIVE else name.encode()
+            elif row["id"] == "uv":
+                data = archive(row["checks"][0], b"uv " * 4096)
             elif row["id"] == "audiocpp-server":
                 data = gzip.compress(SERVER, mtime=0)
             elif row["kind"] == "model" and row["path"].startswith(f"{kit_store.MUSIC_MODEL_PREFIX}/"):
@@ -63,6 +69,8 @@ class KitWorld(unittest.TestCase):
             self.files[key] = data
             if row["kind"] == "model":
                 row["sources"] = [{"type": "huggingface", "repo": "tape-deck/tests", "revision": "0" * 40, "file": key}]
+            else:
+                row["sources"] = [source for source in row["sources"] if source["type"] == "github"]
             row["files"] = [{"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}]
         self.lock = self.tmp / "components.json"
         self.lock.write_text(json.dumps(lock), encoding="utf-8")

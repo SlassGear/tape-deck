@@ -84,6 +84,36 @@ test('the environment page shows components and imports an old offline bundle', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('the GPU environment is installed or repaired on its own, and says what went wrong', async () => {
+  await openTab();
+  const card = page.getByTestId('gpu-environment');
+  const button = page.getByTestId('btn-gpu-environment');
+  // The fixture's engine runs all the time.
+  await expect(card).toContainText('请先停止引擎');
+  await expect(button).toBeDisabled();
+  await app.evaluate(({ ipcMain }) => {
+    const original = ipcMain._invokeHandlers.get('ace:call');
+    ipcMain.removeHandler('ace:call');
+    ipcMain.handle('ace:call', async (event, method, params) => {
+      if (method === 'setup.runtime' && globalThis.noGraphicsCard) return { ok: false, error: 'no graphics card' };
+      const answer = await original(event, method, params);
+      if (answer.data?.setup) answer.data.setup.service_readiness = 'stopped';
+      return answer;
+    });
+  });
+  await page.reload();
+  await openTab();
+  await button.click();
+  const runtime = () => page.evaluate(async () => (await window.aceStudio.call('state')).jobs.find(job => job.kind === 'runtime')?.status);
+  await expect.poll(runtime).toBe('complete');
+  await expect(button).toBeEnabled();
+  await expect(card.getByRole('alert')).toHaveCount(0);
+
+  await app.evaluate(() => { globalThis.noGraphicsCard = true; });
+  await button.click();
+  await expect(card.getByRole('alert')).toContainText('no graphics card');
+});
+
 test('the data folder moves with the songs, and a missing disk is explained', async () => {
   const home = path.join(dir, 'home');
   const song = path.join(home, 'outputs', 'library', 'moved.wav');

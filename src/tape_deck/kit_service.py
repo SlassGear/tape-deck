@@ -254,6 +254,8 @@ def deploy_with_kakunouko(
         }
         if with_drafter:
             setup_kwargs["with_drafter"] = True
+        if cancelled is not None:
+            setup_kwargs["cancelled"] = cancelled
         manager.setup_runtime(**setup_kwargs)
 
 

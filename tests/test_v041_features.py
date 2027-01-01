@@ -500,8 +500,10 @@ class TestClientV041HTTP(unittest.TestCase):
             args_called = mock_native.call_args[0][0]
             self.assertEqual(
                 args_called,
-                ["setup", "--audio-encoder", "--models", str(self.paths.models_dir), "--source", "modelscope"],
+                ["setup", "--audio-encoder", "--models", str(self.paths.models_dir)],
             )
+            # These are on Hugging Face only, so its mirror comes first for those who chose ModelScope.
+            self.assertEqual(mock_native.call_args.kwargs["extra_env"], {"HF_ENDPOINT": "https://hf-mirror.com"})
 
 
 class TestWorkerV041FixtureRPCs(unittest.TestCase):
@@ -1025,7 +1027,7 @@ class TestReviewHardeningFixes(unittest.TestCase):
             self.assertEqual(env_explicit.get("ACEMUSIC_PYTHON"), "/custom/py")
 
         # setup_runtime passes include_detected_python=False to run_native
-        with mock.patch.object(mgr, "run_native") as mock_native:
+        with mock.patch.object(mgr, "run_native", return_value=mock.Mock(returncode=0)) as mock_native:
             mgr.setup_runtime()
             self.assertFalse(mock_native.call_args.kwargs.get("include_detected_python", True))
 

@@ -16,6 +16,7 @@ const ALLOWED_OPS = new Set([
   'setup.auto',
   'setup.set',
   'setup.deploy',
+  'setup.runtime',
   'setup.importOfflineBundle',
   'setup.serviceStart',
   'setup.serviceStop',

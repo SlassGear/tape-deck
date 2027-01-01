@@ -1595,6 +1595,34 @@ class StudioWorker:
             threading.Thread(target=_run_deploy, daemon=True).start()
             return self.state()
 
+        if method == "setup.runtime":
+            # The engine would be using what is replaced; while it runs, its environment works anyway.
+            if not self.fixture_mode and self.manager.service_status().get("running"):
+                raise AceMusicError("Stop the music engine first.")
+            with self._lock:
+                pypi_mirror = str(self.settings.get("pypi_mirror") or "tsinghua")
+            job, cancel = self._create_job("runtime", "GPU environment")
+
+            def _run_runtime() -> None:
+                try:
+                    if not self.fixture_mode:
+                        kit_service.fetch(
+                            self.manager, "install", "engine",
+                            progress=lambda step: self._show_step(job["id"], step), cancelled=cancel.is_set,
+                        )
+                        self.manager.setup_runtime(
+                            pypi_mirror=pypi_mirror, repair=True, cancelled=cancel.is_set,
+                            progress_cb=lambda m: self._update_job(job["id"], message=m, message_key=None, message_values=None),
+                        )
+                    self._update_job(job["id"], status="complete", message="The GPU environment is ready", finished_at=time.time())
+                except InterruptedError:
+                    self._update_job(job["id"], status="cancelled", message="Cancelled", finished_at=time.time())
+                except Exception as exc:
+                    self._fail_job(job["id"], exc)
+
+            threading.Thread(target=_run_runtime, daemon=True).start()
+            return self.state()
+
         if method == "setup.serviceStart":
             if self.fixture_mode:
                 return self.state()

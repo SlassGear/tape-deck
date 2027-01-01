@@ -13,6 +13,7 @@ Tape Deck's own code is licensed under [`FSL-1.1-MIT`](LICENSE). It orchestrates
 | Tailwind CSS | https://tailwindcss.com/ | MIT |
 | Lucide Icons | https://lucide.dev/ | ISC |
 | abcjs (sheet music) | https://www.abcjs.net/ | MIT |
+| uv (installs the GPU environment; also in offline bundles) | https://github.com/astral-sh/uv | MIT or Apache License 2.0 |
 | CPython (standalone relocatable seed) | https://www.python.org/ | PSF-2.0 |
 
 ## ACE Music v1 Flash

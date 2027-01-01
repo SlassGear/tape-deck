@@ -15,7 +15,7 @@ APP_NAME = "Tape Deck"
 APP_CODE = "SG-03"
 ENGINE_NAME = "ACE-Music-V1-Flash"
 APP_VERSION = "0.4.3"
-DEFAULT_MODEL_REPO = "ACE-Music/ACE-Music-V1-Flash"
+HF_MIRROR = "https://hf-mirror.com"
 DEFAULT_PORT = 23765
 
 # V8.8 Quality Defaults & 3-Tier Quality Presets (Music vs SFX)
@@ -159,12 +159,6 @@ LIBRARY_SCHEMA_VERSION = 1
 DOWNLOAD_PAGE_PATH = "/downloads/#ace-music-studio"
 
 # Default mirror presets for PyPI / Model Hub
-PYPI_MIRRORS = {
-    "default": "",
-    "tsinghua": "https://pypi.tuna.tsinghua.edu.cn/simple",
-    "aliyun": "https://mirrors.aliyun.com/pypi/simple",
-}
-
 _NOTICE_SHOWN = False
 
 

@@ -397,7 +397,7 @@ class HomeMoveTests(unittest.TestCase):
         self.assertTrue(mgr.runtime_broken())
         self.assertIsNone(mgr.detect_runtime_python())
 
-        with mock.patch.object(AceMusicManager, "run_native") as run_native, contextlib.redirect_stderr(io.StringIO()):
+        with mock.patch.object(AceMusicManager, "run_native", return_value=mock.Mock(returncode=0)) as run_native, contextlib.redirect_stderr(io.StringIO()):
             mgr.setup_runtime()
         run_native.assert_called_once()
         self.assertFalse((runtime / "abc123" / "venv").exists())
