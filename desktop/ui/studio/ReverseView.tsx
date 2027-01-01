@@ -122,6 +122,21 @@ const MODES: Array<{ id: ReverseVariationMode; icon: typeof Target; shortKey: st
 
 const MAX_VISIBLE_CHIPS = 6;
 
+const CHORD_CONFIDENCE_META: Record<'high' | 'medium' | 'low', { badgeClass: string; labelKey: string }> = {
+  high: {
+    badgeClass: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    labelKey: 'reverse.chordConfHigh',
+  },
+  medium: {
+    badgeClass: 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+    labelKey: 'reverse.chordConfMedium',
+  },
+  low: {
+    badgeClass: 'border-border bg-muted text-muted-foreground',
+    labelKey: 'reverse.chordConfLow',
+  },
+};
+
 const SOLOS = [
   { id: 'auto', value: '', labelKey: 'reverse.soloAuto' },
   { id: 'alto-sax', value: 'Alto Saxophone', labelKey: 'reverse.soloAltoSax' },
@@ -993,6 +1008,95 @@ export function ReverseView({
                               </>
                             )}
                           </div>,
+                        )}
+                        {result.chord_progression?.available && (
+                          <div className="flex items-start gap-3 py-2" data-testid="reverse-chords-row">
+                            <span className="flex w-24 shrink-0 items-center gap-1 pt-1 text-xs text-muted-foreground">
+                              <span>{t('reverse.found.chords')}</span>
+                              <InfoPopover
+                                label={t('info.helpLabel')}
+                                align="left"
+                                testId="info-reverse-found-chords"
+                              >
+                                {t('reverse.found.chordsHint')}
+                              </InfoPopover>
+                            </span>
+                            <div className="min-w-0 flex-1 pt-0.5 text-xs">
+                              <div className="flex flex-wrap items-center gap-1.5" data-testid="reverse-detected-chords">
+                                <strong className="font-mono text-xs">{result.chord_progression.summary}</strong>
+                                {result.chord_progression.roman_summary && (
+                                  <span
+                                    data-testid="reverse-detected-chords-roman"
+                                    className="inline-flex items-center rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground"
+                                  >
+                                    {result.chord_progression.roman_summary}
+                                  </span>
+                                )}
+                                {(result.chord_progression.pattern_en || result.chord_progression.pattern_zh) && (
+                                  <span
+                                    data-testid="reverse-detected-chords-pattern"
+                                    className="inline-flex items-center rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                  >
+                                    {locale === 'zh-CN'
+                                      ? result.chord_progression.pattern_zh || result.chord_progression.pattern_en
+                                      : result.chord_progression.pattern_en || result.chord_progression.pattern_zh}
+                                  </span>
+                                )}
+                                <span
+                                  data-testid="reverse-chord-confidence"
+                                  data-confidence-level={result.chord_progression.confidence_level}
+                                  className={cn(
+                                    'inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium',
+                                    CHORD_CONFIDENCE_META[result.chord_progression.confidence_level].badgeClass,
+                                  )}
+                                >
+                                  {t(CHORD_CONFIDENCE_META[result.chord_progression.confidence_level].labelKey, {
+                                    pct: result.chord_progression.confidence_pct,
+                                  })}
+                                </span>
+                                <InfoPopover
+                                  label={t('reverse.chordDetailsLabel')}
+                                  align="left"
+                                  testId="info-reverse-chord-details"
+                                >
+                                  <div className="space-y-1 text-[11px] text-popover-foreground">
+                                    <p className="font-semibold">
+                                      {result.chord_progression.summary} ({result.chord_progression.roman_summary})
+                                    </p>
+                                    {result.chord_progression.metrics && (
+                                      <div className="space-y-0.5 font-mono text-[10px] text-muted-foreground">
+                                        <p>
+                                          {t('reverse.chordFit', {
+                                            pct: Math.round(result.chord_progression.metrics.template_fit * 100),
+                                          })}
+                                          {' · '}
+                                          {t('reverse.chordMargin', {
+                                            pct: Math.round(result.chord_progression.metrics.template_margin * 100),
+                                          })}
+                                        </p>
+                                        <p>
+                                          {t('reverse.chordHarmonicRatio', {
+                                            pct: Math.round(result.chord_progression.metrics.harmonic_ratio * 100),
+                                          })}
+                                          {' · '}
+                                          {t('reverse.chordLoopConsistency', {
+                                            pct: Math.round(result.chord_progression.metrics.loop_consistency * 100),
+                                          })}
+                                        </p>
+                                      </div>
+                                    )}
+                                    <p className="text-[10px] text-muted-foreground">{t('reverse.chordAdvisoryNote')}</p>
+                                  </div>
+                                </InfoPopover>
+                              </div>
+                            </div>
+                            <span
+                              data-testid="reverse-chords-reference-tag"
+                              className="shrink-0 pt-1 text-[11px] text-muted-foreground"
+                            >
+                              {t('reverse.referenceOnly')}
+                            </span>
+                          </div>
                         )}
                         {finding(
                           'sections',

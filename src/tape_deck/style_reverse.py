@@ -1200,6 +1200,21 @@ def _compute_mir_features(
         analyzed_seconds,
     )
 
+    # ---- Pass 5: Zero-Dependency Beat-Synchronous 12-TET Chord Progression MIR ----
+    chord_progression = detect_chord_progression(
+        stereo,
+        sr,
+        bpm=bpm,
+        bpm_confidence=bpm_conf,
+        key_root=key_root,
+        key_scale=key_scale,
+        frame_rms=frame_rms,
+        frame_hf=frame_hf,
+        fps=fps,
+        analyzed_seconds=analyzed_seconds,
+        recommended_mode=recommended_mode,
+    )
+
     return {
         "duration_seconds": round(full_duration, 2),
         "analyzed_seconds": round(analyzed_seconds, 2),
@@ -1211,6 +1226,7 @@ def _compute_mir_features(
         "suggested_mode": suggested_mode,
         "key_confidence": key_conf,
         "chroma": chroma_norm,
+        "chord_progression": chord_progression,
         "energy_curve": temporal["energy_curve"],
         "segment_profile": temporal["segment_profile"],
         "metrics": {
@@ -1249,6 +1265,633 @@ _NOTE_TO_SEMITONE: dict[str, int] = {
     "a#": 10, "bb": 10,
     "b": 11, "cb": 11,
 }
+
+_FLAT_NOTE_NAMES: tuple[str, ...] = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
+_SHARP_NOTE_NAMES: tuple[str, ...] = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+_FLAT_KEY_SIGNATURES: frozenset[tuple[int, str]] = frozenset({
+    (5, "major"), (10, "major"), (3, "major"), (8, "major"), (1, "major"), (6, "major"),
+    (2, "minor"), (7, "minor"), (0, "minor"), (5, "minor"), (10, "minor"), (3, "minor"),
+    (0, "major"), (9, "minor"),
+})
+
+_ROMAN_MAJOR_BY_INTERVAL: tuple[str, ...] = (
+    "I", "bII", "II", "bIII", "III", "IV", "#IV", "V", "bVI", "VI", "bVII", "VII",
+)
+
+# Canonical progression archetypes matched against Roman numeral cycles (exact or cyclic rotation)
+_CHORD_ARCHETYPES: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
+    ("royal-road", ("IV", "V", "iii", "vi"), "Royal Road Progression", "王道进行"),
+    ("pop-four-chord", ("I", "V", "vi", "IV"), "Pop Four-Chord", "流行四和弦"),
+    ("pop-four-chord", ("vi", "IV", "I", "V"), "Pop Four-Chord", "流行四和弦"),
+    ("citypop-turnaround", ("ii", "V", "iii", "vi"), "City Pop / Jazz Turnaround", "都会流行转调进行"),
+    ("minor-epic", ("i", "bVI", "bVII", "V"), "Minor Epic Cadence", "小调史诗终止进行"),
+    ("minor-epic", ("i", "bVI", "bVII", "i"), "Epic Minor Loop", "史诗小调循环"),
+    ("minor-epic", ("i", "bVI", "bVII"), "Epic Minor Loop", "史诗小调循环"),
+    ("minor-epic", ("i", "bVI", "bIII", "bVII"), "Epic Minor Loop", "史诗小调循环"),
+    ("andalusian", ("i", "bVII", "bVI", "V"), "Andalusian Cadence", "安达卢西亚进行"),
+    ("jazz-ii-v-i", ("ii", "V", "I"), "Jazz ii–V–I", "爵士 II–V–I"),
+    ("rock-mixolydian", ("I", "bVII", "IV"), "Mixolydian Rock", "摇滚降七级进行"),
+    ("rock-mixolydian", ("I", "bVII", "IV", "I"), "Mixolydian Rock", "摇滚降七级进行"),
+    ("canon-descent", ("I", "V", "vi", "iii", "IV", "I", "IV", "V"), "Canon Progression", "卡农进行"),
+)
+
+
+def _build_triad_templates() -> list[tuple[int, str, list[float]]]:
+    """Build 24 L2-normalized Major (0..11) and Minor (12..23) triad templates."""
+    templates: list[tuple[int, str, list[float]]] = []
+    for quality, third_iv in (("major", 4), ("minor", 3)):
+        for root in range(12):
+            vec = [0.0] * 12
+            vec[root] = 1.0
+            vec[(root + third_iv) % 12] = 0.85
+            vec[(root + 7) % 12] = 0.80
+            norm = math.sqrt(sum(v * v for v in vec))
+            templates.append((root, quality, [v / norm for v in vec]))
+    return templates
+
+
+_TRIAD_TEMPLATES: list[tuple[int, str, list[float]]] = _build_triad_templates()
+
+
+def _empty_chord_progression() -> dict[str, Any]:
+    return {
+        "available": False,
+        "chords": [],
+        "roman": [],
+        "summary": "",
+        "roman_summary": "",
+        "confidence": 0.0,
+        "confidence_pct": 0,
+        "confidence_level": "low",
+        "metrics": {
+            "template_fit": 0.0,
+            "template_margin": 0.0,
+            "harmonic_ratio": 0.0,
+            "loop_consistency": 0.0,
+            "unique_chords": 0,
+            "beat_slots": 0,
+        },
+        "pattern_id": None,
+        "pattern_en": None,
+        "pattern_zh": None,
+        "segments": [],
+    }
+
+
+def _chord_label(root: int, quality: str, use_flats: bool) -> str:
+    names = _FLAT_NOTE_NAMES if use_flats else _SHARP_NOTE_NAMES
+    base = names[root % 12]
+    return f"{base}m" if quality == "minor" else base
+
+
+def _chord_roman(root: int, quality: str, key_root_idx: int) -> str:
+    iv = (root - key_root_idx) % 12
+    base = _ROMAN_MAJOR_BY_INTERVAL[iv]
+    if quality == "minor":
+        # Preserve accidental prefix ('b' or '#') while lowercasing Roman numerals
+        if base.startswith(("b", "#")):
+            return base[0] + base[1:].lower()
+        return base.lower()
+    return base
+
+
+def _diatonic_triad_states(key_root_idx: int, key_scale: str) -> set[int]:
+    """Return triad state indices (0..11 major, 12..23 minor) diatonic to key_root/key_scale."""
+    states: set[int] = set()
+    if str(key_scale or "").lower() == "minor":
+        # Natural minor diatonic triads + harmonic-minor dominant V
+        for iv, qual in ((0, "minor"), (3, "major"), (5, "minor"), (7, "minor"), (7, "major"), (8, "major"), (10, "major")):
+            r = (key_root_idx + iv) % 12
+            states.add(r if qual == "major" else 12 + r)
+    else:
+        # Major diatonic triads
+        for iv, qual in ((0, "major"), (2, "minor"), (4, "minor"), (5, "major"), (7, "major"), (9, "minor")):
+            r = (key_root_idx + iv) % 12
+            states.add(r if qual == "major" else 12 + r)
+    return states
+
+
+def _match_chord_archetype(roman_seq: Sequence[str]) -> tuple[str | None, str | None, str | None, int]:
+    """Match a Roman numeral cycle (or any cyclic rotation) against canonical progressions.
+
+    Returns (pattern_id, pattern_en, pattern_zh, rotation_offset) where rotation_offset
+    aligns roman_seq[rot:] + roman_seq[:rot] to the canonical pattern start.
+    """
+    n = len(roman_seq)
+    if n < 3:
+        return None, None, None, 0
+    seq = tuple(roman_seq)
+    for pat_id, pat_roman, pat_en, pat_zh in _CHORD_ARCHETYPES:
+        if len(pat_roman) != n:
+            continue
+        for rot in range(n):
+            if seq[rot:] + seq[:rot] == pat_roman:
+                return pat_id, pat_en, pat_zh, rot
+    return None, None, None, 0
+
+
+def _rotate_for_archetype(
+    chords: list[str],
+    romans: list[str],
+) -> tuple[list[str], list[str], tuple[str | None, str | None, str | None]]:
+    pat_id, pat_en, pat_zh, rot = _match_chord_archetype(romans)
+    if pat_id and rot:
+        return chords[rot:] + chords[:rot], romans[rot:] + romans[:rot], (pat_id, pat_en, pat_zh)
+    return chords, romans, (pat_id, pat_en, pat_zh)
+
+
+def _extract_dominant_progression(
+    merged_segments: list[dict[str, Any]],
+) -> tuple[list[str], list[str], float, tuple[str | None, str | None, str | None]]:
+    """Extract the dominant repeating 2–8 chord loop (or primary phrase) and its loop consistency."""
+    harmonic = [seg for seg in merged_segments if seg.get("chord") and seg["chord"] != "N"]
+    if not harmonic:
+        return [], [], 0.0, (None, None, None)
+
+    # Collapse consecutive identical chords (in case N gaps separated the same chord)
+    seq: list[dict[str, Any]] = []
+    for seg in harmonic:
+        if seq and seq[-1]["chord"] == seg["chord"]:
+            seq[-1] = {
+                **seq[-1],
+                "beats": seq[-1]["beats"] + seg["beats"],
+                "confidence": 0.5 * (seq[-1]["confidence"] + seg["confidence"]),
+            }
+        else:
+            seq.append(dict(seg))
+
+    chords = [s["chord"] for s in seq]
+    romans = [s["roman"] for s in seq]
+    n = len(chords)
+
+    if n == 1:
+        return chords[:1], romans[:1], 0.45, (None, None, None)
+
+    best_score = -1.0
+    best_cycle_chords: list[str] = []
+    best_cycle_romans: list[str] = []
+    best_coverage = 0.0
+
+    # Search candidate loop lengths favoring standard 4-chord, 3-chord, 2-chord, 6/8-chord cycles
+    length_priors = {4: 1.15, 3: 1.05, 6: 1.04, 8: 1.06, 2: 0.94, 5: 0.95, 7: 0.94}
+    for length in (4, 3, 6, 8, 2, 5, 7):
+        if n < length * 2:
+            continue
+        # Canonicalize cyclic rotations so identical loops shifted by 1-2 chords accumulate together
+        rot_groups: dict[tuple[str, ...], list[tuple[int, tuple[str, ...], tuple[str, ...]]]] = {}
+        for i in range(n - length + 1):
+            window_c = tuple(chords[i : i + length])
+            window_r = tuple(romans[i : i + length])
+            if len(set(window_c)) < 2:
+                continue
+            # Avoid picking a doubled 2-chord loop (e.g. A-B-A-B) as a 4-chord loop
+            if length % 2 == 0 and window_c[: length // 2] == window_c[length // 2 :]:
+                continue
+            # Canonical rotation key (lexicographically smallest cyclic shift)
+            canon = min(window_c[r:] + window_c[:r] for r in range(length))
+            rot_groups.setdefault(canon, []).append((i, window_c, window_r))
+
+        for _canon, occs in rot_groups.items():
+            # Count non-overlapping occurrences
+            non_overlap: list[tuple[int, tuple[str, ...], tuple[str, ...]]] = []
+            last_end = -1
+            for idx, wc, wr in occs:
+                if idx >= last_end:
+                    non_overlap.append((idx, wc, wr))
+                    last_end = idx + length
+            if len(non_overlap) < 2:
+                continue
+            coverage = min(1.0, (len(non_overlap) * length) / float(n))
+            mean_c = sum(
+                seq[idx + k]["confidence"]
+                for idx, _, _ in non_overlap
+                for k in range(length)
+            ) / float(len(non_overlap) * length)
+            # Pick the most frequent concrete starting phase (breaking ties by earliest appearance)
+            phase_counts: dict[tuple[str, ...], int] = {}
+            phase_map: dict[tuple[str, ...], tuple[tuple[str, ...], tuple[str, ...]]] = {}
+            for _idx, wc, wr in non_overlap:
+                phase_counts[wc] = phase_counts.get(wc, 0) + 1
+                phase_map.setdefault(wc, (wc, wr))
+            top_phase = max(phase_counts.items(), key=lambda kv: kv[1])[0]
+            rep_c, rep_r = phase_map[top_phase]
+
+            # Slight boost if this cycle matches a canonical progression archetype
+            arch_id, _, _, _ = _match_chord_archetype(rep_r)
+            arch_boost = 1.12 if arch_id else 1.0
+            score = coverage * (0.65 + 0.35 * mean_c) * length_priors.get(length, 1.0) * arch_boost
+            if score > best_score:
+                best_score = score
+                best_cycle_chords = list(rep_c)
+                best_cycle_romans = list(rep_r)
+                best_coverage = coverage
+
+    if best_cycle_chords:
+        rot_c, rot_r, arch = _rotate_for_archetype(best_cycle_chords, best_cycle_romans)
+        return rot_c, rot_r, round(best_coverage, 3), arch
+
+    # Through-composed fallback: pick highest-confidence contiguous phrase of length min(4, n)
+    take_len = min(4, n)
+    best_start = 0
+    best_phrase_score = -1.0
+    for i in range(n - take_len + 1):
+        sl = seq[i : i + take_len]
+        uniq = len({s["chord"] for s in sl})
+        avg_c = sum(s["confidence"] for s in sl) / float(take_len)
+        sc = avg_c * (0.7 + 0.3 * (uniq / float(take_len)))
+        if sc > best_phrase_score:
+            best_phrase_score = sc
+            best_start = i
+    phrase_c, phrase_r, arch = _rotate_for_archetype(
+        chords[best_start : best_start + take_len],
+        romans[best_start : best_start + take_len],
+    )
+    loop_consistency = round(0.35 * min(1.0, len(set(phrase_c)) / 4.0), 3)
+    return phrase_c, phrase_r, loop_consistency, arch
+
+
+def detect_chord_progression(
+    stereo: array.array,
+    sr: int,
+    *,
+    bpm: float,
+    bpm_confidence: float,
+    key_root: str,
+    key_scale: str,
+    frame_rms: Sequence[float],
+    frame_hf: Sequence[float],
+    fps: float,
+    analyzed_seconds: float,
+    recommended_mode: str = "instrumental",
+) -> dict[str, Any]:
+    """Pure-CPU beat-synchronous 12-TET chord progression detector with 4-factor confidence."""
+    if recommended_mode == "sfx" or analyzed_seconds < 4.0:
+        return _empty_chord_progression()
+    n_frames = len(stereo) // 2
+    if n_frames < 2048 or sr < 4000:
+        return _empty_chord_progression()
+
+    # Decimate stereo -> mono to ~11-12 kHz for crisp 5.4 Hz FFT bins at 2048 points
+    if sr >= 40000:
+        decim = 4
+    elif sr >= 20000:
+        decim = 2
+    else:
+        decim = 1
+    eff_sr = sr / float(decim)
+    mono_len = n_frames // decim
+    if mono_len < 1024:
+        return _empty_chord_progression()
+
+    if decim == 1:
+        mono = [0.5 * (stereo[i * 2] + stereo[i * 2 + 1]) for i in range(mono_len)]
+    elif decim == 2:
+        mono = [
+            0.25 * (stereo[i * 4] + stereo[i * 4 + 1] + stereo[i * 4 + 2] + stereo[i * 4 + 3])
+            for i in range(mono_len)
+        ]
+    else:
+        inv_d = 0.5 / float(decim)
+        mono = []
+        for i in range(mono_len):
+            base = i * decim * 2
+            acc = 0.0
+            for k in range(decim):
+                acc += stereo[base + k * 2] + stereo[base + k * 2 + 1]
+            mono.append(acc * inv_d)
+
+    fft_n = 2048 if mono_len >= 2048 else 1024
+    half_n = fft_n // 2 + 1
+    df = eff_sr / float(fft_n)
+
+    # Beat grid & phase alignment from onset flux
+    eff_bpm = float(bpm) if (bpm and 45.0 <= float(bpm) <= 220.0 and bpm_confidence >= 0.25) else 120.0
+    beat_sec = 60.0 / eff_bpm
+    phase_s = 0.0
+    n_env = len(frame_rms)
+    if n_env >= 20 and fps > 0.0:
+        onset_env = [0.0] * n_env
+        for idx in range(1, n_env):
+            dr = max(0.0, float(frame_rms[idx]) - float(frame_rms[idx - 1]))
+            hf_v = float(frame_hf[idx]) if idx < len(frame_hf) else 0.0
+            onset_env[idx] = dr + 0.35 * hf_v
+        best_phase_score = -1.0
+        for p_idx in range(12):
+            cand_phase = (p_idx / 12.0) * beat_sec
+            sc = 0.0
+            t = cand_phase
+            while t < analyzed_seconds:
+                e_idx = int(round(t * fps))
+                if 0 <= e_idx < n_env:
+                    sc += onset_env[e_idx]
+                t += beat_sec
+            if sc > best_phase_score:
+                best_phase_score = sc
+                phase_s = cand_phase
+
+    beats_per_slot = 1
+    slot_sec = beat_sec * beats_per_slot
+    n_slots = int((analyzed_seconds - phase_s) // slot_sec)
+    if n_slots < 2:
+        phase_s = 0.0
+        n_slots = max(2, int(analyzed_seconds // slot_sec))
+    n_slots = min(96, n_slots)
+    if n_slots < 2:
+        return _empty_chord_progression()
+
+    # Sample 1 centered window per beat slot (at 52% to stay off beat-onset drum transients)
+    slot_full: list[list[float]] = []
+    slot_bass: list[list[float]] = []
+    slot_energy: list[float] = []
+    slot_flatness: list[float] = []
+
+    def _window_chroma(center_sec: float) -> tuple[list[float], list[float], float, float]:
+        center_idx = int(round(center_sec * eff_sr))
+        start = max(0, min(mono_len - fft_n, center_idx - fft_n // 2))
+        win = mono[start : start + fft_n]
+        win_e = sum(x * x for x in win) / float(fft_n)
+        if win_e <= 1e-10:
+            return [0.0] * 12, [0.0] * 12, 0.0, 1.0
+        mags, _pows = _rfft_mag_pow(win, fft_n)
+        full_c = [0.0] * 12
+        bass_c = [0.0] * 12
+        log_sum = 0.0
+        lin_sum = 0.0
+        cnt = 0
+        for k in range(2, half_n - 1):
+            freq = k * df
+            if freq < 65.0 or freq > 3520.0:
+                continue
+            v = mags[k]
+            if v > 0.0:
+                log_sum += math.log(max(v, 1e-12))
+                lin_sum += v
+                cnt += 1
+            if v <= mags[k - 1] or v < mags[k + 1] or v <= 0.0:
+                continue
+            lm = math.log(max(mags[k - 1], 1e-12))
+            lc = math.log(max(v, 1e-12))
+            lp = math.log(max(mags[k + 1], 1e-12))
+            denom = lm - 2.0 * lc + lp
+            delta = max(-0.5, min(0.5, 0.5 * (lm - lp) / denom)) if abs(denom) > 1e-12 else 0.0
+            p_freq = (k + delta) * df
+            if p_freq < 65.0 or p_freq > 3520.0:
+                continue
+            midi = 69.0 + 12.0 * math.log2(p_freq / 440.0)
+            nearest = int(round(midi))
+            detune = abs(midi - nearest)
+            tune_w = math.exp(-((detune / 0.22) ** 2))
+            dens_w = 1.0 / math.sqrt(max(1.0, p_freq / 220.0))
+            pc = nearest % 12
+            val = v * tune_w * dens_w
+            full_c[pc] += val
+            if p_freq <= 260.0:
+                bass_c[pc] += v * tune_w
+        if cnt > 0 and lin_sum > 1e-12:
+            flat = max(0.0, min(1.0, math.exp(log_sum / cnt) / (lin_sum / cnt)))
+        else:
+            flat = 1.0
+        return full_c, bass_c, win_e, flat
+
+    for s_idx in range(n_slots):
+        t0 = phase_s + s_idx * slot_sec
+        c1, b1, e1, f1 = _window_chroma(t0 + 0.52 * slot_sec)
+        slot_full.append(c1)
+        slot_bass.append(b1)
+        slot_energy.append(e1)
+        slot_flatness.append(f1)
+
+    peak_slot_energy = max(slot_energy) if slot_energy else 0.0
+    if peak_slot_energy <= 1e-9:
+        return _empty_chord_progression()
+
+    raw_root = str(key_root or "C").strip().replace("♯", "#").replace("♭", "b").lower()
+    key_root_idx = _NOTE_TO_SEMITONE.get(raw_root, 0)
+    if "#" in raw_root:
+        use_flats = False
+    elif "b" in raw_root:
+        use_flats = True
+    else:
+        use_flats = (key_root_idx, str(key_scale or "major").lower()) in _FLAT_KEY_SIGNATURES
+    diatonic_states = _diatonic_triad_states(key_root_idx, key_scale)
+
+    # Compute emissions for 24 triads + state 24 ('N' no-chord)
+    n_states = 25
+    emissions: list[list[float]] = []
+    raw_cos_mat: list[list[float]] = []
+    slot_margins: list[float] = []
+    slot_active_pcs: list[int] = []
+    non_silent_slots = 0
+
+    for s_idx in range(n_slots):
+        fc = slot_full[s_idx]
+        bc = slot_bass[s_idx]
+        en = slot_energy[s_idx]
+        fl = slot_flatness[s_idx]
+        is_quiet = en < 0.04 * peak_slot_energy
+        if not is_quiet:
+            non_silent_slots += 1
+
+        f_l2 = math.sqrt(sum(v * v for v in fc))
+        f_sum = sum(fc)
+        f_max = max(fc) if fc else 0.0
+        peakiness = (f_max / (f_sum / 12.0)) if f_sum > 1e-12 else 0.0
+        active_pcs = sum(1 for v in fc if f_max > 1e-12 and v >= 0.14 * f_max)
+        slot_active_pcs.append(active_pcs)
+
+        b_sum = sum(bc)
+        b_norm = [v / b_sum for v in bc] if b_sum > 1e-12 else [0.0] * 12
+        b_clear = b_sum > 1e-12 and max(b_norm) >= 0.28
+
+        em = [0.0] * n_states
+        rcos = [0.0] * 24
+        unbiased_scores: list[float] = []
+
+        if f_l2 > 1e-12 and f_max > 1e-12 and not is_quiet:
+            # Gentle log compression balances chord tones without boosting quiet overtone bleed
+            fc_comp = [math.log1p(3.0 * (v / f_max)) for v in fc]
+            fc_l2 = math.sqrt(sum(v * v for v in fc_comp))
+            f_unit = [v / fc_l2 for v in fc_comp] if fc_l2 > 1e-12 else [0.0] * 12
+            for st_idx, (root, quality, tmpl) in enumerate(_TRIAD_TEMPLATES):
+                cos_v = sum(f_unit[p] * tmpl[p] for p in range(12))
+                rcos[st_idx] = cos_v
+                third_iv = 4 if quality == "major" else 3
+                bass_bonus = 0.0
+                if b_clear:
+                    bass_bonus = (
+                        0.06 * b_norm[root]
+                        + 0.03 * (b_norm[(root + third_iv) % 12] + b_norm[(root + 7) % 12])
+                    )
+                unbiased = cos_v + bass_bonus
+                unbiased_scores.append(unbiased)
+                diatonic_bonus = 0.035 if st_idx in diatonic_states else 0.0
+                em[st_idx] = unbiased + diatonic_bonus
+
+            unbiased_scores.sort(reverse=True)
+            margin = (unbiased_scores[0] - unbiased_scores[1]) if len(unbiased_scores) >= 2 else 0.0
+        else:
+            margin = 0.0
+        slot_margins.append(margin)
+
+        # No-chord ('N') emission: wins on silence, broadband noise, or flat unpitched percussion
+        if is_quiet or fl > 0.48 or peakiness < 1.35 or f_l2 <= 1e-12:
+            em[24] = 0.92
+        else:
+            em[24] = 0.56
+        emissions.append(em)
+        raw_cos_mat.append(rcos)
+
+    # Viterbi HMM decoding with self-transition stay bonus (at 1-beat resolution)
+    stay_bonus = 0.22
+    n_switch_penalty = -0.04
+    dp = [emissions[0][st] for st in range(n_states)]
+    backptr: list[list[int]] = [[0] * n_states for _ in range(n_slots)]
+
+    for s_idx in range(1, n_slots):
+        new_dp = [-1e9] * n_states
+        prev_best_val = max(dp)
+        prev_best_idx = dp.index(prev_best_val)
+        # Also track best non-N state for O(S) Viterbi transitions
+        prev_harm_idx = max(range(24), key=lambda k: dp[k])
+        prev_harm_val = dp[prev_harm_idx]
+        prev_n_val = dp[24]
+
+        for cur in range(n_states):
+            em_v = emissions[s_idx][cur]
+            if cur == 24:
+                stay_sc = prev_n_val + stay_bonus
+                switch_sc = prev_harm_val + n_switch_penalty
+                if stay_sc >= switch_sc:
+                    new_dp[cur] = stay_sc + em_v
+                    backptr[s_idx][cur] = 24
+                else:
+                    new_dp[cur] = switch_sc + em_v
+                    backptr[s_idx][cur] = prev_harm_idx
+            else:
+                stay_sc = dp[cur] + stay_bonus
+                best_prev_idx = prev_best_idx
+                best_prev_sc = prev_best_val + (n_switch_penalty if prev_best_idx == 24 else 0.0)
+                if prev_harm_val > best_prev_sc:
+                    best_prev_sc = prev_harm_val
+                    best_prev_idx = prev_harm_idx
+                if stay_sc >= best_prev_sc:
+                    new_dp[cur] = stay_sc + em_v
+                    backptr[s_idx][cur] = cur
+                else:
+                    new_dp[cur] = best_prev_sc + em_v
+                    backptr[s_idx][cur] = best_prev_idx
+        dp = new_dp
+
+    decoded = [0] * n_slots
+    decoded[n_slots - 1] = max(range(n_states), key=lambda k: dp[k])
+    for s_idx in range(n_slots - 2, -1, -1):
+        decoded[s_idx] = backptr[s_idx + 1][decoded[s_idx + 1]]
+
+    # Aggregate into timed segments and collect calibration stats
+    segments: list[dict[str, Any]] = []
+    harm_cos_vals: list[float] = []
+    harm_margin_vals: list[float] = []
+    harm_pcs_vals: list[int] = []
+
+    def _state_names(st: int) -> tuple[str, str]:
+        if st == 24:
+            return "N", "N"
+        root, quality, _ = _TRIAD_TEMPLATES[st]
+        return _chord_label(root, quality, use_flats), _chord_roman(root, quality, key_root_idx)
+
+    cur_st = decoded[0]
+    seg_start_idx = 0
+    for s_idx in range(1, n_slots + 1):
+        if s_idx == n_slots or decoded[s_idx] != cur_st:
+            chord_str, roman_str = _state_names(cur_st)
+            sl_count = s_idx - seg_start_idx
+            t0 = round(phase_s + seg_start_idx * slot_sec, 2)
+            t1 = round(min(analyzed_seconds, phase_s + s_idx * slot_sec), 2)
+            if cur_st < 24:
+                seg_cos = sum(raw_cos_mat[k][cur_st] for k in range(seg_start_idx, s_idx)) / float(sl_count)
+                seg_mar = sum(slot_margins[k] for k in range(seg_start_idx, s_idx)) / float(sl_count)
+                for k in range(seg_start_idx, s_idx):
+                    harm_cos_vals.append(raw_cos_mat[k][cur_st])
+                    harm_margin_vals.append(slot_margins[k])
+                    harm_pcs_vals.append(slot_active_pcs[k])
+                seg_conf = max(0.0, min(1.0, 0.55 * ((seg_cos - 0.52) / 0.36) + 0.45 * ((seg_mar - 0.015) / 0.16)))
+            else:
+                seg_cos = 0.0
+                seg_mar = 0.0
+                seg_conf = 0.0
+            segments.append({
+                "start_s": t0,
+                "end_s": t1,
+                "beats": sl_count * beats_per_slot,
+                "chord": chord_str,
+                "roman": roman_str,
+                "confidence": round(seg_conf, 3),
+                "margin": round(seg_mar, 4),
+            })
+            if s_idx < n_slots:
+                cur_st = decoded[s_idx]
+                seg_start_idx = s_idx
+
+    harmonic_slots = len(harm_cos_vals)
+    harmonic_ratio = harmonic_slots / float(max(1, non_silent_slots))
+    if harmonic_slots == 0 or harmonic_ratio < 0.15:
+        return _empty_chord_progression()
+
+    chords, romans, loop_consistency, (pat_id, pat_en, pat_zh) = _extract_dominant_progression(segments)
+    if not chords:
+        return _empty_chord_progression()
+
+    mean_cos = sum(harm_cos_vals) / float(harmonic_slots)
+    mean_margin = sum(harm_margin_vals) / float(harmonic_slots)
+    mean_pcs = sum(harm_pcs_vals) / float(harmonic_slots)
+
+    fit_score = max(0.0, min(1.0, (mean_cos - 0.52) / 0.36))
+    margin_score = max(0.0, min(1.0, (mean_margin - 0.015) / 0.16))
+    mono_scale = 0.55 if mean_pcs < 1.6 else 1.0
+
+    raw_conf = (
+        0.35 * fit_score
+        + 0.30 * margin_score
+        + 0.20 * min(1.0, harmonic_ratio)
+        + 0.15 * min(1.0, loop_consistency)
+    ) * mono_scale
+    confidence = round(max(0.0, min(1.0, raw_conf)), 3)
+    if confidence < 0.15:
+        return _empty_chord_progression()
+
+    confidence_pct = int(round(confidence * 100.0))
+    if confidence >= 0.70:
+        confidence_level = "high"
+    elif confidence >= 0.45:
+        confidence_level = "medium"
+    else:
+        confidence_level = "low"
+
+    summary = " → ".join(chords)
+    roman_summary = " – ".join(romans)
+
+    return {
+        "available": True,
+        "chords": chords,
+        "roman": romans,
+        "summary": summary,
+        "roman_summary": roman_summary,
+        "confidence": confidence,
+        "confidence_pct": confidence_pct,
+        "confidence_level": confidence_level,
+        "metrics": {
+            "template_fit": round(fit_score, 3),
+            "template_margin": round(margin_score, 3),
+            "harmonic_ratio": round(min(1.0, harmonic_ratio), 3),
+            "loop_consistency": round(min(1.0, loop_consistency), 3),
+            "unique_chords": len(set(chords)),
+            "beat_slots": n_slots,
+        },
+        "pattern_id": pat_id,
+        "pattern_en": pat_en,
+        "pattern_zh": pat_zh,
+        "segments": segments[:32],
+    }
 
 _INTERVAL_LABELS: tuple[str, ...] = (
     "1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "#7",
@@ -3719,6 +4362,7 @@ def analyze_reference_audio(
         "suggested_mode": mir["suggested_mode"],
         "key_confidence": mir["key_confidence"],
         "chroma": mir["chroma"],
+        "chord_progression": mir.get("chord_progression") or _empty_chord_progression(),
         "modal_profile": modal_profile,
         "spectral_profile": spectral_profile,
         "energy_curve": mir["energy_curve"],

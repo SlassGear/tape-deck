@@ -1,6 +1,6 @@
 {
   "schema": "tape-deck.qa-benchmark.v1",
-  "updated_at": "2026-12-31T19:05:00+08:00",
+  "updated_at": "2027-01-01T13:50:00+08:00",
   "model": "ACE-Music/ACE-Music-V1-Flash (acemusic v0.4.1)",
   "hardware": "NVIDIA GeForce RTX 4070 SUPER (12 GB) + Mandatory CPU PANNs MobileNetV2 ONNX (~20 MB, 13 vocal classes, 12-TET modal reverse & closed-loop QA) + audio.cpp HTDemucs-6s",
   "overall_score": 97.59,
@@ -779,5 +779,31 @@
     "regenerated_8bit_samples": 9,
     "mean_high_similarity_fraction": 0.122,
     "max_high_similarity_fraction": 0.26
+  },
+  "chord_progression_reverse_eval": {
+    "updated_at": "2027-01-01T14:15:00+08:00",
+    "inherited_into_prompt": false,
+    "product_decision": "reference_only_with_confidence_no_toggle",
+    "part_a_synthetic_ground_truth": {
+      "positive_exact_match": "8/8",
+      "negative_controls_passed": "4/4"
+    },
+    "part_a_real_abc_showcases": {
+      "track_count": 10,
+      "mean_precision": 0.802,
+      "mean_recall": 0.792,
+      "mean_f1": 0.754,
+      "top_chord_hit_pct": 80.0,
+      "high_conf_mean_f1": 1.0,
+      "medium_conf_mean_f1": 0.727
+    },
+    "part_b_gpu_ablation_rtx4070s": {
+      "cases": 5,
+      "tracks_generated": 15,
+      "duration_s": 30,
+      "a_control": {"in_target_time_pct": 61.9, "cycle_set_f1": 0.523, "edge_recall": 0.45, "mean_qa": 92.4},
+      "b_chords": {"in_target_time_pct": 58.9, "cycle_set_f1": 0.328, "edge_recall": 0.167, "mean_qa": 91.4},
+      "c_chords_locked": {"in_target_time_pct": 47.6, "cycle_set_f1": 0.491, "edge_recall": 0.35, "mean_qa": 92.4}
+    }
   }
 }

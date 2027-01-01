@@ -5274,3 +5274,100 @@ test('V9.5 Faithful EngineStatusBanner across stopped, partial, failed & not-dep
     expect(await app().evaluate(() => globalThis.v95Starts)).toBe(1);
   });
 });
+
+test('Song Reverse: displays reference-only chord progression, confidence details and empirical note without Keep toggle', async () => {
+  const { mkdtempSync, realpathSync } = await import('node:fs');
+  const os = await import('node:os');
+  const extDir = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'tape-deck-chords-e2e-')));
+  const chordWav = path.join(extDir, 'pop-4chord.wav');
+  // Synthesize 24-second C -> G -> Am -> F polyphonic WAV (120 BPM, 4 beats/chord, 3 repeats)
+  const sr = 22050;
+  const chords = [
+    [130.81, 261.63, 329.63, 392.0], // C
+    [196.0, 392.0, 493.88, 587.33], // G
+    [220.0, 220.0, 261.63, 329.63], // Am
+    [174.61, 349.23, 440.0, 523.25], // F
+  ];
+  const chordSec = 2.0;
+  const seq = [...chords, ...chords, ...chords];
+  const nFrames = Math.round(seq.length * chordSec * sr);
+  const dataBytes = nFrames * 4;
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(2, 22);
+  buf.writeUInt32LE(sr, 24);
+  buf.writeUInt32LE(sr * 4, 28);
+  buf.writeUInt16LE(4, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(dataBytes, 40);
+  for (let c = 0; c < seq.length; c++) {
+    const freqs = seq[c];
+    const s0 = Math.round(c * chordSec * sr);
+    const s1 = Math.min(nFrames, Math.round((c + 1) * chordSec * sr));
+    for (let i = s0; i < s1; i++) {
+      const t = i / sr;
+      let v = 0;
+      for (const f of freqs) v += 0.2 * Math.sin(2 * Math.PI * f * t);
+      const sample = Math.max(-32767, Math.min(32767, Math.round(v * 32767)));
+      buf.writeInt16LE(sample, 44 + i * 4);
+      buf.writeInt16LE(sample, 44 + i * 4 + 2);
+    }
+  }
+  writeFileSync(chordWav, buf);
+
+  try {
+    await withApp('reverse-chord-progression', async ({ app, page }) => {
+      await app().evaluate(({ ipcMain }, wavPath) => {
+        const origChoose = ipcMain._invokeHandlers.get('ace:choose');
+        ipcMain.removeHandler('ace:choose');
+        ipcMain.handle('ace:choose', async (event, kind, opts) => {
+          if (kind === 'audioFile') return wavPath;
+          return origChoose(event, kind, opts);
+        });
+      }, chordWav);
+
+      await page.getByTestId('mode-switch-reverse').click();
+      await expect(page.getByTestId('reverse-view')).toBeVisible();
+      await page.getByTestId('btn-reverse-choose-file').click();
+
+      // Chord progression row appears with chords, Roman numerals, high confidence, and reference-only badge
+      const chordsRow = page.getByTestId('reverse-detected-chords');
+      await expect(chordsRow).toBeVisible({ timeout: 20_000 });
+      await expect(chordsRow).toContainText(/C.*G.*Am.*F|Am.*F.*C.*G/);
+      const confBadge = page.getByTestId('reverse-chord-confidence');
+      await expect(confBadge).toHaveAttribute('data-confidence-level', 'high');
+      await expect(confBadge).toContainText(/%/);
+      await expect(page.getByTestId('reverse-chords-reference-tag')).toContainText(/仅参考|Reference/);
+
+      // Reference-only: no Keep checkbox exists, and prompt never injects chord progression
+      await expect(page.getByTestId('reverse-keep-chords')).toHaveCount(0);
+      await page.getByTestId('btn-reverse-tune').click();
+      const promptInput = page.getByTestId('reverse-prompt-textarea');
+      await expect(promptInput).toBeVisible();
+      await expect(promptInput).not.toHaveValue(/和弦进行|harmonic chord progression/i);
+
+      // Popover displays the 4 calibrated confidence sub-metrics and empirical control disclaimer
+      await page.getByTestId('info-reverse-chord-details').click();
+      await expect(page.getByText(/模板拟合|Template fit/)).toBeVisible();
+      await expect(page.getByText(/区分度|Margin/)).toBeVisible();
+      await expect(page.getByText(/有调占比|Harmonic/)).toBeVisible();
+      await expect(page.getByText(/循环一致|Loop/)).toBeVisible();
+      await expect(page.getByText(/没有稳定控制力|no reliable control/i)).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      // Opening in Musician Mode does not inject chord text into prompt
+      await page.getByTestId('btn-apply-reverse-style').click();
+      await expect(page.getByTestId('input-prompt')).not.toHaveValue(/和弦进行|harmonic chord progression/i, {
+        timeout: 10_000,
+      });
+    });
+  } finally {
+    rmSync(extDir, { recursive: true, force: true });
+  }
+});
