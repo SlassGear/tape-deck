@@ -981,7 +981,7 @@
   "data.error.missing": "{path} 不存在。请接上那块盘，或者先新建这个文件夹。",
   "data.error.copy": "{path} 里有中断的搬移留下的完整副本，可能是唯一的一份。要使用它，请把里面的内容移到 {folder}，再选择那个文件夹。如果 Tape Deck 里现在的歌曲已经齐全，直接删除 {path} 即可。",
   "data.error.changed": "搬移时 {path} 有新增或改动，没有搬移任何内容。请关闭正在写入它的程序后再试。",
-  "data.error.program": "{path} 在 Tape Deck 的程序文件夹里。更新或卸载会删除那个文件夹和里面的所有内容，请选择 {program} 以外的文件夹。",
+  "data.error.program": "{path} 在 Tape Deck 的程序文件夹里，那里只放程序自己的文件。请选择 {program} 以外的文件夹。",
   "data.error.failed": "无法搬到 {path}，没有改动任何内容：{reason}",
   "job.data": "搬移数据",
   "job.importBundle": "导入离线包",

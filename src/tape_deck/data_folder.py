@@ -100,7 +100,7 @@ def refuse_program_folder(folder: str | Path) -> None:
     program = program_folder()
     if program and _inside(Path(folder).expanduser().absolute(), [program]):
         raise DataFolderError(
-            "program", f"{folder} is inside the program folder of Tape Deck, which an update or uninstall deletes with everything in it. Choose a folder outside {program}.",
+            "program", f"{folder} is inside the program folder of Tape Deck, which is only for the program's own files. Choose a folder outside {program}.",
             path=folder, program=program,
         )
 

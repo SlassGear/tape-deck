@@ -981,7 +981,7 @@
   "data.error.missing": "{path} does not exist. Connect that disk, or make the folder first.",
   "data.error.copy": "{path} holds a complete copy from a move that was interrupted, maybe the only one. To use it, move what is in it to {folder} and choose that folder again. If Tape Deck already shows all your songs, delete {path} instead.",
   "data.error.changed": "{path} was added or changed during the move, so nothing was moved. Close what writes there, then try again.",
-  "data.error.program": "{path} is inside the program folder of Tape Deck. An update or uninstall deletes that folder with everything in it, so choose a folder outside {program}.",
+  "data.error.program": "{path} is inside the program folder of Tape Deck, which is only for the program's own files. Choose a folder outside {program}.",
   "data.error.failed": "Could not move to {path}, so nothing was changed: {reason}",
   "job.data": "Move the data folder",
   "job.importBundle": "Import offline bundle",

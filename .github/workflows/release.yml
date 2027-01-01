@@ -74,7 +74,7 @@ jobs:
           - runner: windows-2025
             os: windows
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -136,6 +136,15 @@ jobs:
           "$CLI" --version
           "$CLI" doctor --json
           npm --prefix desktop test
+      - name: The user's files in the program folder survive an update from published versions and uninstalling
+        if: matrix.os == 'windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for tag in v0.3.2 v0.4.1; do gh release download "$tag" -p 'Tape-Deck-*-win-x64.exe' -D "$RUNNER_TEMP/older"; done
+          node desktop/node_modules/@slassgear/libkakunouko-electron/nsis/check-installer.mjs desktop/release/Tape-Deck-*-win-x64.exe "$RUNNER_TEMP"/older/*.exe
       - name: Verify packaged Windows NSIS installer E2E
         if: matrix.os == 'windows'
         shell: pwsh

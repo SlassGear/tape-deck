@@ -18,8 +18,10 @@ from pathlib import Path
 from unittest import mock
 
 from kit_world import ENGINE_ARCHIVE, SERVER, WINDOWS, KitWorld, engine, engine_archive
+import tape_deck
 from tape_deck import kit_cli, kit_store, offline_bundle, stems
 from tape_deck.audio_tagger import get_tagger_status, install_local_audio_tagger
+from tape_deck.constants import APP_VERSION
 from tape_deck.client import AceMusicError, AceMusicManager, ProjectPaths
 from tape_deck.kit_service import KitService, fetch, settle
 from tape_deck.worker import StudioWorker
@@ -29,6 +31,12 @@ SIX_KEY, FOUR_KEY, TAGGER_KEY = f"audio.cpp/{SIX}", f"audio.cpp/{FOUR}", f"audio
 
 
 class PinTests(unittest.TestCase):
+    def test_every_place_names_the_same_version(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        found = {APP_VERSION, tape_deck.__version__, json.loads((root / "desktop/package.json").read_text(encoding="utf-8"))["version"],
+                 re.search(r'^version = "(.+)"$', (root / "pyproject.toml").read_text(encoding="utf-8"), re.M)[1]}
+        self.assertEqual(len(found), 1, found)
+
     def test_everything_is_pinned_to_one_state_of_its_source(self) -> None:
         doc = json.loads(kit_store.COMPONENTS_FILE.read_text(encoding="utf-8"))
         rows = doc["components"]
