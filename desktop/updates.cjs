@@ -29,16 +29,19 @@ function updateTarget(installed, program) {
  */
 function keepProgram(program) {
   if (!program) return () => {};
-  const second = `${program}.before-update`;
+  let second = `${program}.before-update`;
+  // A file of that name may be the user's, or the only program left by an update that lost its power.
+  for (let number = 2; existsSync(second); number++) second = `${program}.before-update-${number}`;
   try {
     try {
       linkSync(program, second);
-    } catch (error) {
-      if (error.code === 'EEXIST') throw error; // Not made by this run, so not ours to replace.
+    } catch {
       copyFileSync(program, second, constants.COPYFILE_EXCL);
     }
-  } catch {
-    return () => {}; // In a folder that takes no new file, the old one cannot be deleted either.
+  } catch (error) {
+    // In a folder that takes no new file, the old one cannot be deleted either. Otherwise better no update.
+    if (['EACCES', 'EROFS'].includes(error.code)) return () => {};
+    throw error;
   }
   let kept = true;
   const end = restore => {

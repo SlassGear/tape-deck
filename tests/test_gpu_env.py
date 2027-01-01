@@ -183,6 +183,12 @@ class PrepareTest(unittest.TestCase):
                     start()
         self.assertEqual(self.runs(), [])
 
+    def test_an_environment_that_an_earlier_version_finished_is_taken_over(self) -> None:
+        self.program(self.revision / "venv" / "bin" / "python", "#!/bin/sh\n")
+        gpu_env.adopt(self.manager)
+        self.assertIsNotNone(self.manager.detect_runtime_python())
+        self.assertEqual(self.runs(), [])
+
     def test_half_an_environment_is_not_ready(self) -> None:
         self.setup_runtime()
         self.assertIsNotNone(self.manager.detect_runtime_python())
@@ -199,6 +205,21 @@ class BrokenTest(unittest.TestCase):
             python.write_text("")
             (root / "mine" / "ready").touch()
             manager = SimpleNamespace(paths=SimpleNamespace(runtime_dir=root / "runtime"), detect_runtime_python=lambda: python)
+            self.assertIsNone(gpu_env._broken(manager))
+
+    @unittest.skipIf(os.name == "nt", "a shell script stands in for Python")
+    def test_only_the_environment_for_nvidia_cards_is_installed_again(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime = Path(tmp).resolve()
+            python = PrepareTest.program(runtime / "rev" / "venv" / "bin" / "python", "#!/bin/sh\nexit 1\n")
+            ready = runtime / "rev" / "ready"
+            ready.touch()
+            manager = SimpleNamespace(paths=SimpleNamespace(runtime_dir=runtime), detect_runtime_python=lambda: python)
+            self.assertEqual(gpu_env._broken(manager), ready)  # Even pyvenv.cfg is gone.
+            config = python.parents[1] / "pyvenv.cfg"
+            config.write_text("uv = 0.13.13\nversion_info = 3.13.18\n")
+            self.assertEqual(gpu_env._broken(manager), ready)
+            config.write_text("uv = 0.13.13\nversion_info = 3.14.1\n")
             self.assertIsNone(gpu_env._broken(manager))
 
 

@@ -131,6 +131,8 @@ def prepare(
     problem = ""
     try:
         for route in routes(mirror):
+            if cancelled and cancelled():
+                raise InterruptedError("Cancelled")
             say(f"Downloading Python, PyTorch and vLLM ({route.name}) ...")
             lock.write_text(reroute(pristine, route), encoding="utf-8", newline="\n")
             env = manager.build_env(include_detected_python=False)
@@ -155,6 +157,18 @@ def prepare(
     raise RuntimeError(f"Could not install the GPU environment: {_last(problem)}")
 
 
+def adopt(manager: Any) -> None:
+    """Have the engine check and mark an environment that Tape Deck up to 0.4.2 had finished without it."""
+    runtime = manager.paths.runtime_dir
+    if manager.detect_runtime_python() or (runtime / REINSTALL).exists() or manager.runtime_broken() or not any(runtime.glob("*/venv")):
+        return
+    if working.acquire(blocking=False):
+        try:
+            _ask(manager, runtime / "no-uv-yet")  # Without uv it can install nothing.
+        finally:
+            working.release()
+
+
 def _broken(manager: Any) -> Path | None:
     """The engine's mark of a finished environment when that one cannot load PyTorch. The engine itself only looks at
     the mark, not at what an antivirus program or a full disk has done since."""
@@ -164,7 +178,12 @@ def _broken(manager: Any) -> Path | None:
     if python is None or not python.is_relative_to(manager.paths.runtime_dir):
         return None  # The user's own environment is not ours to change.
     ready = python.parents[2] / "ready"
-    if not ready.is_file() or "3.13" not in (python.parents[1] / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace"):
+    try:
+        config = (python.parents[1] / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        config = ""  # Damaged.
+    version = re.search(r"^version(?:_info)? *= *(\S+)", config, re.M)
+    if not ready.is_file() or version and not version[1].startswith("3.13."):
         return None  # Another Python is that of the engine for AMD cards, which only the engine installs.
     env = {key: value for key, value in os.environ.items() if key not in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV")}
     answer = subprocess.run(

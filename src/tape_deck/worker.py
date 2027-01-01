@@ -843,6 +843,8 @@ class StudioWorker:
                         self.manager._external_service_detected = True
                 return
             bin_path = self.manager.detect_binary()
+            if bin_path:
+                gpu_env.adopt(self.manager)
             py_path = self.manager.detect_runtime_python()
             models = self.manager.detect_models_status()
             if not (bin_path and py_path and models.get("ready")):
@@ -1612,6 +1614,8 @@ class StudioWorker:
             # The engine would be using what is replaced; while it runs, its environment works anyway.
             if not self.fixture_mode and self.manager.service_status().get("running"):
                 raise EngineRuns()
+            if self.manager._starting:  # By a song, which is no job of the engine.
+                raise EngineBusy()
             with self._lock:
                 pypi_mirror = str(self.settings.get("pypi_mirror") or "tsinghua")
             job, cancel = self._create_engine_job("runtime", "GPU environment")
