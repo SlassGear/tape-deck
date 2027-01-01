@@ -11,12 +11,12 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import kit_cli, kit_service, kit_store
 from .client import AceMusicError, AceMusicManager, ProjectPaths
-from .data_folder import InUse
-from .home_move import HomeMoveError
+from .data_folder import InUse, set_aside
+from .home_move import HomeMoveError, _write_json_atomic
 from .constants import (
     APP_VERSION,
     DEFAULT_LOOP_MODE_PENALTY,
@@ -188,6 +188,34 @@ def _pick_draft_lyrics_template(recipe: dict[str, Any], prompt_lang: str = "en")
             return best_text
 
     return _FALLBACK_DRAFT_LYRICS_ZH if want_zh else _FALLBACK_DRAFT_LYRICS_EN
+
+
+def _refuse_existing(args: argparse.Namespace, *files: Path) -> None:
+    """Nothing that is there is replaced unasked. Called before the work, not after minutes of rendering."""
+    if getattr(args, "force", False):
+        return
+    for file in files:
+        if file.exists():
+            raise AceMusicError(f"{file} already exists. Choose another name, or add --force to replace it.")
+
+
+def _free_output(args: argparse.Namespace, path: Path, files: Callable[[Path], list[Path]]) -> Path:
+    """`path`, when none of the `files` written for it is there. A name made here gets a number otherwise: two runs may share a second."""
+    if args.output:
+        _refuse_existing(args, *files(path))
+        return path
+    free, number = path, 2
+    while any(file.exists() for file in files(free)):
+        free, number = path.with_name(f"{path.stem}_{number}{path.suffix}"), number + 1
+    return free
+
+
+def _song_files(path: Path, fmt: str | None) -> list[Path]:
+    """What a render writes for `path`: the song, and the score and details beside it."""
+    path, fmt = path.expanduser().resolve(), (fmt or "mp3").lower()
+    if path.suffix.lower() != f".{fmt}":
+        path = path.with_suffix(f".{fmt}")
+    return [path, path.with_suffix(".abc"), path.with_suffix(".meta.json")]
 
 
 def _cmd_deploy(mgr: AceMusicManager, args: argparse.Namespace) -> int:
@@ -381,6 +409,7 @@ def _cmd_generate(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         name_hint = args.preset if args.preset else _slugify(caption)
         output_path = mgr.paths.tracks_dir / f"{ts}_{name_hint}.{fmt}"
+    output_path = _free_output(args, output_path, lambda path: _song_files(path, fmt))
 
     def on_progress(msg: str) -> None:
         if not args.quiet:
@@ -459,10 +488,10 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 audio_format=args.format or "mp3",
             )
             manifest_path = mgr.paths.configs_dir / "showcase_8genres.json"
-            manifest_path.write_text(
-                json.dumps(manifest_data, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+            if manifest_path.exists():
+                print(f"[batch] {manifest_path} is there already and stays as it is; this run uses the default list.", file=sys.stderr)
+            else:
+                _write_json_atomic(manifest_path, manifest_data)
         else:
             raise AceMusicError(f"Manifest not found: {manifest_path}")
     else:
@@ -475,20 +504,32 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     existing_by_id: dict[str, dict[str, Any]] = {}
     if results_file.exists():
         try:
-            prev = json.loads(results_file.read_text(encoding="utf-8"))
-            for t in prev.get("tracks", []):
-                existing_by_id[t["id"]] = t
-        except Exception:
-            pass
+            prev = json.loads(results_file.read_text(encoding="utf-8-sig"))
+            existing_by_id = {t["id"]: t for t in prev["tracks"]}
+        except (ValueError, KeyError, TypeError):
+            print(f"[batch] {results_file} is damaged and was renamed to {set_aside(results_file)}", file=sys.stderr)
+    results = dict(existing_by_id)  # What earlier runs made stays listed.
+
+    def save_results() -> None:
+        _write_json_atomic(results_file, {
+            "title": manifest_data.get("title", "ACE Music V1 Flash Batch Results"),
+            "model": manifest_data.get("model", "ACE-Music/ACE-Music-V1-Flash"),
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "tracks": list(results.values()),
+        })
 
     tracks = manifest_data.get("tracks", [])
     if args.only_genre:
         wanted = set(args.only_genre)
         tracks = [t for t in tracks if t.get("genre_key") in wanted]
 
+    if not args.skip_existing:
+        for item in tracks:
+            fmt = args.format or item.get("format") or manifest_data.get("audio_format", "mp3")
+            _refuse_existing(args, *_song_files(out_dir / (item.get("filename") or f"{item['id']}.{fmt}"), fmt))
+
     mgr.ensure_ready(auto_start=True)
 
-    completed_tracks: list[dict[str, Any]] = []
     total = len(tracks)
 
     for idx, item in enumerate(tracks, start=1):
@@ -510,7 +551,7 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                 except Exception:
                     pass
             merged["output_path"] = str(out_path)
-            completed_tracks.append(merged)
+            results[tid] = merged
             continue
 
         dur = args.duration if args.duration is not None else item.get("duration", 45)
@@ -548,32 +589,11 @@ def _cmd_batch(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         )
         merged = dict(item)
         merged.update(res.to_dict())
-        completed_tracks.append(merged)
+        results[tid] = merged
+        save_results()  # After every track.
 
-        # Save incremental checkpoint after every track
-        payload = {
-            "title": manifest_data.get("title", "ACE Music V1 Flash Batch Results"),
-            "model": manifest_data.get("model", "ACE-Music/ACE-Music-V1-Flash"),
-            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tracks": completed_tracks,
-        }
-        results_file.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-
-    # Final write (even if all skipped)
-    payload = {
-        "title": manifest_data.get("title", "ACE Music V1 Flash Batch Results"),
-        "model": manifest_data.get("model", "ACE-Music/ACE-Music-V1-Flash"),
-        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "tracks": completed_tracks,
-    }
-    results_file.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    print(f"\n[batch] Finished {len(completed_tracks)} tracks. Results saved to {results_file}", file=sys.stderr)
+    save_results()  # Even if all skipped.
+    print(f"\n[batch] Finished {total} tracks. Results saved to {results_file}", file=sys.stderr)
 
     if args.build_review:
         review_html = mgr.paths.review_dir / "index.html"
@@ -755,6 +775,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         skel = generate_abc_skeleton(comp)
         if args.output:
             out_path = Path(args.output).expanduser().resolve()
+            _refuse_existing(args, out_path)
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(skel["score_abc"], encoding="utf-8")
         if args.json:
@@ -892,6 +913,17 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             output_path = mgr.paths.tracks_dir / f"{ts}_{recipe['id']}.{fmt}"
 
         takes = max(1, min(4, int(args.takes or 1)))
+
+        def paths_of(path: Path) -> list[Path]:
+            return [path if takes == 1 else path.with_name(f"{path.stem}_take{chr(65 + idx)}{path.suffix}") for idx in range(takes)]
+
+        def files_of(path: Path) -> list[Path]:
+            songs = paths_of(path)
+            if keep_vocal_ref:
+                songs += [song.with_name(f"{song.stem}_vocal_ref{song.suffix}") for song in songs]
+            return [file for song in songs for file in _song_files(song, fmt)]
+
+        take_paths = paths_of(_free_output(args, output_path, files_of))
         strategy = args.take_strategy or "twin-seeds"
         base_seed = opts.get("seed")
         all_results: list[dict[str, Any]] = []
@@ -942,11 +974,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
                         "plan": {**(take_sampling.get("plan") or {}), "temperature": 1.08},
                     }
 
-            take_path = (
-                output_path
-                if takes == 1
-                else output_path.with_name(f"{output_path.stem}_take{chr(65 + idx)}{output_path.suffix}")
-            )
+            take_path = take_paths[idx]
 
             take_caption = opts["caption"]
             take_lyrics = opts["lyrics"]
@@ -1105,6 +1133,7 @@ def _cmd_musician(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         preset_ids = [s.strip() for s in args.presets.split(",") if s.strip()] if args.presets and args.presets != "all" else None
         report_path = Path(args.report).expanduser().resolve() if args.report else (mgr.paths.root / "docs" / "QA_REPORT.md")
         html_path = Path(args.html).expanduser().resolve() if args.html else (mgr.paths.review_dir / "musician_qa.html")
+        _refuse_existing(args, *(path for named, path in ((args.report, report_path), (args.html, html_path)) if named))
         summary = run_musician_qa_suite(
             mgr,
             out_dir,
@@ -1155,9 +1184,13 @@ def _cmd_sfx(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     base_out = Path(args.output).expanduser().resolve() if args.output else (mgr.paths.outputs_dir / "sfx" / f"{ts}_{slug}.{fmt}")
     takes = int(args.takes or 1)
+
+    def paths_of(path: Path) -> list[Path]:
+        return [path if takes == 1 else path.with_name(f"{path.stem}_v{idx + 1}{path.suffix}") for idx in range(takes)]
+
+    base_out = _free_output(args, base_out, lambda path: [file for song in paths_of(path) for file in _song_files(song, fmt)])
     outputs = []
-    for idx in range(takes):
-        out_path = base_out if takes == 1 else base_out.with_name(f"{base_out.stem}_v{idx + 1}{base_out.suffix}")
+    for idx, out_path in enumerate(paths_of(base_out)):
         seed = (args.seed + 101 * idx) if args.seed is not None else None
         res = mgr.generate(
             caption=caption,
@@ -1441,7 +1474,7 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
     saved: dict[str, Any] = {}
     if settings_path.is_file():
         try:
-            loaded = json.loads(settings_path.read_text(encoding="utf-8"))
+            loaded = json.loads(settings_path.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 saved = loaded
         except Exception:
@@ -1628,6 +1661,7 @@ def _cmd_reverse(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         fmt = fmt or "mp3"
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         output_path = mgr.paths.tracks_dir / f"{ts}_reverse_{_slugify(audio_path.stem)}.{fmt}"
+    output_path = _free_output(args, output_path, lambda path: _song_files(path, fmt))
 
     def on_progress(msg: str) -> None:
         if not args.quiet:
@@ -1679,6 +1713,7 @@ def _cmd_retake(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         short_id = _slugify(args.session_id, max_len=24)
         output_path = mgr.paths.tracks_dir / f"{ts}_retake_{short_id}.{fmt}"
+    output_path = _free_output(args, output_path, lambda path: _song_files(path, fmt))
 
     def on_progress(msg: str) -> None:
         if not args.quiet:
@@ -1740,6 +1775,7 @@ def _cmd_cover(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         slug = _slugify(prompt or audio_path.stem)
         output_path = mgr.paths.tracks_dir / f"{ts}_cover_{slug}.{fmt}"
+    output_path = _free_output(args, output_path, lambda path: _song_files(path, fmt))
 
     res = mgr.generate(
         caption=prompt,
@@ -1845,6 +1881,7 @@ def _cmd_replace(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         short_id = _slugify(args.session_id, max_len=24)
         output_path = mgr.paths.tracks_dir / f"{ts}_replace_{short_id}.{fmt}"
+    output_path = _free_output(args, output_path, lambda path: _song_files(path, fmt))
 
     def on_progress(msg: str) -> None:
         if not args.quiet:
@@ -1893,6 +1930,7 @@ def _cmd_rerender(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         short_id = _slugify(args.session_id, max_len=24)
         output_path = mgr.paths.tracks_dir / f"{ts}_rerender_{short_id}.{fmt}"
+    output_path = _free_output(args, output_path, lambda path: _song_files(path, fmt))
 
     def on_progress(msg: str) -> None:
         if not args.quiet:
@@ -1994,6 +2032,14 @@ def _cmd_stems(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         raise AceMusicError("Provide a session_id (or use --install / --list).")
 
     model = args.model or "htdemucs-6s"
+    fmt = args.format or "wav"
+    usual_names = ["drums", "bass", "other", "vocals", *([] if model == "htdemucs" else ["guitar", "piano"])]
+    out_dir = (
+        Path(args.output).expanduser().resolve()
+        if args.output
+        else (mgr.paths.outputs_dir / "stems" / _slugify(args.session_id, max_len=36)).resolve()
+    )
+    _refuse_existing(args, *(out_dir / f"{name}.{fmt}" for name in usual_names))  # Before minutes of separating.
     mgr.start_stems(args.session_id, model=model, auto_start=not args.no_autostart)
     deadline = time.monotonic() + 600.0
     stem_names: list[str] = []
@@ -2022,25 +2068,16 @@ def _cmd_stems(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         time.sleep(0.6)
 
     if not stem_names:
-        stem_names = (
-            ["drums", "bass", "other", "vocals"]
-            if model == "htdemucs"
-            else ["drums", "bass", "other", "vocals", "guitar", "piano"]
-        )
+        stem_names = usual_names
 
-    out_dir = (
-        Path(args.output).expanduser().resolve()
-        if args.output
-        else (mgr.paths.outputs_dir / "stems" / _slugify(args.session_id, max_len=36)).resolve()
-    )
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise AceMusicError(f"Failed to create stems output directory {out_dir}: {exc}") from exc
 
-    fmt = args.format or "wav"
     saved: list[dict[str, str]] = []
     resolved_out_dir = out_dir.resolve()
+    _refuse_existing(args, *(resolved_out_dir / f"{str(name).strip()}.{fmt}" for name in stem_names))
     for raw_name in stem_names:
         name = str(raw_name).strip()
         if not _SAFE_STEM_NAME_RE.fullmatch(name):
@@ -2094,6 +2131,7 @@ def _cmd_score(_mgr: AceMusicManager, args: argparse.Namespace) -> int:
         out_path: Path | None = None
         if args.output:
             out_path = Path(args.output).expanduser().resolve()
+            _refuse_existing(args, out_path)
             try:
                 out_path.parent.mkdir(parents=True, exist_ok=True)
                 out_path.write_text(res["abc"], encoding="utf-8")
@@ -2145,6 +2183,7 @@ def _cmd_nes_render(mgr: AceMusicManager, args: argparse.Namespace) -> int:
         fmt = fmt or "mp3"
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         output_path = mgr.paths.tracks_dir / f"{ts}_{stem_hint}_nes2a03.{fmt}"
+    output_path = _free_output(args, output_path, lambda path: [path])
 
     try:
         res = render_abc_to_nes_2a03(
@@ -2200,6 +2239,7 @@ def _cmd_export_mp4(_mgr: AceMusicManager, args: argparse.Namespace) -> int:
         if args.output
         else audio_path.with_suffix(".mp4")
     )
+    _refuse_existing(args, output_path)
     try:
         res = export_track_mp4(
             audio_path,
@@ -2319,6 +2359,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument("--no-metadata", action="store_true", help="Do not write sidecar .meta.json")
     p_gen.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
     p_gen.add_argument("--json", action="store_true", help="Print generation result as JSON")
+    p_gen.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # batch
     p_bat = sub.add_parser("batch", help="Generate a batch of tracks from a JSON manifest")
@@ -2333,6 +2374,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bat.add_argument("--format", choices=("mp3", "flac", "wav", "ogg"), default=None, help="Override audio format")
     p_bat.add_argument("--only-genre", action="append", default=None, help="Filter to specific genre_key")
     p_bat.add_argument("--skip-existing", action="store_true", help="Skip tracks whose audio file already exists")
+    p_bat.add_argument("--force", action="store_true", help="Replace output files that are there already")
     p_bat.add_argument("--build-review", action="store_true", help="Rebuild review/index.html after batch completes")
 
     # review
@@ -2405,6 +2447,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_recipe_flags(p_msk)
     p_msk.add_argument("-o", "--output", default=None, help="Optional .abc file path to write the skeleton")
     p_msk.add_argument("--json", action="store_true")
+    p_msk.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     p_mc = mus_sub.add_parser("compile", help="Compile a preset + structured overrides into bilingual prompt & options")
     _add_recipe_flags(p_mc)
@@ -2464,15 +2507,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_mg.add_argument("--no-autostart", action="store_true")
     p_mg.add_argument("--quiet", action="store_true")
     p_mg.add_argument("--json", action="store_true")
+    p_mg.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     p_mq = mus_sub.add_parser("qa", help="Generate samples & run 100-point QA + control ablations")
-    p_mq.add_argument("--out-dir", default=None, help="Output directory (default: outputs/musician_samples)")
+    p_mq.add_argument("--out-dir", default=None, help="Output directory (default: outputs/musician_samples); samples that are there already are renamed, not replaced")
     p_mq.add_argument("--presets", default="all", help="Comma-separated preset IDs or 'all'")
     p_mq.add_argument("--skip-existing", action="store_true", help="Reuse existing generated MP3 + meta")
     p_mq.add_argument("--no-ablations", action="store_true", help="Skip 5 control-ablation pairs")
     p_mq.add_argument("--report", default=None, help="Markdown report path (default: docs/QA_REPORT.md)")
     p_mq.add_argument("--html", default=None, help="Interactive QA review HTML path (default: review/musician_qa.html)")
     p_mq.add_argument("--json", action="store_true")
+    p_mq.add_argument("--force", action="store_true", help="Replace a file named with --report or --html")
 
     # Quick Film & Cinema SFX generator subcommand
     p_sfx = sub.add_parser("sfx", help="Generate short Film & Cinema Sound Effects (1.0s-10.0s) with DSP trim & normalize")
@@ -2487,6 +2532,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sfx.add_argument("-o", "--output", default=None, help="Output audio path")
     p_sfx.add_argument("--no-autostart", action="store_true")
     p_sfx.add_argument("--json", action="store_true")
+    p_sfx.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # Hard-Spec QA Admission Gate subcommand
     p_qa = sub.add_parser("qa", help="Hard-Spec QA Admission Gate: static audit, prompt linter & single-case check")
@@ -2608,6 +2654,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional structure blueprint ID (e.g. short-clip, game-bgm-loop, modern-pop-full)",
     )
     p_rev_style.add_argument("--json", action="store_true", help="Print analysis (and generation result) as JSON")
+    p_rev_style.add_argument("--force", action="store_true", help="Replace output files that are there already")
     p_rev_style.add_argument("--generate", action="store_true", help="Generate a new track from the reversed style prompt")
     p_rev_style.add_argument("-d", "--duration", type=float, default=None, help="Target duration in seconds when using --generate")
     p_rev_style.add_argument("-o", "--output", default=None, help="Output audio path when using --generate")
@@ -2630,6 +2677,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_retake.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_retake.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
     p_retake.add_argument("--json", action="store_true", help="Print retake result as JSON")
+    p_retake.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # Melody Cover / Re-arrangement via SheetSage2 ABC Transcription
     p_cover = sub.add_parser(
@@ -2647,6 +2695,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cover.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_cover.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
     p_cover.add_argument("--json", action="store_true", help="Print transcription and generation result as JSON")
+    p_cover.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # Section Replace / Insert / Cut (acemusic v0.4.1)
     p_rep = sub.add_parser(
@@ -2668,6 +2717,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_rep.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
     p_rep.add_argument("--json", action="store_true", help="Print result as JSON")
+    p_rep.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # Rerender / Remaster (acemusic v0.4.1)
     p_rr = sub.add_parser(
@@ -2686,6 +2736,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rr.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_rr.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
     p_rr.add_argument("--json", action="store_true", help="Print result as JSON")
+    p_rr.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # Encode Uploaded Audio (acemusic v0.4.1)
     p_enc = sub.add_parser(
@@ -2715,6 +2766,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_st.add_argument("--no-autostart", action="store_true", help="Fail instead of auto-starting the service")
     p_st.add_argument("--quiet", action="store_true", help="Suppress progress logs on stderr")
     p_st.add_argument("--json", action="store_true", help="Print result as JSON")
+    p_st.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # ABC Score utilities (Vocal -> Ins instrumental score transfer)
     p_score = sub.add_parser(
@@ -2735,6 +2787,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Overlap resolution mode when V: Vocal overlaps V: Ins notes (default: vocal)",
     )
     p_sti.add_argument("--json", action="store_true", help="Print structured transfer result as JSON")
+    p_sti.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # True 5-Channel NES 2A03 Hardware Waveform Synthesizer (0 VRAM CPU)
     p_nes = sub.add_parser(
@@ -2772,6 +2825,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run ChiptuneHardwareAnalyzer QA check and attach summary",
     )
     p_nes.add_argument("--json", action="store_true", help="Print render result as JSON")
+    p_nes.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     # Export Visualizer MP4
     p_mp4 = sub.add_parser(
@@ -2785,6 +2839,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_mp4.add_argument("--title", default=None, help="Optional MP4 metadata title")
     p_mp4.add_argument("--subtitle", default=None, help="Optional MP4 metadata subtitle/comment")
     p_mp4.add_argument("--json", action="store_true", help="Print export result as JSON")
+    p_mp4.add_argument("--force", action="store_true", help="Replace output files that are there already")
 
     kit_cli.add_commands(sub)
     return parser

@@ -897,6 +897,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                             "--preset", "01-8bit-virtuoso",
                             "--recipe-json", '{"abc": false}',
                             "-o", str(out_file),
+                            "--force",
                             "--no-autostart",
                             "--json",
                         ]
@@ -912,6 +913,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                             "musician", "gen",
                             "--preset", "61-8bit-nes-pure-chip",
                             "-o", str(out_file),
+                            "--force",
                             "--no-autostart",
                             "--json",
                         ]
@@ -929,6 +931,7 @@ class TestV73ReviewRegressions(unittest.TestCase):
                             "--loop-mode",
                             "--penalty", "1.3",
                             "-o", str(out_file),
+                            "--force",
                             "--no-autostart",
                             "--json",
                         ]

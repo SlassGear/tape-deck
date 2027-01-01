@@ -4,7 +4,8 @@ The home folder keeps only a note that names the other one. ``desktop/data-folde
 
 A move copies everything into INCOMING in the target and compares it, renames the originals into ASIDE, and then writes
 the note, which is the only switch: until then nothing in the target looks like a library. After it the copies get their
-real names, and when those are on the disk and complete, ASIDE becomes OLD, which is deleted. For a move that was killed the next start puts the originals back,
+real names, and when those are on the disk and complete, ASIDE becomes OLD, which is deleted. Originals that changed during
+the copy stop the move before that. For a move that was killed the next start puts the originals back,
 or goes on when the note was written (`_settle`). Nothing outside these three folders is ever deleted.
 """
 
@@ -16,6 +17,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import stat
 import time
@@ -52,6 +54,55 @@ class DataFolderError(home_move.HomeMoveError):
         super().__init__(text)
         self.ended = False  # Set by a worker that may not go on after it.
         self.key, self.values = f"data.error.{key}", {name: str(value) for name, value in values.items()}
+
+
+def aside_name(path: Path) -> Path:
+    """A free name beside `path`. The ending changes because the engine takes every model file that it finds in a folder."""
+    number = 1
+    while os.path.lexists(free := path.with_name(f"{path.name}.old{f'-{number}' if number > 1 else ''}")):
+        number += 1
+    return free
+
+
+def set_aside(path: Path) -> Path:
+    """Rename what has to make way, and return its new name: it may be the user's only copy."""
+    free = aside_name(path)
+    _rename(path, free)
+    return free
+
+
+def damaged_files(folder: Path) -> list[Path]:
+    """Lists and settings that could not be read and got a name from `aside_name`."""
+    known = re.compile(rf"({'|'.join(map(re.escape, home_move._JSON_TOP_LEVEL))})\.old(-\d+)?")
+    return sorted(path for path in folder.iterdir() if known.fullmatch(path.name))
+
+
+def put_in_place(working: Path, target: Path) -> None:
+    """Give a finished file its name. Another one that had it stays beside it."""
+    former = set_aside(target) if os.path.lexists(target) else None
+    try:
+        os.replace(working, target)
+    except BaseException:
+        if former:
+            _rename(former, target)
+        raise
+
+
+def program_folder() -> Path | None:
+    """The folder of the installed app, None in a checkout. It is only for the files of the program."""
+    source = Path(__file__).resolve().parents[1]
+    studio = source.parent
+    return studio.parents[1] if (source.name, studio.name, studio.parent.name) == ("source", "studio", "resources") else None
+
+
+def refuse_program_folder(folder: str | Path) -> None:
+    """Called for a folder that the user chooses for data, models or bundles. One that is in use already goes on working."""
+    program = program_folder()
+    if program and _inside(Path(folder).expanduser().absolute(), [program]):
+        raise DataFolderError(
+            "program", f"{folder} is inside the program folder of Tape Deck, which is only for the program's own files. Choose a folder outside {program}.",
+            path=folder, program=program,
+        )
 
 
 def _note(home: Path) -> dict[str, str]:
@@ -505,7 +556,7 @@ def _library(old: Path, pairs: list[tuple[str, str]]) -> dict[str, Any]:
     found = {}
     for name in home_move._JSON_TOP_LEVEL:
         try:
-            found[name] = home_move._rewrite_value(json.loads((old / name).read_text(encoding="utf-8")), pairs)
+            found[name] = home_move._rewrite_value(json.loads((old / name).read_text(encoding="utf-8-sig")), pairs)
         except FileNotFoundError:
             continue
         except (OSError, ValueError) as exc:
@@ -568,8 +619,10 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         target = tidy(target / FOLDER_NAME)
     if target == old:
         return old
+    refuse_program_folder(target)
 
-    entries = [old / name for name in _DATA if os.path.lexists(old / name)]
+    names = [*_DATA, *(path.name for path in damaged_files(old))]
+    entries = [old / name for name in names if os.path.lexists(old / name)]
     going = [entry for entry in (*entries, old / _CACHE, old / OLD) if os.path.lexists(entry)]
     folders = [folder for entry in going for folder in _walk(entry)[0]]
     inside = DataFolderError("inside", "Choose a folder outside the current one")
@@ -587,7 +640,7 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         raise DataFolderError("notEmpty", f"The folder is not empty: {taken}", path=taken)
     # Paths may be stored as the folder was named or as what that name led to.
     pairs = [(form, str(target)) for form in dict.fromkeys((os.path.abspath(stored), os.path.abspath(old), os.path.realpath(old)))]
-    library = _library(old, pairs)
+    library, before = _library(old, pairs), _states(old, entries)
 
     if not target.is_dir() and not target.parent.is_dir():  # Made, it could be below the place of a missing disk.
         raise DataFolderError("missing", f"{target.parent} does not exist. Connect that disk, or make the folder first.", path=target.parent)
@@ -603,12 +656,15 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         for name, content in library.items():
             home_move._write_json_atomic(staging / name, content)
         home_move._rewrite_json_files(staging, pairs, strict=True)
+        kept_lists = [staging / path.name for path in damaged_files(old) if path.name.startswith("tracks_index.json.")]
+        for kept in kept_lists:
+            _rewrite_kept(kept, pairs)
         moved_runtime = home_move._rewrite_runtime(staging / ".runtime", pairs)
-        rewritten = (*home_move._json_candidates(staging), *staging.glob(".runtime/*/venv/pyvenv.cfg"))
+        rewritten = (*home_move._json_candidates(staging), *kept_lists, *staging.glob(".runtime/*/venv/pyvenv.cfg"))
         _flush([path for path in rewritten if path.is_file()])  # Not everyone has every one of them.
 
         files = _states(staging, entries)
-        for name in dict.fromkeys((*_DATA, _CACHE, *(entry.name for entry in entries if old != home))):
+        for name in dict.fromkeys((*names, _CACHE, *(entry.name for entry in entries if old != home))):
             if os.path.lexists(old / name):
                 _rename(old / name, aside / name)
         _arrived(staging, files, aside)
@@ -618,6 +674,7 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
         _sync_folders([*(folder for entry in entries for folder in _walk(staging / entry.name)[0]), staging, target, aside, old])
         with contextlib.suppress(PermissionError):  # It may be one that can be entered but not listed.
             _sync_folders([target.parent])
+        _unchanged(aside, before)
         _choose(home, target, old)
     except BaseException as exc:
         if _note(home) != {"path": str(target), "from": str(old)}:
@@ -629,6 +686,20 @@ def _move(given: Path, target: Path, progress: Progress, cancelled: Callable[[],
     if moved_runtime:
         home_move._check_runtime(target / ".runtime")
     return target
+
+
+def _rewrite_kept(path: Path, pairs: list[tuple[str, str]]) -> None:
+    """The new paths in a song list that only had damaged entries. One that is no JSON stays as it is, byte for byte."""
+    if path.is_symlink():
+        return
+    info = path.stat()
+    try:
+        data = json.loads(path.read_bytes().decode("utf-8-sig"))
+        if (updated := home_move._rewrite_value(data, pairs)) != data:
+            home_move._write_json_atomic(path, updated)
+            os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))  # By which the app knows that the user has seen it.
+    except (ValueError, RecursionError):
+        pass
 
 
 def _take_back(old: Path, home: Path, target: Path, made: bool, cause: BaseException) -> None:
@@ -662,6 +733,14 @@ def _arrived(staging: Path, files: dict[Path, tuple[int, int, int]], aside: Path
             raise DataFolderError("damaged", f"The copy at {path} is gone or has changed. Check that disk.", path=path)
         if os.path.lexists(original) and os.path.samestat(os.lstat(path), os.lstat(original)):
             raise DataFolderError("inside", "Choose a folder outside the current one")
+
+
+def _unchanged(aside: Path, before: dict[Path, tuple[int, int, int]]) -> None:
+    """The originals are deleted after the switch, so they may hold nothing that came or changed while they were copied."""
+    entries = [path for path in aside.iterdir() if path.name != _CACHE and not path.name.startswith(_JOURNAL)]
+    for name, state in _states(aside, entries).items():
+        if before.get(name) != state:
+            raise DataFolderError("changed", f"{name} was added or changed during the move, so nothing was moved. Close what writes there, then try again.", path=name)
 
 
 def _copy(old: Path, target: Path, entries: list[Path], progress: Progress, cancelled: Callable[[], bool]) -> None:

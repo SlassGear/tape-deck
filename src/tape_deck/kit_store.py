@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from .constants import APP_VERSION
+from .data_folder import put_in_place
 
 # What this version needs, with the size and SHA-256 of every file. It only changes with the app.
 COMPONENTS_FILE = Path(__file__).resolve().parent / "data" / "components.json"
@@ -272,8 +273,9 @@ def _linked(source: Path, target: Path) -> bool:
         return False
 
 
-def place(source: Path, target: Path, *, copy: bool = False) -> None:
-    """Put a finished file where the engine looks for it, without extra space when both are on one disk."""
+def place(source: Path, target: Path, *, copy: bool = False, keep: bool = True) -> None:
+    """Put a finished file where the engine looks for it, without extra space when both are on one disk.
+    Another file that is there stays beside it, unless it is one of ours (`keep` is off)."""
     if source == target:
         return
     try:
@@ -290,6 +292,9 @@ def place(source: Path, target: Path, *, copy: bool = False) -> None:
     try:
         if copy or not _linked(source, working):
             shutil.copy2(source, working)
-        working.replace(target)
+        if keep:
+            put_in_place(working, target)
+        else:
+            working.replace(target)
     finally:
         working.unlink(missing_ok=True)

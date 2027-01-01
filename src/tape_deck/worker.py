@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import contextlib
 import inspect
 import json
 import math
@@ -58,7 +59,7 @@ from .constants import (
 )
 from . import data_folder, kit_service, kit_store
 from .gpu import read_gpu_memory
-from .home_move import HomeMoveError, finish_move
+from .home_move import HomeMoveError, _write_json_atomic, finish_move
 from .kit_service import KitService
 from .musician import (
     PRESET_AUDIO_MANIFEST,
@@ -241,6 +242,44 @@ def _safe_stem_file(base_dir: Path, stem_name: str, ext: str = "wav") -> Path:
     if not dest.is_relative_to(root_resolved):
         raise ValueError(f"Unsafe stem destination path for {stem_name!r}")
     return dest
+
+
+def _put_stems(staging: Path, stems_dir: Path) -> None:
+    """Give a finished set of stems its place. The set before it stays beside it, with whatever the user put there."""
+    if not os.path.lexists(stems_dir):
+        staging.replace(stems_dir)
+        return
+    spare = data_folder.aside_name(stems_dir)
+    try:
+        stems_dir.rename(spare)
+        try:
+            staging.replace(stems_dir)
+        except OSError:
+            spare.rename(stems_dir)
+            raise
+    except OSError as exc:  # On Windows, a file in it that is open.
+        staging.replace(spare)
+        raise AceMusicError(f"The new stems are in {spare}, because the earlier ones in {stems_dir} are in use: {exc}") from exc
+
+
+def _delete_stems(stems_dir: Path) -> None:
+    """Delete the stems of a track, earlier sets too. What the user put beside them stays."""
+    earlier = [path for path in stems_dir.parent.glob(f"{stems_dir.name}.old*") if re.fullmatch(r"\.old(-\d+)?", path.name.removeprefix(stems_dir.name))]
+    for folder in (stems_dir, *earlier):
+        names = {f"{name}.wav" for name in ("drums", "bass", "other", "vocals", "guitar", "piano")}
+        try:
+            names |= {Path(str(stem["audio_path"])).name for stem in json.loads((folder / "stems.json").read_text(encoding="utf-8"))["stems"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        for name in (*names, "stems.json"):
+            try:
+                (folder / name).unlink(missing_ok=True)
+            except OSError as exc:
+                print(f"[delete] {folder / name}: {exc}", file=sys.stderr, flush=True)
+        try:
+            folder.rmdir()
+        except OSError:
+            pass  # Not empty, or not there.
 
 
 def _check_stems_last_attempt(st: dict[str, Any]) -> None:
@@ -715,9 +754,13 @@ class StudioWorker:
         self.settings_file = self.home_dir / "studio_settings.json"
         self.tracks_index_file = self.home_dir / "tracks_index.json"
         self.custom_presets_file = self.home_dir / "custom_presets.json"
+        self.set_aside: list[str] = []  # Damaged files of the user under their new names, until the user has seen them.
         self.settings = self._load_settings()
         self.tracks: list[dict[str, Any]] = self._load_tracks()
         self.custom_presets: list[dict[str, Any]] = self._load_custom_presets()
+        with contextlib.suppress(OSError):  # Those of this start are named in any case.
+            seen = self.settings.get("set_aside_seen")
+            self.set_aside = [str(path) for path in data_folder.damaged_files(self.home_dir) if not isinstance(seen, list) or self._mark(path) not in seen]
 
         self._lock = threading.RLock()
         self._engine_op_lock = threading.Lock()
@@ -845,6 +888,54 @@ class StudioWorker:
             self.manager.cleanup_owned_service()
         kit_store.close()
 
+    def _stored(self, file: Path, kind: type) -> Any:
+        """What a file of the user holds, None when there is none. Only a missing one counts as empty: what cannot be
+        read stops the start, and what is damaged is renamed and named in the app, or the next save would replace it."""
+        try:
+            content = file.read_bytes()
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise data_folder.DataFolderError("unreadable", f"Could not read {file}: {exc}", file=file) from exc
+        try:
+            data = json.loads(content.decode("utf-8-sig"))  # Some editors put a mark at the start.
+        except (ValueError, RecursionError):
+            data = None
+        if isinstance(data, kind):
+            return data
+        self._keep_damaged(file)
+        return None
+
+    def _keep_damaged(self, file: Path) -> None:
+        try:
+            self.set_aside.append(str(data_folder.set_aside(file)))
+        except OSError as exc:
+            raise data_folder.DataFolderError("unreadable", f"{file} is damaged and could not be renamed: {exc}", file=file) from exc
+
+    def _stored_rows(self, file: Path, valid: Callable[[dict[str, Any]], bool]) -> list[dict[str, Any]]:
+        data = self._stored(file, list) or []
+        rows = [row for row in data if isinstance(row, dict) and valid(row)]
+        if len(rows) != len(data):
+            # A copy, so that there is a list at any moment: without one the next start would show an empty library.
+            kept = data_folder.aside_name(file)
+            try:
+                try:
+                    shutil.copy2(file, kept)
+                    data_folder._flush([kept])
+                    _write_json_atomic(file, rows)
+                except BaseException:
+                    kept.unlink(missing_ok=True)
+                    raise
+            except OSError as exc:
+                raise data_folder.DataFolderError("unreadable", f"{file} has damaged entries, and it could not be written without them: {exc}", file=file) from exc
+            self.set_aside.append(str(kept))
+        return rows
+
+    @staticmethod
+    def _mark(kept: Path) -> str:
+        """Tells a damaged file from a later one under the same name."""
+        return f"{kept.name}@{kept.stat().st_mtime_ns}"
+
     def _load_settings(self) -> dict[str, Any]:
         defaults: dict[str, Any] = {
             "models_dir": "",
@@ -866,14 +957,9 @@ class StudioWorker:
             "sheetsage2_dir": "",
         }
         saved: dict[str, Any] = {}
-        if self.settings_file.is_file():
-            try:
-                loaded = json.loads(self.settings_file.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    saved = loaded
-                    defaults.update(saved)
-            except Exception:
-                pass
+        if (loaded := self._stored(self.settings_file, dict)) is not None:
+            saved = loaded
+            defaults.update(saved)
 
         has_saved_priority = "style_reverse_priority" in saved
         has_saved_enabled = "style_reverse_enabled" in saved
@@ -906,30 +992,36 @@ class StudioWorker:
 
     def _save_settings(self) -> None:
         with self._lock:
-            tmp = self.settings_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            _write_json_atomic(self.settings_file, self.settings)
             if os.name != "nt":
                 try:
-                    os.chmod(tmp, 0o600)
+                    os.chmod(self.settings_file, 0o600)
                 except OSError:
                     pass
-            tmp.replace(self.settings_file)
 
     def _load_tracks(self) -> list[dict[str, Any]]:
-        if not self.tracks_index_file.is_file():
-            return []
-        try:
-            data = json.loads(self.tracks_index_file.read_text(encoding="utf-8"))
-            if isinstance(data, list):
-                return [t for t in data if isinstance(t, dict) and Path(t.get("audio_path", "")).is_file()]
-        except Exception:
-            pass
-        return []
+        # A song whose file is not there stays: its disk may be away, and only the user deletes songs.
+        tracks = self._stored_rows(self.tracks_index_file, lambda t: bool(t.get("id") and isinstance(t.get("audio_path"), str)))
+        self._missing_files = {t["audio_path"] for t in tracks if not os.path.isfile(t["audio_path"])}
+        self._missing_looked_at, self._missing_looking = time.monotonic(), False
+        return tracks
+
+    def _missing_files_now(self) -> set[str]:
+        """Songs whose file is not there. Those that were missing at the start are looked for again in the background, at most
+        every 30 s: a share that is away can take seconds for each of them, and `state` must not wait."""
+        with self._lock:
+            if self._missing_files and not self._missing_looking and time.monotonic() - self._missing_looked_at >= 30.0 and not self._shutting_down.is_set():
+                self._missing_looking = True
+                threading.Thread(target=self._look_for_missing, daemon=True).start()
+            return self._missing_files
+
+    def _look_for_missing(self) -> None:
+        missing = {path for path in self._missing_files if not os.path.isfile(path)}
+        with self._lock:
+            self._missing_files, self._missing_looked_at, self._missing_looking = missing, time.monotonic(), False
 
     def _save_tracks(self) -> None:
-        tmp = self.tracks_index_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.tracks, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(self.tracks_index_file)
+        _write_json_atomic(self.tracks_index_file, self.tracks)
 
     def _compute_track_qa(
         self,
@@ -1001,20 +1093,10 @@ class StudioWorker:
         }
 
     def _load_custom_presets(self) -> list[dict[str, Any]]:
-        if not self.custom_presets_file.is_file():
-            return []
-        try:
-            data = json.loads(self.custom_presets_file.read_text(encoding="utf-8"))
-            if isinstance(data, list):
-                return [p for p in data if isinstance(p, dict) and p.get("id") and isinstance(p.get("composition"), dict)]
-        except Exception:
-            pass
-        return []
+        return self._stored_rows(self.custom_presets_file, lambda p: bool(p.get("id") and isinstance(p.get("composition"), dict)))
 
     def _save_custom_presets(self) -> None:
-        tmp = self.custom_presets_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.custom_presets, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(self.custom_presets_file)
+        _write_json_atomic(self.custom_presets_file, self.custom_presets)
 
     def _build_manager(self) -> AceMusicManager:
         with self._lock:
@@ -1288,11 +1370,12 @@ class StudioWorker:
         engine_caps = self._engine_capabilities()
 
         with self._lock:
+            missing = self._missing_files_now()
             busy = any(j["status"] in ("running", "queued") for j in self.jobs)
             jobs_copy = [dict(j) for j in self.jobs]
             # state is polled every 0.8-3.5 s: recipes stay out of it and are read with track.recipe.
             tracks_copy = [
-                {**{k: v for k, v in t.items() if k != "recipe"}, "has_recipe": bool(t.get("recipe"))}
+                {**{k: v for k, v in t.items() if k != "recipe"}, "has_recipe": bool(t.get("recipe")), **({"missing": True} if t.get("audio_path") in missing else {})}
                 for t in self.tracks
             ]
             upd = dict(self.update_info) if self.update_info else None
@@ -1326,6 +1409,7 @@ class StudioWorker:
             "musician": musician_cat,
             "gpu_memory": self._gpu_memory_now(),
             "update": upd,
+            "set_aside": list(self.set_aside),
         }
 
     def handle(
@@ -1368,6 +1452,8 @@ class StudioWorker:
         if method == "setup.set":
             with self._lock:
                 before = str(self.settings.get("models_dir") or "")
+                if (chosen := str(params.get("models_dir") or "")) and chosen != before:
+                    data_folder.refuse_program_folder(chosen)
                 for key in (
                     "models_dir",
                     "model_source",
@@ -1870,7 +1956,8 @@ class StudioWorker:
                     "plan_caption_prompt": take_plan_lock,
                 }
 
-            def _render_single_take(cfg: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+            def _render_single_take(cfg: dict[str, Any]) -> dict[str, Any] | None:
+                """None when cancelled. A finished vocal reference is in `cfg["vocal"]`, also when this fails after it."""
                 t0 = time.monotonic()
                 track_id = uuid.uuid4().hex[:12]
                 suffix = f"_take{chr(65 + cfg['idx'])}" if take_count > 1 else ""
@@ -1887,16 +1974,6 @@ class StudioWorker:
                 eff_plan_lock = cfg["plan_caption_prompt"]
                 transfer_stats: dict[str, Any] | None = None
                 source_vocal_track_id: str | None = None
-                pending_vocal_rec: dict[str, Any] | None = None
-
-                def _cleanup_uncommitted_vocal() -> None:
-                    if pending_vocal_rec is not None:
-                        try:
-                            vp = Path(str(pending_vocal_rec.get("audio_path") or ""))
-                            if vp.is_file():
-                                vp.unlink()
-                        except OSError:
-                            pass
 
                 if use_score_transfer:
                     draft_lang = infer_draft_language(draft_lyrics, language)
@@ -1920,7 +1997,7 @@ class StudioWorker:
                             )
                             time.sleep(0.05)
                             if cancel.is_set():
-                                return None, None
+                                return None
                             v_dur = _generate_fixture_wav(
                                 vocal_out_path,
                                 duration=min(float(fixture_target), 4.0),
@@ -2021,10 +2098,6 @@ class StudioWorker:
                                 cancel_event=cancel,
                             )
                             draft_abc = v_res.score_abc
-                            if not (draft_abc and draft_abc.strip()):
-                                raise AceMusicError(
-                                    "Vocal reference render did not produce an ABC score for vocal-score-transfer."
-                                )
                             vocal_rec = {
                                 "id": vocal_track_id,
                                 "session_id": v_res.session_id,
@@ -2062,7 +2135,11 @@ class StudioWorker:
                                 "favorite": False,
                                 "created_at": datetime.now().isoformat(timespec="seconds"),
                             }
-                        pending_vocal_rec = vocal_rec
+                        cfg["vocal"] = vocal_rec
+                        if not (draft_abc and draft_abc.strip()):
+                            raise AceMusicError(
+                                "Vocal reference render did not produce an ABC score for vocal-score-transfer."
+                            )
                         source_vocal_track_id = vocal_track_id
                     else:
                         # Fast score-only path (~4s on GPU; skips Music Tokens, DiT & Audio Decoder)
@@ -2075,7 +2152,7 @@ class StudioWorker:
                             )
                             time.sleep(0.05)
                             if cancel.is_set():
-                                return None, None
+                                return None
                             draft_abc = _build_fixture_vocal_draft_abc(
                                 bpm=bpm or 108,
                                 keyscale=keyscale or "C major",
@@ -2121,187 +2198,65 @@ class StudioWorker:
                             draft_abc = score_res["score_abc"]
 
                     if cancel.is_set():
-                        _cleanup_uncommitted_vocal()
-                        return None, None
+                        return None
 
-                    try:
-                        # Step 2: Deterministic Vocal -> Ins ABC score transfer
-                        assert draft_abc is not None
-                        transfer_res = transfer_vocal_to_ins(draft_abc, overlap="vocal")
-                        transferred_abc = transfer_res["abc"]
-                        transfer_stats = {
-                            "moved": int(transfer_res["moved"]),
-                            "trimmed": int(transfer_res["trimmed"]),
-                            "dropped": int(transfer_res["dropped"]),
-                            "chords_kept": int(transfer_res["chords_kept"]),
-                            "sections": list(transfer_res["sections"]),
-                            "post_has_vocal": bool(has_vocal_melody(transferred_abc)),
-                        }
+                    # Step 2: Deterministic Vocal -> Ins ABC score transfer
+                    assert draft_abc is not None
+                    transfer_res = transfer_vocal_to_ins(draft_abc, overlap="vocal")
+                    transferred_abc = transfer_res["abc"]
+                    transfer_stats = {
+                        "moved": int(transfer_res["moved"]),
+                        "trimmed": int(transfer_res["trimmed"]),
+                        "dropped": int(transfer_res["dropped"]),
+                        "chords_kept": int(transfer_res["chords_kept"]),
+                        "sections": list(transfer_res["sections"]),
+                        "post_has_vocal": bool(has_vocal_melody(transferred_abc)),
+                    }
 
-                        # Step 3: Pure instrumental render locked to transferred ABC score
-                        eff_prompt = build_instrumental_render_prompt(prompt)
-                        if eff_plan_cap:
-                            eff_plan_cap = build_instrumental_render_prompt(eff_plan_cap)
-                        eff_score = transferred_abc
-                        eff_lyrics = ""
-                        eff_language = None
-                        eff_abc = True
-                    except Exception:
-                        _cleanup_uncommitted_vocal()
-                        raise
+                    # Step 3: Pure instrumental render locked to transferred ABC score
+                    eff_prompt = build_instrumental_render_prompt(prompt)
+                    if eff_plan_cap:
+                        eff_plan_cap = build_instrumental_render_prompt(eff_plan_cap)
+                    eff_score = transferred_abc
+                    eff_lyrics = ""
+                    eff_language = None
+                    eff_abc = True
 
-                try:
-                    if self.fixture_mode:
-                        fixture_target = duration or 90
-                        self._update_job(
-                            job["id"],
-                            message=f"Generating {cfg['label']} ({cfg['idx'] + 1}/{take_count}) ...",
-                            plan={
-                                "bpm": bpm or 108,
-                                "keyscale": keyscale or "C major",
-                                "timesignature": timesignature,
-                                "duration": fixture_target,
-                                "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {eff_prompt}",
-                            },
-                        )
-                        for stage in ("planning", *(("score",) if writes_score else ()), "render"):
-                            self._update_job(job["id"], progress=_take_progress(cfg["idx"], stage, 0.0, float(fixture_target)))
-                            time.sleep(float(os.environ.get("TAPE_DECK_TEST_STEP", 0.1)))
-                        if cancel.is_set():
-                            _cleanup_uncommitted_vocal()
-                            return None, None
-                        actual_dur = _generate_fixture_wav(
-                            out_path, duration=min(float(fixture_target), 4.0), bpm=bpm or 108, variant=cfg["idx"]
-                        )
-                        sfx_dsp_info: dict[str, Any] | None = None
-                        if creation_mode == "sfx":
-                            sfx_dsp_info = process_sfx_audio(
-                                out_path,
-                                trim_silence=bool(sfx_post.get("trim_silence", True)),
-                                fade_edges=bool(sfx_post.get("fade_edges", True)),
-                                normalize=bool(sfx_post.get("normalize", True)),
-                            )
-                            if sfx_dsp_info.get("processed") and sfx_dsp_info.get("final_duration"):
-                                actual_dur = float(sfx_dsp_info["final_duration"])
-                        elapsed = time.monotonic() - t0
-                        fixture_track: dict[str, Any] = {
-                            "id": track_id,
-                            "session_id": f"fixture-gen-{uuid.uuid4().hex[:8]}",
-                            "batch_id": batch_id,
-                            "take_index": cfg["idx"],
-                            "take_count": take_count,
-                            "take_label": cfg["label"],
-                            "take_variant": cfg["variant"],
-                            "take_strategy": take_strategy,
-                            "creation_mode": creation_mode,
-                            "sfx_dsp": sfx_dsp_info,
-                            "user_direction": user_direction,
-                            "title": take_title,
-                            "base_title": title,
-                            "prompt": eff_prompt,
-                            "lyrics": eff_lyrics,
-                            "instrumental": True if use_score_transfer else (
-                                not bool(eff_lyrics.strip()) or all(
-                                    ln.strip().startswith("[") and ln.strip().endswith("]")
-                                    for ln in eff_lyrics.splitlines()
-                                    if ln.strip()
-                                )
-                            ),
-                            "genre_key": genre_key,
-                            "template_id": template_id,
-                            "audio_path": str(out_path),
-                            "filename": out_path.name,
-                            "format": "wav",
-                            "duration": fixture_target,
-                            "duration_seconds": round(actual_dur, 2),
-                            "elapsed_seconds": round(elapsed, 2),
+                if self.fixture_mode:
+                    fixture_target = duration or 90
+                    self._update_job(
+                        job["id"],
+                        message=f"Generating {cfg['label']} ({cfg['idx'] + 1}/{take_count}) ...",
+                        plan={
                             "bpm": bpm or 108,
                             "keyscale": keyscale or "C major",
                             "timesignature": timesignature,
-                            "seed": cfg["seed"],
-                            "plan": {
-                                "bpm": bpm or 108,
-                                "keyscale": keyscale or "C major",
-                                "timesignature": timesignature,
-                                "duration": fixture_target,
-                                "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {eff_prompt}",
-                            },
-                            "score_abc": eff_score or (FIXTURE_SCORE if eff_abc else None),
-                            "score_path": None,
-                            "loop_mode": bool(loop_mode),
-                            "favorite": False,
-                            "created_at": datetime.now().isoformat(timespec="seconds"),
-                        }
-                        if form_method is not None:
-                            fixture_track["form_method"] = form_method
-                        if transfer_stats is not None:
-                            fixture_track["transfer_stats"] = transfer_stats
-                        if source_vocal_track_id is not None:
-                            fixture_track["source_vocal_track_id"] = source_vocal_track_id
-                        return fixture_track, pending_vocal_rec
-
-                    def on_event(ev: dict[str, Any]) -> None:
-                        stage = ev.get("stage")
-                        prefix = f"[{cfg['label']} {cfg['idx'] + 1}/{take_count}] " if take_count > 1 else ""
-                        if stage == "queued":
-                            self._update_job(
-                                job["id"], progress=_take_progress(cfg["idx"], "queued"), message=f"{prefix}Waiting for GPU queue ..."
-                            )
-                        elif stage in ("planning", "score", "render"):
-                            self._update_job(job["id"], progress=_take_progress(cfg["idx"], stage, bars=ev.get("bars")))
-                        elif stage == "plan":
-                            self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Musical plan ready ...")
-                        elif stage == "audio":
-                            self._update_job(
-                                job["id"],
-                                progress=_take_progress(cfg["idx"], "render", ev["rendered_seconds"], ev["target_seconds"]),
-                                message=f"{prefix}Rendering audio {ev['rendered_seconds']:.1f}s / {ev['target_seconds']:.0f}s ...",
-                            )
-
-                    with self._lock:
-                        staged_flag = bool(self.settings.get("staged", False))
-                    res = self.manager.generate(
-                        caption=eff_prompt,
-                        output_path=out_path,
-                        lyrics=eff_lyrics,
-                        duration=duration,
-                        bpm=bpm,
-                        keyscale=keyscale,
-                        timesignature=timesignature,
-                        seed=cfg["seed"],
-                        language=eff_language,
-                        abc=eff_abc,
-                        plan_caption=eff_plan_cap,
-                        plan_caption_prompt=eff_plan_lock,
-                        sampler=sampler,
-                        steps=steps,
-                        sampling=cfg["sampling"],
-                        cfg_scale=cfg_scale,
-                        score=eff_score,
-                        score_semitones=score_semitones,
-                        score_octaves=score_octaves,
-                        concurrency=(min(2, take_count) if (take_count > 1 and not staged_flag) else 1),
-                        hissyfilter=hissyfilter,
-                        audio_format=fmt,
-                        auto_start=True,
-                        save_metadata=True,
-                        progress_cb=lambda m: self._update_job(job["id"], message=f"[{cfg['label']}] {m}" if take_count > 1 else m),
-                        event_cb=on_event,
-                        cancel_event=cancel,
+                            "duration": fixture_target,
+                            "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {eff_prompt}",
+                        },
                     )
-                    sfx_dsp_info_live: dict[str, Any] | None = None
-                    final_dur_sec = res.duration_seconds
+                    for stage in ("planning", *(("score",) if writes_score else ()), "render"):
+                        self._update_job(job["id"], progress=_take_progress(cfg["idx"], stage, 0.0, float(fixture_target)))
+                        time.sleep(float(os.environ.get("TAPE_DECK_TEST_STEP", 0.1)))
+                    if cancel.is_set():
+                        return None
+                    actual_dur = _generate_fixture_wav(
+                        out_path, duration=min(float(fixture_target), 4.0), bpm=bpm or 108, variant=cfg["idx"]
+                    )
+                    sfx_dsp_info: dict[str, Any] | None = None
                     if creation_mode == "sfx":
-                        sfx_dsp_info_live = process_sfx_audio(
-                            res.output_path,
+                        sfx_dsp_info = process_sfx_audio(
+                            out_path,
                             trim_silence=bool(sfx_post.get("trim_silence", True)),
                             fade_edges=bool(sfx_post.get("fade_edges", True)),
                             normalize=bool(sfx_post.get("normalize", True)),
                         )
-                        if sfx_dsp_info_live.get("processed") and sfx_dsp_info_live.get("final_duration"):
-                            final_dur_sec = float(sfx_dsp_info_live["final_duration"])
-                    live_track: dict[str, Any] = {
+                        if sfx_dsp_info.get("processed") and sfx_dsp_info.get("final_duration"):
+                            actual_dur = float(sfx_dsp_info["final_duration"])
+                    elapsed = time.monotonic() - t0
+                    fixture_track: dict[str, Any] = {
                         "id": track_id,
+                        "session_id": f"fixture-gen-{uuid.uuid4().hex[:8]}",
                         "batch_id": batch_id,
                         "take_index": cfg["idx"],
                         "take_count": take_count,
@@ -2309,55 +2264,186 @@ class StudioWorker:
                         "take_variant": cfg["variant"],
                         "take_strategy": take_strategy,
                         "creation_mode": creation_mode,
-                        "sfx_dsp": sfx_dsp_info_live,
+                        "sfx_dsp": sfx_dsp_info,
                         "user_direction": user_direction,
-                        "session_id": res.session_id,
                         "title": take_title,
                         "base_title": title,
                         "prompt": eff_prompt,
                         "lyrics": eff_lyrics,
-                        "instrumental": True if (creation_mode == "sfx" or use_score_transfer) else (not bool(eff_lyrics.strip()) or all(
-                            ln.strip().startswith("[") and ln.strip().endswith("]")
-                            for ln in eff_lyrics.splitlines()
-                            if ln.strip()
-                        )),
+                        "instrumental": True if use_score_transfer else (
+                            not bool(eff_lyrics.strip()) or all(
+                                ln.strip().startswith("[") and ln.strip().endswith("]")
+                                for ln in eff_lyrics.splitlines()
+                                if ln.strip()
+                            )
+                        ),
                         "genre_key": genre_key,
                         "template_id": template_id,
-                        "audio_path": str(res.output_path),
-                        "filename": res.output_path.name,
-                        "format": res.audio_format,
-                        "duration": duration or (round(final_dur_sec, 2) if final_dur_sec else res.plan.get("duration")),
-                        "duration_seconds": final_dur_sec,
-                        "elapsed_seconds": round(res.elapsed_seconds, 2),
-                        "bpm": res.plan.get("bpm") or bpm,
-                        "keyscale": res.plan.get("keyscale") or keyscale,
-                        "timesignature": res.plan.get("timesignature") or timesignature,
-                        "seed": res.seed,
-                        "plan": res.plan,
-                        "score_abc": res.score_abc or eff_score,
-                        "score_path": str(res.score_path) if res.score_path else None,
+                        "audio_path": str(out_path),
+                        "filename": out_path.name,
+                        "format": "wav",
+                        "duration": fixture_target,
+                        "duration_seconds": round(actual_dur, 2),
+                        "elapsed_seconds": round(elapsed, 2),
+                        "bpm": bpm or 108,
+                        "keyscale": keyscale or "C major",
+                        "timesignature": timesignature,
+                        "seed": cfg["seed"],
+                        "plan": {
+                            "bpm": bpm or 108,
+                            "keyscale": keyscale or "C major",
+                            "timesignature": timesignature,
+                            "duration": fixture_target,
+                            "caption": f"Fixture musical arrangement ({cfg['variant']}) for: {eff_prompt}",
+                        },
+                        "score_abc": eff_score or (FIXTURE_SCORE if eff_abc else None),
+                        "score_path": None,
                         "loop_mode": bool(loop_mode),
                         "favorite": False,
                         "created_at": datetime.now().isoformat(timespec="seconds"),
                     }
                     if form_method is not None:
-                        live_track["form_method"] = form_method
+                        fixture_track["form_method"] = form_method
                     if transfer_stats is not None:
-                        live_track["transfer_stats"] = transfer_stats
+                        fixture_track["transfer_stats"] = transfer_stats
                     if source_vocal_track_id is not None:
-                        live_track["source_vocal_track_id"] = source_vocal_track_id
-                    return live_track, pending_vocal_rec
-                except Exception:
-                    _cleanup_uncommitted_vocal()
-                    raise
+                        fixture_track["source_vocal_track_id"] = source_vocal_track_id
+                    return fixture_track
+
+                def on_event(ev: dict[str, Any]) -> None:
+                    stage = ev.get("stage")
+                    prefix = f"[{cfg['label']} {cfg['idx'] + 1}/{take_count}] " if take_count > 1 else ""
+                    if stage == "queued":
+                        self._update_job(
+                            job["id"], progress=_take_progress(cfg["idx"], "queued"), message=f"{prefix}Waiting for GPU queue ..."
+                        )
+                    elif stage in ("planning", "score", "render"):
+                        self._update_job(job["id"], progress=_take_progress(cfg["idx"], stage, bars=ev.get("bars")))
+                    elif stage == "plan":
+                        self._update_job(job["id"], plan=ev["plan"], message=f"{prefix}Musical plan ready ...")
+                    elif stage == "audio":
+                        self._update_job(
+                            job["id"],
+                            progress=_take_progress(cfg["idx"], "render", ev["rendered_seconds"], ev["target_seconds"]),
+                            message=f"{prefix}Rendering audio {ev['rendered_seconds']:.1f}s / {ev['target_seconds']:.0f}s ...",
+                        )
+
+                with self._lock:
+                    staged_flag = bool(self.settings.get("staged", False))
+                res = self.manager.generate(
+                    caption=eff_prompt,
+                    output_path=out_path,
+                    lyrics=eff_lyrics,
+                    duration=duration,
+                    bpm=bpm,
+                    keyscale=keyscale,
+                    timesignature=timesignature,
+                    seed=cfg["seed"],
+                    language=eff_language,
+                    abc=eff_abc,
+                    plan_caption=eff_plan_cap,
+                    plan_caption_prompt=eff_plan_lock,
+                    sampler=sampler,
+                    steps=steps,
+                    sampling=cfg["sampling"],
+                    cfg_scale=cfg_scale,
+                    score=eff_score,
+                    score_semitones=score_semitones,
+                    score_octaves=score_octaves,
+                    concurrency=(min(2, take_count) if (take_count > 1 and not staged_flag) else 1),
+                    hissyfilter=hissyfilter,
+                    audio_format=fmt,
+                    auto_start=True,
+                    save_metadata=True,
+                    progress_cb=lambda m: self._update_job(job["id"], message=f"[{cfg['label']}] {m}" if take_count > 1 else m),
+                    event_cb=on_event,
+                    cancel_event=cancel,
+                )
+                sfx_dsp_info_live: dict[str, Any] | None = None
+                final_dur_sec = res.duration_seconds
+                if creation_mode == "sfx":
+                    sfx_dsp_info_live = process_sfx_audio(
+                        res.output_path,
+                        trim_silence=bool(sfx_post.get("trim_silence", True)),
+                        fade_edges=bool(sfx_post.get("fade_edges", True)),
+                        normalize=bool(sfx_post.get("normalize", True)),
+                    )
+                    if sfx_dsp_info_live.get("processed") and sfx_dsp_info_live.get("final_duration"):
+                        final_dur_sec = float(sfx_dsp_info_live["final_duration"])
+                live_track: dict[str, Any] = {
+                    "id": track_id,
+                    "batch_id": batch_id,
+                    "take_index": cfg["idx"],
+                    "take_count": take_count,
+                    "take_label": cfg["label"],
+                    "take_variant": cfg["variant"],
+                    "take_strategy": take_strategy,
+                    "creation_mode": creation_mode,
+                    "sfx_dsp": sfx_dsp_info_live,
+                    "user_direction": user_direction,
+                    "session_id": res.session_id,
+                    "title": take_title,
+                    "base_title": title,
+                    "prompt": eff_prompt,
+                    "lyrics": eff_lyrics,
+                    "instrumental": True if (creation_mode == "sfx" or use_score_transfer) else (not bool(eff_lyrics.strip()) or all(
+                        ln.strip().startswith("[") and ln.strip().endswith("]")
+                        for ln in eff_lyrics.splitlines()
+                        if ln.strip()
+                    )),
+                    "genre_key": genre_key,
+                    "template_id": template_id,
+                    "audio_path": str(res.output_path),
+                    "filename": res.output_path.name,
+                    "format": res.audio_format,
+                    "duration": duration or (round(final_dur_sec, 2) if final_dur_sec else res.plan.get("duration")),
+                    "duration_seconds": final_dur_sec,
+                    "elapsed_seconds": round(res.elapsed_seconds, 2),
+                    "bpm": res.plan.get("bpm") or bpm,
+                    "keyscale": res.plan.get("keyscale") or keyscale,
+                    "timesignature": res.plan.get("timesignature") or timesignature,
+                    "seed": res.seed,
+                    "plan": res.plan,
+                    "score_abc": res.score_abc or eff_score,
+                    "score_path": str(res.score_path) if res.score_path else None,
+                    "loop_mode": bool(loop_mode),
+                    "favorite": False,
+                    "created_at": datetime.now().isoformat(timespec="seconds"),
+                }
+                if form_method is not None:
+                    live_track["form_method"] = form_method
+                if transfer_stats is not None:
+                    live_track["transfer_stats"] = transfer_stats
+                if source_vocal_track_id is not None:
+                    live_track["source_vocal_track_id"] = source_vocal_track_id
+                return live_track
 
             def _run_generate() -> None:
                 # Deterministic batch ordering: primary instrumental takes first ([Take A, Take B, ...]),
                 # followed by any paired vocal references ([Vocal Ref A, Vocal Ref B, ...]).
                 # Both `self.tracks` (newest batch prefix) and job `results` preserve this exact order,
-                # and vocal references are only committed once their paired instrumental take succeeds.
+                # and a finished vocal reference is kept when its instrumental take fails or is cancelled.
                 ins_results: list[dict[str, Any]] = []
                 vocal_results: list[dict[str, Any]] = []
+
+                def _commit(rec: dict[str, Any] | None, vocal_rec: dict[str, Any] | None) -> None:
+                    if rec is not None:
+                        rec["qa"] = self._compute_track_qa(rec, recipe)
+                    if vocal_rec is not None:
+                        vocal_rec["qa"] = self._compute_track_qa(vocal_rec, recipe)
+                    with self._lock:
+                        # Keep instrumental takes at [0..len(ins_results)-1] and vocal refs right after them
+                        if rec is not None:
+                            ins_results.append(rec)
+                            ins_pos = min(len(ins_results) - 1, len(self.tracks))
+                            self.tracks.insert(ins_pos, {**rec, "recipe": recipe} if recipe else rec)
+                        if vocal_rec is not None:
+                            vocal_results.append(vocal_rec)
+                            voc_pos = min(len(ins_results) + len(vocal_results) - 1, len(self.tracks))
+                            self.tracks.insert(voc_pos, {**vocal_rec, "recipe": recipe} if recipe else vocal_rec)
+                        if rec is not None or vocal_rec is not None:
+                            self._save_tracks()
+
                 try:
                     configs = [_resolve_take_config(i) for i in range(take_count)]
                     # Render takes sequentially (acemusic vLLM runs 1 song at a time on GPU).
@@ -2372,29 +2458,14 @@ class StudioWorker:
                                 message=f"[{c['label']} {c['idx'] + 1}/{take_count}] Starting generation ...",
                                 progress=_take_progress(c["idx"], "starting"),
                             )
-                        rec, vocal_rec = _render_single_take(c)
-                        if rec is None or cancel.is_set():
-                            if vocal_rec is not None:
-                                try:
-                                    vp = Path(str(vocal_rec.get("audio_path") or ""))
-                                    if vp.is_file():
-                                        vp.unlink()
-                                except OSError:
-                                    pass
+                        try:
+                            rec = _render_single_take(c)
+                        except BaseException:
+                            _commit(None, c.get("vocal"))
+                            raise
+                        _commit(rec, c.get("vocal"))
+                        if rec is None:
                             break
-                        rec["qa"] = self._compute_track_qa(rec, recipe)
-                        ins_results.append(rec)
-                        if vocal_rec is not None:
-                            vocal_rec["qa"] = self._compute_track_qa(vocal_rec, recipe)
-                            vocal_results.append(vocal_rec)
-                        with self._lock:
-                            # Keep instrumental takes at [0..len(ins_results)-1] and vocal refs right after them
-                            ins_pos = min(len(ins_results) - 1, len(self.tracks))
-                            self.tracks.insert(ins_pos, {**rec, "recipe": recipe} if recipe else rec)
-                            if vocal_rec is not None:
-                                voc_pos = min(len(ins_results) + len(vocal_results) - 1, len(self.tracks))
-                                self.tracks.insert(voc_pos, {**vocal_rec, "recipe": recipe} if recipe else vocal_rec)
-                            self._save_tracks()
 
                     results = ins_results + vocal_results
                     if cancel.is_set():
@@ -3048,7 +3119,7 @@ class StudioWorker:
                                 ),
                             )
                         rec = _render_retake_take(idx)
-                        if rec is None or cancel.is_set():
+                        if rec is None:
                             break
                         rec["qa"] = self._compute_track_qa(rec, recipe)
                         results.append(rec)
@@ -3480,7 +3551,7 @@ class StudioWorker:
                         if cancel.is_set():
                             break
                         rec = _render_section_take(idx)
-                        if rec is None or cancel.is_set():
+                        if rec is None:
                             break
                         rec["qa"] = self._compute_track_qa(rec, recipe)
                         results.append(rec)
@@ -3710,7 +3781,7 @@ class StudioWorker:
                         if cancel.is_set():
                             break
                         rec = _render_rerender_take(idx)
-                        if rec is None or cancel.is_set():
+                        if rec is None:
                             break
                         rec["qa"] = self._compute_track_qa(rec, recipe)
                         results.append(rec)
@@ -4088,9 +4159,8 @@ class StudioWorker:
                         return {"track_id": track_id, "model": cached_model or model, "stems": cached_stems}
 
                 if self.fixture_mode:
-                    if stems_dir.is_dir():
-                        shutil.rmtree(stems_dir, ignore_errors=True)
-                    stems_dir.mkdir(parents=True, exist_ok=True)
+                    stems_dir.parent.mkdir(parents=True, exist_ok=True)
+                    staging_dir = Path(tempfile.mkdtemp(dir=stems_dir.parent, prefix=f".{track_id}.staging."))
                     stem_names = (
                         ["drums", "bass", "other", "vocals"]
                         if model == "htdemucs"
@@ -4100,7 +4170,7 @@ class StudioWorker:
                     stems_out: list[dict[str, Any]] = []
                     for name in stem_names:
                         stem_path = _safe_stem_file(stems_dir, name, "wav")
-                        _, peak, rms = _generate_fixture_stem_wav(stem_path, name, duration=2.0, bpm=bpm_val)
+                        _, peak, rms = _generate_fixture_stem_wav(staging_dir / stem_path.name, name, duration=2.0, bpm=bpm_val)
                         stems_out.append(
                             {
                                 "name": name,
@@ -4109,10 +4179,11 @@ class StudioWorker:
                                 "rms": rms,
                             }
                         )
-                    (stems_dir / "stems.json").write_text(
+                    (staging_dir / "stems.json").write_text(
                         json.dumps({"track_id": track_id, "model": model, "stems": stems_out}, ensure_ascii=False, indent=2),
                         encoding="utf-8",
                     )
+                    _put_stems(staging_dir, stems_dir)
                     return {"track_id": track_id, "model": model, "stems": stems_out}
 
                 job, cancel = self._create_job(
@@ -4238,9 +4309,7 @@ class StudioWorker:
                             json.dumps({"track_id": track_id, "model": model, "stems": stems_out}, ensure_ascii=False, indent=2),
                             encoding="utf-8",
                         )
-                        if stems_dir.exists():
-                            shutil.rmtree(stems_dir)
-                        staging_dir.replace(stems_dir)
+                        _put_stems(staging_dir, stems_dir)
                     finally:
                         if staging_dir.exists():
                             shutil.rmtree(staging_dir, ignore_errors=True)
@@ -4562,7 +4631,8 @@ class StudioWorker:
                 updated_track: dict[str, Any] | None = None
                 for tr in self.tracks:
                     if tr.get("id") == tid:
-                        tr["qa"] = qa_result
+                        if qa_result is not None:  # None when the file is not there, for one: the score it has stays.
+                            tr["qa"] = qa_result
                         updated_track = {k: v for k, v in tr.items() if k != "recipe"}
                         updated_track["has_recipe"] = bool(tr.get("recipe"))
                         break
@@ -4579,6 +4649,16 @@ class StudioWorker:
                 if track is None:
                     raise AceMusicError(f"Track not found: {tid}")
                 return {"id": tid, "recipe": track.get("recipe")}
+
+        if method == "files.setAsideSeen":
+            with self._lock:
+                try:
+                    self.settings["set_aside_seen"] = [self._mark(path) for path in data_folder.damaged_files(self.home_dir)]
+                except OSError as exc:
+                    raise AceMusicError(f"Could not read {self.home_dir}: {exc}") from exc
+                self._save_settings()
+                self.set_aside = []
+            return self.state()
 
         if method == "track.favorite":
             tid = str(params.get("id") or "")
@@ -4662,9 +4742,7 @@ class StudioWorker:
                     tr_id = str(tr.get("id") or "").strip()
                     if tr_id and _SAFE_TRACK_ID_RE.fullmatch(tr_id):
                         try:
-                            orphan_stems = _safe_stems_dir(self.manager.paths.outputs_dir, tr_id)
-                            if orphan_stems.is_dir():
-                                shutil.rmtree(orphan_stems, ignore_errors=True)
+                            _delete_stems(_safe_stems_dir(self.manager.paths.outputs_dir, tr_id))
                         except ValueError:
                             pass
                 self.tracks = kept
@@ -4768,15 +4846,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         in_use = data_folder.InUse(args.home)  # Before looking up where the data is.
         home_dir = data_folder.data_folder(args.home)
+        worker = StudioWorker(home_dir=home_dir, bundled_showcase_dir=args.showcase, fixture_mode=fixture_mode)
     except HomeMoveError as exc:
         print(f"[tape-deck] {exc}", file=sys.stderr, flush=True)
         emit({"fatal": failure(None, exc)})
         return 1
-    worker = StudioWorker(
-        home_dir=home_dir,
-        bundled_showcase_dir=args.showcase,
-        fixture_mode=fixture_mode,
-    )
     worker.base_home, worker.in_use = args.home, in_use
     atexit.register(worker.shutdown)
 

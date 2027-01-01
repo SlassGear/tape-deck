@@ -117,6 +117,69 @@ class DataFolderTests(unittest.TestCase):
             move(self.home, self.home / "outputs" / "new")
         self.assertEqual(self.everything(), before)
 
+    def test_what_came_during_the_copy_is_not_deleted_with_the_originals(self) -> None:
+        for name, content in (("outputs/library/new.mp3", b"a new song"), ("outputs/library/song.mp3", b"edited"), ("custom_presets.json", b"[1]")):
+            with self.subTest(name):
+                written = False
+
+                def write(stage: str, _done: int, _total: int) -> None:
+                    nonlocal written
+                    if stage == "verify" and not written:
+                        written = True
+                        self.put(name, content)
+
+                with self.assertRaises(DataFolderError) as caught:
+                    move(self.home, self.disk, progress=write)
+                self.assertEqual(caught.exception.key, "data.error.changed")
+                self.assertEqual((self.home / name).read_bytes(), content)
+                self.assertEqual(describe(self.home)["path"], str(self.home))
+                self.assertFalse(self.disk.exists())
+        move(self.home, self.disk)
+        self.assertEqual((self.disk / "outputs/library/new.mp3").read_bytes(), b"a new song")
+
+    def test_damaged_lists_that_were_kept_move_too(self) -> None:
+        kept = {name: self.put(name, f"{name} {{").read_bytes() for name in ("tracks_index.json.old", "studio_settings.json.old-2")}
+        song = str(self.home / "outputs/library/song.mp3")
+        odd = self.put("tracks_index.json.old-2", json.dumps([{"id": "s", "audio_path": song}, 5]))
+        surrogate = self.put("tracks_index.json.old-3", json.dumps([song, "\ud800"]))  # JSON, but not to be written as UTF-8.
+        kept[surrogate.name], written = surrogate.read_bytes(), odd.stat().st_mtime_ns
+        self.put("custom_presets.json", "\ufeff" + json.dumps([{"id": "p", "sample": str(self.home / "outputs/library/song.mp3")}]))
+        move(self.home, self.disk)
+        for name, content in kept.items():
+            self.assertEqual((self.disk / name).read_bytes(), content)
+            self.assertFalse((self.home / name).exists())
+        moved = self.disk / odd.name
+        self.assertEqual(json.loads(moved.read_text()), [{"id": "s", "audio_path": str(self.disk / "outputs/library/song.mp3")}, 5])
+        self.assertEqual(moved.stat().st_mtime_ns, written)
+        self.assertEqual(json.loads((self.disk / "custom_presets.json").read_text())[0]["sample"], str(self.disk / "outputs/library/song.mp3"))
+
+    def test_the_program_folder_is_refused(self) -> None:
+        program = self.tmp / "program"
+        module = program / "resources" / "studio" / "source" / "tape_deck" / "data_folder.py"
+        module.parent.mkdir(parents=True)
+        worker = StudioWorker(home_dir=self.home, fixture_mode=True)
+        self.addCleanup(worker.shutdown)
+        kit = lambda method, **params: worker.kit_service.call(1, method, params, lambda _s: None)["problem"]["key"]  # noqa: E731
+        inside = str(program / "data")
+        before = self.everything()
+        with mock.patch.object(data_folder, "__file__", str(module)):
+            for folder in (program, program / "data", program / "a" / ".." / "data"):
+                with self.subTest(str(folder)), self.assertRaises(DataFolderError) as caught:
+                    move(self.home, folder)
+                self.assertEqual(caught.exception.key, "data.error.program")
+            with self.assertRaises(DataFolderError):
+                worker.handle("setup.set", {"models_dir": inside})
+            for method, params in (
+                ("model.choose", {"component": "panns-mnv2", "path": inside}), ("locations.set", {"kind": "models", "path": inside}),
+                ("locations.move", {"kind": "models", "path": inside}), ("bundle.create", {"folder": inside, "features": []}),
+                ("bundle.import", {"path": inside, "reference": True}),
+            ):
+                self.assertEqual(kit(method, **params), "data.error.program", method)
+            self.assertFalse((program / "data").exists())
+            self.assertEqual(self.everything(), before)
+            move(self.home, self.tmp / "program files")
+        self.assertIsNone(data_folder.program_folder())
+
     def test_a_disk_that_is_not_connected(self) -> None:
         move(self.home, self.disk)
         self.disk.rename(self.tmp / "unplugged")

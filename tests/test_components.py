@@ -18,8 +18,10 @@ from pathlib import Path
 from unittest import mock
 
 from kit_world import ENGINE_ARCHIVE, SERVER, WINDOWS, KitWorld, engine, engine_archive
+import tape_deck
 from tape_deck import kit_cli, kit_store, offline_bundle, stems
 from tape_deck.audio_tagger import get_tagger_status, install_local_audio_tagger
+from tape_deck.constants import APP_VERSION
 from tape_deck.client import AceMusicError, AceMusicManager, ProjectPaths
 from tape_deck.kit_service import KitService, fetch, settle
 from tape_deck.worker import StudioWorker
@@ -29,6 +31,12 @@ SIX_KEY, FOUR_KEY, TAGGER_KEY = f"audio.cpp/{SIX}", f"audio.cpp/{FOUR}", f"audio
 
 
 class PinTests(unittest.TestCase):
+    def test_every_place_names_the_same_version(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        found = {APP_VERSION, tape_deck.__version__, json.loads((root / "desktop/package.json").read_text(encoding="utf-8"))["version"],
+                 re.search(r'^version = "(.+)"$', (root / "pyproject.toml").read_text(encoding="utf-8"), re.M)[1]}
+        self.assertEqual(len(found), 1, found)
+
     def test_everything_is_pinned_to_one_state_of_its_source(self) -> None:
         doc = json.loads(kit_store.COMPONENTS_FILE.read_text(encoding="utf-8"))
         rows = doc["components"]
@@ -399,6 +407,13 @@ class BundleTests(KitWorld):
         self.assertEqual(call("bundle.import", path=report["folder"], reference=True, model_folder=report["model_folder"]), {"result": None})
         self.assertEqual(worker.settings["models_dir"], str(path.parent / "models"))
         self.assertTrue(call("bundle.inspect", path=str(path))["result"]["items"][-1]["present"])
+
+    def test_copied_weights_do_not_replace_others_under_their_name(self) -> None:
+        path, mine = self.bundle(), self.put(self.home / "models" / "dit" / "x.safetensors", b"my own fine-tune")
+        for _ in range(2):  # The second time nothing is new.
+            offline_bundle.load(path, self.manager, copy=True)
+            self.assertEqual(mine.read_bytes(), b"dit")
+            self.assertEqual({p.name: p.read_bytes() for p in mine.parent.iterdir()}, {mine.name: b"dit", f"{mine.name}.old": b"my own fine-tune"})
 
     def test_a_bundle_that_was_unplugged_does_not_stop_other_installs(self) -> None:
         for number, (reference, version) in enumerate(((False, "0.4.1"), (True, "0.4.1"), (True, "0.4.0"))):

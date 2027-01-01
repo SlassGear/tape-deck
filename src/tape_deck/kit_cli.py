@@ -11,6 +11,7 @@ from typing import Any
 from . import data_folder, kit_store, offline_bundle
 from .client import AceMusicError, AceMusicManager
 from .constants import default_studio_home
+from .data_folder import refuse_program_folder
 from .kit_service import KitService, fetch, resolve_kit_bundle_dir, settle, status
 
 KINDS = ("models", "components", "updates")
@@ -18,7 +19,7 @@ KINDS = ("models", "components", "updates")
 
 def saved_models_dir(home: Path) -> Path | None:
     try:
-        chosen = json.loads((home / "studio_settings.json").read_text(encoding="utf-8")).get("models_dir")
+        chosen = json.loads((home / "studio_settings.json").read_text(encoding="utf-8-sig")).get("models_dir")
     except (OSError, ValueError, AttributeError):
         return None
     return Path(chosen).expanduser() if chosen else None
@@ -27,7 +28,7 @@ def saved_models_dir(home: Path) -> Path | None:
 def _save_models_dir(home: Path, folder: Path) -> None:
     file = home / "studio_settings.json"
     try:
-        settings = json.loads(file.read_text(encoding="utf-8"))
+        settings = json.loads(file.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         settings = {}
     settings["models_dir"] = "" if folder == home / "models" else str(folder)
@@ -98,12 +99,17 @@ def run_components(mgr: AceMusicManager, args: argparse.Namespace) -> int:
             service.load_bundle(own, copy=args.copy, step=_step)
             print(file=sys.stderr)
         else:
+            if not args.copy:
+                refuse_program_folder(args.path)
             kit.import_bundle(resolve_kit_bundle_dir(args.path), progress=_step, reference=not args.copy)
             settle(mgr, use_weights=use_weights, switch_weights=True)
             print(file=sys.stderr)
     elif args.action == "bundle":
+        refuse_program_folder(args.folder)
         result = {"path": str(kit.create_bundle(args.folder, args.feature, progress=_step))}
     elif args.action == "folder":
+        if args.path:
+            refuse_program_folder(args.path)
         if args.path and args.move:
             kit.move_location(args.kind, args.path, progress=_step)
             settle(mgr, use_weights=use_weights, switch_weights=True)

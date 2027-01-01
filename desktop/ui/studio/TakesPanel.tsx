@@ -531,10 +531,11 @@ function TakeRow({
         <button
           type="button"
           data-testid={`btn-play-track-${index}`}
+          disabled={track.missing}
           onClick={() => actions.play(track)}
           aria-label={`${t(isPlaying ? 'takes.pause' : 'takes.play')} ${track.title}`}
           className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'disabled:pointer-events-none disabled:opacity-40 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             isPlaying ? 'bg-action text-action-foreground' : 'bg-secondary text-secondary-foreground hover:bg-action hover:text-action-foreground',
           )}
         >
@@ -603,6 +604,11 @@ function TakeRow({
               </span>
               <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground">
                 <span className="font-mono">{formatClock(seconds)}</span>
+                {track.missing && (
+                  <span data-testid={`missing-track-${index}`} title={track.audio_path} className="truncate text-destructive">
+                    {t('takes.missing')}
+                  </span>
+                )}
                 {!isSfxTrack(track) && track.bpm ? <span className="truncate font-mono">{Math.round(track.bpm)} BPM</span> : null}
                 {typeof track.retake_at_seconds === 'number' && (
                   <span data-testid={`badge-retake-${track.id}`} className="truncate">

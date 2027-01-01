@@ -1,6 +1,6 @@
 {
   "name": "tape-deck-desktop",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "SG-03 Tape Deck — Local-first AI music workshop powered by ACE-Music-V1-Flash",
   "desktopName": "io.github.slassgear.tape-deck.desktop",
@@ -20,7 +20,7 @@
     "test": "node tests/headless.mjs"
   },
   "dependencies": {
-    "@slassgear/libkakunouko-react": "https://github.com/SlassGear/kakunouko/releases/download/v0.1.1/slassgear-libkakunouko-react-0.1.1.tgz",
+    "@slassgear/libkakunouko-react": "https://github.com/SlassGear/kakunouko/releases/download/v0.1.2/slassgear-libkakunouko-react-0.1.2.tgz",
     "abcjs": "6.7.3",
     "lucide-react": "1.84.0",
     "react": "19.2.3",
@@ -28,6 +28,7 @@
     "slassgear-vi": "github:SlassGear/slassgear-vi#v1.0.1"
   },
   "devDependencies": {
+    "@slassgear/libkakunouko-electron": "https://github.com/SlassGear/kakunouko/releases/download/v0.1.2/slassgear-libkakunouko-electron-0.1.2.tgz",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.10.1",
@@ -77,7 +78,9 @@
         }
       ]
     },
+    "afterPack": "node_modules/@slassgear/libkakunouko-electron/nsis/installed-files.cjs",
     "nsis": {
+      "include": "node_modules/@slassgear/libkakunouko-electron/nsis/keep-files.nsh",
       "installerIcon": "branding/icon.ico",
       "oneClick": false,
       "perMachine": false,

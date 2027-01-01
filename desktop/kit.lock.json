@@ -1,16 +1,16 @@
 {
-  "version": "0.1.1",
-  "url": "https://github.com/SlassGear/kakunouko/releases/download/v0.1.1/",
+  "version": "0.1.2",
+  "url": "https://github.com/SlassGear/kakunouko/releases/download/v0.1.2/",
   "linux": {
-    "file": "kakunouko-0.1.1-linux-x64.tar.gz",
-    "sha256": "04ea6f45dd634057d6e16dd214838a6e53ef36c9fd447f48ee04d5c488209c8a"
+    "file": "kakunouko-0.1.2-linux-x64.tar.gz",
+    "sha256": "2294679e6285d535128cfc3783a4be581a0a0a30fe118c6d4f3ed1f0ce29d6d1"
   },
   "windows": {
-    "file": "kakunouko-0.1.1-windows-x64.zip",
-    "sha256": "54db0a530e95ac02576a82adbaedc5e4aced5d6dc6d7ab3635b19e3eb2dbbc85"
+    "file": "kakunouko-0.1.2-windows-x64.zip",
+    "sha256": "c6a244f9fca7602a438802404eea6d291ea48c38853ec9c7b3784ac33a066c5b"
   },
   "python": {
-    "file": "libkakunouko-0.1.1-py3-none-any.whl",
-    "sha256": "f1feb7a41e9d3b2ea9462ff67499712114d996647d2e784c03fda290a4182a3b"
+    "file": "libkakunouko-0.1.2-py3-none-any.whl",
+    "sha256": "5855e26dc055bca224b0c2333dcaf1e9c4cfde85bd93c5d76276bdd5742b81bf"
   }
 }
