@@ -89,7 +89,7 @@ def put_in_place(working: Path, target: Path) -> None:
 
 
 def program_folder() -> Path | None:
-    """The folder of the installed app, None in a checkout. An update or uninstall deletes everything in it."""
+    """The folder of the installed app, None in a checkout. It is only for the files of the program."""
     source = Path(__file__).resolve().parents[1]
     studio = source.parent
     return studio.parents[1] if (source.name, studio.name, studio.parent.name) == ("source", "studio", "resources") else None
