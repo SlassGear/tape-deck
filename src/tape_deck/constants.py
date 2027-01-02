@@ -14,7 +14,7 @@ from .home_move import FAILED, HOME_NAME, HomeMoveError, finish_move, move_old_h
 APP_NAME = "Tape Deck"
 APP_CODE = "SG-03"
 ENGINE_NAME = "ACE-Music-V1-Flash"
-APP_VERSION = "0.4.3"
+APP_VERSION = "0.4.4"
 HF_MIRROR = "https://hf-mirror.com"
 DEFAULT_PORT = 23765
 

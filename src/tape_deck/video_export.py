@@ -80,6 +80,18 @@ def _even_dim(value: float, minimum: int = 64) -> int:
     return max(minimum, (int(value) // 2) * 2)
 
 
+def _has_x264(ffmpeg: str) -> bool:
+    """Whether this ffmpeg encodes with x264. The one in the desktop app does not: x264 is GPL."""
+    proc = subprocess.run(
+        [ffmpeg, "-hide_banner", "-encoders"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=60,
+        **windows_no_window_kwargs(force=True),
+    )
+    return b" libx264 " in (proc.stdout or b"")
+
+
 def _build_ffmpeg_command(
     ffmpeg: str,
     audio_path: Path,
@@ -90,6 +102,7 @@ def _build_ffmpeg_command(
     height: int,
     title: str = "",
     subtitle: str = "",
+    x264: bool = True,
 ) -> list[str]:
     """Construct the ffmpeg command line for the requested visual style."""
     cmd: list[str] = [ffmpeg, "-y", "-v", "error", "-i", str(audio_path)]
@@ -149,9 +162,14 @@ def _build_ffmpeg_command(
             f"Supported styles: {', '.join(SUPPORTED_STYLES)}."
         )
 
-    cmd.extend(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "21"])
-    if style == "black":
-        cmd.extend(["-tune", "stillimage"])
+    if x264:
+        cmd.extend(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "21"])
+        if style == "black":
+            cmd.extend(["-tune", "stillimage"])
+    else:
+        # OpenH264 has no constant quality, and without a bit rate it takes 200 kbit/s.
+        rate = "300k" if style == "black" else ("8M" if height > 720 else "4M")
+        cmd.extend(["-c:v", "libopenh264", "-pix_fmt", "yuv420p", "-b:v", rate])
 
     cmd.extend(
         [
@@ -224,12 +242,14 @@ def export_track_mp4(
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(
-            "ffmpeg is required to export MP4 video, but was not found on PATH. "
+            "ffmpeg is required to export MP4 video, but was not found. The desktop app contains it, "
+            "so reinstall the app if you see this there. "
             "Install ffmpeg (e.g. `brew install ffmpeg`, `apt install ffmpeg`, or "
             "`winget install Gyan.FFmpeg`) and try again."
         )
 
     dur = _probe_audio_duration(src)
+    x264 = _has_x264(ffmpeg)
     out.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.NamedTemporaryFile(
@@ -251,6 +271,7 @@ def export_track_mp4(
             height=height,
             title=title,
             subtitle=subtitle,
+            x264=x264,
         )
         proc = subprocess.run(
             cmd,
@@ -273,6 +294,7 @@ def export_track_mp4(
                     height=height,
                     title=title,
                     subtitle=subtitle,
+                    x264=x264,
                 )
                 proc = subprocess.run(
                     cmd,

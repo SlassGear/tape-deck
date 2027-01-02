@@ -397,7 +397,7 @@ def _decode_audio_stereo_f32(
         return _decode_wav_stdlib(audio_path, max_seconds)
 
     raise RuntimeError(
-        f"Failed to decode '{audio_path.name}'. Install ffmpeg to decode non-WAV audio formats."
+        f"Failed to decode '{audio_path.name}'. Decoding it needs ffmpeg, which the desktop app contains; a checkout uses the one on PATH."
     )
 
 

@@ -32,6 +32,7 @@ from .audio_tagger import (
     get_tagger_status,
     install_local_audio_tagger,
 )
+from .bundled_tools import use_bundled_tools
 from .catalog import TemplateLibrary
 from .client import (
     SUPPORTED_AUDIO_FORMATS,
@@ -4845,6 +4846,7 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
 
+    use_bundled_tools()
     parser = argparse.ArgumentParser(description="Tape Deck Desktop JSON-RPC Worker")
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--showcase", type=Path, default=None)

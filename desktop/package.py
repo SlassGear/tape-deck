@@ -36,6 +36,23 @@ COMPONENTS = REPO / "src" / "tape_deck" / "data" / "components.json"
 ADDON_FEATURE_IDS = frozenset({"htdemucs", "htdemucs-6s", "tagger"})
 ACE_WEIGHTS_PREFIX = "audio/ace-music-v1-flash/"
 TAGGER_LABELS_NAME = "audioset_music_labels.json"
+PYTHON_PACKAGES = HERE / "python-packages.txt"
+VC_RUNTIME = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+# The LGPL build that Rift Frame uses too. The GPL ones have x264, which may not go into this app.
+FFMPEG_VERSION = "n8.1.4-18-g22b33bc196"
+FFMPEG = {
+    "name": f"ffmpeg-{FFMPEG_VERSION}-win64-lgpl-shared-8.1.zip",
+    "size": 81598089,
+    "sha256": "592f2e69cfe0ba612b2f2335cb6dbc01b08894271ad71fcef000d44d088e8786",
+} if IS_WIN else {
+    "name": f"ffmpeg-{FFMPEG_VERSION}-linux64-lgpl-8.1.tar.xz",
+    "size": 56527484,
+    "sha256": "9ace05149d54470ffd49eb9db1ce2ecfc9bdb3431f921c6a617335e9532edf6b",
+}
+FFMPEG_SOURCES = [
+    {"type": "github", "repo": "SlassGear/rift-frame", "tag": "v0.4.1"},
+    {"type": "url", "base": f"https://modelscope.cn/models/winkidney/slassgear-components/resolve/master/ffmpeg-lgpl/{FFMPEG_VERSION}/"},
+]
 
 
 def _addon_component_ids(doc: dict) -> frozenset[str]:
@@ -176,6 +193,35 @@ def prune_python(py_dest: Path) -> None:
         shutil.rmtree(cache_dir, ignore_errors=True)
 
 
+def add_python_packages(uv: str, py_dest: Path, scratch: Path) -> None:
+    """Install PYTHON_PACKAGES into the app's own Python."""
+    packages = scratch / "packages"
+    run(uv, "pip", "install", "--python", py_exe(py_dest), "--target", packages, "--no-deps", "--require-hashes",
+        "--only-binary", ":all:", "-r", PYTHON_PACKAGES)
+    if IS_WIN:
+        # Windows looks for them next to python.exe first.
+        for name in VC_RUNTIME:
+            shutil.copyfile(packages / "Scripts" / name, py_dest / name)
+    site = py_dest / ("Lib" if IS_WIN else "lib/python3.12") / "site-packages"
+    for folder in ("numpy", "numpy.libs", "onnxruntime", *(p.name for p in packages.glob("*.dist-info"))):
+        if (packages / folder).is_dir():
+            shutil.copytree(packages / folder, site / folder, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+
+
+def add_ffmpeg(stage: Path, scratch: Path) -> None:
+    """Put ffmpeg, ffprobe and their license where tape_deck.bundled_tools looks for them."""
+    archive, unpacked = scratch / FFMPEG["name"], scratch / "ffmpeg"
+    _fetch_component({"id": "ffmpeg", "sources": FFMPEG_SOURCES}, FFMPEG, archive)
+    shutil.unpack_archive(archive, unpacked, **({} if IS_WIN else {"filter": "data"}))
+    (root,) = unpacked.iterdir()
+    target = stage / "ffmpeg"
+    (target / "bin").mkdir(parents=True)
+    for path in (root / "bin").iterdir():
+        if path.stem != "ffplay":
+            shutil.copy2(path, target / "bin" / path.name)
+    shutil.copyfile(root / "LICENSE.txt", target / "LICENSE.txt")
+
+
 def copy_licenses(target: Path) -> list[Path]:
     """Tape Deck's own terms plus the ACE Music license and NOTICE, which must travel with the weights."""
     target.mkdir(parents=True, exist_ok=True)
@@ -205,6 +251,8 @@ def make_desktop(args: argparse.Namespace) -> None:
         ).strip()
         if Path(prefix).resolve() != py_dest.resolve():
             raise RuntimeError(f"Bundled Python is not relocatable: {prefix} != {py_dest}")
+        add_python_packages(args.uv, py_dest, scratch)
+        add_ffmpeg(stage, scratch)
 
     shutil.copytree(
         REPO / "src" / "tape_deck",
@@ -491,13 +539,13 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         f"=====================================================================\n\n"
         f"1. 请保持本文件夹的完整目录结构不变（切勿拆散或重命名 tape-deck-offline/ 内的目录与文件）。\n"
         f"2. 运行根目录安装包 {shown_installer} 完成客户端安装。\n"
-        f"3. 打开 Tape Deck → 设置 → 环境与模型（格纳库 / Environment）：\n"
-        f"   a) 点击「导入离线包（Import Offline Bundle）」；\n"
+        f"3. 打开 Tape Deck → 引擎与设置 → 环境（Environment）：\n"
+        f"   a) 点击「导入离线包（Import a bundle）」；\n"
         f"   b) 选中本文件夹（或其中的 tape-deck-offline 文件夹）；\n"
         f"   c) 选择「直接使用离线包里的模型」（零额外磁盘占用）或「复制到共享模型目录」；\n"
         f"   d) 点击「安装」，将一次完成校验并导入 {acemusic_bin} + 8.6 GiB ACE-Music INT8 权重{addons_note}！\n"
-        f"4. 若本机为首次运行，切换到「引擎与部署」并点击「一键在线配置环境与模型」：\n"
-        f"   程序会自动检测到模型权重已就绪，仅通过清华 PyPI 镜像补齐 Python/vLLM GPU 运行时（绝不重复下载 8.6 GiB 模型权重）。\n"
+        f"4. 首次使用还要在同一页的「GPU 运行环境」点「安装」：\n"
+        f"   从国内镜像补齐 Python、PyTorch 和 vLLM（约 2.5 GB），不会重新下载 8.6 GiB 模型权重。\n"
         f"5. 完整图文操作手册：https://slassgear.com/tools/tape-deck/manual/\n"
         f"   官方下载与更新页：https://slassgear.com/downloads/\n\n"
         f"完整性校验：\n"

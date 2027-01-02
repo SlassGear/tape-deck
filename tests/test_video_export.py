@@ -73,6 +73,8 @@ class VideoExportValidationTests(unittest.TestCase):
         seen_cmds: list[list[str]] = []
 
         def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+            if "-encoders" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout=b" V....D libx264 ", stderr=b"")
             seen_cmds.append(list(cmd))
             Path(cmd[-1]).write_bytes(b"\x00" * 1024)
             return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
@@ -90,10 +92,34 @@ class VideoExportValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "ffmpeg"):
                 export_track_mp4(self.wav, self.tmp / "out.mp4", style="black")
 
+    def test_encodes_with_openh264_when_ffmpeg_has_no_x264(self) -> None:
+        for encoders, codec in ((b" V....D libx264              H.264\n", "libx264"), (b" V....D libopenh264          OpenH264\n", "libopenh264")):
+            cmds: list[list[str]] = []
+
+            def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+                if "-encoders" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, stdout=encoders, stderr=b"")
+                cmds.append(list(cmd))
+                Path(cmd[-1]).write_bytes(b"\x00" * 1024)
+                return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+            with (
+                self.subTest(codec),
+                mock.patch("tape_deck.video_export.shutil.which", side_effect=lambda name: name if name == "ffmpeg" else None),
+                mock.patch("tape_deck.video_export.subprocess.run", side_effect=fake_run),
+            ):
+                export_track_mp4(self.wav, self.tmp / f"{codec}.mp4", style="black")
+                self.assertEqual(cmds[0][cmds[0].index("-c:v") + 1], codec)
+                # OpenH264 stops at options of x264.
+                self.assertEqual("-crf" in cmds[0], codec == "libx264")
+                self.assertEqual("-tune" in cmds[0], codec == "libx264")
+
     def test_spectrum_falls_back_to_showwaves_when_showfreqs_missing(self) -> None:
         seen_cmds: list[list[str]] = []
 
         def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+            if "-encoders" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout=b" V....D libx264 ", stderr=b"")
             seen_cmds.append(list(cmd))
             if len(seen_cmds) == 1:
                 return subprocess.CompletedProcess(
@@ -127,6 +153,8 @@ class VideoExportValidationTests(unittest.TestCase):
         out = self.tmp / "broken.mp4"
 
         def fail_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+            if "-encoders" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout=b" V....D libx264 ", stderr=b"")
             Path(cmd[-1]).write_bytes(b"partial-data")
             return subprocess.CompletedProcess(cmd, 1, stdout=b"", stderr=b"encode error")
 

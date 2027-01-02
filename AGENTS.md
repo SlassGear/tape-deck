@@ -35,6 +35,7 @@ Run them with `TAPE_DECK_HOME` set (the Makefile sets it to the checkout): witho
 - Static QA gate (Rules 1–5 & Rule 9 Section Restoration): `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-static --root .`
 - Section Restoration QA gate (Rule 9 standalone / single ABC + audio): `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-sections`
 - Reverse & Instrument QA gate (Rule 8): `TAPE_DECK_HOME="$PWD" PYTHONUTF8=1 PYTHONPATH=src python3 -m tape_deck.cli qa check-reverse --root .` (add `--require-onnx` when `panns_mnv2.onnx` + `onnxruntime` are installed)
+- Audio functions of a built app, with only what it contains (both CI jobs run it; needed after changing `desktop/python-packages.txt`, the FFmpeg pin or any ffmpeg call): `python3 desktop/verify_audio.py desktop/resources --models DIR`
 - Desktop build & E2E: `npm --prefix desktop run build && npm --prefix desktop test`
 
 ## Release

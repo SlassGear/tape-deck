@@ -84,6 +84,7 @@ jobs:
           test -x "$CLI"
           "$CLI" --version
           "$CLI" doctor --json
+          python3 desktop/verify_audio.py "$(dirname "$CLI")/.." --models "$HOME/.cache/tape-deck-ci-models"
           TAPE_DECK_TEST_EXECUTABLE="$EXE" npm --prefix desktop test
 
   verify-windows:
@@ -196,6 +197,8 @@ jobs:
           if ($proc.ExitCode -ne 0) { throw ('NSIS install failed: ' + $proc.ExitCode) }
           $env:TAPE_DECK_TEST_EXECUTABLE = Join-Path $installDir 'Tape Deck.exe'
           if (-not (Test-Path $env:TAPE_DECK_TEST_EXECUTABLE)) { throw 'Installed EXE not found' }
+          python desktop/verify_audio.py (Join-Path $installDir 'resources\studio') --models (Join-Path $HOME '.cache/tape-deck-ci-models')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm --prefix desktop test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: The user's files in the program folder survive an update from published versions and uninstalling

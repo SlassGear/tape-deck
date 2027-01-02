@@ -135,6 +135,7 @@ jobs:
           test -x "$CLI"
           "$CLI" --version
           "$CLI" doctor --json
+          python desktop/verify_audio.py "$(dirname "$CLI")/.." --models "$RUNNER_TEMP/models"
           npm --prefix desktop test
       - name: The user's files in the program folder survive an update from published versions and uninstalling
         if: matrix.os == 'windows'
@@ -159,6 +160,8 @@ jobs:
           if (-not (Test-Path $env:TAPE_DECK_TEST_EXECUTABLE)) { throw 'Installed EXE not found' }
           $cli = Join-Path $installDir 'resources\studio\bin\tape-deck.cmd'
           & $cli --version
+          python desktop/verify_audio.py (Join-Path $installDir 'resources\studio') --models (Join-Path $env:RUNNER_TEMP 'models')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm --prefix desktop test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload release assets

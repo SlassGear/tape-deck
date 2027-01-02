@@ -14,6 +14,10 @@ Tape Deck's own code is licensed under [`FSL-1.1-MIT`](LICENSE). It orchestrates
 | Lucide Icons | https://lucide.dev/ | ISC |
 | abcjs (sheet music) | https://www.abcjs.net/ | MIT |
 | uv (installs the GPU environment; also in offline bundles) | https://github.com/astral-sh/uv | MIT or Apache License 2.0 |
+| [FFmpeg](https://github.com/BtbN/FFmpeg-Builds), LGPL build `n8.1.4-18-g22b33bc196`, in the desktop app | https://ffmpeg.org/ | LGPL-3.0 (sources LGPL-2.1-or-later); contains OpenH264 (BSD-2-Clause) and LAME (LGPL), not x264 or x265 |
+| ONNX Runtime, in the desktop app | https://github.com/microsoft/onnxruntime | MIT; notices of its parts ship next to it |
+| NumPy, in the desktop app | https://numpy.org/ | BSD-3-Clause; notices of its parts ship next to it |
+| Microsoft Visual C++ runtime, in the Windows app | https://pypi.org/project/msvc-runtime/ | Microsoft Visual Studio redistributable terms |
 | CPython (standalone relocatable seed) | https://www.python.org/ | PSF-2.0 |
 
 ## ACE Music v1 Flash
@@ -24,3 +28,7 @@ ACE Music v1 Flash is licensed under the ACE Music v1 Flash Community License Ag
 - Full texts are in `licenses/ace-music/`: `LICENSE` (Community License with its Acceptable Use Policy), `LICENSE-APACHE-2.0.txt` and `NOTICE`. They ship with the installers and with every offline bundle that carries the weights.
 - Using the weights means accepting the Community License and its Acceptable Use Policy. Commercial use has conditions, among them a revenue threshold (Section 4.2) and a separate license for services built mainly for music generation (Section 4.3).
 - The language model is derived from Qwen3.5-2B-Base (Apache-2.0).
+
+## FFmpeg
+
+The app starts FFmpeg as separate programs, in `studio/ffmpeg/bin` of the installation; you may replace them with your own build of the same version. The [build scripts](https://github.com/BtbN/FFmpeg-Builds) name the exact source of every part, and FFmpeg's own source is commit [`22b33bc196`](https://github.com/FFmpeg/FFmpeg/commit/22b33bc196). The license text is in `studio/ffmpeg/LICENSE.txt`.
