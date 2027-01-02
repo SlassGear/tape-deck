@@ -74,7 +74,7 @@ jobs:
           - runner: windows-2025
             os: windows
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
