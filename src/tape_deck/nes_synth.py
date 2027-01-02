@@ -112,7 +112,7 @@ def _require_numpy() -> Any:
     except ImportError as exc:
         raise AceMusicError(
             "numpy is required for NES 2A03 hardware waveform synthesis. "
-            "Install numpy in the active Python environment."
+            "The desktop app contains it, so reinstall the app if you see this there; in a checkout, install numpy."
         ) from exc
     return np
 
