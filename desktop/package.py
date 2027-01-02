@@ -549,6 +549,7 @@ def make_offline_bundle(args: argparse.Namespace) -> None:
         f"   d) 点击「安装」，将一次完成校验并导入 {acemusic_bin} + 8.6 GiB ACE-Music INT8 权重{addons_note}！\n"
         f"4. 首次使用还要在同一页的「GPU 运行环境」点「安装」：\n"
         f"   从国内镜像补齐 Python、PyTorch 和 vLLM（约 2.5 GB），不会重新下载 8.6 GiB 模型权重。\n"
+        f"   6–8 GB 显存显卡（如 RTX 4060 / 3060 Ti）会自动以 INT8 + 分阶段模式启动，无需手动调整精度。\n"
         f"5. 完整图文操作手册：https://slassgear.com/tools/tape-deck/manual/\n"
         f"   官方下载与更新页：https://slassgear.com/downloads/\n\n"
         f"完整性校验：\n"

@@ -62,6 +62,31 @@ def _normalize_hissyfilter(value: float | None, *, allow_zero: bool = False) -> 
 
 _WEIGHT_EXTS = frozenset({".safetensors", ".pt", ".pth", ".bin", ".onnx", ".ckpt", ".th"})
 _ADDONS_CACHE_TTL_SECONDS = 5.0
+_LM_DIR_TO_PRECISION: dict[str, str] = {
+    "lm-int4": "int4",
+    "lm-fp8": "fp8",
+    "lm-mxfp8": "mxfp8",
+    "lm-int8": "int8",
+    "lm": "bf16",
+}
+# Exact downward-only fallback chains implemented inside upstream `acemusic` 0.4.1:
+# `bf16` and `int8` never downgrade to `fp8`/`mxfp8`, and `fp8` never downgrades to `mxfp8`.
+# When none of the entries in the target's chain is installed, `acemusic` falls back to `lm/`
+# (BF16) and crashes with `FileNotFoundError: No model found in .../lm`.
+_ACEMUSIC_DOWNGRADE_CHAINS: dict[str, tuple[str, ...]] = {
+    "bf16": ("bf16", "int8", "int4"),
+    "int8": ("int8", "int4"),
+    "mxfp8": ("mxfp8", "fp8", "int4"),
+    "fp8": ("fp8", "int4"),
+    "int4": ("int4",),
+}
+# Universal checkpoints preferred over architecture-gated FP8/MXFP8 when we must pick a fallback.
+_FALLBACK_PREFERENCE_ORDER: tuple[str, ...] = ("int4", "int8", "bf16", "fp8", "mxfp8")
+_GPU_VENDOR_PRIORITY: dict[str, int] = {"nvidia": 0, "apple": 1, "amd": 2, "musa": 3}
+# acemusic's streamed INT8/BF16 path holds both LM and Audio workers (~7.4-8.4 GiB peak),
+# requiring >= 10 GB VRAM. Below 9.5 GiB (4/6/8 GB GPUs), force --staged so the workers
+# run one at a time (~4.2 GiB peak) instead of crashing or spilling to shared memory.
+_STREAMED_INT8_MIN_VRAM_GIB = 9.5
 
 
 def _has_model_artifact(
@@ -311,6 +336,7 @@ class AceMusicManager:
         self._service_lock = threading.RLock()
         self._owns_service: bool = False
         self._external_service_detected: bool = False
+        self._effective_staged: bool = False
         self._starting: bool = False
         self._start_done = threading.Event()
         self._start_done.set()
@@ -803,7 +829,7 @@ class AceMusicManager:
             print(f"[deploy] {msg}", file=sys.stderr, flush=True)
         self._from_hubs(source, lambda name, env: self.run_native([*args, "--source", name], extra_env=env), progress_cb)
 
-    def hardware_info(self) -> dict[str, Any]:
+    def hardware_info(self, *, extra_env: dict[str, str] | None = None) -> dict[str, Any]:
         if not self.detect_binary():
             return {
                 "hardware": {
@@ -814,7 +840,7 @@ class AceMusicManager:
                 "recommended": None,
                 "binary_missing": True,
             }
-        res = self.run_native(["hardware", "--json"], capture=True, check=True)
+        res = self.run_native(["hardware", "--json"], capture=True, check=True, extra_env=extra_env)
         return json.loads(res.stdout)
 
     def _http_json(
@@ -938,6 +964,122 @@ class AceMusicManager:
                 raise AceMusicError(f"Service failed to warm up. Check {self.service_log_path()}")
         raise AceMusicError("Timed out waiting for ACE Music service warmup.")
 
+    def is_staged_active(self) -> bool:
+        """Whether the active or last-launched local service runs in staged mode (no LM/Audio overlap)."""
+        with self._service_lock:
+            return bool(self._effective_staged)
+
+    @staticmethod
+    def _select_primary_gpu_vram_gib(gpus: Any) -> float | None:
+        """Pick the planning GPU's VRAM in GiB using vendor priority (nvidia > apple > amd > musa), then largest VRAM."""
+        if not isinstance(gpus, list):
+            return None
+        candidates: list[tuple[int, float]] = []
+        for gpu in gpus:
+            if not isinstance(gpu, dict):
+                continue
+            total = gpu.get("total_bytes")
+            if not isinstance(total, (int, float)) or total <= 0:
+                continue
+            vendor = str(gpu.get("vendor") or "").strip().lower()
+            prio = _GPU_VENDOR_PRIORITY.get(vendor, len(_GPU_VENDOR_PRIORITY))
+            candidates.append((prio, -float(total)))
+        if not candidates:
+            return None
+        candidates.sort()
+        return (-candidates[0][1]) / float(1024**3)
+
+    def resolve_launch_options(
+        self,
+        *,
+        precision: str | None = None,
+        staged: bool = False,
+        extra_env: dict[str, str] | None = None,
+    ) -> tuple[str | None, bool, str | None]:
+        """Resolve effective ``--precision`` and ``--staged`` flags for installed weights and GPU VRAM.
+
+        Upstream ``acemusic`` only downgrades along fixed precision chains and falls back to ``lm/``
+        (BF16) otherwise. When a bundle ships only ``lm-int8`` on a GPU whose auto plan recommends
+        ``fp8``/``mxfp8``/``int4`` (e.g. RTX 4060 8 GB, RTX 3060 Ti 8 GB, RTX 5070) or has no auto
+        precision (e.g. AMD), omitting ``--precision`` fails with
+        ``FileNotFoundError: No model found in .../lm``. Selecting ``int8``/``bf16`` on ``<= 8 GB``
+        GPUs also needs ``--staged`` to avoid double-worker VRAM exhaustion.
+        """
+        models = self.detect_models_status()
+        installed_set = {
+            _LM_DIR_TO_PRECISION[name]
+            for name in models.get("lm_variants", ())
+            if name in _LM_DIR_TO_PRECISION
+        }
+        if not installed_set:
+            return precision, staged, None
+
+        try:
+            hw = self.hardware_info(extra_env=extra_env) if extra_env else self.hardware_info()
+        except Exception as exc:
+            print(f"[service] Hardware probe failed during launch option resolution: {exc}", file=sys.stderr, flush=True)
+            return precision, staged, None
+        if not isinstance(hw, dict) or hw.get("binary_missing"):
+            return precision, staged, None
+
+        rec = hw.get("recommended") if isinstance(hw.get("recommended"), dict) else {}
+        if str(rec.get("runtime") or "").strip().lower() == "mlx":
+            return precision, staged, None
+
+        hw_info = hw.get("hardware") if isinstance(hw.get("hardware"), dict) else {}
+        vram_gib = self._select_primary_gpu_vram_gib(hw_info.get("gpus"))
+
+        notes: list[str] = []
+        eff_precision = (precision or "").strip().lower() or None
+        eff_staged = bool(staged)
+        rec_prec = str(rec.get("precision") or "").strip().lower()
+        target_prec = eff_precision or rec_prec
+
+        fallback = next(p for p in _FALLBACK_PREFERENCE_ORDER if p in installed_set)
+        chain = _ACEMUSIC_DOWNGRADE_CHAINS.get(target_prec)
+        if chain is not None:
+            native_match = next((p for p in chain if p in installed_set), None)
+            if native_match is not None:
+                expected_prec = native_match
+            else:
+                reason = "requested" if eff_precision else "recommended"
+                notes.append(
+                    f"{reason} '{target_prec}' has no installed match in {list(models.get('lm_variants') or ())}; "
+                    f"selecting --precision {fallback}"
+                )
+                eff_precision = fallback
+                expected_prec = fallback
+        elif eff_precision is not None:
+            expected_prec = eff_precision
+        elif "bf16" in installed_set:
+            expected_prec = "bf16"
+        else:
+            notes.append(
+                f"no auto precision plan and default 'lm' is missing (have {list(models.get('lm_variants') or ())}); "
+                f"selecting --precision {fallback}"
+            )
+            eff_precision = fallback
+            expected_prec = fallback
+
+        merged_allow_unstaged = (
+            (extra_env or {}).get("TAPE_DECK_ALLOW_UNSTAGED_LOW_VRAM")
+            or os.environ.get("TAPE_DECK_ALLOW_UNSTAGED_LOW_VRAM")
+        )
+        if (
+            not eff_staged
+            and merged_allow_unstaged != "1"
+            and vram_gib is not None
+            and 0.0 < vram_gib < _STREAMED_INT8_MIN_VRAM_GIB
+            and expected_prec in ("int8", "bf16")
+        ):
+            eff_staged = True
+            notes.append(
+                f"enabling --staged for {expected_prec} on {vram_gib:.1f} GiB GPU "
+                f"(streamed {expected_prec.upper()} requires >=10 GiB VRAM)"
+            )
+
+        return eff_precision, eff_staged, ("; ".join(notes) if notes else None)
+
     def start_service(
         self,
         *,
@@ -978,6 +1120,13 @@ class AceMusicManager:
                 return self._wait_for_ready()
 
         need_weights(self.paths.models_dir)
+        eff_precision, eff_staged, launch_note = self.resolve_launch_options(
+            precision=precision,
+            staged=staged,
+            extra_env=extra_env,
+        )
+        if launch_note:
+            print(f"[service] Launch adjustment: {launch_note}", file=sys.stderr, flush=True)
         args = [
             "service",
             "start",
@@ -989,15 +1138,16 @@ class AceMusicManager:
         target_port = port or self.port
         if target_port:
             args.extend(["--port", str(target_port)])
-        if precision:
-            args.extend(["--precision", precision])
-        if staged:
+        if eff_precision:
+            args.extend(["--precision", eff_precision])
+        if eff_staged:
             args.append("--staged")
 
         with self._service_lock:
             self._shutdown_requested.clear()
             self._starting = True
             self._start_done.clear()
+            self._effective_staged = bool(eff_staged)
             if managed:
                 self._owns_service = True
                 self._external_service_detected = False
@@ -1066,6 +1216,7 @@ class AceMusicManager:
         with self._service_lock:
             self._owns_service = False
             self._external_service_detected = False
+            self._effective_staged = False
             proc = self._start_proc
         if proc is not None and proc.poll() is None:
             try:

@@ -2368,7 +2368,7 @@ class StudioWorker:
                         )
 
                 with self._lock:
-                    staged_flag = bool(self.settings.get("staged", False))
+                    staged_flag = bool(self.settings.get("staged", False)) or self.manager.is_staged_active()
                 res = self.manager.generate(
                     caption=eff_prompt,
                     output_path=out_path,
