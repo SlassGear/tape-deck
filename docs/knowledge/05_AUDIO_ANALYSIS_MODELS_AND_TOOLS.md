@@ -44,7 +44,7 @@
 - **[Beat This! (ISMIR 2024)](https://arxiv.org/abs/2407.21658)**：Foscarin 等人提出的免 DBN（Dynamic Bayesian Network）端到端节拍与小节首拍（Downbeat）追踪模型，通过 Transformer 与旋转位置编码显著降低对复杂拍号与变速音乐的后处理依赖。
 
 **为何 Tape Deck 坚持 Layer 1 零 Python 依赖？**
-1. **跨平台轻量打包**：Tape Deck 同时分发 Electron 桌面端（Windows / Linux / macOS）与纯 Python CLI；引入 `numpy` / `scipy` / `librosa` / `torch` / `essentia` 会使核心客户端安装包膨胀数百 MB 到数 GB，且在 Windows/ARM64 及不同 Python 次版本间带来繁重的二进制 Wheel 兼容风险。
+1. **跨平台轻量打包**：Tape Deck 同时分发 Electron 桌面端（Windows / Linux / macOS）与纯 Python CLI；Layer 1 不依赖第三方包，源码版装好 Python 就能用；安装版另带 `numpy`、`onnxruntime` 和 FFmpeg，供 ONNX 听音、NES 渲染、芯片音乐质检和解码使用，而 `scipy` / `librosa` / `torch` / `essentia` 会使安装包再膨胀数百 MB 到数 GB，且在 Windows/ARM64 及不同 Python 次版本间带来繁重的二进制 Wheel 兼容风险。
 2. **确定性与 CI 极速验证**：纯标准库（`math` / `array` / `wave` / `struct`）配合预计算旋转因子的 Radix-2 FFT 在 90 秒音频上仅耗时约 `0.2–0.4s`，在无 GPU、无三方包的裸 Python CI 环境与用户本地机器上行为 100% 一致。
 3. **清晰职责边界**：本地 MIR 负责确定性、低延迟的客观声学基线（BPM、调性、能量、声场、动态）；更深层的神经语义理解与转谱则通过松耦合的 Layer 2（HTTP `input_audio` 接口）与 Layer 3（独立 `SheetSage2` 转谱引擎）按需接入。
 

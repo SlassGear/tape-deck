@@ -95,7 +95,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb libasound2t64 libnss3 libgtk-3-0 libgbm1
       - name: Install uv
         run: python -m pip install uv==0.9.28
-      # The app decodes MP3 with the ffmpeg on PATH; the audio tests need it (Linux gets it above).
+      # The installed app has its own ffmpeg; the unit tests run from the checkout and need one on PATH (Linux gets it above).
       - name: Install ffmpeg (Windows)
         if: matrix.os == 'windows'
         shell: pwsh
@@ -135,6 +135,7 @@ jobs:
           test -x "$CLI"
           "$CLI" --version
           "$CLI" doctor --json
+          python desktop/verify_audio.py "$(dirname "$CLI")/.." --models "$RUNNER_TEMP/models"
           npm --prefix desktop test
       - name: The user's files in the program folder survive an update from published versions and uninstalling
         if: matrix.os == 'windows'
@@ -159,6 +160,8 @@ jobs:
           if (-not (Test-Path $env:TAPE_DECK_TEST_EXECUTABLE)) { throw 'Installed EXE not found' }
           $cli = Join-Path $installDir 'resources\studio\bin\tape-deck.cmd'
           & $cli --version
+          python desktop/verify_audio.py (Join-Path $installDir 'resources\studio') --models (Join-Path $env:RUNNER_TEMP 'models')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm --prefix desktop test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload release assets

@@ -266,8 +266,8 @@ def mix_stems_ffmpeg(
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(
-            "ffmpeg is required to mix stem audio files, but was not found on PATH. "
-            "Install ffmpeg and try again."
+            "ffmpeg is required to mix stem audio files, but was not found. The desktop app contains it, "
+            "so reinstall the app if you see this there."
         )
 
     active: list[tuple[Path, float]] = []

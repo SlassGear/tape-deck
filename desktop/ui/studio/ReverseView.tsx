@@ -812,18 +812,7 @@ export function ReverseView({
                             </>
                           )}
                         </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          data-testid="btn-reverse-onnx-settings"
-                          onClick={onOpenSettings}
-                          className="shrink-0"
-                        >
-                          {t('reverse.onnxOpenSettingsBtn')}
-                        </Button>
-                      )}
+                      ) : null}
                     </div>
                     {taggerError && (
                       <p className="mt-1.5 text-[11px] text-destructive">{taggerError}</p>

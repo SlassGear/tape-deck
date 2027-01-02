@@ -690,7 +690,7 @@ def _write_mono_audio(pcm16_bytes: bytes, out_path: Path, fmt: str) -> None:
     if not ffmpeg_bin:
         raise AceMusicError(
             f"ffmpeg is required to encode NES 2A03 audio as '.{fmt}'. "
-            "Install ffmpeg or output to '.wav' instead."
+            "The desktop app contains it, so reinstall the app if you see this there; a checkout can write '.wav' without it."
         )
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:

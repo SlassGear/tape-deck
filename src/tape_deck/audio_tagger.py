@@ -830,8 +830,8 @@ def tag_audio_instruments(
             status = get_tagger_status(models_dir)
         model_path = status["model_path"]
         if not status["runtime_ready"]:
-            g_en = "CPU ONNX audio tagger requires onnxruntime and numpy (run `tape-deck deploy` or install onnxruntime)."
-            g_zh = "CPU ONNX 听音分析缺少 onnxruntime 或 numpy 运行时（请运行 `tape-deck deploy` 或在设置中修复引擎环境）。"
+            g_en = "CPU ONNX audio tagger requires onnxruntime and numpy. The desktop app contains them: reinstall it. In a checkout, install both."
+            g_zh = "CPU ONNX 听音分析缺少 onnxruntime 或 numpy。桌面版自带这两个库，请重新安装 Tape Deck；源码运行时请自行安装。"
             raise OnnxTaggerRequiredError(
                 f"{g_en} / {g_zh}",
                 reason="runtime_missing",

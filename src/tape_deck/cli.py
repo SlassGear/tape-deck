@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import kit_cli, kit_service, kit_store
+from .bundled_tools import use_bundled_tools
 from .client import AceMusicError, AceMusicManager, ProjectPaths
 from .data_folder import InUse, set_aside
 from .home_move import HomeMoveError, _write_json_atomic
@@ -2855,6 +2856,7 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
 
+    use_bundled_tools()
     parser = build_parser()
     args = parser.parse_args(argv)
     use: InUse | None = None
