@@ -89,7 +89,7 @@ jobs:
 
   verify-windows:
     runs-on: windows-2025
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

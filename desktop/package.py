@@ -220,6 +220,9 @@ def add_ffmpeg(stage: Path, scratch: Path) -> None:
         if path.stem != "ffplay":
             shutil.copy2(path, target / "bin" / path.name)
     shutil.copyfile(root / "LICENSE.txt", target / "LICENSE.txt")
+    # LGPL-3.0 refers to the text of GPL-3.0. Make NOTICES.txt anew for another build.
+    for name in ("COPYING.GPLv3", "NOTICES.txt"):
+        shutil.copyfile(REPO / "licenses" / "ffmpeg" / name, target / name)
 
 
 def copy_licenses(target: Path) -> list[Path]:

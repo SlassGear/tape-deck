@@ -1118,7 +1118,6 @@
   "reverse.onnxRuntimeMissingDesc": "应用自带的 onnxruntime 缺失，请重新安装 Tape Deck；歌曲、设置和模型都会保留。",
   "reverse.onnxInstallBtn": "一键安装 ONNX ({size} MB)",
   "reverse.onnxInstallingBtn": "正在下载 ONNX…",
-  "reverse.onnxOpenSettingsBtn": "前往引擎设置修复",
   "reverse.onnxInstalledToast": "本地 CPU ONNX PANNs 模型已安装就绪",
   "reverse.modalDetailsLabel": "调式分析明细",
   "reverse.modalInScale": "音阶贴合 {pct}%",

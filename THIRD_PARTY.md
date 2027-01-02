@@ -31,4 +31,7 @@ ACE Music v1 Flash is licensed under the ACE Music v1 Flash Community License Ag
 
 ## FFmpeg
 
-The app starts FFmpeg as separate programs, in `studio/ffmpeg/bin` of the installation; you may replace them with your own build of the same version. The [build scripts](https://github.com/BtbN/FFmpeg-Builds) name the exact source of every part, and FFmpeg's own source is commit [`22b33bc196`](https://github.com/FFmpeg/FFmpeg/commit/22b33bc196). The license text is in `studio/ffmpeg/LICENSE.txt`.
+The app starts FFmpeg as separate programs, in `studio/ffmpeg/bin` of the installation. You may replace them with your own build of the same version; unpack the AppImage first, or use the tar.gz.
+
+- FFmpeg's own source is commit [`22b33bc196`](https://github.com/FFmpeg/FFmpeg/commit/22b33bc196), built by the scripts of [BtbN/FFmpeg-Builds at `572b5a81`](https://github.com/BtbN/FFmpeg-Builds/tree/572b5a81cf03f3b5cee8763e21d8bac1201edf0b).
+- [`licenses/ffmpeg/NOTICES.txt`](licenses/ffmpeg/NOTICES.txt) names the source and commit of every library inside, with its license text. It ships beside the programs with `LICENSE.txt` (LGPL-3.0) and `COPYING.GPLv3`.

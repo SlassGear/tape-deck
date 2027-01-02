@@ -55,9 +55,12 @@ def inside(studio: Path, models: Path) -> None:
         kernel.GetModuleHandleW.restype = ctypes.c_void_p
         for name in ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
             buffer = ctypes.create_unicode_buffer(1024)
-            kernel.GetModuleFileNameW(ctypes.c_void_p(kernel.GetModuleHandleW(name)), buffer, 1024)
+            handle = kernel.GetModuleHandleW(name)
+            assert handle, f"{name} is not loaded"
+            kernel.GetModuleFileNameW(ctypes.c_void_p(handle), buffer, 1024)
             assert Path(buffer.value).is_relative_to(studio), f"{name} comes from {buffer.value!r}, so a PC without it fails"
     assert shutil.which("ffmpeg") is None
+    system_path = os.environ["PATH"]
     bundled_tools.use_bundled_tools()
     for name in ("ffmpeg", "ffprobe"):
         assert Path(shutil.which(name)).is_relative_to(studio), name
@@ -90,6 +93,13 @@ def inside(studio: Path, models: Path) -> None:
         assert abs(done["duration_seconds"] - seconds) < 1 and done["size_bytes"] > 50000, done
     print("MP4 exported:", *video_export.SUPPORTED_STYLES)
 
+    # The tool the user starts has to find FFmpeg on its own.
+    subprocess.run([sys.executable, "-s", "-B", "-m", "tape_deck.cli", "export-mp4", str(here / "mix.mp3"), "-o", str(here / "cli.mp4")], check=True,
+                   env=os.environ | {"PATH": system_path})
+    assert (here / "cli.mp4").stat().st_size > 50000
+
+    if not audio_tagger.get_tagger_status(models)["onnx_ready"]:
+        audio_tagger.install_local_audio_tagger(models)
     score = "X:1\nT:t\nM:4/4\nL:1/8\nQ:1/4=150\nK:Am\n" + "A2c2e2a2|g2e2c2A2|" * 8 + "\n"
     nes_synth.render_abc_to_nes_2a03(score, here / "nes.mp3")
     for record in ({"audio_path": str(here / "mix.mp3"), "creation_mode": "music"},
@@ -97,11 +107,10 @@ def inside(studio: Path, models: Path) -> None:
                    {"audio_path": str(here / "mix.flac"), "creation_mode": "sfx", "duration": seconds}):
         card = qa.evaluate_track_record_qa(record, models_dir=models)
         assert card, record
+        # Without numpy it still gives a score, and only these words say that it means little.
         assert "forensics skipped" not in json.dumps(card), card
     print("NES rendered, three kinds of track scored")
 
-    if not audio_tagger.get_tagger_status(models)["onnx_ready"]:
-        audio_tagger.install_local_audio_tagger(models)
     for song in (left, here / "mix.mp3", here / "mix.flac"):
         found = style_reverse.analyze_reference_audio(song, models_dir=models, require_onnx=True)
         assert found["tagger_engine"] == "onnx-panns", found["tagger_engine"]

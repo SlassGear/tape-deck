@@ -244,8 +244,7 @@ def export_track_mp4(
         raise RuntimeError(
             "ffmpeg is required to export MP4 video, but was not found. The desktop app contains it, "
             "so reinstall the app if you see this there. "
-            "Install ffmpeg (e.g. `brew install ffmpeg`, `apt install ffmpeg`, or "
-            "`winget install Gyan.FFmpeg`) and try again."
+            "A checkout uses the one on PATH (e.g. `apt install ffmpeg` or `winget install Gyan.FFmpeg`)."
         )
 
     dur = _probe_audio_duration(src)
